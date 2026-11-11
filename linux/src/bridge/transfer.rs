@@ -724,6 +724,7 @@ impl qobject::Transfer {
         let opts = ReceiveOptions {
             server: self.opts_server(),
             paths: self.route(),
+            resume_dir: None,
         };
         let session = Arc::downgrade(&self.rust().session);
         let stop = self.stop_handle();
