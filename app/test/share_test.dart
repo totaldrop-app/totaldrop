@@ -45,7 +45,8 @@ PickedFile shared(String name) =>
 /// characters.
 class _Rust implements RustLibApi {
   @override
-  String crateApiL10NRevealControls({required String name}) => name;
+  String crateApiL10NRevealControls({required String name}) =>
+      name.replaceAll('\u202E', '<U+202E>');
 
   @override
   ShownText crateApiL10NShownText({required String text}) =>

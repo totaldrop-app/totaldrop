@@ -294,8 +294,21 @@ Page {
                         ColumnLayout {
                             spacing: 0
                             Layout.fillWidth: true
-                            Label { text: row.name; color: Theme.ink; elide: Text.ElideMiddle; Layout.fillWidth: true }
-                            Label { text: row.bytes < 0 ? Strings.s.sendCounting : Strings.size(row.bytes); color: Theme.muted; font.features: { "tnum": 1 } }
+                            Label {
+                                text: Strings.name(row.name)
+                                color: Theme.ink
+                                elide: Text.ElideMiddle
+                                textFormat: Text.PlainText
+                                horizontalAlignment: Text.AlignLeft
+                                Layout.fillWidth: true
+                            }
+                            Label {
+                                text: row.bytes < 0 ? Strings.s.sendCounting : Strings.size(row.bytes)
+                                color: Theme.muted
+                                font.features: { "tnum": 1 }
+                                horizontalAlignment: Text.AlignLeft
+                                Layout.fillWidth: true
+                            }
                         }
                         IconButton {
                             icon.name: Theme.icon("list-remove")
