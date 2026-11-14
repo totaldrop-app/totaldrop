@@ -189,5 +189,6 @@
   "receiveScanQr": "Ler código QR",
   "receiveScanQrHint": "Aponte a câmara para o código QR no ecrã do remetente.",
   "receiveCameraDenied": "O acesso à câmara não foi permitido. Ainda pode escrever ou colar o código.",
-  "receiveCameraUnavailable": "Não existe câmara disponível neste dispositivo. Escreva ou cole o código."
+  "receiveCameraUnavailable": "Não existe câmara disponível neste dispositivo. Escreva ou cole o código.",
+  "receiveWith": "Receber com o TotalDrop"
 }

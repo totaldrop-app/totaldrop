@@ -285,5 +285,7 @@
   "receiveCameraDenied": "Camera access was not allowed. You can still type or paste the code.",
   "@receiveCameraDenied": {"description": "Shown on the Receive screen when camera permission is denied (#29)"},
   "receiveCameraUnavailable": "No camera is available on this device. Type or paste the code instead.",
-  "@receiveCameraUnavailable": {"description": "Shown on the Receive screen when the device has no usable camera (#29)"}
+  "@receiveCameraUnavailable": {"description": "Shown on the Receive screen when the device has no usable camera (#29)"},
+  "receiveWith": "Receive with TotalDrop",
+  "@receiveWith": {"description": "Android Quick Settings tile that opens the Receive screen directly (#53)"}
 }

@@ -685,4 +685,7 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       'Thiết bị này không có camera khả dụng. Hãy nhập hoặc dán mã thay thế.';
+
+  @override
+  String get receiveWith => 'Nhận bằng TotalDrop';
 }

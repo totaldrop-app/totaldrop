@@ -715,4 +715,7 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       'No hay cámara disponible en este dispositivo. Escribe o pega el código.';
+
+  @override
+  String get receiveWith => 'Recibir con TotalDrop';
 }

@@ -644,6 +644,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get receiveCameraUnavailable => '此设备没有可用相机。请改为输入或粘贴代码。';
+
+  @override
+  String get receiveWith => '用 TotalDrop 接收';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -1285,6 +1288,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get receiveCameraUnavailable => '此设备没有可用相机。请改为输入或粘贴代码。';
+
+  @override
+  String get receiveWith => '用 TotalDrop 接收';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -1925,4 +1931,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get receiveCameraUnavailable => '此裝置沒有可用的相機。請改為輸入或貼上代碼。';
+
+  @override
+  String get receiveWith => '以 TotalDrop 接收';
 }

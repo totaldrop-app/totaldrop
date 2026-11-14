@@ -189,5 +189,6 @@
   "receiveScanQr": "Quét mã QR",
   "receiveScanQrHint": "Hướng camera vào mã QR trên màn hình người gửi.",
   "receiveCameraDenied": "Chưa cho phép truy cập camera. Bạn vẫn có thể nhập hoặc dán mã.",
-  "receiveCameraUnavailable": "Thiết bị này không có camera khả dụng. Hãy nhập hoặc dán mã thay thế."
+  "receiveCameraUnavailable": "Thiết bị này không có camera khả dụng. Hãy nhập hoặc dán mã thay thế.",
+  "receiveWith": "Nhận bằng TotalDrop"
 }

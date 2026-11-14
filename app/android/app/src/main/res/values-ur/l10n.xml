@@ -14,4 +14,5 @@
     <string name="qr_scan_title">QR کوڈ اسکین کریں</string>
     <string name="qr_scan_hint">بھیجنے والے کی اسکرین پر موجود QR کوڈ کی طرف کیمرہ کریں۔</string>
     <string name="qr_scan_close">منسوخ کریں</string>
+    <string name="tile_receive">TotalDrop سے وصول کریں</string>
 </resources>

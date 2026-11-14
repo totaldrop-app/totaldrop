@@ -14,4 +14,5 @@
     <string name="qr_scan_title">QR-kód beolvasása</string>
     <string name="qr_scan_hint">Irányítsa a kamerát a küldő képernyőjén látható QR-kódra.</string>
     <string name="qr_scan_close">Mégse</string>
+    <string name="tile_receive">Fogadás a TotalDroppal</string>
 </resources>

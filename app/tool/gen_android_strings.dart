@@ -22,6 +22,7 @@ const strings = {
   'qr_scan_title': 'receiveScanQr',
   'qr_scan_hint': 'receiveScanQrHint',
   'qr_scan_close': 'cancel',
+  'tile_receive': 'receiveWith',
 };
 
 const res = 'android/app/src/main/res';

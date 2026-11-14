@@ -1249,6 +1249,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No camera is available on this device. Type or paste the code instead.'**
   String get receiveCameraUnavailable;
+
+  /// Android Quick Settings tile that opens the Receive screen directly (#53)
+  ///
+  /// In en, this message translates to:
+  /// **'Receive with TotalDrop'**
+  String get receiveWith;
 }
 
 class _AppLocalizationsDelegate

@@ -693,4 +693,7 @@ class AppLocalizationsHu extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       'Ezen az eszközön nem érhető el kamera. Írja be vagy illessze be a kódot.';
+
+  @override
+  String get receiveWith => 'Fogadás a TotalDroppal';
 }

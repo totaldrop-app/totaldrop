@@ -189,5 +189,6 @@
   "receiveScanQr": "QR kodu tara",
   "receiveScanQrHint": "Kamerayı gönderenin ekranındaki QR koda tutun.",
   "receiveCameraDenied": "Kamera izni verilmedi. Kodu yine yazabilir ya da yapıştırabilirsiniz.",
-  "receiveCameraUnavailable": "Bu cihazda kullanılabilir kamera yok. Bunun yerine kodu yazın ya da yapıştırın."
+  "receiveCameraUnavailable": "Bu cihazda kullanılabilir kamera yok. Bunun yerine kodu yazın ya da yapıştırın.",
+  "receiveWith": "TotalDrop ile al"
 }

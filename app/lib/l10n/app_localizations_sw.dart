@@ -698,4 +698,7 @@ class AppLocalizationsSw extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       'Hakuna kamera inayopatikana kwenye kifaa hiki. Andika au bandika msimbo badala yake.';
+
+  @override
+  String get receiveWith => 'Pokea kwa TotalDrop';
 }

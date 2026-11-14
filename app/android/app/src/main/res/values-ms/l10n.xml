@@ -14,4 +14,5 @@
     <string name="qr_scan_title">Imbas kod QR</string>
     <string name="qr_scan_hint">Halakan kamera ke kod QR pada skrin penghantar.</string>
     <string name="qr_scan_close">Batal</string>
+    <string name="tile_receive">Terima dengan TotalDrop</string>
 </resources>

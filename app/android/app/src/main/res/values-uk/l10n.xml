@@ -14,4 +14,5 @@
     <string name="qr_scan_title">Сканувати QR-код</string>
     <string name="qr_scan_hint">Наведіть камеру на QR-код на екрані відправника.</string>
     <string name="qr_scan_close">Скасувати</string>
+    <string name="tile_receive">Отримати через TotalDrop</string>
 </resources>

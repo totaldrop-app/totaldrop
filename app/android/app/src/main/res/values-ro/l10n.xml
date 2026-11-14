@@ -14,4 +14,5 @@
     <string name="qr_scan_title">Scanează codul QR</string>
     <string name="qr_scan_hint">Îndreptați camera spre codul QR de pe ecranul expeditorului.</string>
     <string name="qr_scan_close">Anulează</string>
+    <string name="tile_receive">Primește cu TotalDrop</string>
 </resources>

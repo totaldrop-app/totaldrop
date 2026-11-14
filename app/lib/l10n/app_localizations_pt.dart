@@ -717,6 +717,9 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       'Nenhuma câmera está disponível neste dispositivo. Digite ou cole o código.';
+
+  @override
+  String get receiveWith => 'Receber com o TotalDrop';
 }
 
 /// The translations for Portuguese, as used in Brazil (`pt_BR`).
@@ -1431,6 +1434,9 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   @override
   String get receiveCameraUnavailable =>
       'Nenhuma câmera está disponível neste dispositivo. Digite ou cole o código.';
+
+  @override
+  String get receiveWith => 'Receber com o TotalDrop';
 }
 
 /// The translations for Portuguese, as used in Portugal (`pt_PT`).
@@ -2147,4 +2153,7 @@ class AppLocalizationsPtPt extends AppLocalizationsPt {
   @override
   String get receiveCameraUnavailable =>
       'Não existe câmara disponível neste dispositivo. Escreva ou cole o código.';
+
+  @override
+  String get receiveWith => 'Receber com o TotalDrop';
 }

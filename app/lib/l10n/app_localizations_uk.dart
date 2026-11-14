@@ -711,4 +711,7 @@ class AppLocalizationsUk extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       'На цьому пристрої немає доступної камери. Введіть або вставте код вручну.';
+
+  @override
+  String get receiveWith => 'Отримати через TotalDrop';
 }

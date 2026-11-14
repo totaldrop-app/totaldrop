@@ -687,4 +687,7 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       'Bu cihazda kullanılabilir kamera yok. Bunun yerine kodu yazın ya da yapıştırın.';
+
+  @override
+  String get receiveWith => 'TotalDrop ile al';
 }

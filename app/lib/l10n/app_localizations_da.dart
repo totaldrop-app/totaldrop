@@ -701,4 +701,7 @@ class AppLocalizationsDa extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       'Der er intet kamera tilgængeligt på denne enhed. Skriv eller indsæt koden i stedet.';
+
+  @override
+  String get receiveWith => 'Modtag med TotalDrop';
 }

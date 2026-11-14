@@ -711,4 +711,7 @@ class AppLocalizationsNl extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       'Er is geen camera beschikbaar op dit apparaat. Typ of plak in plaats daarvan de code.';
+
+  @override
+  String get receiveWith => 'Ontvangen met TotalDrop';
 }
