@@ -189,5 +189,6 @@
   "receiveScanQr": "סריקת קוד QR",
   "receiveScanQrHint": "כוון את המצלמה אל קוד ה-QR שעל מסך השולח.",
   "receiveCameraDenied": "הגישה למצלמה לא אושרה. עדיין אפשר להקליד או להדביק את הקוד.",
-  "receiveCameraUnavailable": "אין מצלמה זמינה במכשיר זה. הקלד או הדבק את הקוד במקום זאת."
+  "receiveCameraUnavailable": "אין מצלמה זמינה במכשיר זה. הקלד או הדבק את הקוד במקום זאת.",
+  "receiveWith": "קבלה עם TotalDrop"
 }

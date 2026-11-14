@@ -712,4 +712,7 @@ class AppLocalizationsEl extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       'Δεν υπάρχει διαθέσιμη κάμερα σε αυτήν τη συσκευή. Πληκτρολογήστε ή επικολλήστε τον κωδικό.';
+
+  @override
+  String get receiveWith => 'Λήψη με το TotalDrop';
 }

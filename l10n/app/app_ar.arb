@@ -189,5 +189,6 @@
   "receiveScanQr": "مسح رمز QR",
   "receiveScanQrHint": "وجّه الكاميرا إلى رمز QR على شاشة المرسِل.",
   "receiveCameraDenied": "لم يُسمح بالوصول إلى الكاميرا. ما زال بإمكانك كتابة الرمز أو لصقه.",
-  "receiveCameraUnavailable": "لا تتوفر كاميرا على هذا الجهاز. اكتب الرمز أو الصقه بدلاً من ذلك."
+  "receiveCameraUnavailable": "لا تتوفر كاميرا على هذا الجهاز. اكتب الرمز أو الصقه بدلاً من ذلك.",
+  "receiveWith": "الاستلام عبر TotalDrop"
 }

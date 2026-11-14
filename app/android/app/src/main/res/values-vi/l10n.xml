@@ -14,4 +14,5 @@
     <string name="qr_scan_title">Quét mã QR</string>
     <string name="qr_scan_hint">Hướng camera vào mã QR trên màn hình người gửi.</string>
     <string name="qr_scan_close">Hủy</string>
+    <string name="tile_receive">Nhận bằng TotalDrop</string>
 </resources>

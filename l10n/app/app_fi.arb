@@ -189,5 +189,6 @@
   "receiveScanQr": "Lue QR-koodi",
   "receiveScanQrHint": "Osoita kameralla lähettäjän näytöllä näkyvää QR-koodia.",
   "receiveCameraDenied": "Kameran käyttöä ei sallittu. Voit silti kirjoittaa tai liittää koodin.",
-  "receiveCameraUnavailable": "Tässä laitteessa ei ole käytettävää kameraa. Kirjoita tai liitä koodi sen sijaan."
+  "receiveCameraUnavailable": "Tässä laitteessa ei ole käytettävää kameraa. Kirjoita tai liitä koodi sen sijaan.",
+  "receiveWith": "Vastaanota TotalDropilla"
 }

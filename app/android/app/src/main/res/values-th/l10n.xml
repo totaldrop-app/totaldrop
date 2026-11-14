@@ -14,4 +14,5 @@
     <string name="qr_scan_title">สแกนคิวอาร์โค้ด</string>
     <string name="qr_scan_hint">หันกล้องไปที่คิวอาร์โค้ดบนหน้าจอของผู้ส่ง</string>
     <string name="qr_scan_close">ยกเลิก</string>
+    <string name="tile_receive">รับด้วย TotalDrop</string>
 </resources>

@@ -14,4 +14,5 @@
     <string name="qr_scan_title">Scansiona codice QR</string>
     <string name="qr_scan_hint">Inquadra il codice QR sullo schermo del mittente.</string>
     <string name="qr_scan_close">Annulla</string>
+    <string name="tile_receive">Ricevi con TotalDrop</string>
 </resources>

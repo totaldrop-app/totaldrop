@@ -691,4 +691,7 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       'Tiada kamera tersedia pada peranti ini. Taip atau tampal kod sebaliknya.';
+
+  @override
+  String get receiveWith => 'Terima dengan TotalDrop';
 }

@@ -189,5 +189,6 @@
   "receiveScanQr": "Changanua msimbo wa QR",
   "receiveScanQrHint": "Elekeza kamera kwenye msimbo wa QR kwenye skrini ya mtumaji.",
   "receiveCameraDenied": "Ruhusa ya kamera haikutolewa. Bado unaweza kuandika au kubandika msimbo.",
-  "receiveCameraUnavailable": "Hakuna kamera inayopatikana kwenye kifaa hiki. Andika au bandika msimbo badala yake."
+  "receiveCameraUnavailable": "Hakuna kamera inayopatikana kwenye kifaa hiki. Andika au bandika msimbo badala yake.",
+  "receiveWith": "Pokea kwa TotalDrop"
 }

@@ -117,6 +117,18 @@
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:label="@string/qr_scan_title"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
+        <!-- "Receive with TotalDrop" in Quick Settings (#53): collapses the
+             panel and opens Receive directly. Only the system may bind. -->
+        <service
+            android:name=".ReceiveTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_receive"
+            android:label="@string/tile_receive"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.TileService"/>
+            </intent-filter>
+        </service>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

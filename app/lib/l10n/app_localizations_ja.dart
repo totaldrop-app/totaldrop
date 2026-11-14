@@ -656,4 +656,7 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       'この端末ではカメラを利用できません。コードを入力するか貼り付けてください。';
+
+  @override
+  String get receiveWith => 'TotalDropで受信';
 }

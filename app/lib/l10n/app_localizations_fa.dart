@@ -700,4 +700,7 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       'دوربینی در این دستگاه در دسترس نیست. به جای آن کد را بنویسید یا جای‌گذاری کنید.';
+
+  @override
+  String get receiveWith => 'دریافت با TotalDrop';
 }

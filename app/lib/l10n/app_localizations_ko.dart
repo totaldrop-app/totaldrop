@@ -656,4 +656,7 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       '이 기기에서 사용할 수 있는 카메라가 없습니다. 대신 코드를 입력하거나 붙여넣으세요.';
+
+  @override
+  String get receiveWith => 'TotalDrop으로 받기';
 }

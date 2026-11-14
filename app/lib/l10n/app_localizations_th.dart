@@ -677,4 +677,7 @@ class AppLocalizationsTh extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       'ไม่มีกล้องที่ใช้งานได้ในอุปกรณ์นี้ โปรดพิมพ์หรือวางรหัสแทน';
+
+  @override
+  String get receiveWith => 'รับด้วย TotalDrop';
 }

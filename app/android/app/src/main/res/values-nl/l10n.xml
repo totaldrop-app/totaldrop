@@ -14,4 +14,5 @@
     <string name="qr_scan_title">QR-code scannen</string>
     <string name="qr_scan_hint">Richt de camera op de QR-code op het scherm van de verzender.</string>
     <string name="qr_scan_close">Annuleren</string>
+    <string name="tile_receive">Ontvangen met TotalDrop</string>
 </resources>

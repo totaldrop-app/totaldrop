@@ -14,4 +14,5 @@
     <string name="qr_scan_title">Skann QR-kode</string>
     <string name="qr_scan_hint">Rett kameraet mot QR-koden på avsenderens skjerm.</string>
     <string name="qr_scan_close">Avbryt</string>
+    <string name="tile_receive">Motta med TotalDrop</string>
 </resources>

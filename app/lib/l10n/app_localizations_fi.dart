@@ -703,4 +703,7 @@ class AppLocalizationsFi extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       'Tässä laitteessa ei ole käytettävää kameraa. Kirjoita tai liitä koodi sen sijaan.';
+
+  @override
+  String get receiveWith => 'Vastaanota TotalDropilla';
 }

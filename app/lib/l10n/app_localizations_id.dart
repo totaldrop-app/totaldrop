@@ -689,4 +689,7 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       'Tidak ada kamera yang tersedia di perangkat ini. Ketik atau tempelkan kode sebagai gantinya.';
+
+  @override
+  String get receiveWith => 'Terima dengan TotalDrop';
 }

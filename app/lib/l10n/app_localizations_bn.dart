@@ -690,4 +690,7 @@ class AppLocalizationsBn extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       'এই ডিভাইসে কোনো ক্যামেরা পাওয়া যায়নি। বদলে কোডটি টাইপ বা পেস্ট করুন।';
+
+  @override
+  String get receiveWith => 'TotalDrop দিয়ে গ্রহণ করুন';
 }

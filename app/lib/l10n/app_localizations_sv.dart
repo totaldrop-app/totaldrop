@@ -703,4 +703,7 @@ class AppLocalizationsSv extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       'Ingen kamera är tillgänglig på den här enheten. Skriv eller klistra in koden i stället.';
+
+  @override
+  String get receiveWith => 'Ta emot med TotalDrop';
 }

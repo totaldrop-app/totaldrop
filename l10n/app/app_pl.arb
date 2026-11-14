@@ -189,5 +189,6 @@
   "receiveScanQr": "Zeskanuj kod QR",
   "receiveScanQrHint": "Skieruj aparat na kod QR na ekranie nadawcy.",
   "receiveCameraDenied": "Nie przyznano dostępu do aparatu. Nadal możesz wpisać lub wkleić kod.",
-  "receiveCameraUnavailable": "Na tym urządzeniu nie ma dostępnego aparatu. Zamiast tego wpisz lub wklej kod."
+  "receiveCameraUnavailable": "Na tym urządzeniu nie ma dostępnego aparatu. Zamiast tego wpisz lub wklej kod.",
+  "receiveWith": "Odbierz przez TotalDrop"
 }

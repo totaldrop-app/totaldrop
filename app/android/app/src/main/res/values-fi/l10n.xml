@@ -14,4 +14,5 @@
     <string name="qr_scan_title">Lue QR-koodi</string>
     <string name="qr_scan_hint">Osoita kameralla lähettäjän näytöllä näkyvää QR-koodia.</string>
     <string name="qr_scan_close">Peruuta</string>
+    <string name="tile_receive">Vastaanota TotalDropilla</string>
 </resources>

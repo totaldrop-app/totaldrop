@@ -713,4 +713,7 @@ class AppLocalizationsRo extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       'Nu este disponibilă nicio cameră pe acest dispozitiv. Tastați sau lipiți codul în schimb.';
+
+  @override
+  String get receiveWith => 'Primește cu TotalDrop';
 }

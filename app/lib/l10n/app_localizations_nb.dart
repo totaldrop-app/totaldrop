@@ -703,4 +703,7 @@ class AppLocalizationsNb extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       'Ingen kamera er tilgjengelig på denne enheten. Skriv eller lim inn koden i stedet.';
+
+  @override
+  String get receiveWith => 'Motta med TotalDrop';
 }

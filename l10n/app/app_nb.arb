@@ -189,5 +189,6 @@
   "receiveScanQr": "Skann QR-kode",
   "receiveScanQrHint": "Rett kameraet mot QR-koden på avsenderens skjerm.",
   "receiveCameraDenied": "Kameratilgang ble ikke tillatt. Du kan fortsatt skrive eller lime inn koden.",
-  "receiveCameraUnavailable": "Ingen kamera er tilgjengelig på denne enheten. Skriv eller lim inn koden i stedet."
+  "receiveCameraUnavailable": "Ingen kamera er tilgjengelig på denne enheten. Skriv eller lim inn koden i stedet.",
+  "receiveWith": "Motta med TotalDrop"
 }

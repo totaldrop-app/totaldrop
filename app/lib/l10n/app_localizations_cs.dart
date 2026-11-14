@@ -711,4 +711,7 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get receiveCameraUnavailable =>
       'Na tomto zařízení není dostupný fotoaparát. Kód napište nebo vložte.';
+
+  @override
+  String get receiveWith => 'Přijmout přes TotalDrop';
 }

@@ -14,4 +14,5 @@
     <string name="qr_scan_title">QRコードを読み取る</string>
     <string name="qr_scan_hint">送信側の画面にあるQRコードにカメラを向けてください。</string>
     <string name="qr_scan_close">キャンセル</string>
+    <string name="tile_receive">TotalDropで受信</string>
 </resources>
