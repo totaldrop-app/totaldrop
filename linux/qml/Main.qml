@@ -207,7 +207,7 @@ ApplicationWindow {
                 xfer.notify("TotalDrop", Strings.s.errorTextDamaged)
             else if (xfer.state === "done" && xfer.isText)
                 xfer.notify(send ? Strings.s.sendDone : Strings.s.receiveTextDone,
-                                send ? Strings.s.sendTextDone : Strings.size(xfer.size))
+                                send ? Strings.s.sendTextDone : Strings.plainSize(xfer.size))
             else if (xfer.state === "done")
                 xfer.notify(send ? Strings.s.sendDone : Strings.s.receiveDone,
                                 send ? Strings.f("sendDoneBody", { count: xfer.filesOk })
@@ -215,10 +215,10 @@ ApplicationWindow {
             else if (xfer.state === "failed" || xfer.state === "declined")
                 xfer.notify("TotalDrop", Strings.s["error" + (xfer.errorKind || "Other")])
             else if (xfer.state === "offer" && xfer.isText)
-                xfer.notify(Strings.s.receiveOfferText, Strings.size(xfer.size))
+                xfer.notify(Strings.s.receiveOfferText, Strings.plainSize(xfer.size))
             else if (xfer.state === "offer")
                 xfer.notify(Strings.s.receiveOffer,
-                                Strings.f("receiveOfferSummary", { files: xfer.offerFiles, size: Strings.size(xfer.size) }))
+                                Strings.f("receiveOfferSummary", { files: xfer.offerFiles, size: Strings.plainSize(xfer.size) }))
         }
     }
 }

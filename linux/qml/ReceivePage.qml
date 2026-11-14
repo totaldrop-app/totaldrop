@@ -255,6 +255,7 @@ Page {
                             color: Theme.ink
                             elide: Text.ElideMiddle
                             textFormat: Text.PlainText
+                            horizontalAlignment: Text.AlignLeft
                             Layout.fillWidth: true
                             Layout.topMargin: Theme.s8
                             Layout.bottomMargin: Theme.s8

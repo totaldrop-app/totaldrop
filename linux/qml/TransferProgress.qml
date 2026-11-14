@@ -43,7 +43,8 @@ ColumnLayout {
         }
         Item { Layout.fillWidth: true }
         Label {
-            text: Strings.size(p.done) + " / " + Strings.size(p.total)
+            // Keep "done / total" left to right in RTL; Strings.size already isolates each value (#493).
+            text: "\u2066" + Strings.size(p.done) + " / " + Strings.size(p.total) + "\u2069"
             color: Theme.muted
             font.features: { "tnum": 1 }
         }
