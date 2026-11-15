@@ -190,5 +190,11 @@
   "receiveScanQrHint": "Halakan kamera ke kod QR pada skrin penghantar.",
   "receiveCameraDenied": "Akses kamera tidak dibenarkan. Anda masih boleh menaip atau menampal kod.",
   "receiveCameraUnavailable": "Tiada kamera tersedia pada peranti ini. Taip atau tampal kod sebaliknya.",
-  "receiveWith": "Terima dengan TotalDrop"
+  "receiveWith": "Terima dengan TotalDrop",
+  "shareText": "Kongsi teks",
+  "openLink": "Buka pautan",
+  "openLinkTitle": "Buka pautan ini?",
+  "openLinkBody": "Alamat di bawah akan dibuka dalam pelayar anda.",
+  "openLinkConfirm": "Buka",
+  "openLinkFailed": "Tiada aplikasi pada peranti ini dapat membuka pautan tersebut."
 }

@@ -190,5 +190,11 @@
   "receiveScanQrHint": "Irányítsa a kamerát a küldő képernyőjén látható QR-kódra.",
   "receiveCameraDenied": "A kamerához való hozzáférés nem lett engedélyezve. A kódot továbbra is beírhatja vagy beillesztheti.",
   "receiveCameraUnavailable": "Ezen az eszközön nem érhető el kamera. Írja be vagy illessze be a kódot.",
-  "receiveWith": "Fogadás a TotalDroppal"
+  "receiveWith": "Fogadás a TotalDroppal",
+  "shareText": "Szöveg megosztása",
+  "openLink": "Hivatkozás megnyitása",
+  "openLinkTitle": "Megnyitja ezt a hivatkozást?",
+  "openLinkBody": "Az alábbi cím a böngészőben nyílik meg.",
+  "openLinkConfirm": "Megnyitás",
+  "openLinkFailed": "Egyetlen alkalmazás sem tudta megnyitni a hivatkozást ezen az eszközön."
 }

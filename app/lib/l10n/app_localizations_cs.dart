@@ -714,4 +714,23 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get receiveWith => 'Přijmout přes TotalDrop';
+
+  @override
+  String get shareText => 'Sdílet text';
+
+  @override
+  String get openLink => 'Otevřít odkaz';
+
+  @override
+  String get openLinkTitle => 'Otevřít tento odkaz?';
+
+  @override
+  String get openLinkBody => 'Adresa níže se otevře v prohlížeči.';
+
+  @override
+  String get openLinkConfirm => 'Otevřít';
+
+  @override
+  String get openLinkFailed =>
+      'Žádná aplikace v tomto zařízení nedokázala odkaz otevřít.';
 }
