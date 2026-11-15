@@ -141,6 +141,8 @@ abstract class RustLibApi extends BaseApi {
 
   String? crateApiTransferNormalizeCode({required String input});
 
+  void crateApiTransferNotifyNetworkChanged();
+
   Future<SendSession> crateApiTransferPrepareSend({
     required String server,
     required List<String> paths,
@@ -165,6 +167,8 @@ abstract class RustLibApi extends BaseApi {
     required SendSession session,
     required Stopper stopper,
   });
+
+  void crateApiTransferSetNetworkGateway({String? gateway});
 
   ShownText crateApiL10NShownText({required String text});
 
@@ -824,6 +828,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "normalize_code", argNames: ["input"]);
 
   @override
+  void crateApiTransferNotifyNetworkChanged() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTransferNotifyNetworkChangedConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTransferNotifyNetworkChangedConstMeta =>
+      const TaskConstMeta(debugName: "notify_network_changed", argNames: []);
+
+  @override
   Future<SendSession> crateApiTransferPrepareSend({
     required String server,
     required List<String> paths,
@@ -1003,6 +1029,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     debugName: "run_send",
     argNames: ["session", "stopper", "sink"],
   );
+
+  @override
+  void crateApiTransferSetNetworkGateway({String? gateway}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_opt_String(gateway, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTransferSetNetworkGatewayConstMeta,
+        argValues: [gateway],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTransferSetNetworkGatewayConstMeta =>
+      const TaskConstMeta(
+        debugName: "set_network_gateway",
+        argNames: ["gateway"],
+      );
 
   @override
   ShownText crateApiL10NShownText({required String text}) {

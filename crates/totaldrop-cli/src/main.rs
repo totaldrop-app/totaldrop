@@ -301,6 +301,7 @@ fn paths(relay: Option<String>, stun: Option<String>, relay_only: bool) -> PathO
         stun: stun.unwrap_or_else(|| totaldrop_core::relay::DEFAULT_STUN.to_owned()),
         relay_only,
         gateway: gateway(),
+        network_change: None,
     }
 }
 
