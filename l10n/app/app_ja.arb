@@ -190,5 +190,11 @@
   "receiveScanQrHint": "送信側の画面にあるQRコードにカメラを向けてください。",
   "receiveCameraDenied": "カメラへのアクセスが許可されませんでした。コードの入力や貼り付けは引き続き使えます。",
   "receiveCameraUnavailable": "この端末ではカメラを利用できません。コードを入力するか貼り付けてください。",
-  "receiveWith": "TotalDropで受信"
+  "receiveWith": "TotalDropで受信",
+  "shareText": "テキストを共有",
+  "openLink": "リンクを開く",
+  "openLinkTitle": "このリンクを開きますか？",
+  "openLinkBody": "下のアドレスがブラウザーで開きます。",
+  "openLinkConfirm": "開く",
+  "openLinkFailed": "この端末にはリンクを開けるアプリがありません。"
 }

@@ -714,4 +714,24 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get receiveWith => 'Ontvangen met TotalDrop';
+
+  @override
+  String get shareText => 'Tekst delen';
+
+  @override
+  String get openLink => 'Link openen';
+
+  @override
+  String get openLinkTitle => 'Deze link openen?';
+
+  @override
+  String get openLinkBody =>
+      'Het onderstaande adres wordt geopend in uw browser.';
+
+  @override
+  String get openLinkConfirm => 'Openen';
+
+  @override
+  String get openLinkFailed =>
+      'Geen enkele app op dit apparaat kon de link openen.';
 }

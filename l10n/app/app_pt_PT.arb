@@ -190,5 +190,11 @@
   "receiveScanQrHint": "Aponte a câmara para o código QR no ecrã do remetente.",
   "receiveCameraDenied": "O acesso à câmara não foi permitido. Ainda pode escrever ou colar o código.",
   "receiveCameraUnavailable": "Não existe câmara disponível neste dispositivo. Escreva ou cole o código.",
-  "receiveWith": "Receber com o TotalDrop"
+  "receiveWith": "Receber com o TotalDrop",
+  "shareText": "Partilhar texto",
+  "openLink": "Abrir ligação",
+  "openLinkTitle": "Abrir esta ligação?",
+  "openLinkBody": "O endereço abaixo será aberto no navegador.",
+  "openLinkConfirm": "Abrir",
+  "openLinkFailed": "Nenhuma aplicação neste dispositivo conseguiu abrir a ligação."
 }

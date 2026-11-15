@@ -190,5 +190,11 @@
   "receiveScanQrHint": "将相机对准发送方屏幕上的二维码。",
   "receiveCameraDenied": "未允许访问相机。您仍可输入或粘贴代码。",
   "receiveCameraUnavailable": "此设备没有可用相机。请改为输入或粘贴代码。",
-  "receiveWith": "用 TotalDrop 接收"
+  "receiveWith": "用 TotalDrop 接收",
+  "shareText": "分享文本",
+  "openLink": "打开链接",
+  "openLinkTitle": "打开此链接？",
+  "openLinkBody": "下方地址将在浏览器中打开。",
+  "openLinkConfirm": "打开",
+  "openLinkFailed": "此设备上没有应用可以打开该链接。"
 }

@@ -190,5 +190,11 @@
   "receiveScanQrHint": "Elekeza kamera kwenye msimbo wa QR kwenye skrini ya mtumaji.",
   "receiveCameraDenied": "Ruhusa ya kamera haikutolewa. Bado unaweza kuandika au kubandika msimbo.",
   "receiveCameraUnavailable": "Hakuna kamera inayopatikana kwenye kifaa hiki. Andika au bandika msimbo badala yake.",
-  "receiveWith": "Pokea kwa TotalDrop"
+  "receiveWith": "Pokea kwa TotalDrop",
+  "shareText": "Shiriki maandishi",
+  "openLink": "Fungua kiungo",
+  "openLinkTitle": "Fungua kiungo hiki?",
+  "openLinkBody": "Anwani iliyo hapa chini itafunguliwa kwenye kivinjari chako.",
+  "openLinkConfirm": "Fungua",
+  "openLinkFailed": "Hakuna programu kwenye kifaa hiki iliyoweza kufungua kiungo."
 }
