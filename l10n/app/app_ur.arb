@@ -190,5 +190,11 @@
   "receiveScanQrHint": "بھیجنے والے کی اسکرین پر موجود QR کوڈ کی طرف کیمرہ کریں۔",
   "receiveCameraDenied": "کیمرے تک رسائی کی اجازت نہیں ملی۔ آپ پھر بھی کوڈ لکھ یا پیسٹ کر سکتے ہیں۔",
   "receiveCameraUnavailable": "اس آلے پر کوئی کیمرہ دستیاب نہیں ہے۔ اس کے بجائے کوڈ لکھیں یا پیسٹ کریں۔",
-  "receiveWith": "TotalDrop سے وصول کریں"
+  "receiveWith": "TotalDrop سے وصول کریں",
+  "shareText": "متن شیئر کریں",
+  "openLink": "لنک کھولیں",
+  "openLinkTitle": "یہ لنک کھولیں؟",
+  "openLinkBody": "نیچے دیا گیا پتہ آپ کے براؤزر میں کھلے گا۔",
+  "openLinkConfirm": "کھولیں",
+  "openLinkFailed": "اس آلے پر کوئی ایپ لنک نہیں کھول سکی۔"
 }

@@ -190,5 +190,11 @@
   "receiveScanQrHint": "כוון את המצלמה אל קוד ה-QR שעל מסך השולח.",
   "receiveCameraDenied": "הגישה למצלמה לא אושרה. עדיין אפשר להקליד או להדביק את הקוד.",
   "receiveCameraUnavailable": "אין מצלמה זמינה במכשיר זה. הקלד או הדבק את הקוד במקום זאת.",
-  "receiveWith": "קבלה עם TotalDrop"
+  "receiveWith": "קבלה עם TotalDrop",
+  "shareText": "שיתוף טקסט",
+  "openLink": "פתיחת קישור",
+  "openLinkTitle": "לפתוח את הקישור הזה?",
+  "openLinkBody": "הכתובת שלהלן תיפתח בדפדפן שלך.",
+  "openLinkConfirm": "פתיחה",
+  "openLinkFailed": "אף יישום במכשיר זה לא הצליח לפתוח את הקישור."
 }

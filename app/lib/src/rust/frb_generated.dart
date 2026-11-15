@@ -168,6 +168,8 @@ abstract class RustLibApi extends BaseApi {
 
   ShownText crateApiL10NShownText({required String text});
 
+  String? crateApiL10NSingleWebUrl({required String text});
+
   void crateApiTransferStopTransfer({required Stopper stopper});
 
   Future<TransferSummary> crateApiTransferTransferSummaryDefault();
@@ -1026,6 +1028,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiL10NShownTextConstMeta =>
       const TaskConstMeta(debugName: "shown_text", argNames: ["text"]);
+
+  @override
+  String? crateApiL10NSingleWebUrl({required String text}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(text, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiL10NSingleWebUrlConstMeta,
+        argValues: [text],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiL10NSingleWebUrlConstMeta =>
+      const TaskConstMeta(debugName: "single_web_url", argNames: ["text"]);
 
   @override
   void crateApiTransferStopTransfer({required Stopper stopper}) {
