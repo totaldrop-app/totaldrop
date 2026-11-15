@@ -203,8 +203,8 @@ Step by step:
    calls `send()` (`crates/totaldrop-cli/src/main.rs:634`).
 2. `PreparedSend::new` scans files on a separate thread
    (`crates/totaldrop-core/src/lib.rs:456`,
-   `crates/totaldrop-core/src/transfer.rs:723` `scan`). For sending text,
-   `PreparedSend::text` (`crates/totaldrop-core/src/lib.rs:467`, `crates/totaldrop-core/src/transfer.rs:612` `text_entry`).
+   `crates/totaldrop-core/src/transfer.rs:724` `scan`). For sending text,
+   `PreparedSend::text` (`crates/totaldrop-core/src/lib.rs:467`, `crates/totaldrop-core/src/transfer.rs:613` `text_entry`).
 3. `ready` generates device keys, allocates a nameplate from rendezvous,
    generates the code on the device, and claims the mailbox
    (`crates/totaldrop-core/src/lib.rs:472-483`;
@@ -245,9 +245,9 @@ Step by step:
      ML-KEM-768 and four verification words
      (`crates/totaldrop-crypto/src/channel.rs:116` `session_keys`,
      `crates/totaldrop-crypto/src/channel.rs:131` `verification_indices`).
-   - `transfer::send_files` (`crates/totaldrop-core/src/transfer.rs:929`):
+   - `transfer::send_files` (`crates/totaldrop-core/src/transfer.rs:930`):
      manifest, 4 parallel streams
-     (`crates/totaldrop-core/src/transfer.rs:576`), chunks encrypted with
+     (`crates/totaldrop-core/src/transfer.rs:577`), chunks encrypted with
      STREAM (`crates/totaldrop-crypto/src/lib.rs:148` `EntryCipher`).
 5. Exit: `main` maps the result to an exit code
    (`crates/totaldrop-cli/src/main.rs:1056-1081`): 0 on success, 130 on
@@ -271,15 +271,15 @@ Step by step:
    using their own server).
 4. `transport::receiver_connection` (`crates/totaldrop-core/src/transport.rs:572`),
    `secure::handshake` (`crates/totaldrop-core/src/secure.rs:108`), `transfer::receive_offer`
-   (`crates/totaldrop-core/src/transfer.rs:1294`): the manifest is
+   (`crates/totaldrop-core/src/transfer.rs:1295`): the manifest is
    validated and nothing is written to disk.
 5. Once the user accepts, `accept_with` (`crates/totaldrop-cli/src/main.rs:840` → `crates/totaldrop-core/src/lib.rs:831`) →
-   `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:1892`).
-   Write path: `check_beneath` (`crates/totaldrop-core/src/transfer.rs:1474`),
-   `make_dir` which does not follow symlinks (`crates/totaldrop-core/src/transfer.rs:1491`),
-   and `place_no_clobber` which refuses to overwrite (`crates/totaldrop-core/src/transfer.rs:1442`).
-   For text, `accept_text` (`crates/totaldrop-core/src/transfer.rs:1748`);
-   for declining, `decline` (`crates/totaldrop-core/src/transfer.rs:1364`).
+   `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:2034`).
+   Write path: `check_beneath` (`crates/totaldrop-core/src/transfer.rs:1475`),
+   `make_dir` which does not follow symlinks (`crates/totaldrop-core/src/transfer.rs:1492`),
+   and `place_no_clobber` which refuses to overwrite (`crates/totaldrop-core/src/transfer.rs:1443`).
+   For text, `accept_text` (`crates/totaldrop-core/src/transfer.rs:1890`);
+   for declining, `decline` (`crates/totaldrop-core/src/transfer.rs:1365`).
 
 ### 2.3 The same flow in the apps
 
@@ -426,7 +426,7 @@ not counted.
 | `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LC_NUMERIC`, `LANG` | `totaldrop-l10n` (`crates/totaldrop-l10n/src/locale.rs:91-109`) | Interface language and number formatting (gettext order) |
 | `TOTALDROP_TEST_SERVER`, `TOTALDROP_TEST_SERVER_LIMITED`, `TOTALDROP_TEST_RELAY`, `TOTALDROP_TEST_RELAY_LIMITED` | End-to-end tests (`crates/totaldrop-cli/tests/end_to_end.rs:28`, `crates/totaldrop-cli/tests/end_to_end.rs:49`, `crates/totaldrop-cli/tests/end_to_end.rs:80`, `crates/totaldrop-cli/tests/end_to_end.rs:95`) | Runs tests against Workers (`wrangler dev`) instead of the Rust servers (`.github/workflows/server.yml:112-115`) |
 | `SESSION_BYTES`, `SESSION_TIME_MS` | Relay Worker vars (`server/relay-worker/src/pair-core.ts:188-196`) | Per-key byte limit and per-pair time limit; unset in production, CI passes low values to local `wrangler dev --var` (`.github/workflows/server.yml:98`) |
-| `TOTALDROP_REQUIRE_IPV6` | Core tests (`crates/totaldrop-core/src/transport.rs:1134`) | Fails the test instead of skipping on machines without IPv6 |
+| `TOTALDROP_REQUIRE_IPV6` | Core tests (`crates/totaldrop-core/src/transport.rs:1209`) | Fails the test instead of skipping on machines without IPv6 |
 | `CI` | Linux tests (`linux/src/instance.rs:644`, `linux/src/sleep.rs:203`) | Adjusts checks that require a desktop session in CI |
 | `ANDROID_UPLOAD_STORE_FILE`, `ANDROID_UPLOAD_PASSWORD`, `ANDROID_UPLOAD_ALIAS`, `TOTALDROP_REQUIRE_RELEASE_KEY` | Android build (`app/android/app/build.gradle.kts:22-61`) | Upload key from CI environment secrets only; with `REQUIRE` set, an unsigned build fails |
 | `CLOUDFLARE_API_TOKEN` | Deploy step only (`.github/workflows/deploy.yml:155`) | Guarded by the `cloudflare` environment approval |
