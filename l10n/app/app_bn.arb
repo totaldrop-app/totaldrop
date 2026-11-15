@@ -190,5 +190,11 @@
   "receiveScanQrHint": "প্রেরকের স্ক্রিনে থাকা QR কোডের দিকে ক্যামেরা ধরুন।",
   "receiveCameraDenied": "ক্যামেরার অনুমতি দেওয়া হয়নি। আপনি এখনও কোডটি টাইপ বা পেস্ট করতে পারেন।",
   "receiveCameraUnavailable": "এই ডিভাইসে কোনো ক্যামেরা পাওয়া যায়নি। বদলে কোডটি টাইপ বা পেস্ট করুন।",
-  "receiveWith": "TotalDrop দিয়ে গ্রহণ করুন"
+  "receiveWith": "TotalDrop দিয়ে গ্রহণ করুন",
+  "shareText": "লেখা শেয়ার করুন",
+  "openLink": "লিঙ্ক খুলুন",
+  "openLinkTitle": "এই লিঙ্কটি খুলবেন?",
+  "openLinkBody": "নিচের ঠিকানাটি আপনার ব্রাউজারে খুলবে।",
+  "openLinkConfirm": "খুলুন",
+  "openLinkFailed": "এই ডিভাইসের কোনো অ্যাপ লিঙ্কটি খুলতে পারেনি।"
 }

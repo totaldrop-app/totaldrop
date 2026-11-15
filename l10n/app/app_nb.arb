@@ -190,5 +190,11 @@
   "receiveScanQrHint": "Rett kameraet mot QR-koden på avsenderens skjerm.",
   "receiveCameraDenied": "Kameratilgang ble ikke tillatt. Du kan fortsatt skrive eller lime inn koden.",
   "receiveCameraUnavailable": "Ingen kamera er tilgjengelig på denne enheten. Skriv eller lim inn koden i stedet.",
-  "receiveWith": "Motta med TotalDrop"
+  "receiveWith": "Motta med TotalDrop",
+  "shareText": "Del tekst",
+  "openLink": "Åpne lenke",
+  "openLinkTitle": "Åpne denne lenken?",
+  "openLinkBody": "Adressen nedenfor åpnes i nettleseren din.",
+  "openLinkConfirm": "Åpne",
+  "openLinkFailed": "Ingen app på denne enheten kunne åpne lenken."
 }

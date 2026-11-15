@@ -190,5 +190,11 @@
   "receiveScanQrHint": "Hướng camera vào mã QR trên màn hình người gửi.",
   "receiveCameraDenied": "Chưa cho phép truy cập camera. Bạn vẫn có thể nhập hoặc dán mã.",
   "receiveCameraUnavailable": "Thiết bị này không có camera khả dụng. Hãy nhập hoặc dán mã thay thế.",
-  "receiveWith": "Nhận bằng TotalDrop"
+  "receiveWith": "Nhận bằng TotalDrop",
+  "shareText": "Chia sẻ văn bản",
+  "openLink": "Mở liên kết",
+  "openLinkTitle": "Mở liên kết này?",
+  "openLinkBody": "Địa chỉ bên dưới sẽ được mở trong trình duyệt của bạn.",
+  "openLinkConfirm": "Mở",
+  "openLinkFailed": "Không có ứng dụng nào trên thiết bị này mở được liên kết."
 }
