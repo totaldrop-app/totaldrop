@@ -105,6 +105,23 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        // Default IPv4 gateway for router port mapping (#406) and immediate
+        // network-change notifications (#32).
+        val network = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NETWORK_CHANNEL)
+        networkBridge?.stop()
+        val bridge = NetworkBridge(applicationContext) { event ->
+            network.invokeMethod(
+                "update",
+                mapOf("gateway" to event.gateway, "changed" to event.changed),
+            )
+        }
+        networkBridge = bridge
+        network.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "ready" -> result.success(mapOf("gateway" to bridge.start()))
+                else -> result.notImplemented()
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -231,6 +248,8 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         pendingQrScan = null
         launches.detach()
+        networkBridge?.stop()
+        networkBridge = null
         // Nothing would be left to end the job: end it, and its
         // notification, with the engine.
         TransferJob.onStop = null
@@ -286,6 +305,7 @@ class MainActivity : FlutterActivity() {
 
     private var askedForNotifications = false
     private var pendingQrScan: MethodChannel.Result? = null
+    private var networkBridge: NetworkBridge? = null
     private val launches = Launches()
     private val main = Handler(Looper.getMainLooper())
     private val copier by lazy { copierFor(this) }
@@ -310,6 +330,7 @@ class MainActivity : FlutterActivity() {
         const val BACKGROUND_CHANNEL = "app.totaldrop/background"
         const val STORAGE_CHANNEL = "app.totaldrop/storage"
         const val QR_SCAN_CHANNEL = "app.totaldrop/qr_scan"
+        const val NETWORK_CHANNEL = "app.totaldrop/network"
         // The launcher shortcuts (res/xml/shortcuts.xml).
         const val ACTION_SHORTCUT_SEND = Launches.ACTION_SHORTCUT_SEND
         const val ACTION_SHORTCUT_RECEIVE = Launches.ACTION_SHORTCUT_RECEIVE

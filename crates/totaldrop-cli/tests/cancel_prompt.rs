@@ -86,6 +86,7 @@ async fn sigint_at_the_prompt_declines_and_exits_within_two_seconds() {
                 stun: String::new(),
                 relay_only: false,
                 gateway: totaldrop_core::portmap::Gateway::Off,
+                network_change: None,
             },
         },
         vec![file],
