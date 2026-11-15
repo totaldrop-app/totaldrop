@@ -36,7 +36,11 @@ transfers), 0011 (Material 3 Expressive) and 0023 (QR camera scanner) in
   `ACCESS_NETWORK_STATE`; scanning QR codes on Receive adds optional `CAMERA`
   (`android:required="false"`, asked only inside `QrScanActivity`, decision
   0023); the app as a whole also needs `INTERNET`
-  (`app/android/app/src/main/AndroidManifest.xml`).
+  (`app/android/app/src/main/AndroidManifest.xml`). `NetworkBridge` uses
+  `ConnectivityManager.registerDefaultNetworkCallback` over
+  `ACCESS_NETWORK_STATE` to pass the active network's unicast IPv4 gateway
+  and network-change signal to `app/rust` (#406, #32; ignored in privacy
+  mode).
 - Material You colours (`dynamic_color`) and Material 3; Expressive parts only
   as the official `material_ui` package provides them; icon buttons in text
   fields and list rows wrapped with `KeepIconButtonVariant` (#259).
