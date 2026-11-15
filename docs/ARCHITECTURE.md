@@ -208,8 +208,8 @@ Step by step:
 3. `ready` generates device keys, allocates a nameplate from rendezvous,
    generates the code on the device, and claims the mailbox
    (`crates/totaldrop-core/src/lib.rs:472-483`;
-   `crates/totaldrop-core/src/rendezvous.rs:212` `allocate`, `crates/totaldrop-core/src/rendezvous.rs:241`
-   `Mailbox::claim`; `crates/totaldrop-proto/src/lib.rs:185`
+   `crates/totaldrop-core/src/rendezvous.rs:238` `allocate`, `crates/totaldrop-core/src/rendezvous.rs:275`
+   `Mailbox::claim`; `crates/totaldrop-proto/src/lib.rs:188`
    `TransferCode`).
 4. `run_with` (`crates/totaldrop-core/src/lib.rs:532`):
    - UDP socket (`crates/totaldrop-core/src/transport.rs:306`
@@ -332,7 +332,7 @@ into their own UI state: Qt properties on Linux
    `PairCore` (`server/relay-worker/src/pair-core.ts:160`).
 
 The Rust servers are the second implementation of the same protocol:
-`server/totaldrop-rendezvous/src/lib.rs:446` `serve`,
+`server/totaldrop-rendezvous/src/lib.rs:445` `serve`,
 `server/totaldrop-relay/src/lib.rs:348` `serve`.
 
 ## 3. Data model and state
@@ -341,9 +341,9 @@ The Rust servers are the second implementation of the same protocol:
 
 | Structure | Location | What it holds |
 | --- | --- | --- |
-| `TransferCode` | `crates/totaldrop-proto/src/lib.rs:185` | Nameplate + words; parsing and canonical form |
-| `limits` | `crates/totaldrop-proto/src/lib.rs:15-31` | 100,000 entries, 16 MiB manifest, depth 64, 1 MiB chunk |
-| `SafePath` | `crates/totaldrop-proto/src/lib.rs:68`, `crates/totaldrop-proto/src/lib.rs:103` `validate_path` | Validated relative path |
+| `TransferCode` | `crates/totaldrop-proto/src/lib.rs:188` | Nameplate + words; parsing and canonical form |
+| `limits` | `crates/totaldrop-proto/src/lib.rs:15-35` | 100,000 entries, 16 MiB manifest, depth 64, 1 MiB chunk, 10 s rendezvous I/O timeout |
+| `SafePath` | `crates/totaldrop-proto/src/lib.rs:71`, `crates/totaldrop-proto/src/lib.rs:106` `validate_path` | Validated relative path |
 | `ClientMessage` / `ServerMessage` | `crates/totaldrop-proto/src/wire.rs:86`, `crates/totaldrop-proto/src/wire.rs:200` | Rendezvous wire messages (CBOR) |
 | `Certificate`, `Hints` | `crates/totaldrop-proto/src/wire.rs:344`, `crates/totaldrop-proto/src/wire.rs:536` | Device certificate; addresses, endpoint key, relay URL |
 | `Manifest`, `Entry`, `Control`, `DataHeader` | `crates/totaldrop-proto/src/wire.rs:789`, `crates/totaldrop-proto/src/wire.rs:658`, `crates/totaldrop-proto/src/wire.rs:916`, `crates/totaldrop-proto/src/wire.rs:1230` | Offer, entries, control messages, data stream header |
@@ -406,7 +406,7 @@ not appear in `pair.ts`, `pair-core.ts`, or `totals.ts` (checked with grep).
 | Android | `SharedPreferencesWithCache`: `rendezvous_server`, `privacy_mode`, background-permission flags (`app/lib/data/settings_repository.dart:13-17`); stages `SendStage`, `ReceiveStage` (`app/lib/ui/send/send_view_model.dart:21`, `app/lib/ui/receive/receive_view_model.dart:27`) | Settings persistent, stage in memory |
 | Rendezvous Worker | The SQLite tables above; rate-limit counters in memory (`server/rendezvous-worker/src/limit.ts:114` `RateLimiter`) | Mailbox at most 60 min; counters drop when the object sleeps |
 | Relay Worker | WebSocket attachments + per-pair `"totals"` in DO KV + alarm | Pair window at most 6 hours, then `deleteAll()` |
-| Rust servers | In memory only: `HashMap` (`server/totaldrop-rendezvous/src/lib.rs:254-257`, `server/totaldrop-relay/src/lib.rs:159-171`) | Pair totals swept after 6 hours; dropped on process restart |
+| Rust servers | In memory only: `HashMap` (`server/totaldrop-rendezvous/src/lib.rs:253-256`, `server/totaldrop-relay/src/lib.rs:159-171`) | Pair totals swept after 6 hours; dropped on process restart |
 
 ## 4. Configuration
 
@@ -458,7 +458,7 @@ discovery address (both default to `127.0.0.1:4100`, one TCP and one UDP;
 `server/totaldrop-relay/src/main.rs:20-24`). Timeouts and limits come from
 the in-code defaults of `Config` (`Config::default()`,
 `server/totaldrop-rendezvous/src/main.rs:20`; structs at
-`server/totaldrop-rendezvous/src/lib.rs:47`,
+`server/totaldrop-rendezvous/src/lib.rs:48`,
 `server/totaldrop-relay/src/lib.rs:53`); no config file or environment
 variable is read.
 
@@ -640,4 +640,4 @@ document:
 | #425 | Fixed: the losing mapping in the race is also closed (`crates/totaldrop-core/src/portmap.rs:331`) | 2.1 (`own_hints`) |
 | #426 | Fixed: counting in `server/relay-worker/src/count.ts:36` `noteGiven` | 3.2 (`Pair`), 5.2 |
 | #427 | Fixed: folder is opened via URL (`linux/qml/ResultPanel.qml:135`) | — (interface) |
-| #428 | Fixed: STUN error loop (`crates/totaldrop-core/src/relay.rs:244` `collect_stun_replies`), Rust rendezvous token (`server/totaldrop-rendezvous/src/lib.rs:130` `token_matches`); open: `snow` | 2.1, 2.4, 7.5 |
+| #428 | Fixed: STUN error loop (`crates/totaldrop-core/src/relay.rs:244` `collect_stun_replies`), Rust rendezvous token (`server/totaldrop-rendezvous/src/lib.rs:129` `token_matches`); open: `snow` | 2.1, 2.4, 7.5 |
