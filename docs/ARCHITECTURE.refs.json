@@ -22,7 +22,10 @@
     "- run: cargo fmt -p totaldrop-linux -- --check",
     "run: linux/tests/qml/run.sh"
   ],
-  ".github/workflows/server.yml:112-115": [
+  ".github/workflows/server.yml:104": [
+    "--var SESSION_BYTES:2000 --var SESSION_TIME_MS:6000 >\"$RUNNER_TEMP/relay-limited.log\" 2>&1 &"
+  ],
+  ".github/workflows/server.yml:118-121": [
     "TOTALDROP_TEST_SERVER: ws://127.0.0.1:8787",
     "TOTALDROP_TEST_RELAY_LIMITED: ws://127.0.0.1:8790/v0/relay"
   ],
@@ -33,18 +36,15 @@
   ".github/workflows/server.yml:42": [
     "- run: npm run --if-present test"
   ],
-  ".github/workflows/server.yml:49-124": [
+  ".github/workflows/server.yml:55-130": [
     "end-to-end:",
     "done"
   ],
-  ".github/workflows/server.yml:87": [
+  ".github/workflows/server.yml:93": [
     "--var RATE_BURST:1000 >\"$RUNNER_TEMP/rendezvous.log\" 2>&1 &"
   ],
-  ".github/workflows/server.yml:91": [
+  ".github/workflows/server.yml:97": [
     "--var RATE_BURST:4 --var RATE_INTERVAL_MS:5000 >\"$RUNNER_TEMP/rendezvous-limited.log\" 2>&1 &"
-  ],
-  ".github/workflows/server.yml:98": [
-    "--var SESSION_BYTES:2000 --var SESSION_TIME_MS:6000 >\"$RUNNER_TEMP/relay-limited.log\" 2>&1 &"
   ],
   ".github/workflows/site.yml:27-51": [
     "run: node --check site/public/app.js && node --check site/public/lang.js && node --check site/public/msg.js && node --check site/functions/_middleware.js",
