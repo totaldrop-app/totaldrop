@@ -60,6 +60,9 @@ jobs:
         run: |
           python3 -m unittest discover -s tool -p 'test_*.py' -v
           python3 tool/check_gradle_verification.py
+      - name: Play upload tool tests
+        working-directory: .
+        run: node --test tools/test-play-upload.mjs
 
   build:
     name: Debug build (arm64)
