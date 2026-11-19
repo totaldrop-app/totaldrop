@@ -23,3 +23,7 @@ qrcode = { version = "0.15", default-features = false }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
+
+[lints.clippy]
+disallowed_macros = "allow"
+disallowed_methods = "allow"
