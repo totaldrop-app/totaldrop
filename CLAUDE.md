@@ -52,7 +52,7 @@ CI is the binding check; the commands below are the local counterparts of the sa
 - Android (`app/`): `flutter pub get --enforce-lockfile`, `flutter gen-l10n`, `flutter analyze`, `flutter test`; bridge crate `cargo test -p rust_lib_totaldrop --locked`.
 - Linux QML component tests (no Rust build needed): `linux/tests/qml/run.sh`.
 - Tamarin model: `formal/check.sh`, `formal/mutants.py` (`formal/README.md`).
-- Repository checks: `node tools/changelog.mjs check`, `tools/check-spdx.sh`, `tools/check-component-versions.sh`, `packaging/check-versions.sh`, `tools/check-advisory-ignores.sh`, `node tools/check-layers.mjs` (crate layers), `node tools/check-doc-refs.mjs` (`docs/ARCHITECTURE.md` line references; warns on moved lines, `--fix` updates them, `--strict` also fails on moved lines).
+- Repository checks: `node tools/changelog.mjs check`, `tools/check-spdx.sh`, `tools/check-component-versions.sh`, `packaging/check-versions.sh`, `tools/check-advisory-ignores.sh`, `node tools/check-test-patterns.mjs` (weak test patterns, #399), `node tools/check-layers.mjs` (crate layers), `node tools/check-doc-refs.mjs` (`docs/ARCHITECTURE.md` line references; warns on moved lines, `--fix` updates them, `--strict` also fails on moved lines).
 - All at once: `pre-commit run -c .pre-commit-config-extra.yaml --all-files` (skip unavailable tools with `SKIP=dart-format,flutter-analyze,worker-tsc`).
 
 ## Easy to forget in PRs
