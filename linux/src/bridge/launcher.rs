@@ -207,7 +207,7 @@ fn open_validated_web_url(raw: &str, open: impl FnOnce(&str) -> bool) -> bool {
 impl qobject::Launcher {
     fn start_args(&self) -> QStringList {
         let cwd = std::env::current_dir().unwrap_or_default();
-        list(Request::from_args(std::env::args_os().skip(1), &cwd).args())
+        list(Request::for_current_window(std::env::args_os().skip(1), &cwd).args())
     }
 
     fn open_web_url(&self, url: &QString) -> bool {
