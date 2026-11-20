@@ -34,17 +34,30 @@ and cannot reach each other directly. The relay server does two jobs:
   single-use keys (`/v0/relay/<key A>-<key B>`). There the server accepts
   only these two keys and carries packets only between them; nobody else
   can get in between.
+- On the WebSocket HTTP Upgrade itself, a device sends `X-TotalDrop-Auth`
+  carrying an Ed25519 signature over `"totaldrop relay v0 connect" ||
+  <pair>`, and then still answers the `TDR0` challenge with a fresh server
+  nonce ([#78](https://github.com/totaldrop-app/totaldrop/issues/78)). That
+  keeps an outsider who learns the pair name from holding waiting slots and
+  blocking the real peer with HTTP 409, while remaining proxy-safe (HTTP
+  proxies and Cloudflare Workers regenerate hop-by-hop `Sec-WebSocket-Key`).
+  Malformed or invalid headers are refused with HTTP 403 (before waking the
+  `Pair` object on Cloudflare), while valid headers bypass the per-pair
+  unsigned waiting limit and evict the oldest unsigned waiter if slots are
+  full. Older beta clients that omit the header remain accepted behind the
+  unsigned waiting limit.
 - The server keeps no record of addresses or traffic; the self-hosted relay
   writes nothing to disk, and the Cloudflare relay keeps only each pair's
   start time and per-key byte counts in its object storage until the pair's
   limit window ends.
 - Every relayed transfer is limited per pair and key across reconnects:
   both servers default to at most 32 GiB sent per key and 6 hours per pair in
-  code and accept `SESSION_BYTES` / `SESSION_TIME_MS` overrides; under
-  [ADR 0027](kararlar/0027-transfer-size-and-hosted-limits.md), the hosted
-  `relay.totaldrop.app` early-stage cap is **2 GiB and 2 hours** (activated
-  via those Worker variables once a client release carrying the upfront
-  pre-flight check ships). Direct peer-to-peer transfers are unlimited.
+  code and accept `SESSION_BYTES` / `SESSION_TIME_MS` overrides; when the pair
+  window expires, both signed-in peers are closed together (`session over`).
+  Under [ADR 0027](kararlar/0027-transfer-size-and-hosted-limits.md), the
+  hosted `relay.totaldrop.app` early-stage cap is **2 GiB and 2 hours**
+  (activated via those Worker variables once a client release carrying the
+  upfront pre-flight check ships). Direct peer-to-peer transfers are unlimited.
 - The receiver uses the relay server that the sender reported in `HINTS`.
   This address can only be `wss://`.
 
