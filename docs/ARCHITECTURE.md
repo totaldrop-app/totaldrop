@@ -610,8 +610,9 @@ Not measured at all (no coverage in CI):
 - **`linux/` and `app/rust`**: `cargo test` runs, but neither is included
   in llvm-cov (`.github/workflows/core.yml:20` `EXCLUDE`).
 - **Dart**: `flutter test` does not produce a coverage report.
-- **QML**: four component tests (`linux/tests/qml/tst_actioncard.qml`,
-  `tst_announce.qml`, `tst_mark.qml`, `tst_rtl.qml`).
+- **QML**: six component tests (`linux/tests/qml/tst_actioncard.qml`,
+  `tst_announce.qml`, `tst_mark.qml`, `tst_resultpanel.qml`, `tst_rtl.qml`,
+  `tst_settingspage.qml`).
 
 ## 6. History: hot spots
 
