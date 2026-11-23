@@ -144,11 +144,44 @@ fn session_matches(expected: Option<&str>, got: &str) -> bool {
     expected.is_some_and(|e| e == got)
 }
 
-fn parent_window_identifier(parent_xid: Option<u64>) -> Option<WindowIdentifier> {
-    parent_xid
-        .filter(|&xid| xid != 0)
-        .and_then(|xid| std::os::raw::c_ulong::try_from(xid).ok())
-        .map(WindowIdentifier::from_xid)
+/// Parent window reference passed to `BindShortcuts` / `ConfigureShortcuts`
+/// so the desktop's shortcut dialog opens above TotalDrop (#54, #631).
+pub enum ParentWindow {
+    /// X11 window ID (`x11:<XID>`).
+    X11(u64),
+    /// Wayland `zxdg_exporter_v2` exported handle (`wayland:<handle>`).
+    ///
+    /// `unexport` runs on [`Drop`] so the compositor handle stays exported for
+    /// the duration of the portal request and is always cleaned up afterwards.
+    Wayland {
+        /// Validated handle string returned by `zxdg_exported_v2.handle`.
+        handle: String,
+        /// Cleanup callback that destroys the `zxdg_exported_v2` object on the
+        /// Qt GUI thread once the handle is no longer needed.
+        unexport: Option<Box<dyn FnOnce() + Send>>,
+    },
+}
+
+impl Drop for ParentWindow {
+    fn drop(&mut self) {
+        if let Self::Wayland { unexport, .. } = self
+            && let Some(cleanup) = unexport.take()
+        {
+            cleanup();
+        }
+    }
+}
+
+fn parent_window_identifier(parent: Option<&ParentWindow>) -> Option<WindowIdentifier> {
+    match parent? {
+        ParentWindow::X11(xid) => (*xid != 0)
+            .then_some(*xid)
+            .and_then(|id| std::os::raw::c_ulong::try_from(id).ok())
+            .map(WindowIdentifier::from_xid),
+        ParentWindow::Wayland { handle, .. } => {
+            valid_token(handle).map(WindowIdentifier::from_xdg_foreign_exported)
+        }
+    }
 }
 
 /// Decides whether Settings should show the interactive portal button
@@ -184,9 +217,9 @@ pub struct Configure {
     pub description: String,
     /// Optional activation token for focusing the desktop's shortcut dialog.
     pub token: Option<String>,
-    /// Optional X11 window ID for parenting portal dialogs on X11 (#54;
-    /// Wayland xdg-foreign parenting is tracked in #631).
-    pub parent_xid: Option<u64>,
+    /// Optional parent window handle (`x11:<XID>` or Wayland `xdg-foreign-v2`
+    /// handle) for stacking portal dialogs above TotalDrop (#54, #631).
+    pub parent: Option<ParentWindow>,
 }
 
 struct HandleInner {
@@ -210,8 +243,14 @@ pub struct Handle {
 
 impl Handle {
     /// Asks the portal task to bind or configure `send-clipboard`. Ignored if
-    /// no portal task is running or a configuration dialog is already open.
-    pub fn configure(&self, description: String, token: Option<String>, parent_xid: Option<u64>) {
+    /// no portal task is running or a configuration dialog is already open; any
+    /// exported Wayland parent handle is dropped and unexported immediately.
+    pub fn configure(
+        &self,
+        description: String,
+        token: Option<String>,
+        parent: Option<ParentWindow>,
+    ) {
         let Some(inner) = &self.inner else {
             return;
         };
@@ -224,7 +263,7 @@ impl Handle {
                 .try_send(Configure {
                     description,
                     token,
-                    parent_xid,
+                    parent,
                 })
                 .is_err()
         {
@@ -259,7 +298,9 @@ pub fn start(callbacks: Callbacks) -> Handle {
             || desktop_mentions_hyprland(std::env::var_os("XDG_CURRENT_DESKTOP").as_deref());
         run_on(conn, register_host, hyprland, callbacks, rx, configuring).await;
     });
-    Handle { inner: Some(inner) }
+    Handle {
+        inner: Some(inner),
+    }
 }
 
 struct PortalSetup {
@@ -427,12 +468,15 @@ async fn open_configure_dialog(
     session: &Session<GlobalShortcuts>,
     parent: Option<&WindowIdentifier>,
     token: Option<&str>,
-) {
+) -> bool {
     let mut opts = ConfigureShortcutsOptions::default();
-    if let Some(tok) = token {
+    if let Some(tok) = token.and_then(valid_token) {
         opts = opts.set_activation_token(ActivationToken::from(tok));
     }
-    let _ = portal.configure_shortcuts(session, parent, opts).await;
+    portal
+        .configure_shortcuts(session, parent, opts)
+        .await
+        .is_ok()
 }
 
 async fn refresh_from_list(
@@ -482,13 +526,18 @@ async fn run_session(
     let mut bind_attempted = false;
     let mut trigger = setup.trigger;
     let mut is_supported = supported(portal.version(), hyprland, &trigger, true);
+    // `ConfigureShortcuts` is a non-blocking D-Bus call that returns before the
+    // desktop's shortcut dialog finishes importing the Wayland xdg-foreign
+    // handle; retain the active handle until the next configure call or session
+    // end so the dialog stays parented above TotalDrop (#631).
+    let mut active_configure_parent: Option<ParentWindow> = None;
 
     emit_state(callbacks, last_state, is_supported, trigger.clone());
 
     loop {
-        if let Some(req) = pending_configure.take() {
+        if let Some(mut req) = pending_configure.take() {
             let _guard = ResetConfiguring(configuring);
-            let parent = parent_window_identifier(req.parent_xid);
+            let parent = parent_window_identifier(req.parent.as_ref());
             if !bound && !(portal.version() < 2 && bind_attempted) {
                 bind_attempted = true;
                 let item = NewShortcut::new(SEND_CLIPBOARD_ID, req.description);
@@ -524,13 +573,19 @@ async fn run_session(
                         if next_trigger.is_empty() && portal.version() >= 2 {
                             // Portal v2 (e.g. KDE Plasma) binds silently and configures
                             // keys in ConfigureShortcuts.
-                            open_configure_dialog(
+                            if open_configure_dialog(
                                 &portal,
                                 &session,
                                 parent.as_ref(),
                                 req.token.as_deref(),
                             )
-                            .await;
+                            .await
+                            {
+                                let _previous = match (parent.is_some(), req.parent.take()) {
+                                    (true, Some(kept)) => active_configure_parent.replace(kept),
+                                    _ => active_configure_parent.take(),
+                                };
+                            }
                             if let Some(Some(refreshed)) =
                                 refresh_from_list(&portal, &session, setup_timeout).await
                             {
@@ -557,8 +612,14 @@ async fn run_session(
                     None => {}
                 }
             } else if portal.version() >= 2 {
-                open_configure_dialog(&portal, &session, parent.as_ref(), req.token.as_deref())
-                    .await;
+                if open_configure_dialog(&portal, &session, parent.as_ref(), req.token.as_deref())
+                    .await
+                {
+                    let _previous = match (parent.is_some(), req.parent.take()) {
+                        (true, Some(kept)) => active_configure_parent.replace(kept),
+                        _ => active_configure_parent.take(),
+                    };
+                }
                 if let Some(found) = refresh_from_list(&portal, &session, setup_timeout).await {
                     bound = found.is_some();
                     let refreshed = found.unwrap_or_default();
@@ -851,7 +912,6 @@ async fn run_on_with_timeouts(
                         pending_configure = Some(req);
                     } else {
                         configuring.store(false, Ordering::Release);
-                        emit_state(&callbacks, &mut last_state, false, String::new());
                     }
                 }
                 () = tokio::time::sleep_until(retry_at) => {
@@ -1105,6 +1165,7 @@ mod tests {
         configure_calls: usize,
         last_bind_parent: String,
         last_configure_parent: String,
+        last_configure_token: Option<String>,
         fail_list_shortcuts: bool,
         list_shortcuts_delay: Option<Duration>,
         bind_outcome: MockBindOutcome,
@@ -1363,13 +1424,17 @@ mod tests {
             #[zbus(header)] hdr: zbus::message::Header<'_>,
             session_handle: OwnedObjectPath,
             parent_window: String,
-            _options: HashMap<String, zbus::OwnedVariant>,
+            options: HashMap<String, zbus::OwnedVariant>,
         ) {
             let sender = hdr.sender().unwrap().as_str().to_owned();
             let updated = {
                 let mut st = self.state.lock().unwrap();
                 st.configure_calls += 1;
                 st.last_configure_parent = parent_window;
+                st.last_configure_token = options
+                    .get("activation_token")
+                    .and_then(|v| v.downcast_ref::<&str>().ok())
+                    .map(ToOwned::to_owned);
                 let trig = st.bound_trigger_on_configure.clone();
                 for (_, t) in &mut st.shortcuts {
                     *t = trig.clone();
@@ -1514,7 +1579,7 @@ mod tests {
         handle.configure(
             "Send clipboard".to_owned(),
             Some("tok_cfg".to_owned()),
-            Some(0x2a),
+            Some(ParentWindow::X11(0x2a)),
         );
         let mut last = initial;
         while last.1.is_empty() {
@@ -1530,6 +1595,7 @@ mod tests {
             assert_eq!(st.configure_calls, 1);
             assert_eq!(st.last_bind_parent, "x11:2a");
             assert_eq!(st.last_configure_parent, "x11:2a");
+            assert_eq!(st.last_configure_token.as_deref(), Some("tok_cfg"));
         }
 
         // 3. Unrelated shortcut IDs are ignored; `send-clipboard` fires `activated`
@@ -2058,9 +2124,9 @@ mod tests {
             );
         }
         assert!(parent_window_identifier(None).is_none());
-        assert!(parent_window_identifier(Some(0)).is_none());
+        assert!(parent_window_identifier(Some(&ParentWindow::X11(0))).is_none());
         assert_eq!(
-            parent_window_identifier(Some(0x2a)).map(|w| w.to_string()),
+            parent_window_identifier(Some(&ParentWindow::X11(0x2a))).map(|w| w.to_string()),
             Some("x11:2a".to_owned())
         );
     }
@@ -2533,7 +2599,7 @@ mod tests {
         handle.configure(
             "Send clipboard".to_owned(),
             Some("tok_replayed".to_owned()),
-            Some(0x2a),
+            Some(ParentWindow::X11(0x2a)),
         );
         handle.configure("Send clipboard".to_owned(), None, None);
         state.lock().unwrap().fail_list_shortcuts = false;
@@ -2713,6 +2779,389 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(2), task)
             .await
             .unwrap()
+            .unwrap();
+    }
+
+    #[test]
+    fn parent_window_identifier_formats_x11_and_validates_wayland_handles() {
+        assert!(parent_window_identifier(None).is_none());
+        assert!(parent_window_identifier(Some(&ParentWindow::X11(0))).is_none());
+        assert_eq!(
+            parent_window_identifier(Some(&ParentWindow::X11(0x2a)))
+                .unwrap()
+                .to_string(),
+            "x11:2a"
+        );
+
+        let wl_ok = ParentWindow::Wayland {
+            handle: "xdg-foreign-abc_123".to_owned(),
+            unexport: None,
+        };
+        assert_eq!(
+            parent_window_identifier(Some(&wl_ok)).unwrap().to_string(),
+            "wayland:xdg-foreign-abc_123"
+        );
+
+        for bad in [
+            "",
+            "has space",
+            "line\nbreak",
+            "ctrl\u{001B}[31m",
+            "bidi\u{202E}rtl",
+            &"a".repeat(1025),
+        ] {
+            let wl_bad = ParentWindow::Wayland {
+                handle: bad.to_owned(),
+                unexport: None,
+            };
+            assert!(
+                parent_window_identifier(Some(&wl_bad)).is_none(),
+                "{bad:?} should be rejected"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn portal_v2_wayland_parent_and_fresh_token_retain_until_replaced_or_closed() {
+        let Some(bus) = PrivateBus::start() else {
+            skip_without_dbus("dbus-daemon unavailable");
+            return;
+        };
+        let server = bus.connect().await;
+        let state = Arc::new(Mutex::new(MockState {
+            bound_trigger_on_configure: "Meta+Shift+V".to_owned(),
+            ..Default::default()
+        }));
+        server
+            .object_server()
+            .at(
+                "/org/freedesktop/portal/desktop",
+                MockPortal {
+                    conn: server.clone(),
+                    version: 2,
+                    state: Arc::clone(&state),
+                },
+            )
+            .await
+            .unwrap();
+        server
+            .request_name("org.freedesktop.portal.Desktop")
+            .await
+            .unwrap();
+
+        let client = bus.connect().await;
+        let (state_tx, mut state_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (cmd_tx, cmd_rx) = tokio::sync::mpsc::channel(1);
+        let configuring = Arc::new(AtomicBool::new(false));
+        let handle = Handle {
+            inner: Some(Arc::new(HandleInner {
+                tx: cmd_tx,
+                configuring: Arc::clone(&configuring),
+            })),
+        };
+
+        let task = tokio::spawn(run_on(
+            client,
+            false,
+            false,
+            Callbacks {
+                state: Box::new(move |sup, trig| {
+                    let _ = state_tx.send((sup, trig));
+                }),
+                activated: Box::new(|_| {}),
+            },
+            cmd_rx,
+            configuring,
+        ));
+
+        let initial = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(initial, (true, String::new()));
+
+        // First configure: BindShortcuts + ConfigureShortcuts receive the
+        // exported Wayland handle and fresh activation token; handle stays
+        // exported after non-blocking ConfigureShortcuts returns.
+        let unexported_1 = Arc::new(AtomicBool::new(false));
+        let flag_1 = Arc::clone(&unexported_1);
+        handle.configure(
+            "Send clipboard".to_owned(),
+            Some("fresh-xdg-act-1".to_owned()),
+            Some(ParentWindow::Wayland {
+                handle: "wl-handle-001".to_owned(),
+                unexport: Some(Box::new(move || {
+                    flag_1.store(true, Ordering::Release);
+                })),
+            }),
+        );
+
+        let mut last = initial;
+        while last.1.is_empty() {
+            last = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
+                .await
+                .unwrap()
+                .unwrap();
+        }
+        assert_eq!(last, (true, "Meta+Shift+V".to_owned()));
+        {
+            let st = state.lock().unwrap();
+            assert_eq!(st.bind_calls, 1);
+            assert_eq!(st.configure_calls, 1);
+            assert_eq!(st.last_bind_parent, "wayland:wl-handle-001");
+            assert_eq!(st.last_configure_parent, "wayland:wl-handle-001");
+            assert_eq!(st.last_configure_token.as_deref(), Some("fresh-xdg-act-1"));
+        }
+        assert!(
+            !unexported_1.load(Ordering::Acquire),
+            "handle must remain exported while non-blocking ConfigureShortcuts dialog is open"
+        );
+
+        // Second configure: replaces first exported handle (unexporting it)
+        // and passes the new Wayland handle + fresh activation token.
+        state.lock().unwrap().bound_trigger_on_configure = "Ctrl+Alt+V".to_owned();
+        let unexported_2 = Arc::new(AtomicBool::new(false));
+        let flag_2 = Arc::clone(&unexported_2);
+        handle.configure(
+            "Send clipboard".to_owned(),
+            Some("fresh-xdg-act-2".to_owned()),
+            Some(ParentWindow::Wayland {
+                handle: "wl-handle-002".to_owned(),
+                unexport: Some(Box::new(move || {
+                    flag_2.store(true, Ordering::Release);
+                })),
+            }),
+        );
+        let updated = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(updated, (true, "Ctrl+Alt+V".to_owned()));
+        {
+            let st = state.lock().unwrap();
+            assert_eq!(st.configure_calls, 2);
+            assert_eq!(st.last_configure_parent, "wayland:wl-handle-002");
+            assert_eq!(st.last_configure_token.as_deref(), Some("fresh-xdg-act-2"));
+        }
+        assert!(
+            unexported_1.load(Ordering::Acquire),
+            "first Wayland handle must be unexported when replaced by a newer ConfigureShortcuts"
+        );
+        assert!(
+            !unexported_2.load(Ordering::Acquire),
+            "second Wayland handle must stay exported while active"
+        );
+
+        // Dropping the window handle stops the session and unexports the active handle.
+        drop(handle);
+        tokio::time::timeout(Duration::from_secs(2), task)
+            .await
+            .expect("portal task must exit when Handle drops")
+            .unwrap();
+        assert!(
+            unexported_2.load(Ordering::Acquire),
+            "active Wayland handle must be unexported when the session ends"
+        );
+    }
+
+    #[tokio::test]
+    async fn portal_v1_wayland_parent_unexports_after_bind_and_when_dropped() {
+        let Some(bus) = PrivateBus::start() else {
+            skip_without_dbus("dbus-daemon unavailable");
+            return;
+        };
+        let server = bus.connect().await;
+        let state = Arc::new(Mutex::new(MockState {
+            bind_outcome: MockBindOutcome::BindTrigger("Super+Shift+V".to_owned()),
+            ..Default::default()
+        }));
+        server
+            .object_server()
+            .at(
+                "/org/freedesktop/portal/desktop",
+                MockPortal {
+                    conn: server.clone(),
+                    version: 1,
+                    state: Arc::clone(&state),
+                },
+            )
+            .await
+            .unwrap();
+        server
+            .request_name("org.freedesktop.portal.Desktop")
+            .await
+            .unwrap();
+
+        let client = bus.connect().await;
+        let (state_tx, mut state_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (cmd_tx, cmd_rx) = tokio::sync::mpsc::channel(1);
+        let configuring = Arc::new(AtomicBool::new(false));
+        let handle = Handle {
+            inner: Some(Arc::new(HandleInner {
+                tx: cmd_tx,
+                configuring: Arc::clone(&configuring),
+            })),
+        };
+
+        let task = tokio::spawn(run_on(
+            client,
+            false,
+            false,
+            Callbacks {
+                state: Box::new(move |sup, trig| {
+                    let _ = state_tx.send((sup, trig));
+                }),
+                activated: Box::new(|_| {}),
+            },
+            cmd_rx,
+            configuring,
+        ));
+
+        let initial = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(initial, (true, String::new()));
+
+        let unexported = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&unexported);
+        handle.configure(
+            "Send clipboard".to_owned(),
+            None,
+            Some(ParentWindow::Wayland {
+                handle: "wl-v1-handle".to_owned(),
+                unexport: Some(Box::new(move || {
+                    flag.store(true, Ordering::Release);
+                })),
+            }),
+        );
+        let bound = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(bound, (true, "Super+Shift+V".to_owned()));
+        assert_eq!(
+            state.lock().unwrap().last_bind_parent,
+            "wayland:wl-v1-handle"
+        );
+        assert!(
+            unexported.load(Ordering::Acquire),
+            "BindShortcuts waits for Request::Response, so handle unexports right after bind"
+        );
+
+        // An inactive Handle (no portal task) drops and unexports immediately.
+        let idle = Handle::default();
+        let dropped_unexported = Arc::new(AtomicBool::new(false));
+        let dropped_flag = Arc::clone(&dropped_unexported);
+        idle.configure(
+            "Send clipboard".to_owned(),
+            None,
+            Some(ParentWindow::Wayland {
+                handle: "wl-dropped".to_owned(),
+                unexport: Some(Box::new(move || {
+                    dropped_flag.store(true, Ordering::Release);
+                })),
+            }),
+        );
+        assert!(dropped_unexported.load(Ordering::Acquire));
+
+        drop(handle);
+        let _ = tokio::time::timeout(Duration::from_secs(2), task).await;
+    }
+
+    #[tokio::test]
+    async fn portal_v2_strips_malformed_wayland_handle_and_activation_token() {
+        let Some(bus) = PrivateBus::start() else {
+            skip_without_dbus("dbus-daemon unavailable");
+            return;
+        };
+        let server = bus.connect().await;
+        let state = Arc::new(Mutex::new(MockState {
+            shortcuts: vec![(SEND_CLIPBOARD_ID.to_owned(), "Alt+V".to_owned())],
+            bound_trigger_on_configure: "Alt+Shift+V".to_owned(),
+            ..Default::default()
+        }));
+        server
+            .object_server()
+            .at(
+                "/org/freedesktop/portal/desktop",
+                MockPortal {
+                    conn: server.clone(),
+                    version: 2,
+                    state: Arc::clone(&state),
+                },
+            )
+            .await
+            .unwrap();
+        server
+            .request_name("org.freedesktop.portal.Desktop")
+            .await
+            .unwrap();
+
+        let client = bus.connect().await;
+        let (state_tx, mut state_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (cmd_tx, cmd_rx) = tokio::sync::mpsc::channel(1);
+        let configuring = Arc::new(AtomicBool::new(false));
+        let handle = Handle {
+            inner: Some(Arc::new(HandleInner {
+                tx: cmd_tx,
+                configuring: Arc::clone(&configuring),
+            })),
+        };
+
+        let task = tokio::spawn(run_on(
+            client,
+            false,
+            false,
+            Callbacks {
+                state: Box::new(move |sup, trig| {
+                    let _ = state_tx.send((sup, trig));
+                }),
+                activated: Box::new(|_| {}),
+            },
+            cmd_rx,
+            configuring,
+        ));
+
+        let initial = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(initial, (true, "Alt+V".to_owned()));
+
+        let unexported = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&unexported);
+        handle.configure(
+            "Send clipboard".to_owned(),
+            Some("bad token\nwith newline".to_owned()),
+            Some(ParentWindow::Wayland {
+                handle: "bad handle\u{202E}".to_owned(),
+                unexport: Some(Box::new(move || {
+                    flag.store(true, Ordering::Release);
+                })),
+            }),
+        );
+        let updated = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(updated, (true, "Alt+Shift+V".to_owned()));
+        {
+            let st = state.lock().unwrap();
+            assert_eq!(st.configure_calls, 1);
+            assert_eq!(st.last_configure_parent, "");
+            assert_eq!(st.last_configure_token, None);
+        }
+
+        assert!(
+            unexported.load(Ordering::Acquire),
+            "malformed Wayland handle must be unexported immediately rather than retained"
+        );
+
+        drop(handle);
+        tokio::time::timeout(Duration::from_secs(2), task)
+            .await
+            .expect("portal task must exit when Handle drops")
             .unwrap();
     }
 }
