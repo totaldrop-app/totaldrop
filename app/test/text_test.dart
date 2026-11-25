@@ -30,6 +30,9 @@ class _Rust implements RustLibApi {
   String? crateApiL10NSingleWebUrl({required String text}) => switch (text) {
     'https://totaldrop.app/docs' => 'https://totaldrop.app/docs',
     'https://münchen.de/rathaus' => 'https://xn--mnchen-3ya.de/rathaus',
+    'https://evil.example/totaldrop.app/download?next=1#frag' =>
+      'https://evil.example/totaldrop.app/download?next=1#frag',
+    'http://[::1]:8080/local?a=1' => 'http://[::1]:8080/local?a=1',
     _ => null,
   };
 
@@ -280,10 +283,16 @@ void main() {
         outer.position.jumpTo(outer.position.maxScrollExtent);
         await tester.pump();
 
+        expect(
+          find.text(
+            'Only the beginning of the text is shown. Copy text copies all of it.',
+          ),
+          findsOneWidget,
+        );
         expect(find.text('Copy text'), findsOneWidget);
         expect(find.text('Share text'), findsNothing);
 
-        // A normal-sized text handles PlatformException from the share sheet cleanly.
+        // A normal-sized text surfaces a snackbar on share PlatformException.
         final repo2 = FakeRepository();
         final vm2 = ReceiveViewModel(repository: repo2)..setInput('7-a-b');
         final connected2 = vm2.connect();
@@ -304,7 +313,9 @@ void main() {
         await tester.pump();
         await tester.tap(find.text('Share text'));
         await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
         expect(tester.takeException(), isNull);
+        expect(find.text('Something went wrong.'), findsOneWidget);
       },
     );
 
@@ -313,10 +324,13 @@ void main() {
       (tester) async {
         final opened = <String>[];
         var browserAvailable = true;
+        Object? channelError;
         const channel = MethodChannel('app.totaldrop/open_url');
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockMethodCallHandler(channel, (call) async {
               expect(call.method, 'open');
+              final error = channelError;
+              if (error != null) throw error;
               opened.add(call.arguments as String);
               return browserAvailable;
             });
@@ -346,10 +360,21 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
 
-        // Full normalized Punycode URL is shown before any external launch.
+        // Full normalized Punycode URL and emphasised host are shown before any external launch.
         expect(opened, isEmpty);
         expect(find.text('Open this link?'), findsOneWidget);
-        expect(find.text('https://xn--mnchen-3ya.de/rathaus'), findsOneWidget);
+        expect(
+          tester
+              .widget<SelectableText>(find.byKey(const Key('open_link_host')))
+              .data,
+          'xn--mnchen-3ya.de',
+        );
+        expect(
+          tester
+              .widget<SelectableText>(find.byKey(const Key('open_link_url')))
+              .data,
+          'https://xn--mnchen-3ya.de/rathaus',
+        );
 
         // Cancel leaves the browser closed.
         await tester.tap(find.text('Cancel'));
@@ -378,6 +403,81 @@ void main() {
           find.text('No app on this device could open the link.'),
           findsOneWidget,
         );
+        await tester.pump(const Duration(seconds: 5));
+
+        // PlatformException and MissingPluginException are caught and show openLinkFailed.
+        for (final error in <Object>[
+          PlatformException(code: 'FAILED'),
+          MissingPluginException('missing'),
+        ]) {
+          channelError = error;
+          await tester.tap(find.text('Open link'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.tap(find.text('Open'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(tester.takeException(), isNull);
+          expect(
+            find.text('No app on this device could open the link.'),
+            findsOneWidget,
+          );
+          await tester.pump(const Duration(seconds: 5));
+        }
+      },
+    );
+
+    testWidgets(
+      'open-link dialog highlights deceptive and IPv6+port hosts on their own line',
+      (tester) async {
+        for (final (rawUrl, expectedHost, expectedUrl) in [
+          (
+            'https://evil.example/totaldrop.app/download?next=1#frag',
+            'evil.example',
+            'https://evil.example/totaldrop.app/download?next=1#frag',
+          ),
+          (
+            'http://[::1]:8080/local?a=1',
+            '[::1]:8080',
+            'http://[::1]:8080/local?a=1',
+          ),
+        ]) {
+          final repo = FakeRepository();
+          final vm = ReceiveViewModel(repository: repo)..setInput('7-a-b');
+          final connected = vm.connect();
+          repo.connected.complete(FakeOffer(isText: true));
+          await connected;
+          await vm.accept();
+          repo.events.add(finished(text: rawUrl));
+          await tester.pump();
+
+          await tester.pumpWidget(_receiveApp(vm));
+          await tester.pump();
+          await Scrollable.ensureVisible(
+            tester.element(find.text('Open link')),
+          );
+          await tester.pump();
+          await tester.tap(find.text('Open link'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 300));
+
+          expect(
+            tester
+                .widget<SelectableText>(find.byKey(const Key('open_link_host')))
+                .data,
+            expectedHost,
+          );
+          expect(
+            tester
+                .widget<SelectableText>(find.byKey(const Key('open_link_url')))
+                .data,
+            expectedUrl,
+          );
+
+          await tester.tap(find.text('Cancel'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 300));
+        }
       },
     );
   });
