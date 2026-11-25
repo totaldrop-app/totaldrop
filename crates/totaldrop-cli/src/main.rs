@@ -281,6 +281,7 @@ fn server(cli: Option<String>) -> String {
 }
 
 fn gateway() -> totaldrop_core::portmap::Gateway {
+    #[cfg(debug_assertions)]
     if let Ok(val) = std::env::var("TOTALDROP_TEST_GATEWAY") {
         if val.is_empty() {
             return totaldrop_core::portmap::Gateway::Off;
@@ -427,7 +428,8 @@ impl SignalStop {
     /// Register the signal handlers on `runtime` before any transfer starts,
     /// so no signal slips past. Ctrl-C tells the person how to exit at once
     /// with a second Ctrl-C; `SIGTERM` and `SIGHUP` stop quietly because a
-    /// closing terminal or session may send both together.
+    /// closing terminal or session may send both together. On Linux, an
+    /// inherited ignored `SIGHUP` (such as under `nohup`) is left ignored.
     fn install(&self, runtime: &tokio::runtime::Runtime, s: &Arc<Strings>) -> Stop {
         let (handle, code, s) = (self.stop.clone(), Arc::clone(&self.code), Arc::clone(s));
         let _enter = runtime.enter();
@@ -437,7 +439,11 @@ impl SignalStop {
             (
                 signal(SignalKind::interrupt()).ok(),
                 signal(SignalKind::terminate()).ok(),
-                signal(SignalKind::hangup()).ok(),
+                if sighup_ignored() {
+                    None
+                } else {
+                    signal(SignalKind::hangup()).ok()
+                },
             )
         };
         runtime.spawn(async move {
@@ -1130,6 +1136,32 @@ impl From<std::io::Error> for Failure {
     }
 }
 
+/// On Linux, checks `/proc/self/status` `SigIgn` bit 0 (`SIGHUP`, signal 1)
+/// without `unsafe` so a process launched under `nohup` (or `trap '' HUP`)
+/// keeps ignoring `SIGHUP` instead of installing a handler (#527).
+#[cfg(unix)]
+fn sighup_ignored() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        std::fs::read_to_string("/proc/self/status")
+            .ok()
+            .is_some_and(|s| proc_status_ignores_sighup(&s))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn proc_status_ignores_sighup(status: &str) -> bool {
+    status.lines().any(|line| {
+        line.strip_prefix("SigIgn:")
+            .and_then(|hex| u64::from_str_radix(hex.trim(), 16).ok())
+            .is_some_and(|mask| (mask & 1) != 0)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -1138,8 +1170,9 @@ mod tests {
 
     use super::{
         ARG_HELP, COMMAND_HELP, Cli, What, ask, connecting_line, destination_error_line,
-        detail_line, error_key, folder_not_kept_line, help, now_unix_secs, paths, resolve_relay,
-        run_then_release, save_prompt, shown_text, what_to_send,
+        detail_line, error_key, folder_not_kept_line, help, now_unix_secs, paths,
+        proc_status_ignores_sighup, resolve_relay, run_then_release, save_prompt, shown_text,
+        what_to_send,
     };
     use clap::FromArgMatches as _;
     use totaldrop_core::relay_directory::{DirectorySigningKey, sign_relay_directory};
@@ -1217,14 +1250,23 @@ mod tests {
         struct Held {
             dropped: Arc<AtomicBool>,
             released: Arc<AtomicBool>,
+            release_entered: Option<tokio::sync::oneshot::Receiver<()>>,
+            cleanup_done: Option<tokio::sync::oneshot::Sender<()>>,
         }
         impl Drop for Held {
             fn drop(&mut self) {
                 self.dropped.store(true, Ordering::SeqCst);
                 let released = Arc::clone(&self.released);
+                let release_entered = self.release_entered.take();
+                let cleanup_done = self.cleanup_done.take();
                 tokio::spawn(async move {
-                    tokio::time::sleep(Duration::from_millis(20)).await;
+                    if let Some(rx) = release_entered {
+                        let _ = rx.await;
+                    }
                     released.store(true, Ordering::SeqCst);
+                    if let Some(tx) = cleanup_done {
+                        let _ = tx.send(());
+                    }
                 });
             }
         }
@@ -1239,15 +1281,15 @@ mod tests {
             Arc::new(AtomicBool::new(false)),
             Arc::new(AtomicBool::new(false)),
         );
+        let (release_entered_tx, release_entered_rx) = tokio::sync::oneshot::channel();
+        let (cleanup_done_tx, cleanup_done_rx) = tokio::sync::oneshot::channel();
         let held = Held {
             dropped: Arc::clone(&dropped),
             released: Arc::clone(&released),
+            release_entered: Some(release_entered_rx),
+            cleanup_done: Some(cleanup_done_tx),
         };
-        let (d, r, seen) = (
-            Arc::clone(&dropped),
-            Arc::clone(&released),
-            Arc::clone(&dropped_before_release),
-        );
+        let (d, seen) = (Arc::clone(&dropped), Arc::clone(&dropped_before_release));
         stop.stop();
         let started = Instant::now();
         let ran = run_then_release(
@@ -1260,12 +1302,8 @@ mod tests {
             },
             async move {
                 seen.store(d.load(Ordering::SeqCst), Ordering::SeqCst);
-                let _ = tokio::time::timeout(Duration::from_secs(2), async {
-                    while !r.load(Ordering::SeqCst) {
-                        tokio::time::sleep(Duration::from_millis(5)).await;
-                    }
-                })
-                .await;
+                let _ = release_entered_tx.send(());
+                let _ = tokio::time::timeout(Duration::from_secs(2), cleanup_done_rx).await;
             },
         );
         assert!(matches!(ran, Ok(None)));
@@ -2027,5 +2065,19 @@ mod tests {
                 assert_eq!(reveal_text(&rendered), rendered, "{tag} {sub}");
             }
         }
+    }
+
+    #[test]
+    fn proc_status_detects_ignored_sighup() {
+        assert!(proc_status_ignores_sighup(
+            "Name:\ttotaldrop\nSigIgn:\t0000000000000001\n"
+        ));
+        assert!(proc_status_ignores_sighup("SigIgn:\t0000000000001003\n"));
+        assert!(!proc_status_ignores_sighup(
+            "Name:\ttotaldrop\nSigIgn:\t0000000000000000\n"
+        ));
+        assert!(!proc_status_ignores_sighup("SigIgn:\t0000000000000002\n"));
+        assert!(!proc_status_ignores_sighup("SigIgn:\tnot-hex\n"));
+        assert!(!proc_status_ignores_sighup(""));
     }
 }
