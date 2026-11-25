@@ -804,6 +804,11 @@ class _TextDone extends StatelessWidget {
   Future<void> _confirmAndOpenLink(BuildContext context, String url) async {
     final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final parsed = Uri.tryParse(url);
+    final hostDisplay = (parsed != null && parsed.host.isNotEmpty)
+        ? '${parsed.host.contains(':') ? '[${parsed.host}]' : parsed.host}'
+              '${parsed.hasPort ? ':${parsed.port}' : ''}'
+        : null;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -822,10 +827,32 @@ class _TextDone extends StatelessWidget {
               ),
               child: Padding(
                 padding: const EdgeInsets.all(12),
-                child: SelectableText(
-                  url,
-                  style: theme.textTheme.bodyMedium,
-                  textDirection: TextDirection.ltr,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (hostDisplay != null) ...[
+                      SelectableText(
+                        hostDisplay,
+                        key: const Key('open_link_host'),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                        textDirection: TextDirection.ltr,
+                      ),
+                      Gap.s,
+                    ],
+                    SelectableText(
+                      url,
+                      key: const Key('open_link_url'),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: hostDisplay != null
+                            ? theme.colorScheme.onSurfaceVariant
+                            : null,
+                      ),
+                      textDirection: TextDirection.ltr,
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -844,7 +871,14 @@ class _TextDone extends StatelessWidget {
       ),
     );
     if (confirmed != true) return;
-    final opened = await _openUrlChannel.invokeMethod<bool>('open', url);
+    bool? opened;
+    try {
+      opened = await _openUrlChannel.invokeMethod<bool>('open', url);
+    } on PlatformException {
+      opened = false;
+    } on MissingPluginException {
+      opened = false;
+    }
     if (!(opened ?? false) && context.mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(l.openLinkFailed)));
@@ -921,6 +955,8 @@ class _TextDone extends StatelessWidget {
         label: Text(l.copyText),
       ),
       Gap.s,
+      // Any text above 128 Ki UTF-16 code units exceeds SHOWN_CHARS (16 Ki
+      // scalar values), so receiveTextShortened above already points to Copy text.
       if (text.length <= maxSharedTextChars) ...[
         OutlinedButton.icon(
           onPressed: () async {
@@ -932,7 +968,10 @@ class _TextDone extends StatelessWidget {
                 await SharePlus.instance.share(ShareParams(text: text));
               }
             } on PlatformException {
-              // Keep UI responsive if the system share sheet fails.
+              if (context.mounted) {
+                ScaffoldMessenger.of(context)
+                    .showSnackBar(SnackBar(content: Text(l.errorOther)));
+              }
             }
           },
           icon: const Icon(Icons.share_outlined),
