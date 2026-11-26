@@ -55,7 +55,9 @@ pub mod qobject {
         type Launcher = super::LauncherRust;
 
         /// This process's command line, as a list of items and
-        /// `--screen=…` (the same list `opened` carries).
+        /// `--screen=…` (the same list `opened` carries). Inside Flatpak,
+        /// launches with local paths return empty here and arrive via
+        /// `opened` once filtered off-thread (#357).
         #[qinvokable]
         #[cxx_name = "startArgs"]
         fn start_args(self: &Launcher) -> QStringList;
@@ -73,8 +75,9 @@ pub mod qobject {
         #[cxx_name = "configureShortcut"]
         fn configure_shortcut(self: &Launcher);
 
-        /// A later launch or global shortcut asks for `args`; the window
-        /// comes to the front.
+        /// A later launch or global shortcut asks for `args` (or first-launch
+        /// Flatpak local paths finish off-thread filtering); the window comes
+        /// to the front.
         #[qsignal]
         fn opened(self: Pin<&mut Launcher>, args: QStringList);
     }
@@ -207,7 +210,7 @@ fn open_validated_web_url(raw: &str, open: impl FnOnce(&str) -> bool) -> bool {
 impl qobject::Launcher {
     fn start_args(&self) -> QStringList {
         let cwd = std::env::current_dir().unwrap_or_default();
-        list(Request::for_current_window(std::env::args_os().skip(1), &cwd).args())
+        list(instance::start_args(std::env::args_os().skip(1), &cwd))
     }
 
     fn open_web_url(&self, url: &QString) -> bool {
