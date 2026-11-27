@@ -4,7 +4,7 @@ The full brand book lives in the TotalDrop design system. This file holds the bi
 
 ## 1. Match the system one hundred percent
 
-On every platform, TotalDrop looks like part of that system. Colour, the light or dark theme, the accent colour, the text scale, icons and window behaviour come from the system. The Aurora palette is used only when the system gives no colour at all. The only thing that does not change is the mark (Köşe) and its colours.
+On every platform, TotalDrop looks like part of that system. Colour, the light or dark theme, the accent colour, the text scale, icons and window behaviour come from the system. The Aurora palette is used only when the system gives no colour at all. The only thing that does not change is the mark (Köşe) and its colours (with the single hardware-camera exception of the always-dark Android QR viewfinder, [decision 0023](kararlar/0023-android-qr-camera-scanner.md)).
 
 When you change the system theme, the app switches to the new theme without a restart.
 
