@@ -351,6 +351,24 @@ impl DeliveryQueue {
             false
         }
     }
+
+    /// Deliver a D-Bus `Open` hand-off: non-probing requests deliver directly,
+    /// while Flatpak path probes serialize on the bounded worker. If the worker
+    /// queue is full, still deliver an empty raise-only request with the
+    /// activation token so the second launch brings the window up (#357).
+    fn enqueue_open(&self, opened: Opened, package: Package) {
+        if !needs_sandbox_filter(package, &opened.request) {
+            self.deliver_now(opened);
+            return;
+        }
+        let token = opened.token.clone();
+        if !self.enqueue(opened, Some(package)) {
+            self.deliver_now(Opened {
+                request: Request::default(),
+                token,
+            });
+        }
+    }
 }
 
 fn delivery_queue() -> &'static DeliveryQueue {
@@ -367,18 +385,19 @@ fn needs_sandbox_filter(package: Package, req: &Request) -> bool {
 /// thread and work that must run off-thread (#357).
 ///
 /// Outside Flatpak, or when no local path was passed, returns
-/// [`Request::args`] immediately without probing sandbox mounts. Inside Flatpak
-/// with local paths, queues sandbox filtering on the hand-off worker so
-/// the filtered result arrives through [`listen`] instead of probing a
-/// potentially stalled mount on the GUI thread. If the worker queue cannot
-/// accept the job, falls back to returning the unfiltered arguments so
-/// first-launch paths are not silently dropped.
+/// [`Request::args`] immediately without probing sandbox mounts or spawning
+/// the hand-off worker thread. Inside Flatpak with local paths, queues sandbox
+/// filtering on the hand-off worker so the filtered result arrives through
+/// [`listen`] instead of probing a potentially stalled mount on the GUI
+/// thread. If the worker queue cannot accept the job, falls back to returning
+/// the unfiltered arguments so first-launch paths are not silently dropped.
 pub fn start_args(args: impl IntoIterator<Item = OsString>, cwd: &Path) -> Vec<String> {
-    start_args_with(
-        Request::from_args(args, cwd),
-        Package::current(),
-        delivery_queue(),
-    )
+    let req = Request::from_args(args, cwd);
+    let package = Package::current();
+    if !needs_sandbox_filter(package, &req) {
+        return req.args();
+    }
+    start_args_with(req, package, delivery_queue())
 }
 
 fn start_args_with(req: Request, package: Package, queue: &DeliveryQueue) -> Vec<String> {
@@ -422,30 +441,30 @@ struct Application {
 #[zbus::interface(name = "org.freedesktop.Application")]
 impl Application {
     fn activate(&self, platform_data: HashMap<String, OwnedVariant>) {
-        let _ = delivery_queue().enqueue(
-            Opened {
-                request: Request::default(),
-                token: token(&platform_data),
-            },
-            None,
-        );
+        push(Opened {
+            request: Request::default(),
+            token: token(&platform_data),
+        });
     }
 
     fn open(&self, uris: Vec<String>, platform_data: HashMap<String, OwnedVariant>) {
         let screen = text(&platform_data, SCREEN_KEY);
         let req = Request::from_open(&uris, screen.as_deref());
-        let filter = needs_sandbox_filter(self.package, &req).then_some(self.package);
+        let opened = Opened {
+            request: req,
+            token: token(&platform_data),
+        };
+        if !needs_sandbox_filter(self.package, &opened.request) {
+            push(opened);
+            return;
+        }
         // Probing host paths (`metadata` / `read_dir` / `canonicalize`) can
-        // block on a stalled FUSE or NFS mount; every `Application` call goes
-        // through the single bounded hand-off worker so `Open` returns before
-        // the second launch's `TIMEOUT` while preserving arrival order (#357).
-        let _ = delivery_queue().enqueue(
-            Opened {
-                request: req,
-                token: token(&platform_data),
-            },
-            filter,
-        );
+        // block on a stalled FUSE or NFS mount; Flatpak path probes serialize
+        // on the single bounded hand-off worker so `Open` returns before the
+        // second launch's `TIMEOUT`, while non-probing calls (`Activate`,
+        // `ActivateAction`, and non-Flatpak launches) deliver directly without
+        // spawning or waiting behind the worker (#357).
+        delivery_queue().enqueue_open(opened, self.package);
     }
 
     fn activate_action(
@@ -457,17 +476,14 @@ impl Application {
         if !SCREENS.contains(&action_name.as_str()) {
             return Err(zbus::fdo::Error::NotSupported(action_name));
         }
-        let _ = delivery_queue().enqueue(
-            Opened {
-                request: Request {
-                    items: Vec::new(),
-                    screen: Some(action_name),
-                    unreadable_in_flatpak: false,
-                },
-                token: token(&platform_data),
+        push(Opened {
+            request: Request {
+                items: Vec::new(),
+                screen: Some(action_name),
+                unreadable_in_flatpak: false,
             },
-            None,
-        );
+            token: token(&platform_data),
+        });
         Ok(())
     }
 }
@@ -1333,54 +1349,11 @@ mod tests {
 
     /// Folders bubblewrap synthesizes on its own tmpfs (`~`, `~/Downloads`)
     /// exist inside the sandbox as empty stubs, not the host's folders:
-    /// `totaldrop_core::sandbox::from_host` rejects them while keeping
-    /// host-bound and portal mounts.
-    /// Uses the shared fixture with `crates/totaldrop-cli/src/sandbox.rs`.
+    /// `filter_for_window` flags them as unreadable via
+    /// `totaldrop_core::sandbox::from_host` (full mountinfo table tests live
+    /// in `totaldrop_core::sandbox::tests`).
     #[test]
     fn flatpak_tmpfs_folders_are_flagged_as_unreadable() {
-        const FLATPAK: &str =
-            include_str!("../../crates/totaldrop-cli/tests/flatpak-mountinfo.txt");
-        assert!(!totaldrop_core::sandbox::from_host(
-            FLATPAK,
-            Path::new("/home/ada")
-        ));
-        assert!(!totaldrop_core::sandbox::from_host(
-            FLATPAK,
-            Path::new("/home/ada/Downloads")
-        ));
-        assert!(!totaldrop_core::sandbox::from_host(
-            FLATPAK,
-            Path::new("/home/ada/Downloads/TotalDropX")
-        ));
-        assert!(!totaldrop_core::sandbox::from_host(
-            FLATPAK,
-            Path::new("/dev/shm/x")
-        ));
-        assert!(totaldrop_core::sandbox::from_host(
-            FLATPAK,
-            Path::new("/home/ada/Downloads/TotalDrop/a.pdf")
-        ));
-        assert!(totaldrop_core::sandbox::from_host(
-            FLATPAK,
-            Path::new("/home/ada/.var/app/app.totaldrop.TotalDrop/data")
-        ));
-        assert!(totaldrop_core::sandbox::from_host(
-            FLATPAK,
-            Path::new("/tmp/x")
-        ));
-        assert!(totaldrop_core::sandbox::from_host(
-            FLATPAK,
-            Path::new("/run/user/1000/x")
-        ));
-        assert!(totaldrop_core::sandbox::from_host(
-            FLATPAK,
-            Path::new("/run/user/1000/doc/9f8e7d/photo.jpg")
-        ));
-        assert!(totaldrop_core::sandbox::from_host(
-            FLATPAK,
-            Path::new("/home/ada/My Share/file.txt")
-        ));
-
         let d = tmp();
         let canon = std::fs::canonicalize(&d).unwrap();
         let stub_table = format!("1 0 0:1 / {} rw - tmpfs tmpfs rw\n", canon.display());
@@ -1526,7 +1499,8 @@ mod tests {
 
     /// When a stalled mount blocks the worker, `enqueue` caps pending path
     /// probes at `MAX_PENDING` without blocking or spawning unbounded threads,
-    /// while non-probing calls still deliver immediately and `start_args_with`
+    /// `enqueue_open` still raises the window with the activation token on
+    /// overflow, non-probing calls deliver immediately, and `start_args_with`
     /// falls back to the unfiltered arguments instead of dropping first-launch
     /// paths (#357).
     #[test]
@@ -1580,11 +1554,20 @@ mod tests {
                 screen: None,
                 unreadable_in_flatpak: false,
             },
-            token: None,
+            token: Some("overflow-raise".into()),
         };
         assert!(
-            !queue.enqueue(overflow, Some(Package::Flatpak)),
+            !queue.enqueue(overflow.clone(), Some(Package::Flatpak)),
             "probe queue drops overflow without blocking once full"
+        );
+        // D-Bus Open still delivers an empty raise-only request with the token.
+        queue.enqueue_open(overflow, Package::Flatpak);
+        assert_eq!(
+            delivered_rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+            Opened {
+                request: Request::default(),
+                token: Some("overflow-raise".into()),
+            }
         );
 
         // Even with the probe queue completely full, Activate still delivers.
@@ -1668,6 +1651,18 @@ mod tests {
         assert_eq!(
             delivered.request.args(),
             [FLATPAK_UNREADABLE_ARG, "--screen=send"]
+        );
+    }
+
+    /// `MAX_ARGS` and `SendPage.qml`'s `maxPendingFiles` stay in lockstep
+    /// (#357).
+    #[test]
+    fn max_args_matches_send_page_max_pending_files() {
+        let send_page = include_str!("../qml/SendPage.qml");
+        let expected = format!("readonly property int maxPendingFiles: {MAX_ARGS}");
+        assert!(
+            send_page.contains(&expected),
+            "SendPage.qml must define `{expected}`"
         );
     }
 }

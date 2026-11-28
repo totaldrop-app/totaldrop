@@ -94,7 +94,7 @@ TestCase {
     }
 
     function findButtonByText(item, label, seen) {
-        if (!item) return null
+        if (!item || item.visible === false) return null
         seen = seen || []
         if (seen.indexOf(item) >= 0) return null
         seen.push(item)
@@ -362,5 +362,53 @@ TestCase {
         s.page.add(["/tmp/overflow.txt"])
         settle()
         compare(s.page.pendingFiles.length, limit)
+    }
+
+    function test_big_text_hides_add_files_button_even_when_textbox_empty() {
+        const s = openSend()
+        s.page.mode = "text"
+        const box = findTextBox(s.page)
+        verify(box)
+        box.text = ""
+        settle()
+        verify(findButtonByText(s.page, Strings.s.sendAddFiles))
+
+        s.page.bigText = "huge-pasted-payload"
+        s.page.add(["/tmp/queued.pdf"])
+        settle()
+
+        // The text-mode Add files button stays hidden while bigText is non-empty
+        // so it can never render as a dead click behind drainPendingFiles's guard.
+        compare(findButtonByText(s.page, Strings.s.sendAddFiles), null)
+
+        s.page.clearText()
+        settle()
+        settle()
+        compare(s.page.mode, "files")
+        compare(s.page.paths(), ["/tmp/queued.pdf"])
+    }
+
+    function test_picking_or_removing_files_clears_file_notice() {
+        const s = openSend({ initialFiles: ["/tmp/readable.pdf"], flatpakUnreadable: true })
+        compare(s.page.fileNotice, Strings.s.sendFlatpakUnreadable)
+
+        // Picking a readable file through the chooser clears the stale notice.
+        s.xfer.picked(["/tmp/picked.pdf"])
+        settle()
+        compare(s.page.paths(), ["/tmp/readable.pdf", "/tmp/picked.pdf"])
+        compare(s.page.fileNotice, "")
+
+        // Showing the notice again and removing a row clears it too.
+        s.page.showFlatpakUnreadable()
+        settle()
+        compare(s.page.fileNotice, Strings.s.sendFlatpakUnreadable)
+        let removeBtn = null
+        tryVerify(() => {
+            removeBtn = findButtonByText(s.page, Strings.s.sendRemove)
+            return removeBtn !== null
+        }, 2000, "remove button in file list delegate is rendered")
+        removeBtn.click()
+        settle()
+        compare(s.page.fileNotice, "")
     }
 }

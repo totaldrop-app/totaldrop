@@ -237,7 +237,11 @@ Page {
 
     Connections {
         target: page.transfer
-        function onPicked(paths) { page.add(paths) }
+        function onPicked(paths) {
+            if (!paths || paths.length === 0) return
+            page.add(paths)
+            page.fileNotice = ""
+        }
         function onMeasured(path, bytes) {
             for (let i = 0; i < files.count; i++)
                 if (files.get(i).path === path) files.setProperty(i, "bytes", bytes)
@@ -391,7 +395,7 @@ Page {
                         IconButton {
                             icon.name: Theme.icon("list-remove")
                             text: Strings.s.sendRemove
-                            onClicked: { files.remove(row.index); page.recalc() }
+                            onClicked: { files.remove(row.index); page.fileNotice = ""; page.recalc() }
                         }
                     }
                 }
@@ -697,11 +701,12 @@ Page {
                     onClicked: { page.clearText(); textBox.forceActiveFocus() }
                 }
                 SecondaryButton {
-                    // Back to files, while nothing is typed. When files were
-                    // already queued from a hand-off, reveal them directly
-                    // instead of covering the populated list with a chooser;
-                    // the "Add files" row under the list stays one click away.
-                    visible: textBox.text === ""
+                    // Back to files, while nothing is typed or pasted. When
+                    // files were already queued from a hand-off, reveal them
+                    // directly instead of covering the populated list with a
+                    // chooser; the "Add files" row under the list stays one
+                    // click away.
+                    visible: textBox.text === "" && page.bigText === ""
                     text: Strings.s.sendAddFiles
                     icon.name: Theme.icon("list-add")
                     onClicked: {
@@ -751,7 +756,16 @@ Page {
         // Files dropped while nothing is typed go back to the file list.
         enabled: page.phase === "idle" && (!page.textMode || (textBox.text === "" && page.bigText === ""))
         keys: ["text/uri-list"]
-        onDropped: (d) => { if (d.hasUrls) { page.add(page.transfer.localPaths(d.urls)); d.accept(Qt.CopyAction) } }
+        onDropped: (d) => {
+            if (d.hasUrls) {
+                const dropped = page.transfer.localPaths(d.urls)
+                if (dropped && dropped.length > 0) {
+                    page.add(dropped)
+                    page.fileNotice = ""
+                }
+                d.accept(Qt.CopyAction)
+            }
+        }
     }
     Rectangle {
         visible: drop.containsDrag
