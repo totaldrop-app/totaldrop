@@ -44,7 +44,7 @@ pub fn from_host(mountinfo: &str, path: &Path) -> bool {
 }
 
 /// Undo `\040`-style octal escapes in a `mountinfo` mount-point field.
-pub fn unescape_mount(field: &str) -> Vec<u8> {
+fn unescape_mount(field: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity(field.len());
     let mut rest = field.as_bytes();
     while let Some((&b, tail)) = rest.split_first() {
@@ -88,6 +88,52 @@ fn path_of(bytes: &[u8]) -> PathBuf {
 mod tests {
     use super::*;
 
+    /// Mount table captured inside the beta.6 Flatpak on Omarchy, shortened
+    /// (`flatpak run --command=cat app.totaldrop.TotalDrop
+    /// /proc/self/mountinfo`, 7 Nov 2026), with the user renamed plus a
+    /// portal mount and an escaped host tmpfs share.
+    const FLATPAK: &str = include_str!("../tests/flatpak-mountinfo.txt");
+
+    #[test]
+    fn sandbox_home_and_root_tmpfs_are_not_from_host() {
+        assert!(!from_host(FLATPAK, Path::new("/home/ada")));
+        assert!(!from_host(FLATPAK, Path::new("/home/ada/Documents")));
+        assert!(!from_host(FLATPAK, Path::new("/home/ada/Downloads")));
+        assert!(!from_host(FLATPAK, Path::new("/")));
+        assert!(!from_host(FLATPAK, Path::new("/dev/shm/x")));
+    }
+
+    #[test]
+    fn granted_disk_and_portal_mounts_are_from_host() {
+        assert!(from_host(
+            FLATPAK,
+            Path::new("/home/ada/Downloads/TotalDrop")
+        ));
+        assert!(from_host(
+            FLATPAK,
+            Path::new("/home/ada/Downloads/TotalDrop/a b")
+        ));
+        assert!(from_host(
+            FLATPAK,
+            Path::new("/home/ada/.var/app/app.totaldrop.TotalDrop/data")
+        ));
+        assert!(from_host(FLATPAK, Path::new("/tmp/x")));
+        assert!(from_host(FLATPAK, Path::new("/run/user/1000/x")));
+        assert!(from_host(
+            FLATPAK,
+            Path::new("/run/user/1000/doc/9f8e7d/photo.jpg")
+        ));
+        assert!(from_host(FLATPAK, Path::new("/home/ada/My Share/file.txt")));
+    }
+
+    #[test]
+    fn path_prefix_matching_uses_whole_components() {
+        assert!(!from_host(
+            FLATPAK,
+            Path::new("/home/ada/Downloads/TotalDropX")
+        ));
+    }
+
     #[test]
     fn host_and_sandbox_tmpfs_mounts_are_distinguished() {
         let table = "\
@@ -104,6 +150,42 @@ mod tests {
         assert!(from_host(table, Path::new("/home/ada/My Files/a.pdf")));
         assert!(!from_host(table, Path::new("/home/ada/My FilesX/a.pdf")));
         assert!(from_host("", Path::new("/home/ada")));
+    }
+
+    #[test]
+    fn escaped_and_non_utf8_mount_points_match() {
+        let table = "\
+1 0 0:40 / / rw - tmpfs tmpfs rw
+2 1 0:41 / /home/ada/My\\040Files rw master:1 - ext4 /dev/sda1 rw
+3 1 0:42 / /home/ada/\\377 rw master:1 - ext4 /dev/sda1 rw
+";
+        assert!(from_host(table, Path::new("/home/ada/My Files/x")));
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStrExt as _;
+            let odd = std::ffi::OsStr::from_bytes(b"/home/ada/\xff/x");
+            assert!(from_host(table, Path::new(odd)));
+        }
+    }
+
+    #[test]
+    fn later_mounts_cover_earlier_ones() {
+        let table = "\
+1 0 0:40 / / rw - ext4 /dev/sda1 rw
+2 1 0:41 / /data rw - ext4 /dev/sdb1 rw
+3 1 0:42 / /data rw - tmpfs tmpfs rw
+4 1 0:43 / /a/b rw - ext4 /dev/sdc1 rw
+5 1 0:44 / /a rw - tmpfs tmpfs rw
+";
+        assert!(!from_host(table, Path::new("/data/x")));
+        assert!(!from_host(table, Path::new("/a/b/x")));
+        assert!(from_host(table, Path::new("/srv")));
+    }
+
+    #[test]
+    fn unreadable_table_counts_as_from_host() {
+        assert!(from_host("", Path::new("/home/ada")));
+        assert!(from_host("garbage\nmore garbage", Path::new("/home/ada")));
     }
 
     #[test]

@@ -62,21 +62,9 @@ pub fn kept(mountinfo: &str, dir: &Path) -> bool {
 }
 
 #[cfg(test)]
-fn unescape(field: &str) -> Vec<u8> {
-    totaldrop_core::sandbox::unescape_mount(field)
-}
-
-#[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-
-    /// The mount table inside the beta.6 Flatpak on Omarchy, shortened
-    /// (`flatpak run --command=cat app.totaldrop.TotalDrop
-    /// /proc/self/mountinfo`, 7 Nov 2026), with the user renamed plus a
-    /// portal mount and an escaped host tmpfs share. Shared with
-    /// `linux/src/instance.rs` to exercise `totaldrop_core::sandbox::from_host`.
-    const FLATPAK: &str = include_str!("../tests/flatpak-mountinfo.txt");
 
     #[test]
     fn the_downloads_folder_is_always_absolute() {
@@ -121,100 +109,17 @@ mod tests {
     }
 
     #[test]
-    fn the_sandbox_home_is_not_kept() {
-        // No mount of its own: the file lands on the tmpfs root.
-        assert!(!kept(FLATPAK, Path::new("/home/ada")));
-        assert!(!kept(FLATPAK, Path::new("/home/ada/Documents")));
-        assert!(!kept(FLATPAK, Path::new("/")));
-        assert!(!kept(FLATPAK, Path::new("/dev/shm/x")));
-    }
-
-    #[test]
-    fn granted_and_disk_folders_are_kept() {
-        assert!(kept(FLATPAK, Path::new("/home/ada/Downloads/TotalDrop")));
-        assert!(kept(
-            FLATPAK,
-            Path::new("/home/ada/Downloads/TotalDrop/a b")
-        ));
-        assert!(kept(
-            FLATPAK,
-            Path::new("/home/ada/.var/app/app.totaldrop.TotalDrop/data")
-        ));
-        // Flatpak keeps the app's /tmp, /run/user, portal mounts, and
-        // host-bound tmpfs shares.
-        assert!(kept(FLATPAK, Path::new("/tmp/x")));
-        assert!(kept(FLATPAK, Path::new("/run/user/1000/x")));
-        assert!(kept(
-            FLATPAK,
-            Path::new("/run/user/1000/doc/9f8e7d/photo.jpg")
-        ));
-        assert!(kept(FLATPAK, Path::new("/home/ada/My Share/file.txt")));
-    }
-
-    #[test]
-    fn a_name_that_only_starts_like_a_mount_is_not_inside_it() {
-        // Path prefixes go by whole components.
-        assert!(!kept(FLATPAK, Path::new("/home/ada/Downloads/TotalDropX")));
-    }
-
-    #[test]
-    fn a_memory_folder_from_outside_is_kept() {
-        // flatpak override --filesystem=/srv/ram: the person's own tmpfs,
-        // bound in from the host, outlives the command.
+    fn kept_delegates_to_core_mountinfo_check() {
+        // Detailed mountinfo parsing and Flatpak fixture tests live in
+        // `totaldrop_core::sandbox::tests`.
         let table = "\
 1 0 0:40 / / rw - tmpfs tmpfs rw
-2 1 0:41 / /srv/ram rw master:7 - tmpfs tmpfs rw
-3 1 0:42 / /srv/ram2 rw shared:8 - ramfs ramfs rw
-4 1 0:43 / /srv/ram3 rw - ramfs ramfs rw
+2 1 0:41 / /home/ada/Downloads/TotalDrop rw master:1 - ext4 /dev/sda1 rw
 ";
-        assert!(kept(table, Path::new("/srv/ram/x")));
-        assert!(kept(table, Path::new("/srv/ram2/x")));
-        assert!(!kept(table, Path::new("/srv/ram3/x")));
-    }
-
-    #[test]
-    fn escaped_and_non_utf8_mount_points_match() {
-        let table = "\
-1 0 0:40 / / rw - tmpfs tmpfs rw
-2 1 0:41 / /home/ada/My\\040Files rw master:1 - ext4 /dev/sda1 rw
-3 1 0:42 / /home/ada/\\377 rw master:1 - ext4 /dev/sda1 rw
-";
-        assert!(kept(table, Path::new("/home/ada/My Files/x")));
-        #[cfg(unix)]
-        {
-            use std::os::unix::ffi::OsStrExt as _;
-            let odd = std::ffi::OsStr::from_bytes(b"/home/ada/\xff/x");
-            assert!(kept(table, Path::new(odd)));
-        }
-    }
-
-    #[test]
-    fn a_later_mount_covers_earlier_ones() {
-        let table = "\
-1 0 0:40 / / rw - ext4 /dev/sda1 rw
-2 1 0:41 / /data rw - ext4 /dev/sdb1 rw
-3 1 0:42 / /data rw - tmpfs tmpfs rw
-4 1 0:43 / /a/b rw - ext4 /dev/sdc1 rw
-5 1 0:44 / /a rw - tmpfs tmpfs rw
-";
-        assert!(!kept(table, Path::new("/data/x")));
-        // A mount on a parent hides one made on a child before it.
-        assert!(!kept(table, Path::new("/a/b/x")));
-        assert!(kept(table, Path::new("/srv")));
-    }
-
-    #[test]
-    fn an_unreadable_table_counts_as_kept() {
-        assert!(kept("", Path::new("/home/ada")));
-        assert!(kept("garbage\nmore garbage", Path::new("/home/ada")));
-    }
-
-    #[test]
-    fn octal_escapes_are_undone() {
-        assert_eq!(unescape("/a\\040b\\011c"), b"/a b\tc");
-        assert_eq!(unescape("/a\\9"), b"/a\\9");
-        assert_eq!(unescape("/a\\+12"), b"/a\\+12");
-        assert_eq!(unescape("/a\\777"), b"/a\\777");
-        assert_eq!(unescape("/a\\"), b"/a\\");
+        assert!(!kept(table, Path::new("/home/ada")));
+        assert!(kept(
+            table,
+            Path::new("/home/ada/Downloads/TotalDrop/a.pdf")
+        ));
     }
 }
