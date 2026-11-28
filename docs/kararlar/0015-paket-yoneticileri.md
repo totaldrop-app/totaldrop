@@ -73,7 +73,7 @@ them:
   `totaldrop` binary, the licence files and the README.
 - The release comes out with `SHA256SUMS`, build provenance and a
   `.sigstore.json` file, as the Linux packages do.
-- The tag is `cli-v<version>` (today `0.2.0-beta.5`). The CLI's version is
+- The tag is `cli-v<version>` (for example `cli-v0.2.0-beta.6`). The CLI's version is
   separate from the Linux app's, and package managers must see the CLI's
   version. The `cli-v…` tag is optional in
   [versioning.md](../versioning.md) today; it becomes mandatory for the CLI
