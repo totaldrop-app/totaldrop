@@ -473,4 +473,28 @@ if grep -q -- "-N1" "$tmp/calls-mutants-zero.log"; then
   exit 1
 fi
 
+# 12. mutants.py fails non-zero when FORMAL_MODELS matches zero mutants (#680).
+if out_empty=$(FORMAL_MODELS=nonexistent.spthy python3 ./mutants.py "$tmp/tamarin-mutant-loop" 2>&1); then
+  echo "expected mutants.py to fail when FORMAL_MODELS matches zero mutants" >&2
+  exit 1
+fi
+echo "$out_empty" | grep -q "no mutants matched FORMAL_MODELS="
+
+# 13. mutants.py fails non-zero when Tamarin reports a wellformedness failure,
+#     even if exit status is 0 and an attack trace was verified (#680).
+cat >"$tmp/tamarin-mutant-wf-fail" <<'EOF'
+#!/bin/sh
+set -eu
+echo "WARNING: 1 wellformedness check failed!" >&2
+echo "  attack (exists-trace): verified (3 steps)"
+EOF
+chmod +x "$tmp/tamarin-mutant-wf-fail"
+
+if out_wf=$(FORMAL_MODELS=hayalet-halka-tazelik.spthy \
+    python3 ./mutants.py "$tmp/tamarin-mutant-wf-fail" 2>&1); then
+  echo "expected mutants.py to fail on Tamarin wellformedness check failure" >&2
+  exit 1
+fi
+echo "$out_wf" | grep -q "NO ATTACK FOUND (wellformedness check failed)"
+
 echo "formal runner tests ok"

@@ -735,12 +735,14 @@ def main():
     tamarin = shlex.split(sys.argv[1]) if len(sys.argv) > 1 else ["tamarin-prover"]
     env = dict(os.environ, LANG="C.UTF-8")
     failed = 0
+    ran = 0
     # FORMAL_MODELS (space separated file names) limits the run, as CI does
     # with one job per model.
     only = os.environ.get("FORMAL_MODELS", "").split()
     for mutant in MUTANTS:
         if only and os.path.basename(mutant["model"]) not in only:
             continue
+        ran += 1
         with open(mutant["model"], encoding="utf-8") as f:
             text = mutate(f.read(), mutant)
         with tempfile.NamedTemporaryFile("w", suffix=".spthy", delete=False, encoding="utf-8") as f:
@@ -785,16 +787,31 @@ def main():
             timed_out = True
         finally:
             os.unlink(path)
+        wellformedness_failed = "wellformedness check failed" in out
         found = (
             not timed_out
             and run is not None
             and run.returncode == 0
+            and not wellformedness_failed
             and re.search(r"^  attack \(exists-trace\): verified", out, re.M) is not None
         )
-        print(f"{mutant['name']}: {'attack found' if found else 'NO ATTACK FOUND'} ({mutant['why']})")
+        status = (
+            "attack found"
+            if found
+            else "NO ATTACK FOUND (wellformedness check failed)"
+            if wellformedness_failed
+            else "NO ATTACK FOUND"
+        )
+        print(f"{mutant['name']}: {status} ({mutant['why']})")
         if not found:
             failed = 1
             print(out[-3000:])
+    if ran == 0:
+        print(
+            f"no mutants matched FORMAL_MODELS={os.environ.get('FORMAL_MODELS', '')!r}",
+            file=sys.stderr,
+        )
+        failed = 1
     sys.exit(failed)
 
 
