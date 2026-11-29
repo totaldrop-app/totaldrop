@@ -514,13 +514,35 @@ async fn a_client_over_its_rate_is_refused_until_it_waits() {
             Err(tokio_tungstenite::tungstenite::Error::Http(r)) if r.status() == 403
         ));
     }
-    // The whole burst: two allocations, the sender's mailbox and a code
-    // nobody uses. Each counts, whatever its answer.
+    // The whole burst: one allocation, the sender's mailbox, one malformed
+    // /v0/allocate connection (#677), and a code nobody uses. Each counts,
+    // whatever its answer.
     let alloc = rendezvous::allocate(&server).await.unwrap();
     let _sender = Mailbox::claim(&server, alloc.nameplate, Some(&alloc))
         .await
         .unwrap();
-    rendezvous::allocate(&server).await.unwrap();
+    {
+        use futures_util::{SinkExt, StreamExt};
+        use tokio_tungstenite::tungstenite::Message;
+        use totaldrop_proto::wire::ServerMessage;
+
+        let (mut ws, _) = tokio_tungstenite::connect_async(format!("{server}/v0/allocate"))
+            .await
+            .unwrap();
+        ws.send(Message::Binary(b"not-cbor".to_vec().into()))
+            .await
+            .unwrap();
+        let reply = match ws.next().await {
+            Some(Ok(Message::Binary(b))) => ServerMessage::decode(&b).unwrap(),
+            other => panic!("expected malformed error on /v0/allocate, got {other:?}"),
+        };
+        assert_eq!(
+            reply,
+            ServerMessage::Error {
+                reason: "malformed message".into()
+            }
+        );
+    }
     let unused = Mailbox::claim(&server, 4_000_000_000, None)
         .await
         .unwrap_err();
@@ -536,6 +558,44 @@ async fn a_client_over_its_rate_is_refused_until_it_waits() {
         .await
         .unwrap();
     assert_too_many(rendezvous::allocate(&server).await);
+}
+
+/// #677: both rendezvous servers reject frames larger than
+/// `MAX_MAILBOX_BODY + 1024` bytes before CBOR decoding on both endpoints.
+#[tokio::test(flavor = "multi_thread")]
+async fn oversized_rendezvous_frames_are_refused() {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message;
+    use totaldrop_proto::wire::{MAX_MAILBOX_BODY, ServerMessage};
+
+    let server = server().await;
+    let alloc = rendezvous::allocate(&server).await.unwrap();
+    let oversized = vec![0u8; MAX_MAILBOX_BODY + 1025];
+
+    for url in [
+        format!("{server}/v0/allocate"),
+        format!("{server}/v0/mailbox/{}", alloc.nameplate),
+    ] {
+        let (mut ws, _) = tokio_tungstenite::connect_async(&url).await.unwrap();
+        let send_res = ws.send(Message::Binary(oversized.clone().into())).await;
+        if send_res.is_ok() {
+            match ws.next().await {
+                // Worker sends a readable error before closing; Rust's
+                // tungstenite layer closes with a WebSocket size error.
+                Some(Ok(Message::Binary(b))) => {
+                    assert_eq!(
+                        ServerMessage::decode(&b).unwrap(),
+                        ServerMessage::Error {
+                            reason: "malformed message".into()
+                        },
+                        "{url}"
+                    );
+                }
+                Some(Ok(Message::Close(_))) | Some(Err(_)) | None => {}
+                other => panic!("{url}: oversized frame was not refused: {other:?}"),
+            }
+        }
+    }
 }
 
 /// #442: every refused connection reads the refusal. The client sends its

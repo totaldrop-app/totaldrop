@@ -11,6 +11,7 @@ import { DurableObject } from "cloudflare:workers";
 import type { Directory } from "./directory";
 import { LIMITS } from "./directory";
 import {
+  MAX_CLIENT_MESSAGE,
   decodeClient,
   hex,
   type Mood,
@@ -199,13 +200,13 @@ export class Mailbox extends DurableObject<Env> {
 
   async webSocketMessage(ws: WebSocket, data: ArrayBuffer | string): Promise<void> {
     if (typeof data === "string") return this.refuse(ws, "malformed message");
+    const bytes = ArrayBuffer.isView(data)
+      ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+      : new Uint8Array(data);
+    if (bytes.byteLength > MAX_CLIENT_MESSAGE) return this.refuse(ws, "malformed message");
     let msg;
     try {
-      msg = decodeClient(
-        ArrayBuffer.isView(data)
-          ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
-          : new Uint8Array(data),
-      );
+      msg = decodeClient(bytes);
     } catch {
       return this.refuse(ws, "malformed message");
     }

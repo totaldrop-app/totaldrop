@@ -285,7 +285,7 @@ arayüz durumuna çevirir: Linux'ta Qt özellikleri
    göndermez; böylece bir sayfa ziyaretçilerinin istemci başına sınırını
    harcayamaz. İstemci kimliği `CF-Connecting-IP`'den yalnızca hız sınırı için türetilir
    (`server/rendezvous-worker/src/index.ts:152`).
-2. Yönlendirme: `/v0/allocate` → `allocate()` (`server/rendezvous-worker/src/index.ts:153`, `server/rendezvous-worker/src/index.ts:78`);
+2. Yönlendirme: `/v0/allocate` → `allocate()` (`server/rendezvous-worker/src/index.ts:153`, `server/rendezvous-worker/src/index.ts:88`);
    `/v0/mailbox/<n>` → `mailbox()` (`server/rendezvous-worker/src/index.ts:154`, `server/rendezvous-worker/src/index.ts:105`); geri kalan 404
    (`server/rendezvous-worker/src/index.ts:160`).
 3. `mailbox()` tek dizin nesnesine sorar:
@@ -488,7 +488,7 @@ Hiç ölçülmeyenler (CI'da kapsam yok):
 
 - **Worker'lar**: TypeScript için kapsam ölçülmez. Testler
   `.github/workflows/server.yml:40` adımında çalışır: rendezvous Worker'ın
-  `server/rendezvous-worker/test/` altında 3 dosyası, aktarma Worker'ının
+  `server/rendezvous-worker/test/` altında 4 dosyası, aktarma Worker'ının
   yalnızca sayım mantığı için bir dosyası var
   (`server/relay-worker/test/count.test.ts`, #426 ile geldi). `Pair`'in
   geri kalanını yalnızca uçtan uca test sınar.
@@ -557,7 +557,7 @@ için öneri değil, yalnızca durum yazılıdır; iş gerekirse issue açılır
 
 1. **Tek dizin nesnesi.** Bütün numara ayırma ve kutu aramaları tek bir
    Durable Object'ten geçer (`getByName("directory")`,
-   `server/rendezvous-worker/src/index.ts:70`, `server/rendezvous-worker/src/index.ts:108`). Tasarım gereği
+   `server/rendezvous-worker/src/index.ts:80`, `server/rendezvous-worker/src/index.ts:108`). Tasarım gereği
    tutarlıdır (numaralar tek yerde), ama bir nesnenin saniyede
    karşılayabildiği istek sayısı rendezvous'un üst sınırıdır. **Emin
    değilim:** Cloudflare'in nesne başına sınırını bu iş yüküyle ölçmedik.

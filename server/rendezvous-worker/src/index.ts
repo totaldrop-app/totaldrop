@@ -12,9 +12,9 @@
 // memory only (`limit.ts`).
 
 import { Directory, type Lookup } from "./directory";
-import { clientOf } from "./limit";
+import { TOO_MANY, clientOf } from "./limit";
 import { Mailbox } from "./mailbox";
-import { decodeClient, server, unhex } from "./messages";
+import { MAX_CLIENT_MESSAGE, decodeClient, server, unhex } from "./messages";
 import { BUSY, FAILED, withRetry } from "./retry";
 
 export { Directory, Mailbox };
@@ -34,11 +34,21 @@ function isUpgrade(request: Request): boolean {
 }
 
 /** The bytes of a binary WebSocket message, whatever shape the runtime
- * delivers them in. Text messages are not part of the protocol. */
+ * delivers them in. Text messages and oversized frames are refused before
+ * decoding (`MAX_CLIENT_MESSAGE`, #677). */
 async function binary(data: unknown): Promise<Uint8Array> {
-  if (data instanceof ArrayBuffer) return new Uint8Array(data);
-  if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-  if (data instanceof Blob) return new Uint8Array(await data.arrayBuffer());
+  if (data instanceof ArrayBuffer) {
+    if (data.byteLength > MAX_CLIENT_MESSAGE) throw new Error("message too large");
+    return new Uint8Array(data);
+  }
+  if (ArrayBuffer.isView(data)) {
+    if (data.byteLength > MAX_CLIENT_MESSAGE) throw new Error("message too large");
+    return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  }
+  if (data instanceof Blob) {
+    if (data.size > MAX_CLIENT_MESSAGE) throw new Error("message too large");
+    return new Uint8Array(await data.arrayBuffer());
+  }
   throw new Error("malformed message");
 }
 
@@ -67,7 +77,7 @@ async function answer(env: Env, client: string, data: unknown): Promise<Uint8Arr
   if (msg.type !== "allocate") return server.error("only allocate here");
   let result;
   try {
-    result = await env.DIRECTORY.getByName("directory").allocate(client);
+    result = await env.DIRECTORY.getByName("directory").allocate(client, true);
   } catch (e) {
     return server.error((e as { overloaded?: unknown } | null)?.overloaded === true ? BUSY : FAILED);
   }
@@ -75,7 +85,16 @@ async function answer(env: Env, client: string, data: unknown): Promise<Uint8Arr
   return server.allocated(result.nameplate, unhex(result.token));
 }
 
-function allocate(env: Env, client: string): Response {
+async function allocate(env: Env, client: string): Promise<Response> {
+  // Count the upgrade before accepting the socket so idle, malformed or
+  // non-allocate connections cannot bypass the per-client rate limit (#677).
+  let allowed: boolean;
+  try {
+    allowed = await env.DIRECTORY.getByName("directory").admitAllocate(client);
+  } catch (e) {
+    return refuse((e as { overloaded?: unknown } | null)?.overloaded === true ? BUSY : FAILED);
+  }
+  if (!allowed) return refuse(TOO_MANY);
   const pair = new WebSocketPair();
   const socket = pair[1];
   socket.accept();

@@ -6,8 +6,8 @@
 //
 // - decoding accepts any well-formed CBOR item with definite lengths, so
 //   unknown fields of any type can be skipped, but rejects trailing bytes,
-//   nesting deeper than 16, maps with more than 64 keys, duplicate integer
-//   keys and invalid UTF-8;
+//   nesting deeper than 16, arrays with more than 64 items, maps with more
+//   than 64 keys, duplicate integer keys and invalid UTF-8;
 // - encoding writes maps with unsigned integer keys in ascending order and
 //   shortest-form lengths: the deterministic encoding of RFC 8949 4.2.
 
@@ -23,6 +23,7 @@ export type Value =
 export class CborError extends Error {}
 
 const MAX_DEPTH = 16;
+export const MAX_ARRAY_ITEMS = 64;
 const MAX_MAP_KEYS = 64;
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const utf8Encoder = new TextEncoder();
@@ -93,6 +94,7 @@ function item(r: Reader, depth: number): Value {
       }
     case 4: {
       const n = length(r, info);
+      if (n > MAX_ARRAY_ITEMS) throw new CborError("too many array items");
       const out: Value[] = [];
       for (let i = 0; i < n; i++) out.push(item(r, depth + 1));
       return { kind: "array", value: out };
@@ -128,8 +130,12 @@ function item(r: Reader, depth: number): Value {
   }
 }
 
-/** Decode exactly one map; anything else is an error. */
-export function decodeMap(input: Uint8Array): Map<number, Value> {
+/** Decode exactly one map; anything else is an error. When `maxBytes` is
+ * given, oversized inputs are rejected before reading any CBOR item. */
+export function decodeMap(input: Uint8Array, maxBytes?: number): Map<number, Value> {
+  if (maxBytes !== undefined && input.byteLength > maxBytes) {
+    throw new CborError("message too large");
+  }
   const r = new Reader(input);
   const v = item(r, 0);
   if (!r.done()) throw new CborError("trailing bytes");

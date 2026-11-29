@@ -156,9 +156,17 @@ export class Directory extends DurableObject<DirectoryEnv> {
     return admitCounted(this.ctx.storage, this.limiter, client, this.now());
   }
 
-  /** Allocate a nameplate for `client` (`clientOf` in `limit.ts`). */
-  async allocate(client: string): Promise<Allocation | { error: string }> {
-    if (!(await this.admit(client))) return { error: TOO_MANY };
+  /** Count one incoming `/v0/allocate` upgrade before accepting its WebSocket
+   * (#677), matching the Rust server's upgrade-time rate check. */
+  async admitAllocate(client: string): Promise<boolean> {
+    return this.admit(client);
+  }
+
+  /** Allocate a nameplate for `client` (`clientOf` in `limit.ts`). When
+   * `alreadyAdmitted` is true, `/v0/allocate` has already counted this
+   * connection at WebSocket upgrade. */
+  async allocate(client: string, alreadyAdmitted = false): Promise<Allocation | { error: string }> {
+    if (!alreadyAdmitted && !(await this.admit(client))) return { error: TOO_MANY };
     const sql = this.ctx.storage.sql;
     let now = this.now();
     const scary = sql
