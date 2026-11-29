@@ -928,6 +928,9 @@ fn spawn_stop_linger_in<K: Send + 'static>(slots: &LingerSlots, keep: K, fallbac
         let _done = guard;
         let keep = keep;
         let notified = slot.exiting.notified();
+        tokio::pin!(notified);
+        // Register before checking, so an exit signal in between is not missed.
+        notified.as_mut().enable();
         if !slot.exiting_flag.load(std::sync::atomic::Ordering::Acquire) {
             tokio::select! {
                 () = tokio::time::sleep_until(deadline) => {
@@ -980,6 +983,9 @@ async fn finish_lingering_stops_in(slots: &LingerSlots) {
     for slot in active {
         loop {
             let notified = slot.done.notified();
+            tokio::pin!(notified);
+            // Register before checking, so a completion in between is not missed.
+            notified.as_mut().enable();
             if slot.done_flag.load(std::sync::atomic::Ordering::Acquire) {
                 break;
             }
@@ -1047,6 +1053,51 @@ mod tests {
         finish_lingering_stops_in(&slots).await;
         assert!(late_dropped.load(std::sync::atomic::Ordering::SeqCst));
         assert_eq!(late_start.elapsed(), STOP_LINGER);
+    }
+
+    #[test]
+    fn finish_lingering_stops_does_not_lose_concurrent_wakeup() {
+        let rt_main = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        let slots = LingerSlots::new(Vec::new());
+        for _ in 0..200 {
+            let slot = Arc::new(LingerSlot::default());
+            slots.lock().unwrap().push(Arc::downgrade(&slot));
+            let barrier = Arc::new(std::sync::Barrier::new(2));
+            let worker_slot = Arc::clone(&slot);
+            let worker_barrier = Arc::clone(&barrier);
+            let worker = std::thread::spawn(move || {
+                let rt = tokio::runtime::Builder::new_current_thread()
+                    .enable_time()
+                    .build()
+                    .unwrap();
+                rt.block_on(async move {
+                    let notified = worker_slot.exiting.notified();
+                    tokio::pin!(notified);
+                    notified.as_mut().enable();
+                    worker_barrier.wait();
+                    if !worker_slot
+                        .exiting_flag
+                        .load(std::sync::atomic::Ordering::Acquire)
+                    {
+                        notified.await;
+                    }
+                    worker_slot
+                        .done_flag
+                        .store(true, std::sync::atomic::Ordering::Release);
+                    worker_slot.done.notify_waiters();
+                });
+            });
+            barrier.wait();
+            rt_main.block_on(async {
+                tokio::time::timeout(Duration::from_secs(2), finish_lingering_stops_in(&slots))
+                    .await
+                    .expect("finish_lingering_stops_in lost a done/exiting notify_waiters() wakeup")
+            });
+            worker.join().unwrap();
+        }
     }
 
     fn hints(relay: Option<&str>) -> Hints {

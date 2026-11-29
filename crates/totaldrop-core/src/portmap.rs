@@ -176,6 +176,9 @@ pub async fn released() {
     let ports = async {
         loop {
             let notified = RELEASED.notified();
+            tokio::pin!(notified);
+            // Register before checking, so a release in between is not missed.
+            notified.as_mut().enable();
             if RELEASING.load(Ordering::Acquire) == 0 {
                 return;
             }

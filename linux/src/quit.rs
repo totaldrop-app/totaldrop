@@ -75,9 +75,10 @@ impl Tasks {
     /// Resolves once no counted task runs; at once if none does.
     pub async fn idle(&self) {
         loop {
-            // Made before the check, so an end in between is not missed:
-            // `notify_waiters` reaches a `Notified` from its creation on.
+            // Register before checking, so an end in between is not missed.
             let ended = self.idle.notified();
+            tokio::pin!(ended);
+            ended.as_mut().enable();
             if self.running.load(Ordering::Acquire) == 0 {
                 return;
             }

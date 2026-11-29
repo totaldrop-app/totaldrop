@@ -397,6 +397,9 @@ impl Fallback {
     /// been answered with the saved `CONNECTION_CLOSE` (#512).
     pub(crate) async fn answered(&self) {
         let notified = self.0.answered.notified();
+        tokio::pin!(notified);
+        // Register before checking, so a replay in between is not missed.
+        notified.as_mut().enable();
         if self.0.closing.lock().is_ok_and(|c| c.replays_sent > 0) {
             return;
         }
@@ -1459,5 +1462,42 @@ mod tests {
             send_to(rebound_peer, &reset, None),
             Some(Some(winner_close))
         );
+    }
+
+    #[test]
+    fn answered_registers_waiter_before_checking_replays_sent() {
+        let (tx, _rx) = mpsc::channel(1);
+        let fb = Fallback::new(tx);
+        let guard = fb.0.closing.lock().unwrap();
+        let barrier = Arc::new(std::sync::Barrier::new(2));
+
+        let fb_waiter = fb.clone();
+        let b_waiter = Arc::clone(&barrier);
+        let handle = std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_time()
+                .build()
+                .unwrap();
+            rt.block_on(async move {
+                b_waiter.wait();
+                assert!(
+                    tokio::time::timeout(Duration::from_secs(2), fb_waiter.answered())
+                        .await
+                        .is_ok(),
+                    "answered() lost a notify_waiters() fired before checking replays_sent"
+                );
+            });
+        });
+
+        // Wait until the waiter thread is actively running right before `answered()`,
+        // then give it time to execute `enable()` and park on `closing.lock()`.
+        barrier.wait();
+        std::thread::sleep(Duration::from_millis(50));
+        // Fire `notify_waiters()` WITHOUT incrementing `replays_sent`: the waiter
+        // can only wake if `enable()` registered it before blocking on `closing.lock()`.
+        fb.0.answered.notify_waiters();
+        drop(guard);
+
+        handle.join().unwrap();
     }
 }
