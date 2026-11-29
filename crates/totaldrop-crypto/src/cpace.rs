@@ -98,7 +98,9 @@ fn generator_string(prs: &[u8], ci: &[u8], sid: &[u8]) -> Vec<u8> {
 /// Draft `calculate_generator`: hash the generator string with SHA-512 and
 /// map the 64 bytes to the group with the ristretto255 one-way map.
 fn calculate_generator(prs: &[u8], ci: &[u8], sid: &[u8]) -> RistrettoPoint {
-    let digest = Sha512::digest(generator_string(prs, ci, sid));
+    let mut input = generator_string(prs, ci, sid);
+    let digest = Sha512::digest(&input);
+    input.zeroize();
     let mut wide = [0u8; 64];
     wide.copy_from_slice(&digest);
     let g = RistrettoPoint::from_uniform_bytes(&wide);

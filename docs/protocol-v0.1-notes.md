@@ -557,8 +557,9 @@ treated as final.
 - One control message of up to 16 MiB can cost about 1 GiB of memory while
   it is decoded. Only a peer that holds the code can send it. A streaming
   manifest format for v0.1 would remove this.
-- Secrets inside library types (snow's handshake state, ML-KEM's shared key
-  type) are wiped only as far as those libraries do it.
+- Secrets inside third-party library types (snow's Noise handshake state) are
+  wiped only as far as those libraries do it; `chacha20poly1305` and `ml-kem`
+  enable their `zeroize` features (#678).
 
 ## Not in this slice yet
 

@@ -163,11 +163,12 @@ impl EntryCipher {
         entry_part.copy_from_slice(&entry.to_be_bytes());
 
         let mut key = derive_key(Purpose::ContentKey, &material);
-        let prefix_full = derive_key(Purpose::NoncePrefix, &material);
+        let mut prefix_full = derive_key(Purpose::NoncePrefix, &material);
         material.zeroize();
 
         let mut prefix = [0u8; 7];
         prefix.copy_from_slice(prefix_full.get(..7).unwrap_or(&[0u8; 7]));
+        prefix_full.zeroize();
         let cipher = ChaCha20Poly1305::new(&Key::from(key));
         key.zeroize();
 

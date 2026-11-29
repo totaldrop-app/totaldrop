@@ -103,14 +103,14 @@ async fn run(
     own_hints: &Hints,
 ) -> Result<Paired> {
     // CPace receives the canonical code, never the words.
-    let prs = code.canonical();
+    let prs = zeroize::Zeroizing::new(code.canonical());
     let (cpace, own_msg) = Cpace::start(role, prs.as_bytes(), &mailbox_id)?;
     mailbox.add("pake", own_msg.to_vec()).await?;
     let peer_msg = mailbox.expect("pake").await?;
     let isk = cpace.finish(&peer_msg).map_err(|_| Error::WrongCode)?;
 
     let mut cipher = MailboxCipher::new(&isk, role);
-    let psk = derive_key(Purpose::NoisePsk, isk.as_bytes());
+    let psk = zeroize::Zeroizing::new(derive_key(Purpose::NoisePsk, isk.as_bytes()));
     drop(isk);
 
     // Key confirmation: the first encrypted message carries the certificate.
@@ -146,7 +146,7 @@ async fn run(
     Ok(Paired {
         peer,
         hints,
-        psk,
+        psk: *psk,
         mailbox_id,
     })
 }
