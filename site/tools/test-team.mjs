@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { clean, website, esc, LOGIN } from "./team.mjs";
 
 test("clean removes control, direction and invisible characters", () => {
-  assert.equal(clean("A‮B⁦C​D\u0000E F", 80), "A B C D E F");
+  assert.equal(clean("A\u202EB\u2066C\u200BD\u0000E\u2028F", 80), "A B C D E F");
   assert.equal(clean("a\u2060b\u{e0041}c", 80), "a b c");
   assert.equal(clean("  many   spaces\n\tand lines ", 80), "many spaces and lines");
   assert.equal(clean(null, 80), "");
@@ -27,7 +27,7 @@ test("clean cuts long text by characters, not bytes", () => {
 });
 
 test("clean is idempotent", () => {
-  const once = clean("x‮y  z".repeat(50), 80);
+  const once = clean("x\u202Ey  z".repeat(50), 80);
   assert.equal(clean(once, 80), once);
 });
 
@@ -86,7 +86,7 @@ test("a bio in team.json must be clean, one line and not empty (#408)", async ()
   assert.equal(badBio(undefined), false);
   assert.equal(badBio("Leads product, design and releases."), false);
   assert.equal(badBio("x".repeat(240)), false);
-  for (const bad of ["", " padded ", "two  spaces", "a‮b", "x".repeat(241), 42, null]) assert.ok(badBio(bad), JSON.stringify(bad));
+  for (const bad of ["", " padded ", "two  spaces", "a\u202Eb", "x".repeat(241), 42, null]) assert.ok(badBio(bad), JSON.stringify(bad));
 });
 
 const scratch = (t, files) => {
