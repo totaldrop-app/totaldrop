@@ -219,22 +219,22 @@
   "crates/totaldrop-core/src/lib.rs:532": [
     "pub async fn run_with(self, events: Events, stop: Stop) -> Result<SendReport> {"
   ],
-  "crates/totaldrop-core/src/lib.rs:674": [
+  "crates/totaldrop-core/src/lib.rs:681": [
     "pub struct ReceiveOptions {"
   ],
-  "crates/totaldrop-core/src/lib.rs:693": [
+  "crates/totaldrop-core/src/lib.rs:700": [
     "pub struct IncomingOffer {"
   ],
-  "crates/totaldrop-core/src/lib.rs:717": [
+  "crates/totaldrop-core/src/lib.rs:724": [
     "pub async fn connect_with(opts: &ReceiveOptions, code: &str, stop: &Stop) -> Result<Self> {"
   ],
-  "crates/totaldrop-core/src/lib.rs:753": [
+  "crates/totaldrop-core/src/lib.rs:760": [
     "pub async fn connect(opts: &ReceiveOptions, code: &str) -> Result<Self> {"
   ],
-  "crates/totaldrop-core/src/lib.rs:756": [
+  "crates/totaldrop-core/src/lib.rs:763": [
     "let mailbox = rendezvous::Mailbox::claim(&opts.server, code.nameplate(), None).await?;"
   ],
-  "crates/totaldrop-core/src/lib.rs:831": [
+  "crates/totaldrop-core/src/lib.rs:838": [
     "pub async fn accept_with("
   ],
   "crates/totaldrop-core/src/lib.rs:96": [
@@ -325,16 +325,16 @@
   "crates/totaldrop-core/src/transfer.rs:1892": [
     "pub async fn accept("
   ],
-  "crates/totaldrop-core/src/transfer.rs:576": [
+  "crates/totaldrop-core/src/transfer.rs:597": [
     "const PARALLEL_STREAMS: usize = 4;"
   ],
-  "crates/totaldrop-core/src/transfer.rs:612": [
+  "crates/totaldrop-core/src/transfer.rs:633": [
     "pub fn text_entry(text: &str, name: &str) -> Result<SourceEntry> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:723": [
+  "crates/totaldrop-core/src/transfer.rs:744": [
     "pub fn scan(paths: &[PathBuf]) -> Result<(Vec<SourceEntry>, usize)> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:929": [
+  "crates/totaldrop-core/src/transfer.rs:950": [
     "pub async fn send_files("
   ],
   "crates/totaldrop-core/src/transport.rs:1134": [
