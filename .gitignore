@@ -8,6 +8,7 @@
 # Built packages
 dist/
 site/.wrangler/
+site/.check-layout-320-*/
 linux/.qmlls.ini
 
 # Python bytecode (formal/mutants.py)

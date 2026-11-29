@@ -279,9 +279,12 @@ class ReceiveViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Back to code entry after a failure: keeps what was typed when the
-  /// failure did not spend a one-time code, so a transient server error before
-  /// an offer arrives or a typo can be retried or fixed without retyping (#591).
+  /// Back to code entry after a failure: keeps what was typed for errors
+  /// that happen before a mailbox is claimed (`invalidCode`, `codeNotInUse`,
+  /// `badServer`, `rateLimited`), and as a best-effort convenience for
+  /// `ErrorKind.server` when no offer arrived (`offer == null`, even though a
+  /// rendezvous drop can occasionally occur after claim — a retry then fails
+  /// cleanly with `codeNotInUse` or `wrongCode`) (#591, #674).
   /// `ErrorKind.connect` happens only after the mailbox is claimed and PAKE
   /// starts, so its code is already spent and cleared.
   void retry() {
@@ -289,7 +292,7 @@ class ReceiveViewModel extends ChangeNotifier {
       ErrorKind.invalidCode ||
       ErrorKind.codeNotInUse ||
       ErrorKind.badServer => true,
-      ErrorKind.server => offer == null,
+      ErrorKind.rateLimited || ErrorKind.server => offer == null,
       _ => false,
     };
     final saved = keepCode ? input : '';

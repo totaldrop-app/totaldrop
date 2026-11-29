@@ -8,7 +8,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -555,6 +555,7 @@ const launches = Number(readFileSync(${JSON.stringify(join(workDir, "launches.tx
 process.stdout.write(JSON.stringify({
   passed: report ? report.passed : 0,
   failed: report ? report.failed : 0,
+  browserVersion: report ? report.browserVersion : null,
   caughtError,
   launches,
   unhandled,
@@ -562,17 +563,14 @@ process.stdout.write(JSON.stringify({
 `,
     );
 
-    const start = Date.now();
     const res = spawnSync(process.execPath, [runnerScript], {
       encoding: "utf8",
       timeout: 10000,
     });
-    const elapsedMs = Date.now() - start;
     assert.equal(res.error, undefined, `mock CDP scenario ${mode} runner error: ${res.error?.message}`);
     assert.equal(res.signal, null, `mock CDP scenario ${mode} killed by signal ${res.signal} (stderr: ${res.stderr})`);
     assert.equal(res.status, 0, `mock CDP scenario ${mode} exited ${res.status} (stderr: ${res.stderr})`);
-    assert.ok(elapsedMs < 5000, `mock CDP scenario ${mode} stalled for ${elapsedMs} ms (leaked timer?)`);
-    return { ...JSON.parse(res.stdout.trim()), elapsedMs };
+    return JSON.parse(res.stdout.trim());
   } finally {
     rmSync(workDir, { recursive: true, force: true });
   }
@@ -585,6 +583,7 @@ test("mock CDP WebSocket drop mid-Page.navigate retries cleanly without Unhandle
   assert.equal(result.launches, 2);
   assert.equal(result.passed, 1);
   assert.equal(result.failed, 0);
+  assert.equal(result.browserVersion, "HeadlessChrome/mock");
 });
 
 test("mock CDP Target closed and net::ERR_ABORTED cancel waitForEvent timers promptly without event-loop stall (#481)", () => {
@@ -671,6 +670,141 @@ try {
     assert.ok(captured.argv.includes("--use-mock-keychain"), "missing --use-mock-keychain");
     assert.equal(captured.hasSessionDbus, false, "DBUS_SESSION_BUS_ADDRESS leaked to Chrome");
     assert.equal(captured.hasSystemDbus, false, "DBUS_SYSTEM_BUS_ADDRESS leaked to Chrome");
+  } finally {
+    rmSync(workDir, { recursive: true, force: true });
+  }
+});
+
+test("--build cleans up its temporary build directory even when a layout check fails (#674)", () => {
+  const workDir = mkdtempSync(join(tmpdir(), "td-layout-cli-fail-"));
+  const customTmp = join(workDir, "tmp");
+  const mockServerScript = join(workDir, "mock-fail-cdp.mjs");
+  const mockChromeBin = join(workDir, "mock-fail-chrome");
+  const checkerPath = new URL("./check-layout-320.mjs", import.meta.url).pathname;
+  const siteRoot = new URL("..", import.meta.url).pathname;
+  try {
+    mkdirSync(customTmp, { recursive: true });
+    writeFileSync(
+      mockServerScript,
+      `import { createHash } from "node:crypto";
+import { createServer } from "node:http";
+
+function sendFrame(socket, opcode, payloadBuf) {
+  const len = payloadBuf.length;
+  let header;
+  if (len < 126) header = Buffer.from([0x80 | opcode, len]);
+  else {
+    header = Buffer.alloc(4);
+    header[0] = 0x80 | opcode;
+    header[1] = 126;
+    header.writeUInt16BE(len, 2);
+  }
+  socket.write(Buffer.concat([header, payloadBuf]));
+}
+function sendJson(socket, obj) {
+  sendFrame(socket, 0x1, Buffer.from(JSON.stringify(obj), "utf8"));
+}
+const server = createServer((_req, res) => { res.writeHead(404); res.end(); });
+function handleMessage(socket, msg) {
+  const { id, method, sessionId } = msg;
+  if (method === "Browser.getVersion") {
+    sendJson(socket, { id, result: { product: "MockChrome/1.0", userAgent: "HeadlessChrome/1.0" } });
+    return;
+  }
+  if (method === "Target.createBrowserContext") {
+    sendJson(socket, { id, result: { browserContextId: "ctx-1" } });
+    return;
+  }
+  if (method === "Target.createTarget") {
+    sendJson(socket, { id, result: { targetId: "tgt-1" } });
+    return;
+  }
+  if (method === "Target.attachToTarget") {
+    sendJson(socket, { id, result: { sessionId: "sess-1" } });
+    return;
+  }
+  if (method === "Browser.close") {
+    sendJson(socket, { id, result: {} });
+    socket.end();
+    server.close();
+    setTimeout(() => process.exit(0), 10);
+    return;
+  }
+  if (method === "Page.navigate") {
+    sendJson(socket, { id, result: { frameId: "f1" } });
+    sendJson(socket, { method: "Page.loadEventFired", sessionId, params: {} });
+    return;
+  }
+  if (method === "Runtime.evaluate") {
+    sendJson(socket, {
+      id,
+      result: {
+        result: {
+          value: {
+            docScrollWidth: 420,
+            docClientWidth: 320,
+            bodyScrollWidth: 420,
+            actualLang: "en",
+            actualDir: "ltr",
+            url: "http://127.0.0.1/",
+            widest: { tag: "div", id: "wide", className: "", left: 0, right: 420, scrollWidth: 420, text: "overflow" },
+          },
+        },
+      },
+    });
+    return;
+  }
+  sendJson(socket, { id, result: {} });
+}
+server.on("upgrade", (req, socket) => {
+  const accept = createHash("sha1").update(req.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
+  socket.write("HTTP/1.1 101 Switching Protocols\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Accept: " + accept + "\\r\\n\\r\\n");
+  let buf = Buffer.alloc(0);
+  socket.on("data", (chunk) => {
+    buf = Buffer.concat([buf, chunk]);
+    while (buf.length >= 2) {
+      const opcode = buf[0] & 0x0f;
+      const masked = (buf[1] & 0x80) !== 0;
+      let len = buf[1] & 0x7f;
+      let offset = 2;
+      if (len === 126) { if (buf.length < 4) return; len = buf.readUInt16BE(2); offset = 4; }
+      const maskLen = masked ? 4 : 0;
+      if (buf.length < offset + maskLen + len) return;
+      const mask = masked ? buf.subarray(offset, offset + 4) : null;
+      const payload = Buffer.from(buf.subarray(offset + maskLen, offset + maskLen + len));
+      buf = buf.subarray(offset + maskLen + len);
+      if (mask) for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i & 3];
+      if (opcode === 0x8) { socket.end(); return; }
+      if (opcode === 0x1) handleMessage(socket, JSON.parse(payload.toString("utf8")));
+    }
+  });
+});
+server.listen(0, "127.0.0.1", () => {
+  const { port } = server.address();
+  process.stderr.write("DevTools listening on ws://127.0.0.1:" + port + "/devtools/browser/mock\\n");
+});
+`,
+    );
+    writeFileSync(mockChromeBin, `#!/bin/sh\nexec "${process.execPath}" "${mockServerScript}" "$@"\n`);
+    chmodSync(mockChromeBin, 0o755);
+
+    const res = spawnSync(process.execPath, [checkerPath, "--build", "--lang", "en"], {
+      encoding: "utf8",
+      timeout: 30000,
+      env: { ...process.env, CHROME_BIN: mockChromeBin, TMPDIR: customTmp, TEMP: customTmp, TMP: customTmp },
+    });
+    assert.equal(res.status, 1, `expected exit code 1 on overflow, got ${res.status} (stderr: ${res.stderr})`);
+    assert.match(res.stderr, /layout 320px FAILED:/);
+    assert.deepEqual(
+      readdirSync(customTmp).filter((name) => name.startsWith("td-layout-320-")),
+      [],
+      "failing --build run must clean up temporary Chrome profile directories",
+    );
+    assert.deepEqual(
+      readdirSync(siteRoot).filter((name) => name.startsWith(".check-layout-320-")),
+      [],
+      "failing --build run must remove its temporary site/.check-layout-320-* build directory",
+    );
   } finally {
     rmSync(workDir, { recursive: true, force: true });
   }

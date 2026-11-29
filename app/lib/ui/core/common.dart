@@ -12,40 +12,52 @@ import 'l10n.dart';
 import 'mark.dart';
 import 'theme.dart';
 
-String errorMessage(BuildContext context, ErrorKind kind) {
-  final l = AppLocalizations.of(context);
-  return switch (kind) {
-    ErrorKind.wrongCode => safeL10n(context, 'errorWrongCode').errorWrongCode,
-    ErrorKind.peerLeft => l.errorPeerLeft,
-    ErrorKind.declined => l.errorDeclined,
-    ErrorKind.cancelled => l.errorCancelled,
-    ErrorKind.stopped => l.errorStopped,
-    ErrorKind.invalidCode => l.errorInvalidCode,
-    ErrorKind.codeNotInUse => l.errorCodeNotInUse,
-    ErrorKind.codeExpired => l.errorCodeExpired,
-    ErrorKind.badServer => l.errorBadServer,
-    ErrorKind.rateLimited => l.errorRateLimited,
-    ErrorKind.server => l.errorServer,
-    ErrorKind.connect => l.errorConnect,
-    ErrorKind.invalidOffer => safeL10n(
-      context,
-      'errorInvalidOffer',
-    ).errorInvalidOffer,
-    ErrorKind.storage => l.errorStorage,
-    ErrorKind.textDamaged => l.errorTextDamaged,
-    ErrorKind.other => l.errorOther,
-  };
+/// The localized error headline and explicit direction for [kind]. Calls
+/// [safeL10nWithDirection] once for safety-critical errors so an English
+/// fallback lays out LTR and speaks with an English voice in RTL locales
+/// (#509, #674).
+(String, TextDirection?) errorMessageWithDirection(
+  BuildContext context,
+  ErrorKind kind,
+) {
+  switch (kind) {
+    case ErrorKind.wrongCode:
+      final (l, dir) = safeL10nWithDirection(context, 'errorWrongCode');
+      return (l.errorWrongCode, dir);
+    case ErrorKind.invalidOffer:
+      final (l, dir) = safeL10nWithDirection(context, 'errorInvalidOffer');
+      return (l.errorInvalidOffer, dir);
+    default:
+      final l = AppLocalizations.of(context);
+      final text = switch (kind) {
+        ErrorKind.wrongCode => l.errorWrongCode,
+        ErrorKind.peerLeft => l.errorPeerLeft,
+        ErrorKind.declined => l.errorDeclined,
+        ErrorKind.cancelled => l.errorCancelled,
+        ErrorKind.stopped => l.errorStopped,
+        ErrorKind.invalidCode => l.errorInvalidCode,
+        ErrorKind.codeNotInUse => l.errorCodeNotInUse,
+        ErrorKind.codeExpired => l.errorCodeExpired,
+        ErrorKind.badServer => l.errorBadServer,
+        ErrorKind.rateLimited => l.errorRateLimited,
+        ErrorKind.server => l.errorServer,
+        ErrorKind.connect => l.errorConnect,
+        ErrorKind.invalidOffer => l.errorInvalidOffer,
+        ErrorKind.storage => l.errorStorage,
+        ErrorKind.textDamaged => l.errorTextDamaged,
+        ErrorKind.other => l.errorOther,
+      };
+      return (text, null);
+  }
 }
+
+String errorMessage(BuildContext context, ErrorKind kind) =>
+    errorMessageWithDirection(context, kind).$1;
 
 /// Text direction for [errorMessage]: left-to-right when a safety-critical
 /// error falls back to English in an RTL language (#509).
-TextDirection? errorDirection(BuildContext context, ErrorKind kind) {
-  return switch (kind) {
-    ErrorKind.wrongCode => safeDirection(context, 'errorWrongCode'),
-    ErrorKind.invalidOffer => safeDirection(context, 'errorInvalidOffer'),
-    _ => null,
-  };
-}
+TextDirection? errorDirection(BuildContext context, ErrorKind kind) =>
+    errorMessageWithDirection(context, kind).$2;
 
 /// Why a transfer failed, in the person's language (#212), or null when
 /// the headline says it all. [cause] is the core's name for it.
@@ -97,7 +109,14 @@ class VerificationWords extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final titleDirection = safeDirection(context, 'verificationTitle');
+    final (titleL10n, titleDirection) = safeL10nWithDirection(
+      context,
+      'verificationTitle',
+    );
+    final (hintL10n, hintDirection) = safeL10nWithDirection(
+      context,
+      'verificationHint',
+    );
     // A calm outlined frame: the words are the content, not the box.
     return Card(
       color: theme.colorScheme.surface,
@@ -122,8 +141,8 @@ class VerificationWords extends StatelessWidget {
                 Gap.s,
                 // Wraps on a narrow screen, larger text or a long language.
                 Flexible(
-                  child: Text(
-                    safeL10n(context, 'verificationTitle').verificationTitle,
+                  child: SafeText(
+                    titleL10n.verificationTitle,
                     textDirection: titleDirection,
                     style: theme.textTheme.titleMedium,
                   ),
@@ -149,9 +168,9 @@ class VerificationWords extends StatelessWidget {
             Gap.m,
             SizedBox(
               width: double.infinity,
-              child: Text(
-                safeL10n(context, 'verificationHint').verificationHint,
-                textDirection: safeDirection(context, 'verificationHint'),
+              child: SafeText(
+                hintL10n.verificationHint,
+                textDirection: hintDirection,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -175,6 +194,7 @@ class ErrorPanel extends StatelessWidget {
     final theme = Theme.of(context);
     final stopped = error.kind == ErrorKind.stopped;
     final wrongCode = error.kind == ErrorKind.wrongCode;
+    final (message, direction) = errorMessageWithDirection(context, error.kind);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -190,10 +210,10 @@ class ErrorPanel extends StatelessWidget {
         ),
         Gap.m,
         Announced(
-          Text(
-            errorMessage(context, error.kind),
+          SafeText(
+            message,
             textAlign: TextAlign.center,
-            textDirection: errorDirection(context, error.kind),
+            textDirection: direction,
             style: theme.textTheme.titleMedium,
           ),
         ),
@@ -501,7 +521,7 @@ class ButtonPair extends StatelessWidget {
     }
 
     Widget button(PairedButton b, {required bool filled}) {
-      final label = Text(
+      final label = SafeText(
         b.label,
         textAlign: TextAlign.center,
         textDirection: b.textDirection,

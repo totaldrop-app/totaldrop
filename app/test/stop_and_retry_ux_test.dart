@@ -193,6 +193,144 @@ void main() {
         expect(repo.stoppers.single.stopped, isTrue);
       },
     );
+
+    testWidgets(
+      'confirming back PopScope after Send finishes keeps the Done screen (#674)',
+      (tester) async {
+        final l = await AppLocalizations.delegate.load(const Locale('en'));
+        final popRepo = FakeRepository();
+        final popVm = SendViewModel(
+          repository: popRepo,
+          fileSource: FakeFileSource(),
+        )..addFakeFileForTest('archive.tar');
+        addTearDown(popVm.dispose);
+
+        await tester.pumpWidget(
+          _wrap(
+            Builder(
+              builder: (context) => Scaffold(
+                body: FilledButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => SendView(viewModel: popVm),
+                    ),
+                  ),
+                  child: const Text('open-send'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('open-send'));
+        await _settle(tester);
+
+        unawaited(popVm.start());
+        popRepo.prepared.complete(FakeSession());
+        await tester.pump();
+        popRepo.events.add(
+          const TransferEvent(
+            kind: EventKind.progress,
+            words: [],
+            done: 50,
+            total: 100,
+            summary: null,
+            error: null,
+          ),
+        );
+        await _settle(tester);
+        expect(popVm.stage, SendStage.transferring);
+
+        // Trigger PopScope via AppBar back button while busy.
+        await tester.tap(find.byType(BackButton));
+        await _settle(tester);
+        expect(find.text(l.cancelTransferTitle), findsOneWidget);
+
+        // Transfer finishes while the confirmation dialog is open.
+        popRepo.events.add(
+          const TransferEvent(
+            kind: EventKind.finished,
+            words: [],
+            done: 100,
+            total: 100,
+            summary: TransferSummary(
+              filesOk: 1,
+              filesFailed: 0,
+              bytes: 100,
+              saved: [],
+            ),
+            error: null,
+          ),
+        );
+        await _settle(tester);
+        expect(popVm.stage, SendStage.done);
+
+        // Tapping Stop must neither reset the view model nor pop the route.
+        await tester.tap(find.widgetWithText(FilledButton, l.stop));
+        await _settle(tester);
+        expect(popVm.stage, SendStage.done);
+        expect(find.text(l.sendDone), findsOneWidget);
+        expect(find.text('open-send'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'confirming in-screen Stop after Send finishes keeps the Done screen (#674)',
+      (tester) async {
+        final l = await AppLocalizations.delegate.load(const Locale('en'));
+        final btnRepo = FakeRepository();
+        final btnVm = SendViewModel(
+          repository: btnRepo,
+          fileSource: FakeFileSource(),
+        )..addFakeFileForTest('archive.tar');
+        addTearDown(btnVm.dispose);
+
+        await tester.pumpWidget(_wrap(SendView(viewModel: btnVm)));
+        unawaited(btnVm.start());
+        btnRepo.prepared.complete(FakeSession());
+        await tester.pump();
+        btnRepo.events.add(
+          const TransferEvent(
+            kind: EventKind.progress,
+            words: [],
+            done: 50,
+            total: 100,
+            summary: null,
+            error: null,
+          ),
+        );
+        await _settle(tester);
+        expect(btnVm.stage, SendStage.transferring);
+
+        await _scrollAndTap(
+          tester,
+          find.widgetWithText(OutlinedButton, l.stop),
+        );
+        expect(find.text(l.cancelTransferTitle), findsOneWidget);
+
+        btnRepo.events.add(
+          const TransferEvent(
+            kind: EventKind.finished,
+            words: [],
+            done: 100,
+            total: 100,
+            summary: TransferSummary(
+              filesOk: 1,
+              filesFailed: 0,
+              bytes: 100,
+              saved: [],
+            ),
+            error: null,
+          ),
+        );
+        await _settle(tester);
+        expect(btnVm.stage, SendStage.done);
+
+        await tester.tap(find.widgetWithText(FilledButton, l.stop));
+        await _settle(tester);
+        expect(btnVm.stage, SendStage.done);
+        expect(find.text(l.sendDone), findsOneWidget);
+      },
+    );
   });
 
   group(
@@ -324,6 +462,7 @@ void main() {
             ErrorKind.invalidCode,
             ErrorKind.codeNotInUse,
             ErrorKind.badServer,
+            ErrorKind.rateLimited,
             ErrorKind.server,
           ]) {
             final repo = FakeRepository();
