@@ -375,19 +375,27 @@ class _Offered extends StatelessWidget {
         ),
     ];
 
+    final (declineL10n, declineDirection) = safeL10nWithDirection(
+      context,
+      'receiveDecline',
+    );
+    final (acceptL10n, acceptDirection) = safeL10nWithDirection(
+      context,
+      'receiveAccept',
+    );
     final decision = <Widget>[
       VerificationWords(words: o.words),
       Gap.l,
       ButtonPair(
         outlined: PairedButton(
-          safeL10n(context, 'receiveDecline').receiveDecline,
+          declineL10n.receiveDecline,
           vm.decline,
-          textDirection: safeDirection(context, 'receiveDecline'),
+          textDirection: declineDirection,
         ),
         filled: PairedButton(
-          safeL10n(context, 'receiveAccept').receiveAccept,
+          acceptL10n.receiveAccept,
           vm.accept,
-          textDirection: safeDirection(context, 'receiveAccept'),
+          textDirection: acceptDirection,
         ),
       ),
     ];
@@ -435,19 +443,27 @@ class _OfferedText extends StatelessWidget {
       ),
     ];
 
+    final (declineL10n, declineDirection) = safeL10nWithDirection(
+      context,
+      'receiveDecline',
+    );
+    final (acceptL10n, acceptDirection) = safeL10nWithDirection(
+      context,
+      'receiveAccept',
+    );
     final decision = <Widget>[
       VerificationWords(words: o.words),
       Gap.l,
       ButtonPair(
         outlined: PairedButton(
-          safeL10n(context, 'receiveDecline').receiveDecline,
+          declineL10n.receiveDecline,
           vm.decline,
-          textDirection: safeDirection(context, 'receiveDecline'),
+          textDirection: declineDirection,
         ),
         filled: PairedButton(
-          safeL10n(context, 'receiveAccept').receiveAccept,
+          acceptL10n.receiveAccept,
           vm.accept,
-          textDirection: safeDirection(context, 'receiveAccept'),
+          textDirection: acceptDirection,
         ),
       ),
     ];

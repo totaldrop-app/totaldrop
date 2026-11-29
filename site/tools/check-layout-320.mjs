@@ -423,8 +423,6 @@ class CdpClient {
   }
 }
 
-const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
-
 function killProcessTree(proc, signal) {
   if (!proc || !proc.pid) return false;
   try {
@@ -496,6 +494,9 @@ async function launchChrome(chromeBin) {
   const userDataDir = mkdtempSync(join(tmpdir(), "td-layout-320-"));
   const args = [
     "--headless=new",
+    // Safe here: this verifier only loads static local build artifacts served
+    // over 127.0.0.1 loopback (never untrusted remote origins), and CI runs in
+    // unprivileged Linux containers where Chrome's user-namespace sandbox fails.
     "--no-sandbox",
     "--disable-dev-shm-usage",
     "--disable-gpu",
@@ -536,6 +537,20 @@ async function launchChrome(chromeBin) {
     if (proc.exitCode !== null || proc.signalCode !== null) resolveExit();
     else proc.once("exit", () => resolveExit());
   });
+  const waitOrTimeout = (ms) => new Promise((resolveWait) => {
+    let done = false;
+    const timer = setTimeout(() => {
+      if (done) return;
+      done = true;
+      resolveWait(false);
+    }, ms);
+    exited.then(() => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolveWait(true);
+    });
+  });
 
   let stderrTail = "";
   proc.stdout.resume();
@@ -569,7 +584,7 @@ async function launchChrome(chromeBin) {
     });
   } catch (err) {
     killProcessTree(proc, "SIGKILL");
-    await sleep(75);
+    await waitOrTimeout(1000);
     unregisterActiveChrome(activeEntry);
     rmSync(userDataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     throw err;
@@ -580,7 +595,7 @@ async function launchChrome(chromeBin) {
     cdp = await CdpClient.connect(wsUrl);
   } catch (err) {
     killProcessTree(proc, "SIGKILL");
-    await sleep(75);
+    await waitOrTimeout(1000);
     unregisterActiveChrome(activeEntry);
     rmSync(userDataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     throw err;
@@ -593,20 +608,6 @@ async function launchChrome(chromeBin) {
     try {
       await cdp.send("Browser.close", {}, undefined, 2500).catch(() => {});
       cdp.close();
-      const waitOrTimeout = (ms) => new Promise((resolveWait) => {
-        let done = false;
-        const timer = setTimeout(() => {
-          if (done) return;
-          done = true;
-          resolveWait(false);
-        }, ms);
-        exited.then(() => {
-          if (done) return;
-          done = true;
-          clearTimeout(timer);
-          resolveWait(true);
-        });
-      });
       if (!(await waitOrTimeout(2000))) {
         killProcessTree(proc, "SIGTERM");
         if (!(await waitOrTimeout(1500))) {
@@ -616,7 +617,7 @@ async function launchChrome(chromeBin) {
       }
       // Ensure any stray helper process in the Chrome process group is gone before rmdir.
       killProcessTree(proc, "SIGKILL");
-      await sleep(75);
+      await waitOrTimeout(1000);
     } finally {
       unregisterActiveChrome(activeEntry);
       rmSync(userDataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -844,6 +845,7 @@ export async function checkPages({
   const failures = [];
   const completed = new Set();
   const crashCounts = new Map();
+  let browserVersion = null;
 
   const server = await startStaticServer(rootDir);
   try {
@@ -855,6 +857,9 @@ export async function checkPages({
         const chrome = await launchChrome(chromeBin);
         try {
           const version = await chrome.cdp.send("Browser.getVersion");
+          if (!browserVersion) {
+            browserVersion = version.product || version.userAgent || null;
+          }
           const baseUa = (version.userAgent || "Mozilla/5.0").replace("HeadlessChrome", "Chrome");
 
           while (batchIndex < batch.length) {
@@ -912,6 +917,7 @@ export async function checkPages({
     total: results.length,
     passed: results.length - failures.length,
     failed: failures.length,
+    browserVersion,
     results,
     failures,
   };
@@ -998,6 +1004,8 @@ async function main() {
   let tempBuildDir = null;
   let rootDir;
   if (doBuild) {
+    // build() confines output strictly under site/ (gitignored via .gitignore)
+    // and the try/finally below removes it on both success and failure.
     tempBuildDir = mkdtempSync(join(siteRoot, ".check-layout-320-"));
     try {
       build(tempBuildDir);
@@ -1018,9 +1026,13 @@ async function main() {
       for (const f of report.failures) {
         console.error(`  - ${formatFailure(f)}`);
       }
-      process.exit(1);
+      process.exitCode = 1;
+      return;
     }
-    console.log(`layout 320px ok: ${report.passed}/${report.total} checks across ${tags.length} languages (0 overflows)`);
+    const browserSuffix = report.browserVersion ? `, ${report.browserVersion}` : "";
+    console.log(
+      `layout 320px ok: ${report.passed}/${report.total} checks across ${tags.length} languages (0 overflows${browserSuffix})`,
+    );
   } finally {
     if (tempBuildDir) rmSync(tempBuildDir, { recursive: true, force: true });
   }
@@ -1029,6 +1041,6 @@ async function main() {
 if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   main().catch((err) => {
     console.error(`layout 320px error: ${err instanceof Error ? err.message : String(err)}`);
-    process.exit(1);
+    process.exitCode = 1;
   });
 }

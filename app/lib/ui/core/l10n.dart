@@ -23,24 +23,32 @@ Locale resolveLocale(List<Locale>? preferred, Iterable<Locale> supported) {
   return tags[chosen] ?? const Locale('en');
 }
 
+/// The localized strings and explicit direction for a safety-critical key
+/// (#509, #674). Calls [rust.needsEnglish] once and returns English strings
+/// with [TextDirection.ltr] while its translation is an unreviewed draft, or
+/// the screen's own localization with `null` direction once reviewed.
+(AppLocalizations, TextDirection?) safeL10nWithDirection(
+  BuildContext context,
+  String key,
+) {
+  final tag = Localizations.localeOf(context).toLanguageTag();
+  if (rust.needsEnglish(tag: tag, key: key)) {
+    return (lookupAppLocalizations(const Locale('en')), TextDirection.ltr);
+  }
+  return (AppLocalizations.of(context), null);
+}
+
 /// The app's strings, except that a safety-critical string (verification,
 /// a wrong code, accept or decline) comes in English while its translation
 /// in this language is an unreviewed draft.
-AppLocalizations safeL10n(BuildContext context, String key) {
-  final tag = Localizations.localeOf(context).toLanguageTag();
-  if (rust.needsEnglish(tag: tag, key: key)) {
-    return lookupAppLocalizations(const Locale('en'));
-  }
-  return AppLocalizations.of(context);
-}
+AppLocalizations safeL10n(BuildContext context, String key) =>
+    safeL10nWithDirection(context, key).$1;
 
 /// Left-to-right when [safeL10n] falls back to English (#509), null when
 /// the language's own translation is shown so it keeps the screen's
 /// direction.
-TextDirection? safeDirection(BuildContext context, String key) {
-  final tag = Localizations.localeOf(context).toLanguageTag();
-  return rust.needsEnglish(tag: tag, key: key) ? TextDirection.ltr : null;
-}
+TextDirection? safeDirection(BuildContext context, String key) =>
+    safeL10nWithDirection(context, key).$2;
 
 /// Whether some text in the current language is an unreviewed draft.
 bool hasDraftTranslation(BuildContext context) => rust.hasDraftTranslation(
@@ -194,6 +202,50 @@ class LtrEnglish extends StatelessWidget {
         excludeSemantics: true,
         child: Text(text, style: style, textAlign: textAlign),
       ),
+    );
+  }
+}
+
+/// Renders a safety-critical [text] with [textDirection] and, when
+/// [textDirection] is [TextDirection.ltr] (an English fallback in an
+/// unreviewed locale), attaches an English [LocaleStringAttribute] so
+/// TalkBack speaks it with an English voice instead of the screen's RTL
+/// voice (#674).
+class SafeText extends StatelessWidget {
+  const SafeText(
+    this.text, {
+    super.key,
+    this.textDirection,
+    this.style,
+    this.textAlign,
+  });
+
+  final String text;
+  final TextDirection? textDirection;
+  final TextStyle? style;
+  final TextAlign? textAlign;
+
+  @override
+  Widget build(BuildContext context) {
+    final child = Text(
+      text,
+      style: style,
+      textAlign: textAlign,
+      textDirection: textDirection,
+    );
+    if (textDirection != TextDirection.ltr) return child;
+    return Semantics(
+      attributedLabel: AttributedString(
+        text,
+        attributes: [
+          LocaleStringAttribute(
+            range: TextRange(start: 0, end: text.length),
+            locale: const Locale('en'),
+          ),
+        ],
+      ),
+      excludeSemantics: true,
+      child: child,
     );
   }
 }

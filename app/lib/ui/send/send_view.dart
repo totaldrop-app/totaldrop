@@ -66,7 +66,7 @@ class SendView extends StatelessWidget {
               }
               return;
             }
-            if (await _confirmStop(context)) {
+            if (await _confirmStop(context) && vm.busy) {
               vm.reset();
               if (context.mounted) Navigator.pop(context);
             }
