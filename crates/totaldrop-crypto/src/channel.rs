@@ -266,13 +266,17 @@ mod tests {
         let mut s = MailboxCipher::new(&ia, Role::Initiator);
         let mut r = MailboxCipher::new(&ib, Role::Responder);
         let ct = s.seal("confirm", b"x").unwrap();
-        assert!(r.open("hints", &ct).is_err());
+        assert_eq!(r.open("hints", &ct), Err(Error::Inauthentic));
         let mut r2 = MailboxCipher::new(&ib, Role::Responder);
         assert!(r2.open("confirm", &ct).is_ok());
-        assert!(r2.open("confirm", &ct).is_err(), "replay must fail");
+        assert_eq!(
+            r2.open("confirm", &ct),
+            Err(Error::Inauthentic),
+            "replay must fail"
+        );
         // A message reflected back to its own author must fail.
         let mut s2 = MailboxCipher::new(&ia, Role::Initiator);
-        assert!(s2.open("confirm", &ct).is_err());
+        assert_eq!(s2.open("confirm", &ct), Err(Error::Inauthentic));
         drop(r);
     }
 
@@ -286,12 +290,12 @@ mod tests {
         assert_eq!(b_in.open(&ct).unwrap(), b"hello");
         let mut bad = a_out.seal(b"again").unwrap();
         bad[0] ^= 1;
-        assert!(b_in.open(&bad).is_err());
+        assert_eq!(b_in.open(&bad), Err(Error::Inauthentic));
         let ct = b_out.seal(b"back").unwrap();
         assert_eq!(a_in.open(&ct).unwrap(), b"back");
         // A message cannot be reflected back to its author.
         let ct = a_out.seal(b"mirror").unwrap();
-        assert!(a_in.open(&ct).is_err());
+        assert_eq!(a_in.open(&ct), Err(Error::Inauthentic));
     }
 
     #[test]

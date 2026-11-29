@@ -90,12 +90,13 @@ impl DeviceKeys {
         if ciphertext.len() != KEM_CIPHERTEXT_SIZE {
             return Err(Error::Malformed);
         }
-        let ss = self
+        let mut ss = self
             .kem_decapsulation_key()
             .decapsulate_slice(ciphertext)
             .map_err(|_| Error::Malformed)?;
         let mut out = [0u8; 32];
         out.copy_from_slice(&ss);
+        ss.zeroize();
         Ok(out)
     }
 }
@@ -106,9 +107,10 @@ pub fn kem_encapsulate(peer_kem_public: &[u8]) -> Result<(Vec<u8>, [u8; 32]), Er
     let key = ml_kem::kem::Key::<EncapsulationKey<MlKem768>>::try_from(peer_kem_public)
         .map_err(|_| Error::Malformed)?;
     let ek = EncapsulationKey::<MlKem768>::new(&key).map_err(|_| Error::Malformed)?;
-    let (ct, ss) = ek.encapsulate();
+    let (ct, mut ss) = ek.encapsulate();
     let mut out = [0u8; 32];
     out.copy_from_slice(&ss);
+    ss.zeroize();
     Ok((ct.to_vec(), out))
 }
 
@@ -144,8 +146,8 @@ mod tests {
     #[test]
     fn kem_rejects_bad_sizes() {
         let keys = DeviceKeys::generate().unwrap();
-        assert!(kem_encapsulate(&[0u8; 10]).is_err());
-        assert!(keys.decapsulate(&[0u8; 10]).is_err());
+        assert_eq!(kem_encapsulate(&[0u8; 10]), Err(Error::Malformed));
+        assert_eq!(keys.decapsulate(&[0u8; 10]), Err(Error::Malformed));
     }
 
     #[test]
@@ -153,9 +155,15 @@ mod tests {
         let keys = DeviceKeys::generate().unwrap();
         let sig = keys.sign(b"manifest");
         verify_signature(&keys.signing_public(), b"manifest", &sig).unwrap();
-        assert!(verify_signature(&keys.signing_public(), b"other", &sig).is_err());
+        assert_eq!(
+            verify_signature(&keys.signing_public(), b"other", &sig),
+            Err(Error::Inauthentic)
+        );
         let other = DeviceKeys::generate().unwrap();
-        assert!(verify_signature(&other.signing_public(), b"manifest", &sig).is_err());
+        assert_eq!(
+            verify_signature(&other.signing_public(), b"manifest", &sig),
+            Err(Error::Inauthentic)
+        );
     }
 
     #[test]
@@ -167,5 +175,15 @@ mod tests {
             base.mul_clamped(*keys.static_secret()).to_bytes(),
             keys.static_public()
         );
+    }
+
+    #[test]
+    fn crypto_library_secrets_zeroize_on_drop() {
+        // Fails to compile if the `zeroize` feature is dropped from
+        // `chacha20poly1305` or `ml-kem` (#678).
+        fn assert_zeroize_on_drop<T: ZeroizeOnDrop>() {}
+        assert_zeroize_on_drop::<chacha20poly1305::ChaCha20Poly1305>();
+        assert_zeroize_on_drop::<ml_kem::DecapsulationKey<MlKem768>>();
+        assert_zeroize_on_drop::<DeviceKeys>();
     }
 }
