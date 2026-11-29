@@ -8,6 +8,9 @@ import { decodeMap, encodeMap, type Value } from "./cbor";
 
 export const MAX_PHASE = 32;
 export const MAX_MAILBOX_BODY = 16 * 1024;
+/** Largest client frame accepted before CBOR decoding, matching the Rust
+ * rendezvous server (`MAX_MAILBOX_BODY + 1024`, #677). */
+export const MAX_CLIENT_MESSAGE = MAX_MAILBOX_BODY + 1024;
 
 export type Mood = "happy" | "lonely" | "scary";
 
@@ -43,7 +46,8 @@ function mood(s: string): Mood {
 }
 
 export function decodeClient(input: Uint8Array): ClientMessage {
-  const m = decodeMap(input);
+  if (input.length > MAX_CLIENT_MESSAGE) throw new WireError("message too large");
+  const m = decodeMap(input, MAX_CLIENT_MESSAGE);
   const kind = text(m, 0);
   switch (kind) {
     case "allocate":

@@ -605,11 +605,11 @@
   "server/rendezvous-worker/src/index.ts:160": [
     "return new Response(\"not found\\n\", { status: 404 });"
   ],
-  "server/rendezvous-worker/src/index.ts:70": [
-    "result = await env.DIRECTORY.getByName(\"directory\").allocate(client);"
+  "server/rendezvous-worker/src/index.ts:80": [
+    "result = await env.DIRECTORY.getByName(\"directory\").allocate(client, true);"
   ],
-  "server/rendezvous-worker/src/index.ts:78": [
-    "function allocate(env: Env, client: string): Response {"
+  "server/rendezvous-worker/src/index.ts:88": [
+    "async function allocate(env: Env, client: string): Promise<Response> {"
   ],
   "server/rendezvous-worker/src/limit.ts:98": [
     "export class RateLimiter {"
