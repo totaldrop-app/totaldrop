@@ -141,6 +141,32 @@ pub(crate) async fn tell_stopped(
     Error::Stopped
 }
 
+/// Stop an active `send_files` loop by racing send-task cleanup in parallel
+/// with `tell_stopped` so a flow-control-blocked send stream cannot delay
+/// `Control::Cancel` by up to `STOP_NOTICE` (2 s), then aborting any straggler
+/// once the connection is closed (#651, #673).
+async fn stop_sending(
+    conn: &quinn::Connection,
+    fallback: Option<&crate::path::Fallback>,
+    sealer: &mut Sealer,
+    send: &mut quinn::SendStream,
+    transfer_id: [u8; 16],
+    tasks: &mut tokio::task::JoinSet<Result<()>>,
+) -> Error {
+    if let Some(fallback) = fallback {
+        fallback.watch_closing(conn.remote_address());
+    }
+    let e = tokio::select! {
+        e = tell_stopped(conn, fallback, sealer, send, transfer_id) => e,
+        () = async {
+            while tasks.join_next().await.is_some() {}
+            std::future::pending::<()>().await;
+        } => Error::Stopped,
+    };
+    tasks.abort_all();
+    e
+}
+
 /// Read control messages on their own task, because reading a frame cannot
 /// be interrupted safely: a `select!` that drops a half-read frame would put
 /// the stream out of step. Read errors are passed on; the channel closes
@@ -387,40 +413,39 @@ type PlacementHook = Arc<dyn Fn() -> Result<()> + Send + Sync>;
 
 /// Coordinates blocking file placements and `.part` unlinks with stopping or
 /// aborting a receive:
-/// - normal placements check `halted` via an atomic load without acquiring any
-///   blocking lock, so all `PARALLEL_STREAMS` streams place files concurrently;
-/// - once `stop` fires or `signal_halt` runs, no new placement may begin;
+/// - normal placements check `halted` via an atomic load before acquiring the
+///   tasks mutex only briefly to register their `JoinHandle`, so all
+///   `PARALLEL_STREAMS` streams place files concurrently;
+/// - once `stop` fires or `signal_halt` runs, no new placement starts after
+///   stop; a placement whose in-task `halted`/`stop` check already passed just
+///   before `signal_halt` runs to completion and is awaited before `accept`
+///   returns `Err(Error::Stopped)` (leaving that single verified file in
+///   `dest`, documented in T7);
 /// - every placement and `.part` unlink `JoinHandle` is tracked (pruning
 ///   finished handles via `retain(|h| !h.is_finished())`), and `shutdown`
 ///   awaits all of them before `accept` removes created directories or returns.
 struct PlacementGate {
     halted: std::sync::atomic::AtomicBool,
-    tasks: std::sync::Mutex<PlacementTasks>,
+    tasks: std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>>,
     hook: Option<PlacementHook>,
-}
-
-struct PlacementTasks {
-    closed: bool,
-    handles: Vec<tokio::task::JoinHandle<()>>,
 }
 
 impl PlacementGate {
     fn new(hook: Option<PlacementHook>) -> Self {
         Self {
             halted: std::sync::atomic::AtomicBool::new(false),
-            tasks: std::sync::Mutex::new(PlacementTasks {
-                closed: false,
-                handles: Vec::new(),
-            }),
+            tasks: std::sync::Mutex::new(Vec::new()),
             hook,
         }
     }
 
     fn signal_halt(&self) {
         self.halted.store(true, Ordering::SeqCst);
-        if let Ok(mut tasks) = self.tasks.lock() {
-            tasks.closed = true;
-        }
+        // Acquire and release the tasks mutex after setting `halted` so any
+        // in-flight `try_spawn_part` critical section finishes pushing its
+        // handle before `shutdown` drains `tasks`, and every later
+        // `try_spawn_part` observes `halted == true` under the lock (#673).
+        drop(self.tasks.lock());
     }
 
     fn is_halted(&self) -> bool {
@@ -431,8 +456,8 @@ impl PlacementGate {
         if let Ok(rt) = tokio::runtime::Handle::try_current()
             && let Ok(mut tasks) = self.tasks.lock()
         {
-            tasks.handles.retain(|h| !h.is_finished());
-            tasks.handles.push(rt.spawn_blocking(move || {
+            tasks.retain(|h| !h.is_finished());
+            tasks.push(rt.spawn_blocking(move || {
                 let mut st = state.lock();
                 let _ = std::fs::remove_file(&path);
                 st.parts.remove(&path);
@@ -457,9 +482,9 @@ impl PlacementGate {
         }
         let rx_opt = match self.tasks.lock() {
             Ok(mut tasks) => {
-                tasks.handles.retain(|h| !h.is_finished());
+                tasks.retain(|h| !h.is_finished());
                 let (tx, rx) = tokio::sync::oneshot::channel();
-                tasks.handles.push(tokio::task::spawn_blocking(move || {
+                tasks.push(tokio::task::spawn_blocking(move || {
                     let mut st = state.lock();
                     let _ = std::fs::remove_file(&path);
                     st.parts.remove(&path);
@@ -512,14 +537,10 @@ impl PlacementGate {
             .tasks
             .lock()
             .map_err(|_| Error::Protocol("internal lock"))?;
-        if tasks.closed
-            || self.halted.load(Ordering::SeqCst)
-            || stop.is_stopped()
-            || part.state.is_abandoned()
-        {
+        if self.halted.load(Ordering::SeqCst) || stop.is_stopped() || part.state.is_abandoned() {
             return Ok(Err(part));
         }
-        tasks.handles.retain(|h| !h.is_finished());
+        tasks.retain(|h| !h.is_finished());
         part.gate = None;
         let (tx, rx) = tokio::sync::oneshot::channel();
         let gate = Arc::clone(self);
@@ -552,14 +573,14 @@ impl PlacementGate {
             drop(part);
             let _ = tx.send(res);
         });
-        tasks.handles.push(handle);
+        tasks.push(handle);
         Ok(Ok(rx))
     }
 
     async fn shutdown(&self) {
         loop {
             let handles = match self.tasks.lock() {
-                Ok(mut tasks) => std::mem::take(&mut tasks.handles),
+                Ok(mut tasks) => std::mem::take(&mut *tasks),
                 Err(_) => Vec::new(),
             };
             if handles.is_empty() {
@@ -1080,22 +1101,7 @@ pub(crate) async fn send_files_on(
         tokio::select! {
             biased;
             () = stop.stopped() => {
-                if let Some(fallback) = fallback {
-                    fallback.watch_closing(conn.remote_address());
-                }
-                // Every task hears the stop too and resets its stream, which
-                // drops what has not been sent or read yet. Let them reset in
-                // parallel while Control::Cancel is on the wire, and abort any
-                // straggler once `tell_stopped` has closed the connection (#651).
-                let e = tokio::select! {
-                    e = tell_stopped(conn, fallback, &mut sealer, &mut send, transfer_id) => e,
-                    () = async {
-                        while tasks.join_next().await.is_some() {}
-                        std::future::pending::<()>().await;
-                    } => Error::Stopped,
-                };
-                tasks.abort_all();
-                return Err(e);
+                return Err(stop_sending(conn, fallback, &mut sealer, &mut send, transfer_id, &mut tasks).await);
             }
             msg = ctl_rx.recv() => match msg {
                 Some(Ok(Control::EntryDone { transfer_id: t, index, ok })) if t == transfer_id => {
@@ -1144,13 +1150,7 @@ pub(crate) async fn send_files_on(
                     }
                     None => {}
                     Some(Ok(Err(e))) if matches!(e, Error::Stopped) || stop.is_stopped() => {
-                        let _ = tokio::time::timeout(STOP_NOTICE, async {
-                            while tasks.join_next().await.is_some() {}
-                        })
-                        .await;
-                        let e = tell_stopped(conn, fallback, &mut sealer, &mut send, transfer_id).await;
-                        tasks.abort_all();
-                        return Err(e);
+                        return Err(stop_sending(conn, fallback, &mut sealer, &mut send, transfer_id, &mut tasks).await);
                     }
                     // A stream can fail because the receiver stopped; its
                     // cancel may still be on the way.
@@ -5714,5 +5714,74 @@ mod tests {
             "stop during premature EntryDone drain must return Err(Stopped), got {send_res:?}"
         );
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// #673: a send task blocked on flow control must not delay `Control::Cancel`
+    /// by up to `STOP_NOTICE` (2 s); `stop_sending` races task cleanup against
+    /// `tell_stopped` and aborts any straggler once the connection is closed.
+    #[tokio::test]
+    async fn stop_sending_delivers_cancel_without_waiting_for_blocked_send_task() {
+        struct DropFlag(Arc<std::sync::atomic::AtomicBool>);
+        impl Drop for DropFlag {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+
+        let (sender, receiver) =
+            crate::transport::testing::over_slow_relay(Duration::from_millis(5)).await;
+        let (mut schan, mut rchan, _, _) = secure_pair(&sender, &receiver).await;
+
+        let peer = {
+            let receiver = receiver.clone();
+            tokio::spawn(async move {
+                let msg = recv_control(&mut rchan.opener, &mut rchan.recv)
+                    .await
+                    .unwrap();
+                receiver.close(0u32.into(), b"done");
+                msg
+            })
+        };
+
+        let aborted = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let mut tasks = tokio::task::JoinSet::new();
+        {
+            let aborted = Arc::clone(&aborted);
+            tasks.spawn(async move {
+                let _flag = DropFlag(aborted);
+                std::future::pending::<Result<()>>().await
+            });
+        }
+
+        let res = tokio::time::timeout(
+            Duration::from_secs(1),
+            stop_sending(
+                &sender,
+                None,
+                &mut schan.sealer,
+                &mut schan.send,
+                [9; 16],
+                &mut tasks,
+            ),
+        )
+        .await;
+        assert!(
+            matches!(res, Ok(Error::Stopped)),
+            "stop_sending stalled behind blocked send task or returned unexpected error: {res:?}"
+        );
+
+        let received = tokio::time::timeout(Duration::from_secs(1), peer)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            matches!(received, Control::Cancel { ref reason, .. } if reason == "stopped"),
+            "expected Cancel(\"stopped\"), got {received:?}"
+        );
+        while tasks.join_next().await.is_some() {}
+        assert!(
+            aborted.load(Ordering::SeqCst),
+            "straggler send task was not aborted after stop_sending"
+        );
     }
 }
