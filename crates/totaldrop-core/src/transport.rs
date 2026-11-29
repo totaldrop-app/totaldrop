@@ -884,6 +884,9 @@ pub(crate) mod testing {
         pub(crate) async fn tripped(&self) {
             loop {
                 let notified = self.tripped.notified();
+                tokio::pin!(notified);
+                // Register before checking, so a trip in between is not missed.
+                notified.as_mut().enable();
                 if self.tripped_flag.load(std::sync::atomic::Ordering::SeqCst) {
                     return;
                 }
