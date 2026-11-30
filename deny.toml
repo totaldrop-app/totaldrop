@@ -6,10 +6,19 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
-# No advisory is ignored. An ignore needs a reason and the condition for
-# removing it, and osv-scanner.toml (OpenSSF Scorecard) must list the same
-# advisories; CI checks that the two agree (tools/check-advisory-ignores.sh).
-ignore = []
+# An ignore needs a reason and the condition for removing it, and
+# osv-scanner.toml (OpenSSF Scorecard) must list the same advisories; CI
+# checks that the two agree (tools/check-advisory-ignores.sh).
+ignore = [
+    # curve25519-dalek AVX-512 backend scalar multiplication bug (#687).
+    # Our direct dependency (totaldrop-crypto) requires the patched 5.1.0.
+    # The remaining 4.1.3 copy comes only from snow 0.10.0, which uses
+    # MontgomeryPoint (x-only X25519), which the advisory lists as
+    # unaffected; 4.x also selects AVX-512 only when built with nightly,
+    # and we build with the stable toolchain from rust-toolchain.toml.
+    # Remove once snow depends on curve25519-dalek >= 5.1.0.
+    { id = "RUSTSEC-2026-0620", reason = "only curve25519-dalek 4.1.3 via snow (x-only X25519, stable toolchain); remove once snow uses curve25519-dalek >= 5.1.0 (#687)" },
+]
 
 [licenses]
 version = 2

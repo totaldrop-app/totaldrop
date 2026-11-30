@@ -2,5 +2,10 @@
 # list the same as the advisories ignored in deny.toml; CI checks that with
 # tools/check-advisory-ignores.sh.
 #
-# No advisory is ignored. An ignore needs a reason and the condition for
-# removing it.
+# An ignore needs a reason and the condition for removing it.
+
+# curve25519-dalek AVX-512 backend scalar multiplication bug (#687). Only
+# the 4.1.3 copy pulled in by snow 0.10.0 remains; see deny.toml.
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0620"
+reason = "only curve25519-dalek 4.1.3 via snow (x-only X25519, stable toolchain); remove once snow uses curve25519-dalek >= 5.1.0 (#687)"
