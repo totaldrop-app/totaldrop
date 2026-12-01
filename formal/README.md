@@ -1,15 +1,18 @@
 # Formal model (Tamarin)
 
-This folder holds the Tamarin model of the account design
-([hesap.md](../docs/hesap.md),
-[decision 0013](../docs/kararlar/0013-hayalet-halka-hesap.md)) (#251).
-Before any code is written, the design's security claims are proven or
-refuted here as lemmas.
+This folder holds TotalDrop's Tamarin formal models: the v0 hybrid transfer
+handshake ([decision 0002](../docs/kararlar/0002-protokol-v0.md),
+[protocol-v0.1-notes.md](../docs/protocol-v0.1-notes.md), #41) and the
+account design ([hesap.md](../docs/hesap.md),
+[decision 0013](../docs/kararlar/0013-hayalet-halka-hesap.md), #251).
+Security claims are checked here as Tamarin lemmas paired with single-fault
+mutation checks.
 
-The model grows piece by piece. Each piece is a separate PR:
+The models grow piece by piece. Each piece is a separate PR:
 
 | Piece | Contents | Status |
 | --- | --- | --- |
+| H1 | v0 hybrid transfer handshake: CPace, authenticated mailbox certificate exchange, `Noise_XXpsk3`, ML-KEM-768, key confirmation, and 4-word SAS (#41) | In this folder |
 | A1 | Membership chain: `create`, `add`, `remove`, `rotate` | In this folder |
 | A2 | Multi-valued transparency log, witnesses, enforced inclusion (P2) | In this folder |
 | A3 | Settling of a rotate and the writer's freshness (the fix for the gap found in A2); ring secret, offers, freshness when sending and when receiving (P3) | In this folder |
@@ -827,3 +830,112 @@ reader rules as in A4a.
   of the period.
 - A real reader measures that a reject entered the log "before settling"
   with witness time (A5).
+
+## H1: hybrid transfer handshake (`hybrid-handshake.spthy`)
+
+Models the v0 end-to-end transfer handshake implemented in
+`crates/totaldrop-crypto/src/{cpace,identity,channel}.rs` and
+`crates/totaldrop-core/src/{pairing,secure}.rs`
+([decision 0002](../docs/kararlar/0002-protokol-v0.md),
+[protocol-v0.1-notes.md](../docs/protocol-v0.1-notes.md), #41).
+
+### What the model contains
+
+- **Device identities:** each device holds an Ed25519 signing key, an
+  X25519 Noise static key, an ML-KEM-768 encapsulation key, and a
+  self-signed certificate (`identity.rs`, `pairing.rs`).
+- **Role alignment (`protocol-v0.1-notes.md` items 1 and 8):**
+  - `Sender` = CPace initiator (`A`, mailbox direction `'s2r'`) = Noise
+    responder (`R`), decapsulating ML-KEM-768 under its certified key.
+  - `Receiver` = CPace responder (`B`, mailbox direction `'r2s'`) = Noise
+    initiator (`I`), encapsulating a fresh ML-KEM-768 shared secret `~ss` to
+    `Sender`'s certified `kem_key`.
+- **Five handshake phases:**
+  1. **CPace (`cpace.rs`):** ristretto255 DH over the password-derived
+     generator `g = H('cpace_g', pw, 'totaldrop_v0', sid)` with the explicit
+     identity-element check `Neq(K_cpace, DH_neutral)` (`cpace.rs:196`) and
+     `isk = H('cpace_isk', sid, K_cpace, Ya, Yb)`.
+  2. **Authenticated mailbox certificate exchange (`pairing.rs`):**
+     directional AEAD under `k_mb = kdf('mailbox', isk)` carrying each
+     peer's signed certificate, plus Ed25519 signature verification.
+  3. **`Noise_XXpsk3_25519_ChaChaPoly_BLAKE2b` (`secure.rs`):** prologue
+     `<'totaldrop_v0', sid>` (double-binding `mailbox_id` in both CPace and
+     Noise), `MixKeyAndHash(psk)` mixing `temp_h = hkdf2(ck3, psk)` into the
+     handshake hash `h6`, and remote static key pinning against the verified
+     certificate (`secure.rs:157`).
+  4. **Post-quantum hybrid step (`secure.rs`, `channel.rs`):** `Receiver`
+     encapsulates `~ss` to `peer_pk_k`, sends `ct` inside Noise transport
+     AEAD (and also emits `ct` in the clear to give the HNDL attacker a
+     strictly stronger view), and both peers derive directional session keys
+     `k_i2r = kdf('session_i2r', <h_final, ss>)`,
+     `k_r2i = kdf('session_r2i', <h_final, ss>)`, and the 4-word SAS
+     `sas = kdf('sas', <h_final, ss>)`.
+  5. **Key confirmation (`secure.rs:193-198`):** symmetric `Control::Confirm`
+     exchanged under `k_i2r` and `k_r2i`.
+- **Fine-grained compromise:** the Dolev-Yao network attacker can
+  independently reveal a transfer code (`Reveal_Code`), a device's X25519
+  static secret (`Reveal_Static`), Ed25519 signing key (`Reveal_Signing`),
+  ML-KEM-768 decapsulation key (`Reveal_Kem`), any classical CPace or Noise
+  ephemeral scalar (`Reveal_Classical_Eph`), or a session's ML-KEM
+  encapsulation randomness (`Reveal_Kem_Rand`).
+
+### Abstractions and why
+
+| Abstraction | Why | Scope impact |
+| --- | --- | --- |
+| Symbolic Dolev-Yao primitives (ideal hash, HKDF, AEAD, DH, ML-KEM) | Standard Tamarin abstraction | Does not establish concrete computational security bounds, timing/side-channel resistance, or constant-time execution; those stay in scope for the independent audit |
+| Outer QUIC TLS 1.3 raw-key layer is omitted (`Out(...)` goes directly to the network) | Matches decision 0002 ("Trust comes from the Noise XXpsk3 handshake inside it") | **Strictly stronger attacker** (no reliance on TLS 1.3 confidentiality or authentication) |
+| `aead/4` has no decryption destructor | Handshake plaintexts (certificates, static keys, `'empty'`, `'confirm'`) are already public, and `ct` is also emitted explicitly in `Out(<'kem', enc_ct, ct>)` | Zero loss of attacker capability while keeping Maude's source saturation compact |
+| `Neq(K_cpace, DH_neutral)` is enforced in CPace, while Noise X25519 DH outputs have no `Neq` guard | Matches the real code: `cpace.rs:196` rejects `shared.is_identity()`, whereas `snow` 0.10.3's default X25519 resolver does not reject low-order points. Without the CPace check, Tamarin independently rediscovers the `DH_neutral` attack (`hybrid_skips_cpace_identity_check`) | Faithfully mirrors the implementation; all Noise lemmas verify without extra X25519 assumptions |
+| `Receiver` pins `r_static == peer_pk_s` on message 2 (`Receiver_Noise2_Recv1`), whereas `secure.rs:157` checks `state.get_remote_static()` right after writing message 3 | Keeps `Receiver`'s state machine compact | `Receiver`'s static key is already public in its certificate, and ML-KEM encapsulation plus hybrid session-key derivation occur strictly after the check in both code and model |
+| `secrecy_post_quantum_hndl` requires `not RevKem(id_S)` | `DeviceKeys` (`identity.rs`) currently uses one persistent ML-KEM-768 keypair per device rather than ephemeral per-transfer KEM keys | Accurately reflects the real compromise boundary: if `sk_kem` leaks later AND classical crypto is broken by a quantum attacker, recorded ciphertexts to that key are decryptable (see "Not proven yet") |
+| `mailbox_id` (`sid`) is bound in both CPace (`cpace.rs`) and Noise prologue (`secure.rs:76-80`) | Models the implementation verbatim | Defense in depth against cross-session transcript confusion |
+| Custom `tactic:` blocks (`pq_secrecy_tactic`, `sas_tactic`, `cpace_tactic`, `pairing_tactic`, `classical_secrecy_tactic`, `agreement_tactic`, `sanity_tactic`, `mitm_sanity_tactic`, `hndl_mutant_tactic`) | Guide Tamarin's proof search so every lemma finishes quickly without timeouts | Tactics only reorder proof goals and introduce zero extra assumptions or restrictions |
+
+### Lemmas
+
+| Lemma | Kind | What it says |
+| --- | --- | --- |
+| `secrecy_post_quantum_hndl` | all-traces | **PQ HNDL secrecy:** once `Receiver` derives session keys for an honest `Sender` certificate, `k_i2r` and `k_r2i` stay secret even if ALL classical secrets leak (code, X25519 statics, Ed25519 signing keys, and all classical ephemerals), as long as `Sender`'s ML-KEM key and the session's `~ss` do not leak |
+| `sas_agreement_blocks_mitm_even_if_code_leaks` | all-traces | **SAS MitM defense:** if `Sender` and `Receiver` observe the same 4-word SAS, they agree on `k_i2r`, `k_r2i`, `sid`, and both certified static keys — even if the transfer code and every long-term/ephemeral key leaked |
+| `directional_keys_distinct` | all-traces | Domain separation ensures `k_i2r != k_r2i` (`channel.rs:119-120`) |
+| `remote_static_pinned_to_cert` | all-traces | The Noise remote static key accepted by `Receiver` equals the static key from the verified peer certificate (`secure.rs:157`) |
+| `sanity_leaked_code_allows_mitm_pairing` | exists-trace | Non-vacuity: if the transfer code leaks before pairing, an active attacker can pair with `Receiver` under its own device certificate without compromising any device key |
+| `cpace_code_secrecy_receiver`, `cpace_code_secrecy_sender` | all-traces, helper (`[reuse]`) | CPace `k_mb` and `psk` remain secret from the attacker (including forward secrecy if the code leaks *after* CPace finishes) |
+| `mailbox_pairing_authentic_receiver`, `mailbox_pairing_authentic_sender` | all-traces, helper (`[reuse]`) | When the code has not leaked before pairing, both peers authenticate each other's genuine `DeviceNew` certificate and agree on `(k_mb, psk)` |
+| `noise_hash_secret_sender` | all-traces, helper (`[reuse]`) | `Noise_XXpsk3` `MixKeyAndHash(psk)` keeps `h_final` secret even if ML-KEM is broken |
+| `secrecy_classical_if_kem_broken` | all-traces, helper (`[reuse]`) | **Classical secrecy fallback:** `k_i2r` and `k_r2i` stay secret even if ML-KEM (`RevKem` and `RevKemRand`) is completely broken |
+| `forward_secrecy_after_static_and_code_leak` | all-traces | **Forward secrecy:** compromising both devices' static keys, `Sender`'s signing key, and the transfer code *after* handshake completion does not reveal `k_i2r` or `k_r2i` |
+| `mutual_agreement_receiver`, `mutual_agreement_sender` | all-traces | **Mutual key & peer agreement:** when `Receiver` completes, `Sender` previously derived the exact same `(sid, pk_s_S, pk_k_S, k_i2r, k_r2i, sas)` (and symmetrically when `Sender` completes) |
+| `sanity_honest_handshake` | exists-trace | Executability: an honest `Sender` and `Receiver` complete the full 5-phase handshake with no reveals |
+
+### Mutant checks (`mutants.py`)
+
+| Mutant | Broken check | Expected attack |
+| --- | --- | --- |
+| `hybrid_skips_cpace_identity_check` | Drops `Neq(K_cpace, DH_neutral)` in `Receiver_CPace_And_Confirm` (`cpace.rs:196`) | Attacker injects `DH_neutral` and recovers `k_mb` without knowing the code |
+| `hybrid_drops_kem_from_kdf` | Omits `ss` from `k_i2r = kdf('session_i2r', ...)` (`channel.rs:119`) | Passive HNDL attacker breaks `k_i2r` once classical secrets leak, even with ML-KEM intact |
+| `hybrid_drops_psk_from_noise_hash` | Drops `temp_h` (`MixKeyAndHash(psk)`) from `h6` (`secure.rs:133`) | Breaking ML-KEM alone leaks `k_i2r` even with all classical keys and the code uncompromised |
+| `hybrid_skips_remote_static_pin` | Drops `Eq(r_static, peer_pk_s)` in `Receiver_Noise2_Recv1` (`secure.rs:157`) | Attacker substitutes a different Noise static key than the certified one |
+| `hybrid_drops_kem_from_sas` | Omits `ss` from `sas = kdf('sas', ...)` (`channel.rs:133`) | Quantum-capable MitM substitutes `ct` so both peers see identical SAS words while holding different session keys |
+| `hybrid_skips_key_confirmation` | Drops `Control::Confirm` check in `Receiver_Complete` (`secure.rs:193-198`) | `Receiver` completes without `Sender` ever deriving hybrid session keys |
+| `hybrid_reuses_same_session_key_both_dirs` | Collapses `k_r2i` domain label to `'session_i2r'` (`channel.rs:119-120`) | Both directions derive the exact same session key |
+
+Mutants drop unused rules (`drop`) and bound `exists-trace` attacks to a
+single `TransferSetup` session where needed so the search ends; both
+restrictions only remove traces, so every attack found in the smaller model
+is a real attack on the unpruned mutant.
+
+### Not proven yet (out of scope for H1)
+
+- **Post-compromise PQ forward secrecy:** `DeviceKeys` reuses one
+  ML-KEM-768 keypair across transfers; rotating or generating ephemeral
+  per-transfer ML-KEM keys would protect past recordings even after a future
+  device-key theft.
+- **Concrete cryptographic bounds & implementation safety:** CPace
+  ristretto255 scalar encoding, BLAKE3/HKDF/ChaCha20-Poly1305/ML-KEM-768
+  concrete security, memory zeroization, and constant-time behaviour remain
+  in scope for the independent audit before 1.0.
+- **Post-handshake transfer framing:** STREAM chunk encryption, resume
+  bitmaps, and manifest signature verification are outside H1.
+

@@ -32,6 +32,7 @@ FRESH = os.path.join(HERE, "hayalet-halka-tazelik.spthy")
 SECRET = os.path.join(HERE, "hayalet-halka-gizlilik.spthy")
 RECOVERY = os.path.join(HERE, "hayalet-halka-kurtarma.spthy")
 STRICT = os.path.join(HERE, "hayalet-halka-sikimod.spthy")
+HYBRID = os.path.join(HERE, "hybrid-handshake.spthy")
 TIMEOUT = int(os.environ.get("LEMMA_TIMEOUT", "600"))
 
 BOUND_ONE_STEP = """
@@ -709,6 +710,221 @@ lemma attack [heuristic=c]:
     & (All c2 r2 m2 #y. Pin(c2, r2, m2) @ y ==> #y = #p)
     & (All r2 m2 v2 x2 #y. Logged(r2, m2, v2, x2) @ y ==> #y = #v1 | #y = #v2)
     & (All r2 m2 v2 x2 #y. ReadChange(r2, m2, v2, x2) @ y ==> #y = #i | #y = #j)"
+""",
+    },
+    # H1: hybrid transfer handshake (hybrid-handshake.spthy, #41).
+    {
+        "name": "hybrid_skips_cpace_identity_check",
+        "why": "omitting CPace shared.is_identity() lets DH_neutral break mailbox and PSK secrecy without knowing the code",
+        "model": HYBRID,
+        "edits": [
+            ("skip Receiver CPace identity check",
+             r"  --\[ Neq\(K_cpace, DH_neutral\),\n      ReceiverCPaceDone",
+             "  --[ ReceiverCPaceDone", 1),
+        ],
+        "drop": [
+            "Sender_CPace_Start", "Sender_CPace_Finish", "Sender_Confirm_Cert",
+            "Receiver_Confirm_And_Noise1", "Sender_Noise2_Step1",
+            "Sender_Noise2_Step2", "Receiver_Noise2_Recv1",
+            "Receiver_Noise2_Recv2", "Receiver_Noise3_And_Kem",
+            "Sender_Noise3_Recv", "Sender_Finish_Kem_And_Confirm",
+            "Receiver_Complete", "Reveal_Static", "Reveal_Signing",
+            "Reveal_Kem", "Reveal_Kem_Rand",
+        ],
+        "lemma": """
+lemma attack [heuristic={cpace_tactic}]:
+  exists-trace
+  "Ex sid id_S id_R k_mb psk #t #i #k.
+      TransferSetup(sid, id_S, id_R) @ t
+    & ReceiverCPaceDone(id_R, sid, k_mb, psk) @ i
+    & K(k_mb) @ k
+    & not (Ex #r. RevCode(sid) @ r)
+    & not (Ex role #r. RevClassicalEph(sid, role) @ r)"
+""",
+    },
+    {
+        "name": "hybrid_drops_kem_from_kdf",
+        "why": "dropping ML-KEM shared secret from session_keys breaks post-quantum HNDL secrecy when classical secrets break",
+        "model": HYBRID,
+        "edits": [
+            ("drop ~ss from Receiver k_i2r",
+             r"k_i2r = kdf\('session_i2r', <h_final, ~ss>\)",
+             "k_i2r = kdf('session_i2r', h_final)", 1),
+            ("drop ss from Sender k_i2r",
+             r"k_i2r = kdf\('session_i2r', <h_final, ss>\)",
+             "k_i2r = kdf('session_i2r', h_final)", 1),
+        ],
+        "drop": [
+            "Sender_Noise3_Recv", "Sender_Finish_Kem_And_Confirm",
+            "Receiver_Complete", "Reveal_Code", "Reveal_Kem",
+            "Reveal_Kem_Rand", "Reveal_Signing",
+        ],
+        "lemma": """
+lemma attack [heuristic={hndl_mutant_tactic}]:
+  exists-trace
+  "Ex id_R id_S sid pk_s_S pk_k_S pk_s_R k_mb psk k_i2r k_r2i sas #t #d #sp #rp #s2 #i #k #r2 #r3 #r4.
+      TransferSetup(sid, id_S, id_R) @ t
+    & DeviceNew(id_S, pk_s_S, pk_k_S) @ d
+    & SenderPaired(id_S, sid, id_R, pk_s_R, k_mb, psk) @ sp
+    & ReceiverPaired(id_R, sid, id_S, pk_s_S, pk_k_S, k_mb, psk) @ rp
+    & SenderNoise2Sent(id_S, sid) @ s2
+    & ReceiverRunning(id_R, id_S, sid, pk_s_S, pk_k_S, k_i2r, k_r2i, sas) @ i
+    & #sp < #i & #rp < #i & #s2 < #i
+    & RevClassicalEph(sid, 'R_cpace') @ r2 & #i < #r2
+    & RevClassicalEph(sid, 'R_noise') @ r3 & #i < #r3
+    & RevStatic(id_R) @ r4 & #i < #r4
+    & K(k_i2r) @ k
+    & (All s1 a1 b1 #x. TransferSetup(s1, a1, b1) @ x ==> #x = #t)
+    & (All s role #x #y. RevClassicalEph(s, role) @ x & RevClassicalEph(s, role) @ y ==> #x = #y)
+    & (All x #a #b. RevStatic(x) @ a & RevStatic(x) @ b ==> #a = #b)
+    & not (Ex #r. RevStatic(id_S) @ r)
+    & not (Ex #r. RevClassicalEph(sid, 'S_cpace') @ r)
+    & not (Ex #r. RevClassicalEph(sid, 'S_noise') @ r)"
+""",
+    },
+    {
+        "name": "hybrid_drops_psk_from_noise_hash",
+        "why": "plain Noise XX without MixKeyAndHash(psk) leaves h_final public so breaking ML-KEM alone leaks session keys",
+        "model": HYBRID,
+        "edits": [
+            ("drop temp_h from h6 in both Noise3 rules",
+             r"h6 = h\(<h5, temp_h>\)",
+             "h6 = h(<h5, 'no_psk'>)", 2),
+        ],
+        "drop": [
+            "Sender_Noise3_Recv", "Sender_Finish_Kem_And_Confirm",
+            "Receiver_Complete", "Reveal_Static", "Reveal_Signing",
+            "Reveal_Code", "Reveal_Classical_Eph", "Reveal_Kem_Rand",
+        ],
+        "lemma": """
+lemma attack [heuristic={hndl_mutant_tactic}]:
+  exists-trace
+  "Ex id_R id_S sid pk_s_S pk_k_S k_i2r k_r2i sas #t #i #r #k.
+      TransferSetup(sid, id_S, id_R) @ t
+    & ReceiverRunning(id_R, id_S, sid, pk_s_S, pk_k_S, k_i2r, k_r2i, sas) @ i
+    & RevKem(id_S) @ r & #i < #r
+    & K(k_i2r) @ k
+    & (All s1 a1 b1 #x. TransferSetup(s1, a1, b1) @ x ==> #x = #t)"
+""",
+    },
+    {
+        "name": "hybrid_skips_remote_static_pin",
+        "why": "skipping the Noise remote static key check against the verified certificate lets an attacker substitute a different static key",
+        "model": HYBRID,
+        "edits": [
+            ("skip Eq(r_static, peer_pk_s) in Receiver_Noise2_Recv1",
+             r"  --\[ Eq\(r_static, peer_pk_s\),\n      ReceiverNoiseStatic",
+             "  --[ ReceiverNoiseStatic", 1),
+        ],
+        "drop": [
+            "Sender_Noise2_Step1", "Sender_Noise2_Step2",
+            "Receiver_Noise2_Recv2", "Receiver_Noise3_And_Kem",
+            "Sender_Noise3_Recv", "Sender_Finish_Kem_And_Confirm",
+            "Receiver_Complete", "Reveal_Kem_Rand",
+        ],
+        "lemma": """
+lemma attack [heuristic={sanity_tactic}]:
+  exists-trace
+  "Ex id_S id_R sid peer_pk_s r_static #t #i.
+      TransferSetup(sid, id_S, id_R) @ t
+    & ReceiverNoiseStatic(id_R, sid, peer_pk_s, r_static) @ i
+    & not (r_static = peer_pk_s)
+    & not (Ex x #r. RevStatic(x) @ r)
+    & not (Ex x #r. RevSign(x) @ r)
+    & not (Ex x #r. RevKem(x) @ r)
+    & not (Ex s #r. RevCode(s) @ r)
+    & not (Ex s role #r. RevClassicalEph(s, role) @ r)"
+""",
+    },
+    {
+        "name": "hybrid_drops_kem_from_sas",
+        "why": "omitting ML-KEM shared secret from SAS lets peers see identical verification words while holding different session keys",
+        "model": HYBRID,
+        "edits": [
+            ("drop ~ss from Receiver sas",
+             r"sas = kdf\('sas', <h_final, ~ss>\)",
+             "sas = kdf('sas', h_final)", 1),
+            ("drop ss from Sender sas",
+             r"sas = kdf\('sas', <h_final, ss>\)",
+             "sas = kdf('sas', h_final)", 1),
+        ],
+        "drop": [
+            "Receiver_Complete", "Reveal_Code", "Reveal_Kem",
+            "Reveal_Kem_Rand", "Reveal_Signing",
+        ],
+        "lemma": """
+lemma attack [heuristic={hndl_mutant_tactic}]:
+  exists-trace
+  "Ex id_S id_R sid h_final pk_s_S pk_k_S pk_s_R k_mb psk k_i2r_S k_r2i_S k_i2r_R k_r2i_R sas #t #sp #rp #s2 #j #n3 #i #r2 #r3 #r4.
+      TransferSetup(sid, id_S, id_R) @ t
+    & SenderPaired(id_S, sid, id_R, pk_s_R, k_mb, psk) @ sp
+    & ReceiverPaired(id_R, sid, id_S, pk_s_S, pk_k_S, k_mb, psk) @ rp
+    & SenderNoise2Sent(id_S, sid) @ s2
+    & ReceiverRunning(id_R, id_S, sid, pk_s_S, pk_k_S, k_i2r_R, k_r2i_R, sas) @ j
+    & SenderNoise3Done(id_S, sid, h_final) @ n3
+    & SenderComplete(id_S, id_R, sid, pk_s_R, k_i2r_S, k_r2i_S, sas) @ i
+    & #sp < #j & #rp < #j & #s2 < #j & #j < #n3 & #n3 < #r2 & #n3 < #r3 & #n3 < #r4
+    & not (k_i2r_S = k_i2r_R)
+    & RevClassicalEph(sid, 'R_cpace') @ r2
+    & RevClassicalEph(sid, 'R_noise') @ r3
+    & RevStatic(id_R) @ r4
+    & (All s1 a1 b1 #x. TransferSetup(s1, a1, b1) @ x ==> #x = #t)
+    & (All s role #x #y. RevClassicalEph(s, role) @ x & RevClassicalEph(s, role) @ y ==> #x = #y)
+    & (All x #a #b. RevStatic(x) @ a & RevStatic(x) @ b ==> #a = #b)
+    & not (Ex #r. RevStatic(id_S) @ r)
+    & not (Ex #r. RevClassicalEph(sid, 'S_cpace') @ r)
+    & not (Ex #r. RevClassicalEph(sid, 'S_noise') @ r)"
+""",
+    },
+    {
+        "name": "hybrid_skips_key_confirmation",
+        "why": "skipping the peer Confirm frame lets Receiver complete before Sender has derived the hybrid session keys",
+        "model": HYBRID,
+        "edits": [
+            ("drop Confirm input from Receiver_Complete",
+             r"rule Receiver_Complete:\n    \[ ReceiverWaitConfirm\(id_R, sid, peer_id, peer_pk_s, peer_pk_k, k_i2r, k_r2i, sas\),\n      In\(<'sconfirm_r2i', aead\(k_r2i, 'n0', 'confirm', 'empty'\)>\) \]",
+             "rule Receiver_Complete:\n    [ ReceiverWaitConfirm(id_R, sid, peer_id, peer_pk_s, peer_pk_k, k_i2r, k_r2i, sas) ]", 1),
+        ],
+        "drop": ["Sender_Noise3_Recv", "Sender_Finish_Kem_And_Confirm"],
+        "lemma": """
+lemma attack [heuristic={sanity_tactic}]:
+  exists-trace
+  "Ex id_R id_S sid pk_s_S pk_k_S k_i2r k_r2i sas #t #i.
+      TransferSetup(sid, id_S, id_R) @ t
+    & ReceiverComplete(id_R, id_S, sid, pk_s_S, pk_k_S, k_i2r, k_r2i, sas) @ i
+    & not (Ex x #r. RevStatic(x) @ r)
+    & not (Ex x #r. RevSign(x) @ r)
+    & not (Ex x #r. RevKem(x) @ r)
+    & not (Ex s #r. RevCode(s) @ r)
+    & not (Ex s role #r. RevClassicalEph(s, role) @ r)
+    & not (Ex s #r. RevKemRand(s) @ r)"
+""",
+    },
+    {
+        "name": "hybrid_reuses_same_session_key_both_dirs",
+        "why": "dropping directional domain separation collapses k_i2r and k_r2i to the same key",
+        "model": HYBRID,
+        "edits": [
+            ("collapse k_r2i domain label to session_i2r",
+             r"k_r2i = kdf\('session_r2i', <h_final, ~ss>\)",
+             "k_r2i = kdf('session_i2r', <h_final, ~ss>)", 1),
+            ("collapse Sender k_r2i domain label to session_i2r",
+             r"k_r2i = kdf\('session_r2i', <h_final, ss>\)",
+             "k_r2i = kdf('session_i2r', <h_final, ss>)", 1),
+        ],
+        "lemma": """
+lemma attack [heuristic={sanity_tactic}]:
+  exists-trace
+  "Ex id_R id_S sid pk_s_S pk_k_S pk_s_R k_i2r sas #t #i #j.
+      TransferSetup(sid, id_S, id_R) @ t
+    & SenderComplete(id_S, id_R, sid, pk_s_R, k_i2r, k_i2r, sas) @ i
+    & ReceiverComplete(id_R, id_S, sid, pk_s_S, pk_k_S, k_i2r, k_i2r, sas) @ j
+    & not (Ex x #r. RevStatic(x) @ r)
+    & not (Ex x #r. RevSign(x) @ r)
+    & not (Ex x #r. RevKem(x) @ r)
+    & not (Ex s #r. RevCode(s) @ r)
+    & not (Ex s role #r. RevClassicalEph(s, role) @ r)
+    & not (Ex s #r. RevKemRand(s) @ r)"
 """,
     },
 ]

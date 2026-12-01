@@ -1,0 +1,570 @@
+// SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/*
+ * TotalDrop v0 hybrid handshake formal model (#41, decision 0002):
+ * CPace (ristretto255) + authenticated mailbox certificate exchange +
+ * Noise_XXpsk3_25519_ChaChaPoly_BLAKE2b + ML-KEM-768 + key confirmation +
+ * 4-word SAS verification.
+ *
+ * Matches the implementation in:
+ *  - crates/totaldrop-crypto/src/cpace.rs    (CPace initiator/responder)
+ *  - crates/totaldrop-crypto/src/identity.rs (Ed25519 + X25519 + ML-KEM-768)
+ *  - crates/totaldrop-crypto/src/channel.rs  (MailboxCipher, session_keys, SAS)
+ *  - crates/totaldrop-core/src/pairing.rs    (mailbox confirm & cert verify)
+ *  - crates/totaldrop-core/src/secure.rs     (Noise XXpsk3, KEM step, Confirm)
+ *
+ * Role alignment (protocol-v0.1-notes.md items 1 and 8):
+ *  - Sender   = CPace Initiator (A, mailbox dir 's2r') = Noise Responder (R)
+ *  - Receiver = CPace Responder (B, mailbox dir 'r2s') = Noise Initiator (I),
+ *               which encapsulates the ML-KEM-768 secret to Sender's kem_key.
+ */
+
+theory HybridHandshake
+begin
+
+builtins: diffie-hellman, signing, hashing
+
+functions:
+    // AEAD tag/ciphertext authenticating (key, nonce, plaintext, aad).
+    // Plaintexts of handshake frames (device certificates, static keys,
+    // 'empty', 'confirm') are already public, and `ct` is also emitted in
+    // `Out(ct)` (strictly stronger adversary than real Noise transport
+    // encryption), so omitting a decryption destructor loses zero attacker
+    // capability while keeping Maude's source saturation compact.
+    aead/4,
+    kdf/2,
+    hkdf1/2,
+    hkdf2/2,
+    hkdf3/2,
+    kem_pk/1,
+    kem_enc/2,
+    kem_dec/2
+
+equations:
+    kem_dec(sk, kem_enc(kem_pk(sk), ss)) = ss
+
+restriction Eq:
+    "All x y #i. Eq(x, y) @ i ==> x = y"
+
+restriction Neq:
+    "All x #i. Neq(x, x) @ i ==> F"
+
+/* =========================================================================
+ * 1. Device identities & fine-grained compromise (classical, PQ, code)
+ * ========================================================================= */
+
+rule Device_New:
+    let id = pk(~sk_ed)
+        pk_s = 'g'^~s
+        pk_k = kem_pk(~sk_kem)
+        cert_body = <'cert', id, pk_s, pk_k>
+        cert = <cert_body, sign(cert_body, ~sk_ed)>
+    in
+    [ Fr(~sk_ed), Fr(~s), Fr(~sk_kem) ]
+  --[ DeviceNew(id, pk_s, pk_k) ]->
+    [ !Dev(id, ~sk_ed, ~s, ~sk_kem, cert), Out(cert) ]
+
+rule Reveal_Static:
+    [ !Dev(id, sk_ed, s, sk_kem, cert) ]
+  --[ RevStatic(id) ]->
+    [ Out(s) ]
+
+rule Reveal_Signing:
+    [ !Dev(id, sk_ed, s, sk_kem, cert) ]
+  --[ RevSign(id) ]->
+    [ Out(sk_ed) ]
+
+rule Reveal_Kem:
+    [ !Dev(id, sk_ed, s, sk_kem, cert) ]
+  --[ RevKem(id) ]->
+    [ Out(sk_kem) ]
+
+rule Transfer_Setup:
+    [ !Dev(id_S, sk_ed_S, s_S, sk_kem_S, cert_S),
+      !Dev(id_R, sk_ed_R, s_R, sk_kem_R, cert_R),
+      Fr(~sid), Fr(~pw) ]
+  --[ TransferSetup(~sid, id_S, id_R) ]->
+    [ !TransferCode(~sid, ~pw),
+      SenderStart(id_S, ~sid, ~pw),
+      ReceiverStart(id_R, ~sid, ~pw),
+      Out(~sid) ]
+
+rule Reveal_Code:
+    [ !TransferCode(sid, pw) ]
+  --[ RevCode(sid) ]->
+    [ Out(pw) ]
+
+rule Reveal_Classical_Eph:
+    [ !ClassicalEph(sid, role, eph) ]
+  --[ RevClassicalEph(sid, role) ]->
+    [ Out(eph) ]
+
+rule Reveal_Kem_Rand:
+    [ !KemRand(sid, ss) ]
+  --[ RevKemRand(sid) ]->
+    [ Out(ss) ]
+
+/* =========================================================================
+ * 2. Mailbox phase: CPace + authenticated certificate exchange (pairing.rs)
+ * ========================================================================= */
+
+rule Sender_CPace_Start:
+    let g = h(<'cpace_g', pw, 'totaldrop_v0', sid>)
+        Ya = g^~a
+    in
+    [ SenderStart(id_S, sid, pw), Fr(~a) ]
+  --[ SenderStarted(id_S, sid) ]->
+    [ SenderCPace(id_S, sid, pw, ~a),
+      !ClassicalEph(sid, 'S_cpace', ~a),
+      Out(<'pake_a', Ya>) ]
+
+rule Receiver_CPace_And_Confirm:
+    let g = h(<'cpace_g', pw, 'totaldrop_v0', sid>)
+        Yb = g^~b
+        K_cpace = Ya^~b
+        isk = h(<'cpace_isk', sid, K_cpace, Ya, Yb>)
+        k_mb = kdf('mailbox', isk)
+        psk = kdf('noise_psk', isk)
+        ct_cert_R = aead(k_mb, <'r2s', 'n0'>, cert_R, 'confirm')
+    in
+    [ ReceiverStart(id_R, sid, pw),
+      !Dev(id_R, sk_ed_R, s_R, sk_kem_R, cert_R),
+      Fr(~b),
+      In(<'pake_a', Ya>) ]
+  --[ Neq(K_cpace, DH_neutral),
+      ReceiverCPaceDone(id_R, sid, k_mb, psk) ]->
+    [ ReceiverWaitCert(id_R, sid, k_mb, psk),
+      !ClassicalEph(sid, 'R_cpace', ~b),
+      Out(<'pake_b', Yb>),
+      Out(<'mb_confirm_r2s', ct_cert_R>) ]
+
+rule Sender_CPace_Finish:
+    let g = h(<'cpace_g', pw, 'totaldrop_v0', sid>)
+        Ya = g^~a
+        K_cpace = Yb^~a
+        isk = h(<'cpace_isk', sid, K_cpace, Ya, Yb>)
+        k_mb = kdf('mailbox', isk)
+        psk = kdf('noise_psk', isk)
+        ct_cert_S = aead(k_mb, <'s2r', 'n0'>, cert_S, 'confirm')
+    in
+    [ SenderCPace(id_S, sid, pw, ~a),
+      !Dev(id_S, sk_ed_S, s_S, sk_kem_S, cert_S),
+      In(<'pake_b', Yb>) ]
+  --[ Neq(K_cpace, DH_neutral),
+      SenderCPaceDone(id_S, sid, k_mb, psk) ]->
+    [ SenderWaitCert(id_S, sid, k_mb, psk),
+      Out(<'mb_confirm_s2r', ct_cert_S>) ]
+
+rule Sender_Confirm_Cert:
+    let peer_cert_body = <'cert', peer_id, peer_pk_s, peer_pk_k>
+        peer_cert = <peer_cert_body, peer_sig>
+    in
+    [ SenderWaitCert(id_S, sid, k_mb, psk),
+      In(<'mb_confirm_r2s', aead(k_mb, <'r2s', 'n0'>, peer_cert, 'confirm')>) ]
+  --[ Eq(verify(peer_sig, peer_cert_body, peer_id), true),
+      SenderPaired(id_S, sid, peer_id, peer_pk_s, k_mb, psk) ]->
+    [ SenderNoiseWait1(id_S, sid, peer_id, peer_pk_s, psk) ]
+
+/* =========================================================================
+ * 3. Secure channel: Noise_XXpsk3 + ML-KEM-768 + Key Confirmation (secure.rs)
+ * ========================================================================= */
+
+rule Receiver_Confirm_And_Noise1:
+    let peer_cert_body = <'cert', peer_id, peer_pk_s, peer_pk_k>
+        peer_cert = <peer_cert_body, peer_sig>
+        ck0 = h('Noise_XXpsk3_25519_ChaChaPoly_BLAKE2b')
+        h0 = h(<ck0, 'totaldrop_v0', sid>)
+        e_i = 'g'^~ei
+        h1 = h(<h0, e_i>)
+    in
+    [ ReceiverWaitCert(id_R, sid, k_mb, psk),
+      In(<'mb_confirm_s2r', aead(k_mb, <'s2r', 'n0'>, peer_cert, 'confirm')>),
+      Fr(~ei) ]
+  --[ Eq(verify(peer_sig, peer_cert_body, peer_id), true),
+      ReceiverPaired(id_R, sid, peer_id, peer_pk_s, peer_pk_k, k_mb, psk) ]->
+    [ ReceiverNoiseWait2(id_R, sid, peer_id, peer_pk_s, peer_pk_k, psk, ~ei, ck0, h1),
+      !ClassicalEph(sid, 'R_noise', ~ei),
+      Out(<'noise1', e_i>) ]
+
+rule Sender_Noise2_Step1:
+    let ck0 = h('Noise_XXpsk3_25519_ChaChaPoly_BLAKE2b')
+        h0 = h(<ck0, 'totaldrop_v0', sid>)
+        h1 = h(<h0, e_i>)
+        e_r = 'g'^~er
+        h2 = h(<h1, e_r>)
+        ee = e_i^~er
+        ck1 = hkdf1(ck0, ee)
+        k1 = hkdf2(ck0, ee)
+        enc_sr = aead(k1, 'n0', 'g'^~sr, h2)
+        h3 = h(<h2, 'sr', 'g'^~sr>)
+    in
+    [ SenderNoiseWait1(id_S, sid, peer_id, peer_pk_s, psk),
+      !Dev(id_S, sk_ed_S, ~sr, sk_kem_S, cert_S),
+      In(<'noise1', e_i>),
+      Fr(~er) ]
+  --[ SenderNoise2Start(id_S, sid) ]->
+    [ SenderNoise2Mid(id_S, sid, peer_id, peer_pk_s, psk, ~er, e_i, e_r, enc_sr, ck1, h3),
+      !ClassicalEph(sid, 'S_noise', ~er) ]
+
+rule Sender_Noise2_Step2:
+    let es = e_i^~sr
+        ck2 = hkdf1(ck1, es)
+        k2 = hkdf2(ck1, es)
+        enc_p2 = aead(k2, 'n0', 'empty', h3)
+        h4 = h(<h3, 'p2'>)
+    in
+    [ SenderNoise2Mid(id_S, sid, peer_id, peer_pk_s, psk, ~er, e_i, e_r, enc_sr, ck1, h3),
+      !Dev(id_S, sk_ed_S, ~sr, sk_kem_S, cert_S) ]
+  --[ SenderNoise2Sent(id_S, sid) ]->
+    [ SenderNoiseWait3(id_S, sid, peer_id, peer_pk_s, psk, ~er, ck2, k2, h4),
+      Out(<'noise2', e_r, enc_sr, enc_p2>) ]
+
+rule Receiver_Noise2_Recv1:
+    let h2 = h(<h1, e_r>)
+        ee = e_r^~ei
+        ck1 = hkdf1(ck0, ee)
+        k1 = hkdf2(ck0, ee)
+        enc_sr = aead(k1, 'n0', r_static, h2)
+        h3 = h(<h2, 'sr', r_static>)
+    in
+    [ ReceiverNoiseWait2(id_R, sid, peer_id, peer_pk_s, peer_pk_k, psk, ~ei, ck0, h1),
+      In(<'noise2', e_r, enc_sr, enc_p2>) ]
+  --[ Eq(r_static, peer_pk_s),
+      ReceiverNoiseStatic(id_R, sid, peer_pk_s, r_static) ]->
+    [ ReceiverNoise2Mid(id_R, sid, peer_id, peer_pk_s, peer_pk_k, psk, ~ei, e_r, enc_p2, ck1, h3) ]
+
+rule Receiver_Noise2_Recv2:
+    let es = peer_pk_s^~ei
+        ck2 = hkdf1(ck1, es)
+        k2 = hkdf2(ck1, es)
+        h4 = h(<h3, 'p2'>)
+    in
+    [ ReceiverNoise2Mid(id_R, sid, peer_id, peer_pk_s, peer_pk_k, psk, ~ei, e_r, aead(k2, 'n0', 'empty', h3), ck1, h3) ]
+  --[ ReceiverNoise2Done(id_R, sid) ]->
+    [ ReceiverNoise3Ready(id_R, sid, peer_id, peer_pk_s, peer_pk_k, psk, e_r, ck2, k2, h4) ]
+
+rule Receiver_Noise3_And_Kem:
+    let enc_si = aead(k2, 'n1', 'g'^~si, h4)
+        h5 = h(<h4, 'si', 'g'^~si>)
+        se = e_r^~si
+        ck3 = hkdf1(ck2, se)
+        ck4 = hkdf1(ck3, psk)
+        temp_h = hkdf2(ck3, psk)
+        k4 = hkdf3(ck3, psk)
+        h6 = h(<h5, temp_h>)
+        enc_p3 = aead(k4, 'n0', 'empty', h6)
+        h_final = h(<h6, 'p3'>)
+        t_i2r = hkdf1(ck4, 'split')
+        ct = kem_enc(peer_pk_k, ~ss)
+        enc_ct = aead(t_i2r, 'n0', ct, 'kem')
+        k_i2r = kdf('session_i2r', <h_final, ~ss>)
+        k_r2i = kdf('session_r2i', <h_final, ~ss>)
+        sas = kdf('sas', <h_final, ~ss>)
+        conf_i2r = aead(k_i2r, 'n0', 'confirm', 'empty')
+    in
+    [ ReceiverNoise3Ready(id_R, sid, peer_id, peer_pk_s, peer_pk_k, psk, e_r, ck2, k2, h4),
+      !Dev(id_R, sk_ed_R, ~si, sk_kem_R, cert_R),
+      Fr(~ss) ]
+  --[ ReceiverRunning(id_R, peer_id, sid, peer_pk_s, peer_pk_k, k_i2r, k_r2i, sas) ]->
+    [ ReceiverWaitConfirm(id_R, sid, peer_id, peer_pk_s, peer_pk_k, k_i2r, k_r2i, sas),
+      !KemRand(sid, ~ss),
+      Out(<'noise3', enc_si, enc_p3>),
+      Out(<'kem', enc_ct, ct>),
+      Out(<'sconfirm_i2r', conf_i2r>) ]
+
+rule Sender_Noise3_Recv:
+    let enc_si = aead(k2, 'n1', i_static, h4)
+        h5 = h(<h4, 'si', i_static>)
+        se = i_static^~er
+        ck3 = hkdf1(ck2, se)
+        ck4 = hkdf1(ck3, psk)
+        temp_h = hkdf2(ck3, psk)
+        k4 = hkdf3(ck3, psk)
+        h6 = h(<h5, temp_h>)
+        enc_p3 = aead(k4, 'n0', 'empty', h6)
+        h_final = h(<h6, 'p3'>)
+        t_i2r = hkdf1(ck4, 'split')
+    in
+    [ SenderNoiseWait3(id_S, sid, peer_id, peer_pk_s, psk, ~er, ck2, k2, h4),
+      In(<'noise3', enc_si, enc_p3>) ]
+  --[ Eq(i_static, peer_pk_s),
+      SenderNoise3Done(id_S, sid, h_final) ]->
+    [ SenderWaitKem(id_S, sid, peer_id, peer_pk_s, h_final, t_i2r) ]
+
+rule Sender_Finish_Kem_And_Confirm:
+    let enc_ct = aead(t_i2r, 'n0', ct, 'kem')
+        ss = kem_dec(~sk_kem_S, ct)
+        k_i2r = kdf('session_i2r', <h_final, ss>)
+        k_r2i = kdf('session_r2i', <h_final, ss>)
+        sas = kdf('sas', <h_final, ss>)
+        conf_i2r = aead(k_i2r, 'n0', 'confirm', 'empty')
+        conf_r2i = aead(k_r2i, 'n0', 'confirm', 'empty')
+    in
+    [ SenderWaitKem(id_S, sid, peer_id, peer_pk_s, h_final, t_i2r),
+      !Dev(id_S, sk_ed_S, ~sr, ~sk_kem_S, cert_S),
+      In(<'kem', enc_ct, ct>),
+      In(<'sconfirm_i2r', conf_i2r>) ]
+  --[ SenderRunning(id_S, peer_id, sid, 'g'^~sr, kem_pk(~sk_kem_S), k_i2r, k_r2i, sas),
+      SenderComplete(id_S, peer_id, sid, peer_pk_s, k_i2r, k_r2i, sas) ]->
+    [ Out(<'sconfirm_r2i', conf_r2i>) ]
+
+rule Receiver_Complete:
+    [ ReceiverWaitConfirm(id_R, sid, peer_id, peer_pk_s, peer_pk_k, k_i2r, k_r2i, sas),
+      In(<'sconfirm_r2i', aead(k_r2i, 'n0', 'confirm', 'empty')>) ]
+  --[ ReceiverComplete(id_R, peer_id, sid, peer_pk_s, peer_pk_k, k_i2r, k_r2i, sas) ]->
+    [ ]
+
+/* =========================================================================
+ * 4. Proof-search tactics (goal ordering only; zero extra assumptions)
+ * ========================================================================= */
+
+tactic: sanity_tactic
+presort: S
+prio:
+  regex "ReceiverWaitConfirm|SenderWaitKem|SenderNoiseWait3|ReceiverNoise3Ready|ReceiverNoise2Mid|ReceiverNoiseWait2|SenderNoise2Mid|SenderNoiseWait1|ReceiverWaitCert|SenderWaitCert|SenderCPace|SenderStart|ReceiverStart|!Dev|!TransferCode"
+prio:
+  regex "!KU\( ~ss|!KU\( ~sk_kem|!KU\( ~(pw|a|b|ei|er|sr|si|s|sk_ed)|!KU\( kdf\(|!KU\( hkdf"
+prio:
+  regex "!KU\( aead\(|!KU\( kem_enc\("
+deprio:
+  regex "!KU\( ~sid"
+
+tactic: pq_secrecy_tactic
+presort: S
+prio:
+  regex "ReceiverWaitConfirm|!Dev|!KemRand"
+prio:
+  regex "!KU\( ~ss|!KU\( ~sk_kem|!KU\( kdf\("
+deprio:
+  regex "ReceiverNoise|SenderNoise|SenderCPace|ReceiverWaitCert|SenderWaitCert|!KU\( aead|!KU\( h\(|!KU\( hkdf"
+
+tactic: sas_tactic
+presort: S
+prio:
+  regex "SenderWaitKem|ReceiverWaitConfirm|SenderNoiseWait3|ReceiverNoise3Ready|ReceiverNoise2Mid|ReceiverNoiseWait2|SenderNoise2Mid|SenderNoiseWait1|ReceiverWaitCert|SenderWaitCert|SenderCPace|!Dev"
+deprio:
+  regex "!KU\("
+
+tactic: cpace_tactic
+presort: S
+prio:
+  regex "ReceiverWaitCert|SenderWaitCert|SenderCPace|SenderStart|ReceiverStart|!TransferCode|!Dev"
+prio:
+  regex "!KU\( ~(pw|a|b)"
+prio:
+  regex "!KU\( kdf\(|!KU\( h\(<'cpace"
+deprio:
+  regex "!KU\( ~sid|!KU\( aead\("
+
+tactic: pairing_tactic
+presort: S
+prio:
+  regex "ReceiverWaitCert|SenderWaitCert|SenderCPace|SenderStart|ReceiverStart|!TransferCode|!Dev"
+prio:
+  regex "!KU\( aead\(|!KU\( kdf\("
+deprio:
+  regex "!KU\( ~sid"
+
+tactic: classical_secrecy_tactic
+presort: S
+prio:
+  regex "ReceiverWaitConfirm|SenderWaitKem|SenderNoiseWait3|ReceiverNoise3Ready|ReceiverNoise2Mid|ReceiverNoiseWait2|SenderNoise2Mid|SenderNoiseWait1|ReceiverWaitCert|SenderWaitCert|SenderCPace|SenderStart|ReceiverStart|!Dev|!TransferCode"
+prio:
+  regex "!KU\( kdf\(|!KU\( hkdf|!KU\( h\(<"
+deprio:
+  regex "!KU\( aead\(|!KU\( ~sid|!KU\( 'g'\^|!KU\( kem_enc\("
+
+tactic: agreement_tactic
+presort: S
+prio:
+  regex "ReceiverWaitConfirm|SenderWaitKem|SenderNoiseWait3|ReceiverNoise3Ready|ReceiverNoise2Mid|ReceiverNoiseWait2|SenderNoise2Mid|SenderNoiseWait1|ReceiverWaitCert|SenderWaitCert|SenderCPace|SenderStart|ReceiverStart|!Dev|!TransferCode"
+prio:
+  regex "!KU\( aead\(kdf\('session"
+prio:
+  regex "!KU\( kdf\('session|!KU\( h\(<.*'p3'"
+deprio:
+  regex "!KU\( ~sid|!KU\( 'g'\^|!KU\( aead\(hkdf"
+
+tactic: mitm_sanity_tactic
+presort: S
+prio:
+  regex "ReceiverWaitConfirm|ReceiverNoise3Ready|ReceiverNoise2Mid|ReceiverNoiseWait2|ReceiverWaitCert|ReceiverStart|!Dev|!TransferCode"
+prio:
+  regex "!KU\( ~pw|!KU\( ~sid"
+prio:
+  regex "!KU\( aead\(|!KU\( kdf\(|!KU\( hkdf|!KU\( h\(<|!KU\( kem_enc\(|!KU\( ~ss"
+
+tactic: hndl_mutant_tactic
+presort: S
+prio:
+  regex "ReceiverWaitConfirm|SenderWaitKem|SenderNoiseWait3|ReceiverNoise3Ready|ReceiverNoise2Mid|ReceiverNoiseWait2|SenderNoise2Mid|SenderNoiseWait1|ReceiverWaitCert|SenderWaitCert|SenderCPace|SenderStart|ReceiverStart|!Dev|!TransferCode|!ClassicalEph|!KemRand"
+prio:
+  regex "!KU\( ~(pw|a|b|ei|er|sr|si|s|sk_ed|ss|sk_kem)"
+prio:
+  regex "!KU\( hkdf2|!KU\( hkdf3|!KU\( kdf\('mailbox|!KU\( kdf\('noise_psk|!KU\( h\(<'cpace|!KU\( 'g'\^\(.*\*"
+prio:
+  regex "!KU\( aead\(kdf\('mailbox|!KU\( aead\(hkdf2|!KU\( aead\(hkdf3"
+prio:
+  regex "!KU\( aead\(|!KU\( kem_enc\(|!KU\( hkdf1"
+deprio:
+  regex "!KU\( kdf\('session|!KU\( ~sid"
+
+/* =========================================================================
+ * 5. Lemmas
+ * ========================================================================= */
+
+lemma secrecy_post_quantum_hndl [heuristic={pq_secrecy_tactic}]:
+  all-traces
+  "All id_R id_S sid pk_s_S pk_k_S k_i2r k_r2i sas #d #i.
+      DeviceNew(id_S, pk_s_S, pk_k_S) @ d
+    & ReceiverRunning(id_R, id_S, sid, pk_s_S, pk_k_S, k_i2r, k_r2i, sas) @ i
+    & not (Ex #r. RevKem(id_S) @ r)
+    & not (Ex #r. RevKemRand(sid) @ r)
+    ==> not (Ex #k. K(k_i2r) @ k) & not (Ex #k. K(k_r2i) @ k)"
+
+lemma sas_agreement_blocks_mitm_even_if_code_leaks [heuristic={sas_tactic}]:
+  all-traces
+  "All id_S id_R peer_S peer_R sid1 sid2 pk_s_S pk_k_S pk_s_R own_pk_s_S own_pk_k_S own_pk_s_R own_pk_k_R k_i2r_S k_r2i_S k_i2r_R k_r2i_R sas #d1 #d2 #i #j.
+      DeviceNew(id_S, own_pk_s_S, own_pk_k_S) @ d1
+    & DeviceNew(id_R, own_pk_s_R, own_pk_k_R) @ d2
+    & SenderComplete(id_S, peer_S, sid1, pk_s_R, k_i2r_S, k_r2i_S, sas) @ i
+    & ReceiverRunning(id_R, peer_R, sid2, pk_s_S, pk_k_S, k_i2r_R, k_r2i_R, sas) @ j
+    ==> k_i2r_S = k_i2r_R & k_r2i_S = k_r2i_R & sid1 = sid2 & pk_s_S = own_pk_s_S & pk_s_R = own_pk_s_R"
+
+lemma directional_keys_distinct [heuristic={sas_tactic}]:
+  all-traces
+  "All id_R id_S sid pk_s_S pk_k_S k_i2r k_r2i sas #i.
+      ReceiverComplete(id_R, id_S, sid, pk_s_S, pk_k_S, k_i2r, k_r2i, sas) @ i
+    ==> not (k_i2r = k_r2i)"
+
+lemma remote_static_pinned_to_cert [heuristic={sas_tactic}]:
+  all-traces
+  "All id_R sid peer_pk_s r_static #i.
+      ReceiverNoiseStatic(id_R, sid, peer_pk_s, r_static) @ i
+    ==> r_static = peer_pk_s"
+
+lemma sanity_leaked_code_allows_mitm_pairing [heuristic={mitm_sanity_tactic}]:
+  exists-trace
+  "Ex id_S id_R sid peer_id pk_s_peer pk_k_peer k_mb psk #t #r #j.
+      TransferSetup(sid, id_S, id_R) @ t
+    & RevCode(sid) @ r
+    & ReceiverPaired(id_R, sid, peer_id, pk_s_peer, pk_k_peer, k_mb, psk) @ j
+    & not (peer_id = id_S)
+    & not (Ex #s. SenderStarted(id_S, sid) @ s)
+    & not (Ex x #x. RevStatic(x) @ x)
+    & not (Ex x #x. RevSign(x) @ x)
+    & not (Ex x #x. RevKem(x) @ x)"
+
+lemma cpace_code_secrecy_receiver [reuse, heuristic={cpace_tactic}]:
+  all-traces
+  "All sid id_S id_R k_mb psk #t #i.
+      TransferSetup(sid, id_S, id_R) @ t
+    & ReceiverCPaceDone(id_R, sid, k_mb, psk) @ i
+    & not (Ex #r. RevCode(sid) @ r & #r < #i)
+    & not (Ex #r. RevClassicalEph(sid, 'S_cpace') @ r)
+    & not (Ex #r. RevClassicalEph(sid, 'R_cpace') @ r)
+    ==> not (Ex #k. KU(k_mb) @ k) & not (Ex #k. KU(psk) @ k)"
+
+lemma cpace_code_secrecy_sender [reuse, heuristic={cpace_tactic}]:
+  all-traces
+  "All sid id_S id_R k_mb psk #t #i.
+      TransferSetup(sid, id_S, id_R) @ t
+    & SenderCPaceDone(id_S, sid, k_mb, psk) @ i
+    & not (Ex #r. RevCode(sid) @ r & #r < #i)
+    & not (Ex #r. RevClassicalEph(sid, 'S_cpace') @ r)
+    & not (Ex #r. RevClassicalEph(sid, 'R_cpace') @ r)
+    ==> not (Ex #k. KU(k_mb) @ k) & not (Ex #k. KU(psk) @ k)"
+
+lemma mailbox_pairing_authentic_receiver [reuse, heuristic={pairing_tactic}]:
+  all-traces
+  "All sid id_S id_R peer_id peer_pk_s peer_pk_k k_mb psk #t #i.
+      TransferSetup(sid, id_S, id_R) @ t
+    & ReceiverPaired(id_R, sid, peer_id, peer_pk_s, peer_pk_k, k_mb, psk) @ i
+    & not (Ex #r. RevCode(sid) @ r & #r < #i)
+    & not (Ex #r. RevClassicalEph(sid, 'S_cpace') @ r)
+    & not (Ex #r. RevClassicalEph(sid, 'R_cpace') @ r)
+    ==> peer_id = id_S
+      & (Ex #d. DeviceNew(id_S, peer_pk_s, peer_pk_k) @ d)
+      & (Ex #j. SenderCPaceDone(id_S, sid, k_mb, psk) @ j & #j < #i)"
+
+lemma mailbox_pairing_authentic_sender [reuse, heuristic={pairing_tactic}]:
+  all-traces
+  "All sid id_S id_R peer_id peer_pk_s k_mb psk #t #i.
+      TransferSetup(sid, id_S, id_R) @ t
+    & SenderPaired(id_S, sid, peer_id, peer_pk_s, k_mb, psk) @ i
+    & not (Ex #r. RevCode(sid) @ r & #r < #i)
+    & not (Ex #r. RevClassicalEph(sid, 'S_cpace') @ r)
+    & not (Ex #r. RevClassicalEph(sid, 'R_cpace') @ r)
+    ==> peer_id = id_R
+      & (Ex pk_k_R #d. DeviceNew(id_R, peer_pk_s, pk_k_R) @ d)
+      & (Ex #j. ReceiverCPaceDone(id_R, sid, k_mb, psk) @ j & #j < #i)"
+
+lemma noise_hash_secret_sender [reuse, heuristic={classical_secrecy_tactic}]:
+  all-traces
+  "All sid id_S id_R h_final #t #i.
+      TransferSetup(sid, id_S, id_R) @ t
+    & SenderNoise3Done(id_S, sid, h_final) @ i
+    & not (Ex #r. RevCode(sid) @ r & #r < #i)
+    & not (Ex #r. RevClassicalEph(sid, 'S_cpace') @ r)
+    & not (Ex #r. RevClassicalEph(sid, 'R_cpace') @ r)
+    ==> not (Ex #k. KU(h_final) @ k)"
+
+lemma secrecy_classical_if_kem_broken [reuse, heuristic={classical_secrecy_tactic}]:
+  all-traces
+  "All id_R id_S peer_id sid pk_s_S pk_k_S k_i2r k_r2i sas #t #i.
+      TransferSetup(sid, id_S, id_R) @ t
+    & ReceiverRunning(id_R, peer_id, sid, pk_s_S, pk_k_S, k_i2r, k_r2i, sas) @ i
+    & not (Ex #r. RevCode(sid) @ r & #r < #i)
+    & not (Ex #r. RevClassicalEph(sid, 'S_cpace') @ r)
+    & not (Ex #r. RevClassicalEph(sid, 'R_cpace') @ r)
+    ==> not (Ex #k. KU(k_i2r) @ k) & not (Ex #k. KU(k_r2i) @ k)"
+
+lemma forward_secrecy_after_static_and_code_leak [heuristic={classical_secrecy_tactic}]:
+  all-traces
+  "All id_R id_S sid pk_s_S pk_k_S k_i2r k_r2i sas #t #i.
+      TransferSetup(sid, id_S, id_R) @ t
+    & ReceiverComplete(id_R, id_S, sid, pk_s_S, pk_k_S, k_i2r, k_r2i, sas) @ i
+    & not (Ex role #r. RevClassicalEph(sid, role) @ r)
+    & not (Ex #r. RevCode(sid) @ r & #r < #i)
+    & not (Ex #r. RevStatic(id_S) @ r & #r < #i)
+    & not (Ex #r. RevStatic(id_R) @ r & #r < #i)
+    & not (Ex #r. RevSign(id_S) @ r & #r < #i)
+    ==> not (Ex #k. K(k_i2r) @ k) & not (Ex #k. K(k_r2i) @ k)"
+
+lemma mutual_agreement_receiver [heuristic={agreement_tactic}]:
+  all-traces
+  "All id_R id_S sid pk_s_S pk_k_S k_i2r k_r2i sas #t #i.
+      TransferSetup(sid, id_S, id_R) @ t
+    & ReceiverComplete(id_R, id_S, sid, pk_s_S, pk_k_S, k_i2r, k_r2i, sas) @ i
+    & not (Ex #r. RevCode(sid) @ r)
+    & not (Ex role #r. RevClassicalEph(sid, role) @ r)
+    & not (Ex #r. RevStatic(id_S) @ r)
+    & not (Ex #r. RevSign(id_S) @ r)
+    ==> Ex #j. SenderRunning(id_S, id_R, sid, pk_s_S, pk_k_S, k_i2r, k_r2i, sas) @ j & #j < #i"
+
+lemma mutual_agreement_sender [heuristic={agreement_tactic}]:
+  all-traces
+  "All id_S id_R sid pk_s_R k_i2r k_r2i sas #t #i.
+      TransferSetup(sid, id_S, id_R) @ t
+    & SenderComplete(id_S, id_R, sid, pk_s_R, k_i2r, k_r2i, sas) @ i
+    & not (Ex #r. RevCode(sid) @ r)
+    & not (Ex role #r. RevClassicalEph(sid, role) @ r)
+    & not (Ex #r. RevStatic(id_R) @ r)
+    & not (Ex #r. RevSign(id_R) @ r)
+    ==> Ex pk_s_S pk_k_S #j. ReceiverRunning(id_R, id_S, sid, pk_s_S, pk_k_S, k_i2r, k_r2i, sas) @ j & #j < #i"
+
+lemma sanity_honest_handshake [heuristic={sanity_tactic}]:
+  exists-trace
+  "Ex id_S id_R sid pk_s_S pk_k_S pk_s_R k_i2r k_r2i sas #t #i #j.
+      TransferSetup(sid, id_S, id_R) @ t
+    & SenderComplete(id_S, id_R, sid, pk_s_R, k_i2r, k_r2i, sas) @ i
+    & ReceiverComplete(id_R, id_S, sid, pk_s_S, pk_k_S, k_i2r, k_r2i, sas) @ j
+    & not (Ex x #r. RevStatic(x) @ r)
+    & not (Ex x #r. RevSign(x) @ r)
+    & not (Ex x #r. RevKem(x) @ r)
+    & not (Ex s #r. RevCode(s) @ r)
+    & not (Ex s role #r. RevClassicalEph(s, role) @ r)
+    & not (Ex s #r. RevKemRand(s) @ r)"
+
+end

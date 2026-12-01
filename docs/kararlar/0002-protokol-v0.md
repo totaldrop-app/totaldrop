@@ -17,5 +17,12 @@
   to one another.
 - **Consequences:** We have our own CPace layer (there is no current Rust
   crate); this layer and the hybrid step are in scope for the independent
-  audit before 1.0. Documents: the protocol draft and
+  audit before 1.0. A symbolic Tamarin model of the full transfer handshake
+  (CPace, authenticated mailbox certificate exchange, Noise XXpsk3,
+  ML-KEM-768, key confirmation and the four verification words) now runs in
+  CI alongside single-fault mutation checks
+  ([`formal/hybrid-handshake.spthy`](../../formal/hybrid-handshake.spthy),
+  [`formal/README.md`](../../formal/README.md), #41); symbolic verification
+  complements, rather than replaces, the independent cryptographic audit.
+  Documents: the protocol draft and
   [protocol-v0.1-notes.md](../protocol-v0.1-notes.md).
