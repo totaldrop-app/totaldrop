@@ -42,6 +42,9 @@ jobs:
       - run: npm run --if-present test
       # The deploy health probe (deploy.yml) at least parses.
       - run: node --check ../tools/probe.mjs
+      # Deploy triggers stay aligned with deployable Worker files (#706).
+      - if: matrix.worker == 'rendezvous-worker'
+        run: node --test ../tools/test-deploy-triggers.mjs
 
   end-to-end:
     name: End to end against both Workers

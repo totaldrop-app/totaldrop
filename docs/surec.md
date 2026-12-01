@@ -342,11 +342,16 @@ incelenmiş bir commit'tir.
 
 - **Ne zaman:** `main`'e gelen bir commit `site/public/`,
   `site/functions/`, `site/wrangler.toml`, `site/tools/build.mjs` ya da
-  `server/*-worker/` altında bir dosyayı değiştirdiyse yalnızca değişen hedef dağıtılır;
+  `server/*-worker/` altında `src/`, `wrangler.jsonc` veya `tsconfig.json`
+  dosyalarını değiştirdiyse yalnızca değişen hedef dağıtılır;
   `server/tools/probe.mjs` değişirse site, rendezvous ve relay (e-posta
-  Worker'ı değil). Elle dağıtmak için Actions →
-  Deploy → "Run workflow" ile hedef seçilir; her zaman `main`'in son hâli
-  dağıtılır.
+  Worker'ı değil). Worker'lardaki yalnızca `devDependencies` (ör. `wrangler`),
+  test ya da `README` değişiklikleri otomatik dağıtım başlatmaz — bir
+  `wrangler` güncellemesi paketleyiciyi (`esbuild`) değiştirebileceğinden,
+  sonraki `src/`, `wrangler.jsonc` ya da `tsconfig.json` değişikliğiyle
+  üretime yansır; daha önce dağıtmak için Actions → Deploy → "Run workflow"
+  (`workflow_dispatch`) ile hedef seçilir. Elle dağıtmak için de aynı yol
+  kullanılır; her zaman `main`'in son hâli dağıtılır.
 - **Önce denetim:** dağıtılacak commit'in site ya da sunucu denetimleri
   (`site.yml`, `server.yml`) aynı çalıştırmada yeniden koşar; geçmezlerse
   dağıtım başlamaz.

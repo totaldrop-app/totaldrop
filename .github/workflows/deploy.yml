@@ -9,14 +9,26 @@ on:
   push:
     branches: [main]
     # Keep in step with the patterns in the `targets` job below.
+    # Each Worker declares zero runtime dependencies (checked by
+    # server/tools/test-deploy-triggers.mjs), so devDependency bumps
+    # (wrangler, @cloudflare/workers-types, @types/node), tests, and
+    # README edits skip automatic deploys instead of blocking the
+    # `cloudflare` environment queue; use workflow_dispatch to redeploy
+    # manually after a toolchain update (#706).
     paths:
       - site/public/**
       - site/functions/**
       - site/tools/build.mjs
       - site/wrangler.toml
-      - server/rendezvous-worker/**
-      - server/relay-worker/**
-      - server/mail-worker/**
+      - server/rendezvous-worker/src/**
+      - server/rendezvous-worker/wrangler.jsonc
+      - server/rendezvous-worker/tsconfig.json
+      - server/relay-worker/src/**
+      - server/relay-worker/wrangler.jsonc
+      - server/relay-worker/tsconfig.json
+      - server/mail-worker/src/**
+      - server/mail-worker/wrangler.jsonc
+      - server/mail-worker/tsconfig.json
       - server/tools/probe.mjs
   workflow_dispatch:
     inputs:
@@ -52,9 +64,9 @@ jobs:
           if [ "$EVENT" = workflow_dispatch ]; then
             files=$(case $CHOSEN in
               site) echo site/public/ ;;
-              rendezvous) echo server/rendezvous-worker/ ;;
-              relay) echo server/relay-worker/ ;;
-              mail) echo server/mail-worker/ ;;
+              rendezvous) echo server/rendezvous-worker/src/ ;;
+              relay) echo server/relay-worker/src/ ;;
+              mail) echo server/mail-worker/src/ ;;
             esac)
           # A new branch or a force push has no usable "before"; deploy all.
           elif git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
@@ -62,14 +74,14 @@ jobs:
             # file moved out of a Worker still deploys that Worker.
             files=$(git -c core.quotePath=false diff --no-renames --name-only "$BEFORE" "$GITHUB_SHA")
           else
-            files=$(printf '%s\n' site/public/ server/rendezvous-worker/ server/relay-worker/ server/mail-worker/)
+            files=$(printf '%s\n' site/public/ server/rendezvous-worker/src/ server/relay-worker/src/ server/mail-worker/src/)
           fi
           list=$(printf '%s\n' "$files" | awk '
             /^site\/(public|functions)\// || /^site\/wrangler\.toml$/ || /^site\/tools\/build\.mjs$/ { t["site"] = 1 }
-            /^server\/rendezvous-worker\//                          { t["rendezvous"] = 1 }
-            /^server\/relay-worker\//                               { t["relay"] = 1 }
-            /^server\/mail-worker\//                                { t["mail"] = 1 }
-            /^server\/tools\/probe\.mjs$/                           { t["site"] = t["rendezvous"] = t["relay"] = 1 }
+            /^server\/rendezvous-worker\/(src\/|wrangler\.jsonc$|tsconfig\.json$)/ { t["rendezvous"] = 1 }
+            /^server\/relay-worker\/(src\/|wrangler\.jsonc$|tsconfig\.json$)/      { t["relay"] = 1 }
+            /^server\/mail-worker\/(src\/|wrangler\.jsonc$|tsconfig\.json$)/       { t["mail"] = 1 }
+            /^server\/tools\/probe\.mjs$/                                          { t["site"] = t["rendezvous"] = t["relay"] = 1 }
             END { s = ""; for (k in t) s = s (s ? "," : "") "\"" k "\""; print "[" s "]" }')
           echo "targets: $list"
           {
