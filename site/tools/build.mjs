@@ -154,10 +154,18 @@ export function translate(html, tag, dict) {
     if (has(dict, key)) return `<${name}${attrs}>${text(dict[key])}</${name}>`;
     return `<${name}${attrs} lang="en" dir="ltr">${inner}</${name}>`;
   });
-  // Accessible names.
-  html = html.replace(/<[a-z0-9]+\b[^>]*\bdata-i18n-label="([^"]+)"[^>]*>/g, (open, key) => {
-    if (!has(dict, key)) return open;
-    return open.replace(/(\baria-label=")[^"]*(")/, (_, a, b) => a + attr(dict[key]) + b);
+  // Accessible names (and non-empty img alt text, matching app.js).
+  html = html.replace(/<([a-z0-9]+)\b[^>]*\bdata-i18n-label="([^"]+)"[^>]*>/g, (open, name, key) => {
+    if (!has(dict, key)) {
+      if (name === "img" && !/\blang=/.test(open)) return open.replace(/>$/, ' lang="en" dir="ltr">');
+      return open;
+    }
+    const label = attr(dict[key]);
+    let out = open.replace(/(\baria-label=")[^"]*(")/, (_, a, b) => a + label + b);
+    if (name === "img" && /\balt="[^"]+"/.test(out)) {
+      out = out.replace(/(\balt=")[^"]*(")/, (_, a, b) => a + label + b);
+    }
+    return out;
   });
   // Links between the pages.
   html = html.replace(/(<a\b[^>]*\bhref=")([^"]*)(")/g, (_, a, href, b) => a + linkIn(href, tag) + b);
