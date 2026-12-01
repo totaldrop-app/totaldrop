@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TotalDrop roadmap</title>
   <meta name="description" content="What is done, what comes next and what comes later in TotalDrop, platform by platform, on the way to version 1.0.">
-  <meta name="theme-color" content="#F4F2FB" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#140E33" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <meta name="text-scale" content="scale">
+  <meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0F1116" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://totaldrop.app/roadmap/">
   <meta property="og:title" content="TotalDrop roadmap">
   <meta property="og:description" content="What is done, what comes next and what comes later in TotalDrop, platform by platform, on the way to version 1.0.">
@@ -21,7 +23,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=b23e7a54ed">
+  <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" fetchpriority="low" crossorigin>
+  <link rel="stylesheet" href="/styles.css?v=44801a528d">
   <script src="/lang.js?v=ac51dd97cf" data-redirect></script>
 </head>
 <body data-page="roadmap">
@@ -51,7 +54,7 @@
 
     <section class="block" aria-labelledby="rm-order">
       <h2 id="rm-order" data-i18n="rm.o.title">The order we work in</h2>
-      <ol class="rm-order">
+      <ol class="rm-order" role="list">
         <li>
           <h3 data-i18n="rm.o1.t">Stability</h3>
           <p data-i18n="rm.o1.d">Every transfer arrives, on any network and through a dropped connection.</p>
@@ -73,7 +76,7 @@
         <span class="road-state" data-i18n="rm.done.state">Done</span>
         <h2 id="rm-done" data-i18n="rm.done.when">October and November 2026</h2>
       </header>
-      <ul class="rm-items">
+      <ul class="rm-items" role="list">
         <li>
           <h3 data-i18n="rm.d1.t">An open protocol</h3>
           <p data-i18n="rm.d1.d">TotalDrop Protocol v0: transfer codes with CPace, Noise XXpsk3 with post-quantum ML-KEM-768, QUIC with single-use keys. Written down so anyone can build a compatible app.</p>
@@ -155,7 +158,7 @@
         <span class="road-state" data-i18n="rm.now.state">Now</span>
         <h2 id="rm-now" data-i18n="rm.now.when">November 2026</h2>
       </header>
-      <ul class="rm-items">
+      <ul class="rm-items" role="list">
         <li>
           <h3 data-i18n="rm.s1.t">Steadier transfers</h3>
           <p data-i18n="rm.s1.d">A transfer should keep going when the phone leaves the screen, the laptop wants to sleep or only the relay gets through.</p>
@@ -202,7 +205,7 @@
         <span class="road-state" data-i18n="rm.next.state">Next</span>
         <h2 id="rm-next" data-i18n="rm.next.when">Winter 2026–27</h2>
       </header>
-      <ul class="rm-items">
+      <ul class="rm-items" role="list">
         <li>
           <h3 data-i18n="rm.x3.t">Resume interrupted transfers</h3>
           <p data-i18n="rm.x3.d">A dropped connection picks up where it stopped, without sending what already arrived.</p>
@@ -253,7 +256,7 @@
         <span class="road-state" data-i18n="rm.later.state">Later</span>
         <h2 id="rm-later" data-i18n="rm.later.when">2027</h2>
       </header>
-      <ul class="rm-items">
+      <ul class="rm-items" role="list">
         <li>
           <h3 data-i18n="rm.l3.t">An account the server never keeps</h3>
           <p data-i18n="rm.l3.d">Optional: no email, phone, password or number to type. Your devices hold the account; your own devices send to each other, and saved contacts send to you, without a code.</p>
@@ -320,7 +323,7 @@
         <span class="road-state" data-i18n="rm.v1.state">Version 1.0</span>
         <h2 id="rm-v1" data-i18n="rm.v1.when">After the audit</h2>
       </header>
-      <ul class="rm-items">
+      <ul class="rm-items" role="list">
         <li>
           <h3 data-i18n="rm.v1.t">Independent security audit</h3>
           <p data-i18n="rm.v1.d">An outside firm reviews the protocol, the cryptography and the code that handles untrusted input. The full report is published.</p>
@@ -360,7 +363,7 @@
         <span class="road-state" data-i18n="rm.no.state">Not planned</span>
         <h2 id="rm-no" data-i18n="rm.no.when">What we decided not to do</h2>
       </header>
-      <ul class="rm-items">
+      <ul class="rm-items" role="list">
         <li>
           <h3 data-i18n="rm.no1.t">Sending or receiving in a browser</h3>
           <p data-i18n="rm.no1.d">Both always happen in a TotalDrop app. A web page&#x27;s code comes from our server every time it opens, so whoever controls the site could read the files. An app is signed and checked once.</p>
@@ -413,6 +416,6 @@
     </p>
   </footer>
 
-  <script src="/app.js?v=c5fee137f7" defer></script>
+  <script src="/app.js?v=0d1d89098c" defer></script>
 </body>
 </html>
