@@ -200,11 +200,11 @@ Adım adım:
    dalına girer (`crates/totaldrop-cli/src/main.rs:680`) ve `send()`'i çağırır (`crates/totaldrop-cli/src/main.rs:385`).
 2. `PreparedSend::new` dosyaları ayrı bir iş parçacığında tarar
    (`crates/totaldrop-core/src/lib.rs:434`,
-   `crates/totaldrop-core/src/transfer.rs:519` `scan`). Metin gönderiminde
-   `PreparedSend::text` (`crates/totaldrop-core/src/lib.rs:445`, `crates/totaldrop-core/src/transfer.rs:408` `text_entry`).
+   `crates/totaldrop-core/src/transfer.rs:569` `scan`). Metin gönderiminde
+   `PreparedSend::text` (`crates/totaldrop-core/src/lib.rs:445`, `crates/totaldrop-core/src/transfer.rs:458` `text_entry`).
 3. `ready` cihaz anahtarlarını üretir, rendezvous'tan numara ayırır, kodu
    cihazda üretir ve kutuyu tutar (`crates/totaldrop-core/src/lib.rs:450-461`;
-   `crates/totaldrop-core/src/rendezvous.rs:175` `allocate`, `crates/totaldrop-core/src/rendezvous.rs:202`
+   `crates/totaldrop-core/src/rendezvous.rs:205` `allocate`, `crates/totaldrop-core/src/rendezvous.rs:232`
    `Mailbox::claim`; `crates/totaldrop-proto/src/lib.rs:183`
    `TransferCode`).
 4. `run_with` (`crates/totaldrop-core/src/lib.rs:501`):
@@ -213,10 +213,10 @@ Adım adım:
    - `own_hints` (`crates/totaldrop-core/src/lib.rs:101`): yerel adresler, STUN
      (`crates/totaldrop-core/src/relay.rs:112` `discover`) ve aynı anda
      yönlendiriciden port isteği: PCP ve NAT-PMP yarışır, ikisi de
-     susarsa UPnP IGD denenir (`crates/totaldrop-core/src/portmap.rs:448`
+     susarsa UPnP IGD denenir (`crates/totaldrop-core/src/portmap.rs:455`
      `start`). Bekleme en çok `MAPPING_GRACE` = 300 ms'dir
      (`crates/totaldrop-core/src/lib.rs:95`); ağ geçidi UPnP ile yanıt
-     verdiyse deneme bitene kadar sürer (`crates/totaldrop-core/src/portmap.rs:506`
+     verdiyse deneme bitene kadar sürer (`crates/totaldrop-core/src/portmap.rs:513`
      `Asking::wait`).
    - `pairing::exchange` (`crates/totaldrop-core/src/pairing.rs:73`):
      kutuda `pake` (CPace, `crates/totaldrop-core/src/pairing.rs:107-110`), `confirm` (sertifika,
@@ -224,18 +224,18 @@ Adım adım:
    - `transport::endpoint` (`crates/totaldrop-core/src/transport.rs:438`) ve yollar (`crates/totaldrop-core/src/lib.rs:287`
      `paths_to`): aktarma bağlantısı (`crates/totaldrop-core/src/relay.rs:385` `spawn`) ve doğrudan
      adayların hepsi birlikte denenir; `sender_connection`
-     (`crates/totaldrop-core/src/transport.rs:588`) → `connect_any` (`crates/totaldrop-core/src/transport.rs:694`). Ters yön
-     400 ms, aktarma 1200 ms gecikmeyle başlar (`crates/totaldrop-core/src/transport.rs:528`, `crates/totaldrop-core/src/transport.rs:532`).
+     (`crates/totaldrop-core/src/transport.rs:604`) → `connect_any` (`crates/totaldrop-core/src/transport.rs:710`). Ters yön
+     400 ms, aktarma 1200 ms gecikmeyle başlar (`crates/totaldrop-core/src/transport.rs:544`, `crates/totaldrop-core/src/transport.rs:548`).
    - Doğrudan yol seçildiyse aktarma bağlantısı park edilir ve
      `path::Fallback` (`crates/totaldrop-core/src/path.rs:115`) yolu izler;
      8 sn sessizlikte aktarmaya geçer (`crates/totaldrop-core/src/path.rs:86` `FALLBACK_SILENCE`).
      Durum adlandırılmış bir türdür: `Keep` (`crates/totaldrop-core/src/lib.rs:338`).
-   - `secure::handshake_on` (`crates/totaldrop-core/src/secure.rs:112`):
+   - `secure::handshake_on` (`crates/totaldrop-core/src/secure.rs:120`):
      Noise XXpsk3 (`crates/totaldrop-core/src/secure.rs:16`), ardından ML-KEM-768 ve dört doğrulama
      kelimesi (`crates/totaldrop-crypto/src/channel.rs:114` `session_keys`,
      `crates/totaldrop-crypto/src/channel.rs:129` `verification_indices`).
-   - `transfer::send_files` (`crates/totaldrop-core/src/transfer.rs:703`): manifest, 4 paralel akış
-     (`crates/totaldrop-core/src/transfer.rs:372`), parçalar STREAM ile şifreli
+   - `transfer::send_files` (`crates/totaldrop-core/src/transfer.rs:753`): manifest, 4 paralel akış
+     (`crates/totaldrop-core/src/transfer.rs:422`), parçalar STREAM ile şifreli
      (`crates/totaldrop-crypto/src/lib.rs:148` `EntryCipher`).
 5. Çıkış: `main` sonucu çıkış koduna çevirir (`crates/totaldrop-cli/src/main.rs:719-741`): başarı 0,
    durdurma 130, hata 1, kullanım hatası 2 (geçersiz kod, aktarmasız
@@ -245,71 +245,73 @@ Adım adım:
 ### 2.2 `totaldrop receive <kod>`
 
 1. `crates/totaldrop-cli/src/main.rs:701` → `receive()` (`crates/totaldrop-cli/src/main.rs:459`) → `IncomingOffer::connect_with`
-   (`crates/totaldrop-cli/src/main.rs:526` → `crates/totaldrop-core/src/lib.rs:639`).
-2. `IncomingOffer::connect` (`crates/totaldrop-core/src/lib.rs:662`): kodu ayrıştırır
-   (`TransferCode::parse`), kutuyu jetonsuz tutar (`crates/totaldrop-core/src/lib.rs:665`), aynı
+   (`crates/totaldrop-cli/src/main.rs:526` → `crates/totaldrop-core/src/lib.rs:679`).
+2. `IncomingOffer::connect` (`crates/totaldrop-core/src/lib.rs:715`): kodu ayrıştırır
+   (`TransferCode::parse`), kutuyu jetonsuz tutar (`crates/totaldrop-core/src/lib.rs:718`), aynı
    `own_hints` ve `pairing::exchange` adımlarını yanıtlayan rolünde yapar.
 3. Aktarma yalnızca gönderenin önerdiği aktarma **kendi ayarıyla aynıysa**
    kullanılır (`crates/totaldrop-core/src/lib.rs:231` `receiver_relay`; #68: gönderen alıcının
    adresini kendi sunucusuyla öğrenemesin).
-4. `transport::receiver_connection` (`crates/totaldrop-core/src/transport.rs:556`),
-   `secure::handshake` (`crates/totaldrop-core/src/secure.rs:98`), `transfer::receive_offer`
-   (`crates/totaldrop-core/src/transfer.rs:971`): manifest doğrulanır, diske hiçbir şey yazılmaz.
-5. Kişi kabul ederse `accept_with` (`crates/totaldrop-cli/src/main.rs:596` → `crates/totaldrop-core/src/lib.rs:731`) →
-   `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:1482`). Yazma yolu: `check_beneath`
-   (`crates/totaldrop-core/src/transfer.rs:1104`), sembolik bağlantı izlemeyen `make_dir`
-   (`crates/totaldrop-core/src/transfer.rs:1121`), üzerine yazmayan `place_no_clobber`
-   (`crates/totaldrop-core/src/transfer.rs:1072`). Metin için `accept_text` (`crates/totaldrop-core/src/transfer.rs:1355`),
-   ret için `decline` (`crates/totaldrop-core/src/transfer.rs:1031`).
+4. `transport::receiver_connection` (`crates/totaldrop-core/src/transport.rs:572`),
+   `secure::handshake` (`crates/totaldrop-core/src/secure.rs:106`), `transfer::receive_offer`
+   (`crates/totaldrop-core/src/transfer.rs:1053`): manifest doğrulanır, diske hiçbir şey yazılmaz.
+5. Kişi kabul ederse `accept_with` (`crates/totaldrop-cli/src/main.rs:596` → `crates/totaldrop-core/src/lib.rs:786`) →
+   `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:1593`). Yazma yolu: `check_beneath`
+   (`crates/totaldrop-core/src/transfer.rs:1186`), sembolik bağlantı izlemeyen `make_dir`
+   (`crates/totaldrop-core/src/transfer.rs:1203`), üzerine yazmayan `place_no_clobber`
+   (`crates/totaldrop-core/src/transfer.rs:1154`). Metin için `accept_text` (`crates/totaldrop-core/src/transfer.rs:1449`),
+   ret için `decline` (`crates/totaldrop-core/src/transfer.rs:1113`).
 
 ### 2.3 Aynı akış uygulamalarda
 
 | Giriş | Gönderme | Alma |
 | --- | --- | --- |
 | CLI | `crates/totaldrop-cli/src/main.rs:403`, `crates/totaldrop-cli/src/main.rs:432` | `crates/totaldrop-cli/src/main.rs:526`, `crates/totaldrop-cli/src/main.rs:596` |
-| Linux (QML → CXX-Qt) | `linux/src/bridge/transfer.rs:628` `start_send` → `linux/src/bridge/transfer.rs:645`, `linux/src/bridge/transfer.rs:681` | `linux/src/bridge/transfer.rs:699` `receive` → `linux/src/bridge/transfer.rs:710`, `linux/src/bridge/transfer.rs:782` |
-| Android (Dart → flutter_rust_bridge) | `app/rust/src/api/transfer.rs:343` `prepare_send` → `app/rust/src/api/transfer.rs:362`; `app/rust/src/api/transfer.rs:416` `run_send` → `app/rust/src/api/transfer.rs:426` | `app/rust/src/api/transfer.rs:494` `connect_receive` |
+| Linux (QML → CXX-Qt) | `linux/src/bridge/transfer.rs:649` `start_send` → `linux/src/bridge/transfer.rs:666`, `linux/src/bridge/transfer.rs:702` | `linux/src/bridge/transfer.rs:720` `receive` → `linux/src/bridge/transfer.rs:731`, `linux/src/bridge/transfer.rs:807` |
+| Android (Dart → flutter_rust_bridge) | `app/rust/src/api/transfer.rs:347` `prepare_send` → `app/rust/src/api/transfer.rs:366`; `app/rust/src/api/transfer.rs:420` `run_send` → `app/rust/src/api/transfer.rs:430` | `app/rust/src/api/transfer.rs:498` `connect_receive` |
 
 Uygulamalar olayları (`Event`, `crates/totaldrop-core/src/lib.rs:50`) kendi
 arayüz durumuna çevirir: Linux'ta Qt özellikleri
 (`linux/src/bridge/transfer.rs:54-65`), Android'de bir `StreamSink`
-(`app/rust/src/api/transfer.rs:416`).
+(`app/rust/src/api/transfer.rs:420`).
 
 ### 2.4 Bir sunucu isteği: `wss://rendezvous.totaldrop.app/v0/mailbox/<n>`
 
-1. Worker girişi: `server/rendezvous-worker/src/index.ts:138` `fetch`.
-   Yalnızca WebSocket yükseltmesi kabul edilir (`server/rendezvous-worker/src/index.ts:145`, değilse 426).
+1. Worker girişi: `server/rendezvous-worker/src/index.ts:157` `fetch`.
+   Yalnızca WebSocket yükseltmesi kabul edilir (`server/rendezvous-worker/src/index.ts:164`, değilse 426).
    Hemen ardından `Origin` başlığı taşıyan yükseltme 403 ile reddedilir
-   (`server/rendezvous-worker/src/index.ts:149`, #450): bir web sayfasının
+   (`server/rendezvous-worker/src/index.ts:168`, #450): bir web sayfasının
    WebSocket'i bu başlığı hep taşır, uygulamalar ve komut satırı hiç
    göndermez; böylece bir sayfa ziyaretçilerinin istemci başına sınırını
    harcayamaz. İstemci kimliği `CF-Connecting-IP`'den yalnızca hız sınırı için türetilir
-   (`server/rendezvous-worker/src/index.ts:152`).
-2. Yönlendirme: `/v0/allocate` → `allocate()` (`server/rendezvous-worker/src/index.ts:153`, `server/rendezvous-worker/src/index.ts:88`);
-   `/v0/mailbox/<n>` → `mailbox()` (`server/rendezvous-worker/src/index.ts:154`, `server/rendezvous-worker/src/index.ts:105`); geri kalan 404
-   (`server/rendezvous-worker/src/index.ts:160`).
+   (`server/rendezvous-worker/src/index.ts:171`).
+2. Yönlendirme: `/v0/allocate` → `allocate()` (`server/rendezvous-worker/src/index.ts:172`, `server/rendezvous-worker/src/index.ts:88`);
+   `/v0/mailbox/<n>` → `mailbox()` (`server/rendezvous-worker/src/index.ts:173`, `server/rendezvous-worker/src/index.ts:124`); geri kalan 404
+   (`server/rendezvous-worker/src/index.ts:179`).
 3. `mailbox()` tek dizin nesnesine sorar:
-   `DIRECTORY.getByName("directory").lookup` (`server/rendezvous-worker/src/index.ts:108`,
-   `server/rendezvous-worker/src/directory.ts:215`). İstemcinin hiçbir
+   `DIRECTORY.getByName("directory").lookup` (`server/rendezvous-worker/src/index.ts:127`,
+   `server/rendezvous-worker/src/directory.ts:223`). İstemcinin hiçbir
    başlığı iletilmez; yalnızca Worker'ın kurduğu `x-td-*` başlıkları
-   (`server/rendezvous-worker/src/index.ts:117-122`).
+   (`server/rendezvous-worker/src/index.ts:136-141`).
 4. Kutu nesnesi: `MAILBOX.getByName(record.mailbox).fetch`
-   (`server/rendezvous-worker/src/index.ts:130`) → `Mailbox.fetch` (`server/rendezvous-worker/src/mailbox.ts:115`)
-   → iletiler `webSocketMessage` (`server/rendezvous-worker/src/mailbox.ts:200`), kapanış ve süre
-   `webSocketClose` (`server/rendezvous-worker/src/mailbox.ts:365`), `alarm` (`server/rendezvous-worker/src/mailbox.ts:375`). Platformun ara sıra verdiği
+   (`server/rendezvous-worker/src/index.ts:149`) → `Mailbox.fetch` (`server/rendezvous-worker/src/mailbox.ts:116`)
+   → iletiler `webSocketMessage` (`server/rendezvous-worker/src/mailbox.ts:201`), kapanış ve süre
+   `webSocketClose` (`server/rendezvous-worker/src/mailbox.ts:366`), `alarm` (`server/rendezvous-worker/src/mailbox.ts:376`). Platformun ara sıra verdiği
    "internal error" için yeniden deneme `withRetry`
    (`server/rendezvous-worker/src/retry.ts`, #119).
-5. Aktarma Worker'ı aynı kalıptadır: `server/relay-worker/src/index.ts:31`.
-   `Origin` başlıklı yükseltme burada da 403 alır
-   (`server/relay-worker/src/index.ts:37-39`), `PREFIX` yol denetiminden
-   (`server/relay-worker/src/index.ts:40`) önce. Sonra
-   → `PAIR.getByName(name).fetch` (`server/relay-worker/src/index.ts:45`) → `Pair.fetch`
-   (`server/relay-worker/src/pair.ts:34`), `webSocketMessage` (`server/relay-worker/src/pair.ts:46`),
-   `alarm` (`server/relay-worker/src/pair.ts:58`); durum makinesi `PairCore` içindedir (`server/relay-worker/src/pair-core.ts:159`).
+5. Aktarma Worker'ı aynı kalıptadır: `server/relay-worker/src/index.ts:30`,
+   istekleri `handleRelayRequest` (`server/relay-worker/src/pair-core.ts:203`)
+   üzerinden doğrular. `Origin` başlıklı yükseltme burada da 403 alır
+   (`server/relay-worker/src/pair-core.ts:212-214`), `RELAY_PREFIX` yol
+   denetiminden (`server/relay-worker/src/pair-core.ts:215`) önce; geçersiz
+   `X-TotalDrop-Auth` başlığı da Nesne uyanmadan 403 alır (#78). Sonra
+   → `pair.getByName(name).fetch` (`server/relay-worker/src/pair-core.ts:224`) → `Pair.fetch`
+   (`server/relay-worker/src/pair.ts:34`), `webSocketMessage` (`server/relay-worker/src/pair.ts:53`),
+   `alarm` (`server/relay-worker/src/pair.ts:65`); durum makinesi `PairCore` içindedir (`server/relay-worker/src/pair-core.ts:227`).
 
 Rust sunucuları aynı protokolün ikinci uygulamasıdır:
 `server/totaldrop-rendezvous/src/lib.rs:343` `serve`,
-`server/totaldrop-relay/src/lib.rs:336` `serve`.
+`server/totaldrop-relay/src/lib.rs:375` `serve`.
 
 ## 3. Veri modeli ve durum
 
@@ -323,11 +325,11 @@ Rust sunucuları aynı protokolün ikinci uygulamasıdır:
 | `ClientMessage` / `ServerMessage` | `crates/totaldrop-proto/src/wire.rs:236`, `crates/totaldrop-proto/src/wire.rs:323` | Rendezvous kablo iletileri (CBOR) |
 | `Certificate`, `Hints` | `crates/totaldrop-proto/src/wire.rs:422`, `crates/totaldrop-proto/src/wire.rs:533` | Cihaz sertifikası; adresler, uç nokta anahtarı, aktarma URL'si |
 | `Manifest`, `Entry`, `Control`, `DataHeader` | `crates/totaldrop-proto/src/wire.rs:727`, `crates/totaldrop-proto/src/wire.rs:614`, `crates/totaldrop-proto/src/wire.rs:760`, `crates/totaldrop-proto/src/wire.rs:1000` | Teklif, girdiler, kontrol iletileri, veri akışı başlığı |
-| `Batch` | `crates/totaldrop-proto/src/relay.rs:157` | Aktarma çerçeveleri (kendi ikili biçimi) |
+| `Batch` | `crates/totaldrop-proto/src/relay.rs:197` | Aktarma çerçeveleri (kendi ikili biçimi) |
 | `DeviceKeys` | `crates/totaldrop-crypto/src/identity.rs:30` | Her aktarımda yeniden üretilen Ed25519 + X25519 + ML-KEM anahtarları |
-| `Cpace`, `MailboxCipher`, `Sealer`/`Opener`, `EntryCipher` | `crates/totaldrop-crypto/src/cpace.rs:138`, `crates/totaldrop-crypto/src/channel.rs:33`, `crates/totaldrop-crypto/src/channel.rs:164`/`crates/totaldrop-crypto/src/channel.rs:170`, `crates/totaldrop-crypto/src/lib.rs:148` | Anahtar anlaşması ve şifreleme durumları |
-| `SendOptions`, `ReceiveOptions`, `PathOptions` | `crates/totaldrop-core/src/lib.rs:395`, `crates/totaldrop-core/src/lib.rs:597`, `crates/totaldrop-core/src/lib.rs:154` | İstemci motorunun girdileri |
-| `PreparedSend`, `IncomingOffer` | `crates/totaldrop-core/src/lib.rs:415`, `crates/totaldrop-core/src/lib.rs:616` | Kamuya açık API'nin iki durumlu nesneleri |
+| `Cpace`, `MailboxCipher`, `Sealer`/`Opener`, `EntryCipher` | `crates/totaldrop-crypto/src/cpace.rs:140`, `crates/totaldrop-crypto/src/channel.rs:33`, `crates/totaldrop-crypto/src/channel.rs:164`/`crates/totaldrop-crypto/src/channel.rs:170`, `crates/totaldrop-crypto/src/lib.rs:148` | Anahtar anlaşması ve şifreleme durumları |
+| `SendOptions`, `ReceiveOptions`, `PathOptions` | `crates/totaldrop-core/src/lib.rs:395`, `crates/totaldrop-core/src/lib.rs:636`, `crates/totaldrop-core/src/lib.rs:154` | İstemci motorunun girdileri |
+| `PreparedSend`, `IncomingOffer` | `crates/totaldrop-core/src/lib.rs:415`, `crates/totaldrop-core/src/lib.rs:655` | Kamuya açık API'nin iki durumlu nesneleri |
 | `Event` | `crates/totaldrop-core/src/lib.rs:50` | Arayüze giden olaylar (`Waiting`, `Connected`, `Progress`, …) |
 
 ### 3.2 Veritabanı şemaları
@@ -348,7 +350,7 @@ veritabanı yoktur.
 | `state` | `id = 0`, `high`, `active` | En yüksek numara ve etkin sayısı (tek satır) |
 
 **`Mailbox`** (rendezvous; kod başına bir örnek):
-`server/rendezvous-worker/src/mailbox.ts:60-81`
+`server/rendezvous-worker/src/mailbox.ts:61-82`
 
 | Tablo | Sütunlar | Amaç |
 | --- | --- | --- |
@@ -358,16 +360,16 @@ veritabanı yoktur.
 
 Süreler: tutulmamış kutu 15 dk, kutu en çok 60 dk
 (`server/rendezvous-worker/src/directory.ts:16`, `server/rendezvous-worker/src/directory.ts:18`). `pending` iki taraf da kapanınca ya da yanlış
-kodda silinir (`server/rendezvous-worker/src/mailbox.ts:335`).
+kodda silinir (`server/rendezvous-worker/src/mailbox.ts:336`).
 
 **`Pair`** (aktarma; anahtar çifti başına bir örnek): özel SQL tablosu yoktur.
 Soket başına durum WebSocket eki olarak tutulur (`Attachment`,
-`server/relay-worker/src/pair-core.ts:58-82`: meydan okuma, anahtar, kapatma
-işareti, yanıtsız yoklamalar); yeniden bağlantılar boyunca çiftin başlangıç
+`server/relay-worker/src/pair-core.ts:63-89`: meydan okuma, anahtar,
+ön doğrulama, kapatma işareti, yanıtsız yoklamalar); yeniden bağlantılar boyunca çiftin başlangıç
 zamanı ve anahtar başına gönderilen bayt toplamları `ctx.storage.kv` içinde
 `"totals"` altında (`PairTotals`, `server/relay-worker/src/totals.ts:56`),
 6 saatlik pencere bittiğinde bütün depoyu silen alarmla birlikte tutulur
-(`server/relay-worker/src/pair-core.ts:509-548`). Doğrulama: `pair.ts`,
+(`server/relay-worker/src/pair-core.ts:659-717`). Doğrulama: `pair.ts`,
 `pair-core.ts` ve `totals.ts` içinde `sql.exec` geçmez (grep ile bakıldı).
 
 ### 3.3 Durum nerede tutulur
@@ -379,7 +381,7 @@ zamanı ve anahtar başına gönderilen bayt toplamları `ctx.storage.kv` içind
 | Android | `SharedPreferencesWithCache`: `rendezvous_server`, `privacy_mode`, arka plan izni işaretleri (`app/lib/data/settings_repository.dart:13-17`); aşamalar `SendStage`, `ReceiveStage` (`app/lib/ui/send/send_view_model.dart:20`, `app/lib/ui/receive/receive_view_model.dart:27`) | Ayar kalıcı, aşama bellekte |
 | Rendezvous Worker | Yukarıdaki SQLite tabloları; hız sınırı sayaçları bellekte (`server/rendezvous-worker/src/limit.ts:98` `RateLimiter`) | Kutu en çok 60 dk; sayaçlar nesne uyuyunca düşer |
 | Aktarma Worker | WebSocket ekleri + DO KV içinde çift başına `"totals"` + alarm | Çift penceresi en çok 6 saat, sonunda `deleteAll()` |
-| Rust sunucuları | Yalnızca bellekte: `HashMap` (`server/totaldrop-rendezvous/src/lib.rs:236-239`, `server/totaldrop-relay/src/lib.rs:148-160`) | Çift toplamları 6 saatte süpürülür; süreç yeniden başlayınca düşer |
+| Rust sunucuları | Yalnızca bellekte: `HashMap` (`server/totaldrop-rendezvous/src/lib.rs:236-239`, `server/totaldrop-relay/src/lib.rs:154-166`) | Çift toplamları 6 saatte süpürülür; süreç yeniden başlayınca düşer |
 
 ## 4. Yapılandırma
 
@@ -397,15 +399,15 @@ sayılmadı.
 | `XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID` | Linux tek pencere (`linux/src/instance.rs:528`, `linux/src/instance.rs:532`) | İkinci açılışta var olan pencereyi öne getirir |
 | `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LC_NUMERIC`, `LANG` | `totaldrop-l10n` (`crates/totaldrop-l10n/src/locale.rs:91-109`) | Arayüz dili ve sayı biçimi (gettext sırası) |
 | `TOTALDROP_TEST_SERVER`, `TOTALDROP_TEST_SERVER_LIMITED`, `TOTALDROP_TEST_RELAY`, `TOTALDROP_TEST_RELAY_LIMITED` | Uçtan uca testler (`crates/totaldrop-cli/tests/end_to_end.rs:28`, `crates/totaldrop-cli/tests/end_to_end.rs:49`, `crates/totaldrop-cli/tests/end_to_end.rs:79`, `crates/totaldrop-cli/tests/end_to_end.rs:94`) | Testi Rust sunucusu yerine Worker'a (`wrangler dev`) karşı çalıştırır (`.github/workflows/server.yml:109-112`) |
-| `TOTALDROP_REQUIRE_IPV6` | Çekirdek testleri (`crates/totaldrop-core/src/transport.rs:866`) | IPv6 olmayan makinede testi geçmek yerine kırar |
+| `TOTALDROP_REQUIRE_IPV6` | Çekirdek testleri (`crates/totaldrop-core/src/transport.rs:1134`) | IPv6 olmayan makinede testi geçmek yerine kırar |
 | `CI` | Linux testleri (`linux/src/instance.rs:644`, `linux/src/sleep.rs:203`) | Masaüstü oturumu gerektiren denemeleri CI'da ayarlar |
 | `ANDROID_UPLOAD_STORE_FILE`, `ANDROID_UPLOAD_PASSWORD`, `ANDROID_UPLOAD_ALIAS`, `TOTALDROP_REQUIRE_RELEASE_KEY` | Android derlemesi (`app/android/app/build.gradle.kts:22-61`) | Yükleme anahtarı yalnızca CI ortam sırrından; `REQUIRE` varken anahtarsız derleme başarısız olur |
-| `CLOUDFLARE_API_TOKEN` | Yalnızca dağıtım adımı (`.github/workflows/deploy.yml:139`) | `cloudflare` ortamı onayıyla |
-| `RATE_BURST`, `RATE_INTERVAL_MS` | Rendezvous Worker değişkeni (`server/rendezvous-worker/src/directory.ts:50`) | İstemci başına oran sınırı; üretimde tanımlı değil, varsayılanlar `limit.ts` içinde; CI `--var` ile düşük değerler verir (`.github/workflows/server.yml:82`, `.github/workflows/server.yml:86`) |
-| `SESSION_BYTES`, `SESSION_TIME_MS` | Aktarma Worker değişkeni (`server/relay-worker/src/pair-core.ts:184-192`) | Anahtar başına bayt ve çift başına süre sınırı; üretimde tanımlı değil, CI yerel `wrangler dev --var` ile düşük değerler verir (`.github/workflows/server.yml:95`) |
+| `CLOUDFLARE_API_TOKEN` | Yalnızca dağıtım adımı (`.github/workflows/deploy.yml:143`) | `cloudflare` ortamı onayıyla |
+| `RATE_BURST`, `RATE_INTERVAL_MS` | Rendezvous Worker değişkeni (`server/rendezvous-worker/src/directory.ts:50`) | İstemci başına oran sınırı; üretimde tanımlı değil, varsayılanlar `limit.ts` içinde; CI `--var` ile düşük değerler verir (`.github/workflows/server.yml:84`, `.github/workflows/server.yml:88`) |
+| `SESSION_BYTES`, `SESSION_TIME_MS` | Aktarma Worker değişkeni (`server/relay-worker/src/pair-core.ts:268-276`) | Anahtar başına bayt ve çift başına süre sınırı; üretimde tanımlı değil, CI yerel `wrangler dev --var` ile düşük değerler verir (`.github/workflows/server.yml:95`) |
 | `WAYLAND_DISPLAY`, `DISPLAY`, `QT_QPA_PLATFORMTHEME`, `QT_QUICK_CONTROLS_STYLE` | Linux açılışı (`linux/src/main.rs:56-59`, `linux/src/main.rs:81`) | Ekran varsa ve tema eklentisi seçilmemişse `QT_QPA_PLATFORMTHEME=gtk3` **atanır**; denetim stili yoksa atanır |
 | `XDG_RUNTIME_DIR` | Linux Hyprland algılama (`linux/src/theme/hyprland.rs:18`) | Hyprland soketini bulur |
-| `TOTALDROP_VERSION` | Dart derleme tanımı (`app/lib/main.dart:28-29`) | Ayarlar'da gösterilen sürüm |
+| `TOTALDROP_VERSION` | Dart derleme tanımı (`app/lib/main.dart:29-30`) | Ayarlar'da gösterilen sürüm |
 | `GITHUB_TOKEN` | Site aracı (`site/tools/team.mjs:208`) | `--fetch` için daha yüksek API sınırı; yazdırılmaz |
 
 ### 4.2 Ayar ve yapılandırma dosyaları
@@ -431,7 +433,7 @@ Aktarma sunucusu iki argüman alır: WebSocket adresi ve UDP keşif adresi
 `Config` yapısının varsayılanlarıyla gelir (`Config::default()`,
 `server/totaldrop-rendezvous/src/main.rs:20`; yapılar
 `server/totaldrop-rendezvous/src/lib.rs:47`,
-`server/totaldrop-relay/src/lib.rs:42`); dosya ya da ortam değişkeni
+`server/totaldrop-relay/src/lib.rs:48`); dosya ya da ortam değişkeni
 okunmaz.
 
 ### 4.3 Özellik bayrakları
@@ -439,7 +441,7 @@ okunmaz.
 Derleme zamanı özellik bayrağı **yoktur**: hiçbir `Cargo.toml`'da
 `[features]` tablosu, Android'de ürün çeşidi (flavor) bulunmadı (grep ile
 bakıldı). Dart'taki tek derleme tanımı `TOTALDROP_VERSION`'dır
-(`app/lib/main.dart:28-29`); yalnızca Ayarlar'da gösterilen sürüm, davranışı
+(`app/lib/main.dart:29-30`); yalnızca Ayarlar'da gösterilen sürüm, davranışı
 değiştirmez. Davranışı değiştiren seçenekler
 çalışma zamanındadır:
 
@@ -463,7 +465,7 @@ Zorunlu denetim CI'dır; yerel kopyası `.pre-commit-config-extra.yaml`
 | Rust kapsamı | `cargo llvm-cov --fail-under-lines 90 -p …` (7 crate) | `.github/workflows/core.yml:72` |
 | Linux | `cargo test -p totaldrop-linux`; QML: `linux/tests/qml/run.sh` (qmltestrunner) | `.github/workflows/linux.yml:40-45` |
 | Android | `flutter analyze`, `flutter test` (`app/test/`, 20 dosya) | `.github/workflows/android.yml:38`, `.github/workflows/android.yml:48` |
-| Worker'lar | `npm run check` (`tsc`), `npm run --if-present test` | `.github/workflows/server.yml:38-40` |
+| Worker'lar | `npm run check` (`tsc`), `npm run --if-present test` | `.github/workflows/server.yml:40-42` |
 | İki sunucu uygulaması, aynı test | `cargo test -p totaldrop-cli --test end_to_end` önce Rust sunucularına, sonra `wrangler dev` altındaki Worker'lara | `.github/workflows/server.yml:46-113` |
 | Fuzz | `cargo fuzz run <hedef>` (6 hedef: `code`, `message`, `path`, `portmap`, `relay`, `wire`) | `.github/workflows/fuzz.yml` (zamanlı) |
 | Biçimsel model | Tamarin (#251) | `.github/workflows/formal.yml` |
@@ -492,7 +494,7 @@ işinde görülür; burada yalnızca göreli olarak zayıf yerler yazılı.
 Hiç ölçülmeyenler (CI'da kapsam yok):
 
 - **Worker'lar**: TypeScript için kapsam ölçülmez. Testler
-  `.github/workflows/server.yml:40` adımında çalışır: rendezvous Worker'ın
+  `.github/workflows/server.yml:42` adımında çalışır: rendezvous Worker'ın
   `server/rendezvous-worker/test/` altında 4 dosyası, aktarma Worker'ının
   `server/relay-worker/test/` altında 3 dosyası vardır
   (`server/relay-worker/test/count.test.ts`,
@@ -564,7 +566,7 @@ için öneri değil, yalnızca durum yazılıdır; iş gerekirse issue açılır
 
 1. **Tek dizin nesnesi.** Bütün numara ayırma ve kutu aramaları tek bir
    Durable Object'ten geçer (`getByName("directory")`,
-   `server/rendezvous-worker/src/index.ts:80`, `server/rendezvous-worker/src/index.ts:108`). Tasarım gereği
+   `server/rendezvous-worker/src/index.ts:80`, `server/rendezvous-worker/src/index.ts:127`). Tasarım gereği
    tutarlıdır (numaralar tek yerde), ama bir nesnenin saniyede
    karşılayabildiği istek sayısı rendezvous'un üst sınırıdır. **Emin
    değilim:** Cloudflare'in nesne başına sınırını bu iş yüküyle ölçmedik.
@@ -575,8 +577,8 @@ için öneri değil, yalnızca durum yazılıdır; iş gerekirse issue açılır
    Uyum ortak uçtan uca testle korunur; Worker tarafında fuzz hedefi yoktur.
 3. **Sunucular istemci kriptografisine bağlanmaz.** Sunucu crate'leri
    yalnızca `proto`'yu bağlar; aktarma sunucusu meydan okuma imzasını
-   `ring` ile (`server/totaldrop-relay/src/lib.rs:409-410`), Worker Web
-   Crypto ile (`server/relay-worker/src/pair-core.ts:151-153`) kendisi denetler.
+   `ring` ile (`server/totaldrop-relay/src/lib.rs:528-529`), Worker Web
+   Crypto ile (`server/relay-worker/src/pair-core.ts:174-176`) kendisi denetler.
    "Sunucu içeriği çözemez" sözünü bu kural sağlamaz: o, anahtarların
    sunucuya hiç gitmemesinden gelir (CPace ve Noise anahtarları iki cihazda
    kalır, [tehdit-modeli.md](tehdit-modeli.md)). Buradaki kural daha dardır:
@@ -584,7 +586,7 @@ için öneri değil, yalnızca durum yazılıdır; iş gerekirse issue açılır
    oturum anahtarına dokunan bir kod yolu sunucuya kazara giremez;
    `tools/check-layers.mjs` bunu korur.
 4. **Çekirdeğin kamuya açık yüzü küçük.** Uygulamalar yalnızca
-   `PreparedSend` ve `IncomingOffer` ile konuşur (`crates/totaldrop-core/src/lib.rs:415`, `crates/totaldrop-core/src/lib.rs:616`);
+   `PreparedSend` ve `IncomingOffer` ile konuşur (`crates/totaldrop-core/src/lib.rs:415`, `crates/totaldrop-core/src/lib.rs:655`);
    bu yüzden üç uygulamanın akışı aynıdır ([2.3](#23-aynı-akış-uygulamalarda)).
    `crates/totaldrop-core/src/lib.rs` buna karşın yaklaşık 1 050 satırla yol seçimi ve aktarma kararlarını da
    taşır; en çok değişen çekirdek dosyası olması bununla tutarlıdır.
@@ -600,7 +602,7 @@ dokunan bulguları ve bu belgedeki yerleri:
 | Issue | Yer | Bu belgede |
 | --- | --- | --- |
 | #424 | Düzeltildi: ping süre sınırlı (`crates/totaldrop-core/src/relay.rs:521` `ping_within`) | 2.1 (aktarma yedeği) |
-| #425 | Düzeltildi: yarışı kaybeden eşleme de kapatılır (`crates/totaldrop-core/src/portmap.rs:319`) | 2.1 (`own_hints`) |
+| #425 | Düzeltildi: yarışı kaybeden eşleme de kapatılır (`crates/totaldrop-core/src/portmap.rs:326`) | 2.1 (`own_hints`) |
 | #426 | Düzeltildi: sayım `server/relay-worker/src/count.ts:36` `noteGiven` | 3.2 (`Pair`), 5.2 |
 | #427 | Düzeltildi: klasör URL ile açılır (`linux/qml/ResultPanel.qml:135`) | — (arayüz) |
 | #428 | Düzeltildi: STUN hata döngüsü (`crates/totaldrop-core/src/relay.rs:238` `collect_stun_replies`), Rust rendezvous jetonu (`server/totaldrop-rendezvous/src/lib.rs:128` `token_matches`); açık: `snow` | 2.1, 2.4, 7.5 |
