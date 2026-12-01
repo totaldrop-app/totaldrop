@@ -267,7 +267,7 @@ Adım adım:
 | Giriş | Gönderme | Alma |
 | --- | --- | --- |
 | CLI | `crates/totaldrop-cli/src/main.rs:403`, `crates/totaldrop-cli/src/main.rs:432` | `crates/totaldrop-cli/src/main.rs:526`, `crates/totaldrop-cli/src/main.rs:596` |
-| Linux (QML → CXX-Qt) | `linux/src/bridge/transfer.rs:628` `start_send` → `linux/src/bridge/transfer.rs:645`, `linux/src/bridge/transfer.rs:681` | `linux/src/bridge/transfer.rs:699` `receive` → `linux/src/bridge/transfer.rs:710`, `linux/src/bridge/transfer.rs:782` |
+| Linux (QML → CXX-Qt) | `linux/src/bridge/transfer.rs:668` `start_send` → `linux/src/bridge/transfer.rs:685`, `linux/src/bridge/transfer.rs:721` | `linux/src/bridge/transfer.rs:739` `receive` → `linux/src/bridge/transfer.rs:750`, `linux/src/bridge/transfer.rs:826` |
 | Android (Dart → flutter_rust_bridge) | `app/rust/src/api/transfer.rs:343` `prepare_send` → `app/rust/src/api/transfer.rs:362`; `app/rust/src/api/transfer.rs:416` `run_send` → `app/rust/src/api/transfer.rs:426` | `app/rust/src/api/transfer.rs:494` `connect_receive` |
 
 Uygulamalar olayları (`Event`, `crates/totaldrop-core/src/lib.rs:50`) kendi
@@ -398,7 +398,7 @@ sayılmadı.
 | `ANDROID_UPLOAD_STORE_FILE`, `ANDROID_UPLOAD_PASSWORD`, `ANDROID_UPLOAD_ALIAS`, `TOTALDROP_REQUIRE_RELEASE_KEY` | Android derlemesi (`app/android/app/build.gradle.kts:22-61`) | Yükleme anahtarı yalnızca CI ortam sırrından; `REQUIRE` varken anahtarsız derleme başarısız olur |
 | `CLOUDFLARE_API_TOKEN` | Yalnızca dağıtım adımı (`.github/workflows/deploy.yml:139`) | `cloudflare` ortamı onayıyla |
 | `RATE_BURST`, `RATE_INTERVAL_MS` | Rendezvous Worker değişkeni (`server/rendezvous-worker/src/directory.ts:50`) | İstemci başına oran sınırı; üretimde tanımlı değil, varsayılanlar `limit.ts` içinde; CI `--var` ile düşük değerler verir (`.github/workflows/server.yml:82`, `.github/workflows/server.yml:86`) |
-| `WAYLAND_DISPLAY`, `DISPLAY`, `QT_QPA_PLATFORMTHEME`, `QT_QUICK_CONTROLS_STYLE` | Linux açılışı (`linux/src/main.rs:56-59`, `linux/src/main.rs:81`) | Ekran varsa ve tema eklentisi seçilmemişse `QT_QPA_PLATFORMTHEME=gtk3` **atanır**; denetim stili yoksa atanır |
+| `WAYLAND_DISPLAY`, `DISPLAY`, `QT_QPA_PLATFORMTHEME`, `QT_QUICK_CONTROLS_STYLE` | Linux açılışı (`linux/src/main.rs:57-60`, `linux/src/main.rs:82`) | Ekran varsa ve tema eklentisi seçilmemişse `QT_QPA_PLATFORMTHEME=gtk3` **atanır**; denetim stili yoksa atanır |
 | `XDG_RUNTIME_DIR` | Linux Hyprland algılama (`linux/src/theme/hyprland.rs:18`) | Hyprland soketini bulur |
 | `TOTALDROP_VERSION` | Dart derleme tanımı (`app/lib/main.dart:28-29`) | Ayarlar'da gösterilen sürüm |
 | `GITHUB_TOKEN` | Site aracı (`site/tools/team.mjs:208`) | `--fetch` için daha yüksek API sınırı; yazdırılmaz |
@@ -495,7 +495,7 @@ Hiç ölçülmeyenler (CI'da kapsam yok):
 - **`linux/` ve `app/rust`**: `cargo test` çalışır ama llvm-cov
   ölçümüne dahil değil (`.github/workflows/core.yml:20` `EXCLUDE`).
 - **Dart**: `flutter test` kapsam raporu üretmiyor.
-- **QML**: tek bileşen testi var (`linux/tests/qml/tst_actioncard.qml`).
+- **QML**: dört bileşen testi var (`linux/tests/qml/tst_actioncard.qml`, `linux/tests/qml/tst_announce.qml`, `linux/tests/qml/tst_resultpanel.qml`, `linux/tests/qml/tst_settingspage.qml`).
 
 ## 6. Tarihçe: sıcak noktalar
 
@@ -595,5 +595,5 @@ dokunan bulguları ve bu belgedeki yerleri:
 | #424 | Düzeltildi: ping süre sınırlı (`crates/totaldrop-core/src/relay.rs:521` `ping_within`) | 2.1 (aktarma yedeği) |
 | #425 | Düzeltildi: yarışı kaybeden eşleme de kapatılır (`crates/totaldrop-core/src/portmap.rs:319`) | 2.1 (`own_hints`) |
 | #426 | Düzeltildi: sayım `server/relay-worker/src/count.ts:36` `noteGiven` | 3.2 (`Pair`), 5.2 |
-| #427 | Düzeltildi: klasör URL ile açılır (`linux/qml/ResultPanel.qml:135`) | — (arayüz) |
+| #427 | Düzeltildi: klasör URL ile açılır (`linux/qml/ResultPanel.qml:183`) | — (arayüz) |
 | #428 | Düzeltildi: STUN hata döngüsü (`crates/totaldrop-core/src/relay.rs:238` `collect_stun_replies`), Rust rendezvous jetonu (`server/totaldrop-rendezvous/src/lib.rs:128` `token_matches`); açık: `snow` | 2.1, 2.4, 7.5 |

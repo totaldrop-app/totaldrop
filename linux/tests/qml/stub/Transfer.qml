@@ -4,8 +4,8 @@
 import QtQuick
 
 // Stand-in for the Rust Transfer QObject (linux/src/bridge/transfer.rs),
-// exposing the same properties, signals and methods so SendPage and
-// ReceivePage can be driven through every stage in QML tests.
+// exposing the same properties, signals and methods so SendPage,
+// ReceivePage, and SettingsPage can be driven in QML tests.
 QtObject {
     property string state: "idle"
     property string role: ""
@@ -36,6 +36,7 @@ QtObject {
     property string shownText: ""
     property bool shownShort: false
     property bool shownHidden: false
+    property string webUrl: ""
 
     signal picked(var paths)
     signal codeFound(string code)
@@ -74,7 +75,11 @@ QtObject {
     function localPaths(urls) { return [] }
     function pickFiles(title) {}
     function readQrImage(title) {}
-    function saveServer(url) { server = url; return true }
+    function saveServer(url) {
+        if (!url.startsWith("wss://")) return false
+        server = url
+        return true
+    }
     function savePrivacyMode(on) { privacyMode = on; return true }
     function resetServer() { server = defaultServer }
     function notify(title, body) {}
