@@ -104,11 +104,25 @@ export const ALLOWLIST = [
       "Advances Fallback's monotonic Instant past 0 ms from creation so heard_from stores a non-zero millisecond timestamp.",
   },
   {
+    file: "crates/totaldrop-core/src/path.rs",
+    test: "answered_registers_waiter_before_checking_replays_sent",
+    rule: "sleep-before-assert",
+    reason:
+      "After the barrier releases, gives the spawned waiter thread 50 ms to call notified.as_mut().enable() and park on closing.lock() before notify_waiters() fires (#679).",
+  },
+  {
     file: "crates/totaldrop-core/src/portmap.rs",
     test: "hints_carry_the_mapping_except_in_privacy_mode",
     rule: "sleep-before-assert",
     reason:
       "Lets both UDP release resends from the first subtest arrive and drain before asserting that privacy mode sends nothing to the router.",
+  },
+  {
+    file: "crates/totaldrop-core/src/portmap.rs",
+    test: "igd_with_entries",
+    rule: "sleep-before-assert",
+    reason:
+      "Fake loopback UPnP IGD server simulates a slow router (Igd::Slow delays SOAP replies by 60 ms) for UPnP/PCP race tests (#462, #463).",
   },
   {
     file: "crates/totaldrop-core/src/portmap.rs",
