@@ -103,6 +103,13 @@ repos:
         files: ^server/(rendezvous|relay|mail)-worker/
         pass_filenames: false
 
+      - id: deploy-triggers
+        name: deploy triggers stay aligned with Worker files
+        language: system
+        entry: node --test server/tools/test-deploy-triggers.mjs
+        files: ^(\.github/workflows/(ci|deploy)\.yml|server/tools/test-deploy-triggers\.mjs|server/[a-z]+-worker/package\.json)$
+        pass_filenames: false
+
       # --- Site (site.yml) ---
       - id: site-js-syntax
         name: site JS syntax
