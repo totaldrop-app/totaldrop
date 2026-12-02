@@ -108,20 +108,10 @@ TotalDrop's official accounts on the web and social media are:
 
 Outside these, the project uses only the following channels: apps are
 distributed through Google Play and GitHub releases, donations are taken
-through GitHub Sponsors
-([github.com/sponsors/ozdil](https://github.com/sponsors/ozdil)) and
-Buy Me a Coffee ([buymeacoffee.com/ozdil](https://buymeacoffee.com/ozdil)),
-and emails come only from `@totaldrop.app` addresses. The Buy Me a Coffee
-page is linked from the coffee button on the project lead's card on the
-[team page](https://totaldrop.app/team/) and is a second donation channel
-under the same temporary exception as the Sponsors page (decision 0017,
-#487): what arrives there is also a donation, is spent under the same rule
-and is published on the same lines in the ledger on the
-[donate page](https://totaldrop.app/donate/) (#486). Because it is a
-personal page, it does not appear in the official brand accounts list
-above, on the `/brand` page, in the site footer, in the READMEs or on the
-org profile; it is mentioned only on the team card and on the `/donate`
-page.
+through Open Collective
+([opencollective.com/totaldrop](https://opencollective.com/totaldrop),
+[decision 0024](kararlar/0024-team-donations.md)), and emails come only
+from `@totaldrop.app` addresses.
 
 If an account is opened on a new platform, the handle `totaldropapp` is
 used where possible (on GitHub the name is `totaldrop-app`). This list,

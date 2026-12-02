@@ -112,7 +112,7 @@ TotalDrop 35 زبانیں بولتا ہے اور آپ کے علاقے کے نم�
 
 TotalDrop اس لیے مفت ہے کہ لوگ اپنا حصہ ڈالتے ہیں۔ عطیات ریلے، macOS اور iOS پر کوڈ سائننگ کے لیے Apple Developer Program، اور 1.0 سے پہلے ایک آزاد سیکیورٹی آڈٹ کا خرچ اٹھاتے ہیں۔ ہر خرچ، سطر بہ سطر، اور اب تک کتنا جمع ہوا: [totaldrop.app/donate](https://totaldrop.app/donate/)۔
 
-<a href="https://github.com/sponsors/ozdil"><img src="https://img.shields.io/badge/Sponsor%20on%20GitHub-EA4AAA?logo=githubsponsors&logoColor=white&style=flat-square" alt="GitHub پر اسپانسر کریں"></a>
+<a href="https://opencollective.com/totaldrop"><img src="https://img.shields.io/badge/Donate%20on%20Open%20Collective-1F87FF?logo=opencollective&logoColor=white&style=flat-square" alt="Open Collective پر عطیہ دیں"></a>
 
 آپ [بگز رپورٹ کر کے](https://github.com/totaldrop-app/totaldrop/issues/new/choose)، ترجمہ کر کے، یا اپنے ڈیسک ٹاپ پر جانچ کر کے بھی مدد کر سکتے ہیں۔
 
