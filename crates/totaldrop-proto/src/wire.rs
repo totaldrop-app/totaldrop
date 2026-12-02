@@ -318,11 +318,25 @@ impl ServerMessage {
 /// Size of the ML-KEM-768 encapsulation key in a certificate.
 pub const KEM_KEY_SIZE: usize = 1184;
 
-/// A device certificate: the device's three public keys, signed by its
-/// Ed25519 key. Verification lives with the caller, which has the crypto.
+/// Size of the FIPS 204 ML-DSA-65 verifying key in a v1 hybrid certificate.
+pub const PQ_SIGNING_KEY_SIZE: usize = 1952;
+
+/// Size of the FIPS 204 ML-DSA-65 signature in a v1 hybrid certificate.
+pub const PQ_SIGNATURE_SIZE: usize = 3309;
+
+/// Classical Ed25519 device certificate version (v0).
+pub const CERT_VERSION_V0: u64 = 0;
+
+/// Post-quantum hybrid (`Ed25519 + ML-DSA-65`) device certificate version (v1).
+pub const CERT_VERSION_V1: u64 = 1;
+
+/// A device certificate: the device's public keys, signed by its identity
+/// key(s). Version 0 carries Ed25519 only (fields 1–6); version 1 adds
+/// ML-DSA-65 (`pq_signing_key` in field 7 and `pq_signature` in field 8).
+/// Signature verification lives with the caller, which has the crypto.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Certificate {
-    /// Field 1, always 0 in v0.
+    /// Field 1: `0` for classical v0, `1` for hybrid `Ed25519 + ML-DSA-65` v1.
     pub version: u64,
     /// Field 2, Ed25519 public key.
     pub signing_key: [u8; 32],
@@ -332,12 +346,19 @@ pub struct Certificate {
     pub kem_key: Vec<u8>,
     /// Field 5, seconds since the Unix epoch.
     pub created: u64,
-    /// Field 6, Ed25519 signature over [`Certificate::signed_bytes`].
+    /// Field 6, Ed25519 signature over [`Certificate::signed_bytes`] (raw in
+    /// v0, hybrid domain-separated in v1).
     pub signature: [u8; 64],
+    /// Field 7, ML-DSA-65 verifying key (`1952` bytes); absent in v0, required
+    /// in v1.
+    pub pq_signing_key: Option<Vec<u8>>,
+    /// Field 8, ML-DSA-65 signature (`3309` bytes); absent in v0, required in
+    /// v1.
+    pub pq_signature: Option<Vec<u8>>,
 }
 
 impl Certificate {
-    fn encode_body_fields(&self, enc: &mut Encoder) {
+    fn encode_core_fields(&self, enc: &mut Encoder) {
         enc.write_uint(1);
         enc.write_uint(self.version);
         enc.write_uint(2);
@@ -350,33 +371,83 @@ impl Certificate {
         enc.write_uint(self.created);
     }
 
-    /// The bytes the signature covers: the deterministic encoding of
-    /// fields 1–5. Recomputed from the parsed fields, never taken from the
-    /// wire, so a different encoding of the same values cannot slip through.
+    /// The bytes the signature(s) cover: the deterministic encoding of
+    /// fields 1–5 (v0) or fields 1–5 and 7 (v1). Recomputed from the parsed
+    /// fields, never taken from the wire, so a different encoding of the same
+    /// values cannot slip through.
     pub fn signed_bytes(&self) -> Vec<u8> {
-        let mut enc = Encoder::with_capacity(self.kem_key.len().saturating_add(100));
-        enc.write_map_len(5);
-        self.encode_body_fields(&mut enc);
+        let count = 5usize.saturating_add(usize::from(self.pq_signing_key.is_some()));
+        let extra = self.pq_signing_key.as_ref().map_or(0, Vec::len);
+        let mut enc =
+            Encoder::with_capacity(self.kem_key.len().saturating_add(extra).saturating_add(110));
+        enc.write_map_len(count);
+        self.encode_core_fields(&mut enc);
+        if let Some(pq_key) = &self.pq_signing_key {
+            enc.write_uint(7);
+            enc.write_bytes(pq_key);
+        }
         enc.into_vec()
     }
 
-    /// Deterministic CBOR encoding of all six fields.
+    /// Deterministic CBOR encoding of all populated fields (fields 1–6 in v0,
+    /// fields 1–8 in v1).
     pub fn encode(&self) -> Vec<u8> {
-        let mut enc = Encoder::with_capacity(self.kem_key.len().saturating_add(170));
-        enc.write_map_len(6);
-        self.encode_body_fields(&mut enc);
+        let count = 6usize
+            .saturating_add(usize::from(self.pq_signing_key.is_some()))
+            .saturating_add(usize::from(self.pq_signature.is_some()));
+        let extra = self
+            .pq_signing_key
+            .as_ref()
+            .map_or(0, Vec::len)
+            .saturating_add(self.pq_signature.as_ref().map_or(0, Vec::len));
+        let mut enc =
+            Encoder::with_capacity(self.kem_key.len().saturating_add(extra).saturating_add(180));
+        enc.write_map_len(count);
+        self.encode_core_fields(&mut enc);
         enc.write_uint(6);
         enc.write_bytes(&self.signature);
+        if let Some(pq_key) = &self.pq_signing_key {
+            enc.write_uint(7);
+            enc.write_bytes(pq_key);
+        }
+        if let Some(pq_sig) = &self.pq_signature {
+            enc.write_uint(8);
+            enc.write_bytes(pq_sig);
+        }
         enc.into_vec()
     }
 
-    /// Strict decoding. Does not check the signature.
+    /// Strict decoding. Enforces per-version field presence and exact key and
+    /// signature lengths; does not verify cryptographic signatures.
     pub fn decode(input: &[u8]) -> Result<Self, WireError> {
+        if input.len() > MAX_MAILBOX_BODY {
+            return Err(WireError::Limit("certificate size"));
+        }
         let f = MapIndex::decode_top(input)?;
         let version = f.u64(1)?;
-        if version != 0 {
-            return Err(WireError::Field(1));
-        }
+        let (pq_signing_key, pq_signature) = match version {
+            CERT_VERSION_V0 => {
+                if f.get(7).is_some() {
+                    return Err(WireError::Field(7));
+                }
+                if f.get(8).is_some() {
+                    return Err(WireError::Field(8));
+                }
+                (None, None)
+            }
+            CERT_VERSION_V1 => {
+                let pq_key = f.bytes(7)?;
+                if pq_key.len() != PQ_SIGNING_KEY_SIZE {
+                    return Err(WireError::Field(7));
+                }
+                let pq_sig = f.bytes(8)?;
+                if pq_sig.len() != PQ_SIGNATURE_SIZE {
+                    return Err(WireError::Field(8));
+                }
+                (Some(pq_key.into_owned()), Some(pq_sig.into_owned()))
+            }
+            _ => return Err(WireError::Field(1)),
+        };
         let kem_key = f.bytes(4)?;
         if kem_key.len() != KEM_KEY_SIZE {
             return Err(WireError::Field(4));
@@ -388,6 +459,8 @@ impl Certificate {
             kem_key: kem_key.into_owned(),
             created: f.u64(5)?,
             signature: f.array(6)?,
+            pq_signing_key,
+            pq_signature,
         })
     }
 }
@@ -1610,14 +1683,18 @@ mod tests {
     #[test]
     fn certificate_round_trip_and_signed_bytes() {
         let c = Certificate {
-            version: 0,
+            version: CERT_VERSION_V0,
             signing_key: [1; 32],
             static_key: [2; 32],
             kem_key: vec![3; KEM_KEY_SIZE],
             created: 1_800_000_000,
             signature: [4; 64],
+            pq_signing_key: None,
+            pq_signature: None,
         };
         let enc = c.encode();
+        // v0 wire compatibility: exact 6-field map with no PQ fields.
+        assert_eq!(enc[0], 0xa6);
         assert_eq!(Certificate::decode(&enc).unwrap(), c);
         assert!(!c.signed_bytes().windows(64).any(|w| w == [4u8; 64]));
         let bad = Certificate {
@@ -1628,6 +1705,183 @@ mod tests {
             Certificate::decode(&bad.encode()).unwrap_err(),
             WireError::Field(4)
         );
+    }
+
+    #[test]
+    fn hybrid_certificate_v1_round_trip_and_error_variants() {
+        let v1 = Certificate {
+            version: CERT_VERSION_V1,
+            signing_key: [1; 32],
+            static_key: [2; 32],
+            kem_key: vec![3; KEM_KEY_SIZE],
+            created: 1_800_000_000,
+            signature: [4; 64],
+            pq_signing_key: Some(vec![5; PQ_SIGNING_KEY_SIZE]),
+            pq_signature: Some(vec![6; PQ_SIGNATURE_SIZE]),
+        };
+        let enc = v1.encode();
+        // 8-field canonical CBOR map that fits comfortably within the 16 KiB
+        // mailbox body limit even with a 16-byte AEAD tag.
+        assert_eq!(enc[0], 0xa8);
+        assert!(enc.len() + 16 <= MAX_MAILBOX_BODY);
+        assert_eq!(Certificate::decode(&enc).unwrap(), v1);
+
+        // `signed_bytes` covers version and `pq_signing_key` (field 7) while
+        // excluding both signatures (fields 6 and 8).
+        let signed = v1.signed_bytes();
+        assert_eq!(signed[0], 0xa6);
+        assert!(
+            signed
+                .windows(PQ_SIGNING_KEY_SIZE)
+                .any(|w| w == [5u8; PQ_SIGNING_KEY_SIZE])
+        );
+        assert!(!signed.windows(64).any(|w| w == [4u8; 64]));
+        assert!(
+            !signed
+                .windows(PQ_SIGNATURE_SIZE)
+                .any(|w| w == [6u8; PQ_SIGNATURE_SIZE])
+        );
+
+        let mut mutated_pq_key = v1.clone();
+        mutated_pq_key.pq_signing_key = Some(vec![9; PQ_SIGNING_KEY_SIZE]);
+        assert_ne!(mutated_pq_key.signed_bytes(), signed);
+
+        // Missing PQ fields in v1 -> Missing(7) / Missing(8).
+        let missing_pq_key = Certificate {
+            pq_signing_key: None,
+            ..v1.clone()
+        };
+        assert_eq!(
+            Certificate::decode(&missing_pq_key.encode()).unwrap_err(),
+            WireError::Missing(7)
+        );
+        let missing_pq_sig = Certificate {
+            pq_signature: None,
+            ..v1.clone()
+        };
+        assert_eq!(
+            Certificate::decode(&missing_pq_sig.encode()).unwrap_err(),
+            WireError::Missing(8)
+        );
+
+        // Wrong PQ key/signature lengths in v1 -> Field(7) / Field(8).
+        for bad_len in [0usize, PQ_SIGNING_KEY_SIZE - 1, PQ_SIGNING_KEY_SIZE + 1] {
+            let bad = Certificate {
+                pq_signing_key: Some(vec![5; bad_len]),
+                ..v1.clone()
+            };
+            assert_eq!(
+                Certificate::decode(&bad.encode()).unwrap_err(),
+                WireError::Field(7)
+            );
+        }
+        for bad_len in [0usize, PQ_SIGNATURE_SIZE - 1, PQ_SIGNATURE_SIZE + 1] {
+            let bad = Certificate {
+                pq_signature: Some(vec![6; bad_len]),
+                ..v1.clone()
+            };
+            assert_eq!(
+                Certificate::decode(&bad.encode()).unwrap_err(),
+                WireError::Field(8)
+            );
+        }
+
+        // Wrong CBOR types for fields 7 and 8 -> Field(7) / Field(8).
+        let bad_type_7 = encode_map(vec![
+            (1, int(CERT_VERSION_V1)),
+            (2, bytes(&[1; 32])),
+            (3, bytes(&[2; 32])),
+            (4, bytes(&[3; KEM_KEY_SIZE])),
+            (5, int(1_800_000_000)),
+            (6, bytes(&[4; 64])),
+            (7, text("not-bytes")),
+            (8, bytes(&[6; PQ_SIGNATURE_SIZE])),
+        ]);
+        assert_eq!(
+            Certificate::decode(&bad_type_7).unwrap_err(),
+            WireError::Field(7)
+        );
+        let bad_type_8 = encode_map(vec![
+            (1, int(CERT_VERSION_V1)),
+            (2, bytes(&[1; 32])),
+            (3, bytes(&[2; 32])),
+            (4, bytes(&[3; KEM_KEY_SIZE])),
+            (5, int(1_800_000_000)),
+            (6, bytes(&[4; 64])),
+            (7, bytes(&[5; PQ_SIGNING_KEY_SIZE])),
+            (8, int(42)),
+        ]);
+        assert_eq!(
+            Certificate::decode(&bad_type_8).unwrap_err(),
+            WireError::Field(8)
+        );
+
+        // v0 certificate smuggling PQ fields must be rejected.
+        let v0_smuggle_key = encode_map(vec![
+            (1, int(CERT_VERSION_V0)),
+            (2, bytes(&[1; 32])),
+            (3, bytes(&[2; 32])),
+            (4, bytes(&[3; KEM_KEY_SIZE])),
+            (5, int(1_800_000_000)),
+            (6, bytes(&[4; 64])),
+            (7, bytes(&[5; PQ_SIGNING_KEY_SIZE])),
+        ]);
+        assert_eq!(
+            Certificate::decode(&v0_smuggle_key).unwrap_err(),
+            WireError::Field(7)
+        );
+        let v0_smuggle_sig = encode_map(vec![
+            (1, int(CERT_VERSION_V0)),
+            (2, bytes(&[1; 32])),
+            (3, bytes(&[2; 32])),
+            (4, bytes(&[3; KEM_KEY_SIZE])),
+            (5, int(1_800_000_000)),
+            (6, bytes(&[4; 64])),
+            (8, bytes(&[6; PQ_SIGNATURE_SIZE])),
+        ]);
+        assert_eq!(
+            Certificate::decode(&v0_smuggle_sig).unwrap_err(),
+            WireError::Field(8)
+        );
+
+        // Unsupported certificate versions -> Field(1).
+        for bad_ver in [2u64, u64::MAX] {
+            let bad = Certificate {
+                version: bad_ver,
+                ..v1.clone()
+            };
+            assert_eq!(
+                Certificate::decode(&bad.encode()).unwrap_err(),
+                WireError::Field(1)
+            );
+        }
+
+        // Oversized certificate input is rejected before CBOR decoding.
+        assert_eq!(
+            Certificate::decode(&vec![0u8; MAX_MAILBOX_BODY + 1]).unwrap_err(),
+            WireError::Limit("certificate size")
+        );
+
+        // Duplicate key -> Shape; trailing byte -> Cbor.
+        let dup = [0xa2, 0x01, 0x01, 0x01, 0x01];
+        assert_eq!(Certificate::decode(&dup).unwrap_err(), WireError::Shape);
+        let mut trailing = enc.clone();
+        trailing.push(0x00);
+        assert_eq!(Certificate::decode(&trailing).unwrap_err(), WireError::Cbor);
+
+        // Unknown extension key is ignored and stripped on re-encode.
+        let with_unknown = encode_map(vec![
+            (1, int(CERT_VERSION_V1)),
+            (2, bytes(&[1; 32])),
+            (3, bytes(&[2; 32])),
+            (4, bytes(&[3; KEM_KEY_SIZE])),
+            (5, int(1_800_000_000)),
+            (6, bytes(&[4; 64])),
+            (7, bytes(&[5; PQ_SIGNING_KEY_SIZE])),
+            (8, bytes(&[6; PQ_SIGNATURE_SIZE])),
+            (99, text("future")),
+        ]);
+        assert_eq!(Certificate::decode(&with_unknown).unwrap(), v1);
     }
 
     #[test]
@@ -1711,6 +1965,9 @@ mod tests {
         }
         if let Ok(m) = Control::decode(data) {
             assert_eq!(Control::decode(&m.encode()).unwrap(), m);
+        }
+        if let Ok(m) = Certificate::decode(data) {
+            assert_eq!(Certificate::decode(&m.encode()).unwrap(), m);
         }
         if let Ok(m) = Hints::decode(data) {
             assert_eq!(Hints::decode(&m.encode()).unwrap(), m);
@@ -2135,14 +2392,16 @@ mod tests {
             }
         );
 
-        // Certificate version != 0.
+        // Unsupported certificate version (neither v0 nor v1).
         let bad_cert = Certificate {
-            version: 1,
+            version: 2,
             signing_key: [1; 32],
             static_key: [2; 32],
             kem_key: vec![3; KEM_KEY_SIZE],
             created: 0,
             signature: [4; 64],
+            pq_signing_key: None,
+            pq_signature: None,
         };
         assert_eq!(
             Certificate::decode(&bad_cert.encode()).unwrap_err(),
