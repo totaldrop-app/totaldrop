@@ -116,12 +116,29 @@ pub(crate) fn parse_if_inet6(input: &str) -> Vec<InterfaceV6> {
 }
 
 /// Whether `e` is a usable non-deprecated temporary IPv6 address that this
-/// device may announce and send from.
+/// device may announce and pick for a new connection.
 fn is_usable_temp(e: &InterfaceV6) -> bool {
     const UNUSABLE: u32 = IFA_F_DEPRECATED | IFA_F_TENTATIVE | IFA_F_DADFAILED;
     let ipv4_compat = !e.addr.is_loopback() && e.addr.segments().get(..6) == Some(&[0; 6]);
     (e.flags & IFA_F_TEMPORARY) != 0
         && (e.flags & UNUSABLE) == 0
+        && crate::transport::announceable_v6(e.addr)
+        && !e.addr.is_multicast()
+        && !ipv4_compat
+}
+
+/// Whether an already-selected temporary IPv6 address remains valid for an
+/// existing session (RFC 8981 section 3.4, RFC 4862 section 5.5.4).
+///
+/// Unlike [`is_usable_temp`], this permits `IFA_F_DEPRECATED` so a long-running
+/// transfer keeps its 4-tuple across `temp_prefered_lft` instead of forcing an
+/// unnecessary client-side QUIC migration. `IFA_F_TENTATIVE` and
+/// `IFA_F_DADFAILED` are still rejected.
+fn is_continuable_temp(e: &InterfaceV6) -> bool {
+    const INVALID: u32 = IFA_F_TENTATIVE | IFA_F_DADFAILED;
+    let ipv4_compat = !e.addr.is_loopback() && e.addr.segments().get(..6) == Some(&[0; 6]);
+    (e.flags & IFA_F_TEMPORARY) != 0
+        && (e.flags & INVALID) == 0
         && crate::transport::announceable_v6(e.addr)
         && !e.addr.is_multicast()
         && !ipv4_compat
@@ -144,35 +161,39 @@ pub(crate) fn select_temporary(entries: &[InterfaceV6], sys_src: Ipv6Addr) -> Op
     select_temporary_preserving(entries, sys_src, None)
 }
 
-/// Like [`select_temporary`], but keeps `previous` when it is still a usable
-/// non-deprecated temporary address on the same interface, scope, and `/64`
-/// prefix as `sys_src`.
+/// Like [`select_temporary`], but keeps `previous` while it remains a valid
+/// temporary address on the same interface, scope, and `/64` prefix as
+/// `sys_src` — including while merely `IFA_F_DEPRECATED` (RFC 8981 section
+/// 3.4), dropping it only on `IFA_F_DADFAILED`, `IFA_F_TENTATIVE`, removal, or
+/// a route/prefix change.
 ///
 /// Used when re-resolving an expired [`crate::path::PathSocket`] cache entry so
 /// a newly generated temporary address listed first in `/proc/net/if_inet6`
-/// does not trigger an unnecessary mid-transfer QUIC migration while the
-/// current temporary address is still preferred (#405).
+/// or a preferred-lifetime rollover does not trigger an unnecessary
+/// mid-transfer QUIC migration (#405).
 pub(crate) fn select_temporary_preserving(
     entries: &[InterfaceV6],
     sys_src: Ipv6Addr,
     previous: Option<Ipv6Addr>,
 ) -> Option<Ipv6Addr> {
     let sys = entries.iter().find(|e| e.addr == sys_src)?;
-    let matches_sys = |e: &InterfaceV6| {
-        e.ifindex == sys.ifindex
-            && e.scope == sys.scope
-            && same_prefix64(e.addr, sys.addr)
-            && is_usable_temp(e)
+    let same_link_and_prefix = |e: &InterfaceV6| {
+        e.ifindex == sys.ifindex && e.scope == sys.scope && same_prefix64(e.addr, sys.addr)
     };
     if let Some(prev) = previous
-        && entries.iter().any(|e| e.addr == prev && matches_sys(e))
+        && entries
+            .iter()
+            .any(|e| e.addr == prev && same_link_and_prefix(e) && is_continuable_temp(e))
     {
         return Some(prev);
     }
     if is_usable_temp(sys) {
         return Some(sys_src);
     }
-    entries.iter().find(|e| matches_sys(e)).map(|e| e.addr)
+    entries
+        .iter()
+        .find(|e| same_link_and_prefix(e) && is_usable_temp(e))
+        .map(|e| e.addr)
 }
 
 #[cfg(target_os = "linux")]
@@ -241,8 +262,14 @@ pub(crate) fn source_policy_v6(target: SocketAddr) -> V6Source {
 }
 
 /// Like [`source_policy_v6`], preserving `previous` across cache TTL expiry
-/// while it remains a usable non-deprecated temporary address on the same
-/// interface, scope, and `/64` prefix (#405).
+/// while it remains a valid temporary address on the same interface, scope, and
+/// `/64` prefix (including while merely `IFA_F_DEPRECATED`, RFC 8981 section
+/// 3.4) (#405).
+///
+/// Only `target_os = "linux"` reads `/proc/net/if_inet6`; Android
+/// (`target_os = "android"`) is intentionally excluded because SELinux blocks
+/// `/proc/net` for apps since API 29 and Android already defaults to
+/// `use_tempaddr = 2`.
 pub(crate) fn source_policy_v6_preserving(
     target: SocketAddr,
     previous: Option<Ipv6Addr>,
@@ -617,7 +644,10 @@ fe800000000000001c2d3e4f5a6b7c8d 02 40 20 80   wlan0
             Some(cached_temp)
         );
 
-        // Once the cached temporary becomes deprecated, switch to the fresh one.
+        // When the cached temporary turns merely IFA_F_DEPRECATED mid-transfer
+        // (RFC 8981 §3.4), keep it for the existing session so we do not force
+        // an unnecessary QUIC migration, while brand-new selections still pick
+        // the preferred fresh temporary address.
         let cached_deprecated = vec![
             entry(&new_temp.to_string(), 2, 0x00, IFA_F_TEMPORARY),
             entry(
@@ -628,10 +658,34 @@ fe800000000000001c2d3e4f5a6b7c8d 02 40 20 80   wlan0
             ),
             entry(&stable.to_string(), 2, 0x00, IFA_F_STABLE_PRIVACY),
         ];
+        assert_eq!(select_temporary(&cached_deprecated, stable), Some(new_temp));
         assert_eq!(
             select_temporary_preserving(&cached_deprecated, stable, Some(cached_temp)),
-            Some(new_temp)
+            Some(cached_temp)
         );
+        assert_eq!(
+            select_temporary_preserving(&cached_deprecated, new_temp, Some(cached_temp)),
+            Some(cached_temp)
+        );
+
+        // Once the cached temporary hits DADFAILED or TENTATIVE, drop it and
+        // switch to the fresh temporary address.
+        for bad_flag in [IFA_F_DADFAILED, IFA_F_TENTATIVE] {
+            let cached_invalid = vec![
+                entry(&new_temp.to_string(), 2, 0x00, IFA_F_TEMPORARY),
+                entry(
+                    &cached_temp.to_string(),
+                    2,
+                    0x00,
+                    IFA_F_TEMPORARY | bad_flag,
+                ),
+                entry(&stable.to_string(), 2, 0x00, IFA_F_STABLE_PRIVACY),
+            ];
+            assert_eq!(
+                select_temporary_preserving(&cached_invalid, stable, Some(cached_temp)),
+                Some(new_temp)
+            );
+        }
 
         // Once the cached temporary disappears, switch to the fresh one.
         let cached_gone = vec![
