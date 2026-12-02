@@ -93,6 +93,13 @@ repos:
         files: ^app/lib/.*\.dart$|^tools/(test-)?check-state-machines\.mjs$
         pass_filenames: false
 
+      - id: android-tool-checks
+        name: Android 16 KB alignment and Gradle verification tool checks
+        language: system
+        entry: sh -c 'cd app && python3 -m unittest discover -s tool -p "test_*.py" -v && python3 tool/check_gradle_verification.py'
+        files: ^app/tool/.*\.py$|^app/android/gradle/
+        pass_filenames: false
+
       # --- Workers (server.yml); run npm ci in each worker first ---
       - id: worker-tsc
         name: tsc (workers)
