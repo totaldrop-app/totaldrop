@@ -1,4 +1,4 @@
-<!-- Translated from README.md a23318fee089. -->
+<!-- Translated from README.md ed2154336f1e. -->
 <div align="center">
 
 <picture>
@@ -8,17 +8,21 @@
 
 ### 任何檔案，傳給任何人，送到任何地方。
 
-免費且開放原始碼。端對端加密。不需要電子郵件、手機號碼或帳號。
-
-[![Linux](https://img.shields.io/github/v/release/totaldrop-app/totaldrop?filter=linux-v*&include_prereleases&label=Linux&color=6D4AE0)](https://github.com/totaldrop-app/totaldrop/releases?q=linux&expanded=true)
-[![Android](https://img.shields.io/badge/Android-closed%20beta-6D4AE0)](https://totaldrop.app/download/)
-[![CI](https://img.shields.io/github/actions/workflow/status/totaldrop-app/totaldrop/ci.yml?branch=main&event=push&label=CI)](https://github.com/totaldrop-app/totaldrop/actions/workflows/ci.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/totaldrop-app/totaldrop/badge)](https://scorecard.dev/viewer/?uri=github.com/totaldrop-app/totaldrop)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16332/badge)](https://www.bestpractices.dev/projects/16332)
-[![License](https://img.shields.io/badge/license-GPL--3.0%20%C2%B7%20MIT%2FApache--2.0-22184F)](../../LICENSING.md)
-[![Sponsor](https://img.shields.io/github/sponsors/ozdil?label=Sponsor&logo=githubsponsors&color=EA4AAA)](https://github.com/sponsors/ozdil)
+*免費且開放原始碼。端對端加密。不需要電子郵件、手機號碼或帳號。*
 
 **[網站](https://totaldrop.app)** · **[下載](https://totaldrop.app/download/)** · [開發藍圖](https://totaldrop.app/roadmap/) · [捐款](https://totaldrop.app/donate/) · [發行版本](https://github.com/totaldrop-app/totaldrop/releases) · [X](https://x.com/totaldropapp) · [Instagram](https://www.instagram.com/totaldropapp/) · [Threads](https://www.threads.com/@totaldropapp)
+
+[![CI](https://img.shields.io/github/actions/workflow/status/totaldrop-app/totaldrop/ci.yml?branch=main&event=push&style=flat-square&label=CI)](https://github.com/totaldrop-app/totaldrop/actions/workflows/ci.yml)
+[![Linux](https://img.shields.io/github/v/release/totaldrop-app/totaldrop?filter=linux-v*&include_prereleases&style=flat-square&label=Linux&color=6D4AE0)](https://github.com/totaldrop-app/totaldrop/releases?q=linux&expanded=true)
+[![Android](https://img.shields.io/badge/Android-closed%20beta-6D4AE0?style=flat-square)](https://totaldrop.app/download/)
+[![Core](https://img.shields.io/badge/Core-Rust%20%7C%20unsafe%20forbidden-dea584?style=flat-square)](../../crates/)
+[![Formal Proofs](https://img.shields.io/badge/Tamarin-Formal%20Proofs-00756b?style=flat-square)](../../formal/README.md)
+[![Languages](https://img.shields.io/badge/Interface-35%20Languages%20%284%20RTL%29-1E47B8?style=flat-square)](../../l10n/)
+[![License](https://img.shields.io/badge/License-GPL--3.0%20%C2%B7%20MIT%2FApache--2.0%20%C2%B7%20AGPL--3.0-22184F?style=flat-square)](../../LICENSING.md)
+
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/totaldrop-app/totaldrop/badge)](https://scorecard.dev/viewer/?uri=github.com/totaldrop-app/totaldrop)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16332/badge)](https://www.bestpractices.dev/projects/16332)
+[![Sponsor](https://img.shields.io/github/sponsors/ozdil?style=flat-square&label=Sponsor&logo=githubsponsors&color=EA4AAA)](https://github.com/sponsors/ozdil)
 
 <!-- languages -->
 <sub>[العربية](README.ar.md) · [বাংলা](README.bn.md) · [Čeština](README.cs.md) · [Dansk](README.da.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [English](../../README.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Suomi](README.fi.md) · [Français](README.fr.md) · [עברית](README.he.md) · [हिन्दी](README.hi.md) · [Magyar](README.hu.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Bahasa Melayu](README.ms.md) · [Norsk bokmål](README.nb.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português (Brasil)](README.pt-BR.md) · [Português (Portugal)](README.pt-PT.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · [Kiswahili](README.sw.md) · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [简体中文](README.zh-Hans.md) · **繁體中文**</sub>
@@ -33,19 +37,25 @@
 > [!NOTE]
 > 此翻譯為草稿，正在審校。請以 [英文版](../../README.md) 為準。
 
+---
+
 ## 為什麼選擇 TotalDrop
 
-- **只需要一組簡短的代碼。** 選好檔案後，你會拿到一組類似 `7-harbor-rocket` 的代碼。把它念給對方，或出示 QR 碼；對方輸入代碼後，檔案就會送達。
-- **端對端加密，而且你可以親自核對。** 在傳輸任何內容之前，兩個螢幕會顯示同樣的四個單字。如果不一致，請停止。
-- **不需要註冊任何東西。** 沒有帳號、電子郵件或手機號碼。可選帳號的設計目標是伺服器完全不保存任何帳號：帳號由你的裝置自己保存，你也無需輸入任何 ID（[設計](../../docs/hesap.md)）。
-- **裝置直連，身在何處都可以。** 中介伺服器只負責為兩部裝置牽線，自身不保留記錄；和任何伺服器一樣，它能看到兩部裝置的 IP 位址，而執行它的 Cloudflare 會將要求樣本保留至少 31 天。裝置會盡可能透過網際網路直接連線。如果路由器或防火牆阻擋，流量會由中繼伺服器轉送，而中繼伺服器無法讀取其內容。
-- **在你的系統上自然融入。** 應用程式會遵循系統的淺色或深色主題、強調色、語言和減少動態效果設定。Linux 應用程式是在 Wayland 上執行的原生 Qt 6 應用程式，還會即時從 KDE Plasma、Hyprland 和 Omarchy 的主題取得字型、圓角和圖示。
-- **永久免費。** 開放原始碼，由捐款支持。沒有廣告，沒有追蹤，基本功能也沒有付費版。
+| | |
+| :--- | :--- |
+| **只需要一組簡短的代碼。** | 選好檔案後，你會拿到一組類似 `7-harbor-rocket` 的代碼。把它念給對方，或出示 QR 碼；對方輸入代碼後，檔案就會送達。 |
+| **端對端加密，而且你可以親自核對。** | 在傳輸任何內容之前，兩個螢幕會顯示同樣的四個單字。如果不一致，請停止。 |
+| **不需要註冊任何東西。** | 沒有帳號、電子郵件或手機號碼。可選帳號的設計目標是伺服器完全不保存任何帳號：帳號由你的裝置自己保存，你也無需輸入任何 ID（[設計](../../docs/hesap.md)）。 |
+| **裝置直連，身在何處都可以。** | 中介伺服器只負責為兩部裝置牽線，自身不保留記錄；和任何伺服器一樣，它能看到兩部裝置的 IP 位址，而執行它的 Cloudflare 會將要求樣本保留至少 31 天。裝置會盡可能透過網際網路直接連線。如果路由器或防火牆阻擋，流量會由中繼伺服器轉送，而中繼伺服器無法讀取其內容。 |
+| **在你的系統上自然融入。** | 應用程式會遵循系統的淺色或深色主題、強調色、語言和減少動態效果設定。Linux 應用程式是在 Wayland 上執行的原生 Qt 6 應用程式，還會即時從 KDE Plasma、Hyprland 和 Omarchy 的主題取得字型、圓角和圖示。 |
+| **永久免費。** | 開放原始碼，由捐款支持。沒有廣告，沒有追蹤，基本功能也沒有付費版。 |
 
 <p align="center">
   <img src="../../docs/assets/linux.png" alt="Omarchy 上的 Linux 應用程式，使用桌面的配色、字型和圖示" width="560">
   <br><sub>Omarchy 上的 Linux 應用程式：配色、圓角、字型和圖示都來自桌面。</sub>
 </p>
+
+---
 
 ## 下載
 
@@ -68,7 +78,18 @@ gh attestation verify totaldrop_0.3.0.beta.7-1_amd64.deb --repo totaldrop-app/to
 > [!NOTE]
 > **測試版。** 程式碼尚未經過獨立的安全審查，因此請不要依賴它傳輸敏感檔案。
 
+---
+
 ## 運作方式
+
+```mermaid
+flowchart LR
+    A["短代碼<br/>(7-harbor-rocket / QR)"] --> B["會合伺服器<br/>(僅介紹雙方)"]
+    B --> C["CPace PAKE<br/>(每次傳輸限猜 1 次)"]
+    C --> D["QUIC 直連<br/>(或加密中繼)"]
+    D --> E["Noise XXpsk3<br/>+ ML-KEM-768"]
+    E --> F["4 詞驗證<br/>與 STREAM BLAKE3"]
+```
 
 1. 傳送方向中介伺服器要求一組簡短的代碼。這組代碼是雙方共享的唯一祕密。
 2. 兩部裝置用 **CPace** 將代碼轉換為強金鑰。攻擊者每次傳輸只有一次猜測機會，也無法離線測試代碼。
@@ -77,23 +98,30 @@ gh attestation verify totaldrop_0.3.0.beta.7-1_amd64.deb --repo totaldrop-app/to
 
 協定記載於 *TotalDrop Protocol v0*。實作過程中做出的決定請見 [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md)，每部伺服器能看到什麼、不能看到什麼，請見 [威脅模型](../../docs/tehdit-modeli.md)（土耳其文）和 [隱私權政策](https://totaldrop.app/privacy)。
 
+---
+
 ## 使用你的語言
 
 TotalDrop 支援 35 種語言，並依照你所在地區的數字格式。英文和土耳其文已經過審校；其餘 33 種語言是母語人士正在檢查的草稿，因此在某個語言審校完成之前，應用程式會將安全相關的文字（驗證、代碼錯誤、接受和拒絕）保留為英文。從 Android 和 Linux 0.3.0-beta.1 起，網站和應用程式都已提供所有語言。
 
 發現了不通順的句子嗎？[協助翻譯](../../docs/ceviri.md)。
 
+---
+
 ## 支持本專案
 
 TotalDrop 能保持免費，是因為大家出手相助。捐款用於支付中繼伺服器、macOS 與 iOS 程式碼簽署所需的 Apple Developer Program，以及 1.0 之前的獨立安全稽核。每一項費用的明細，以及目前已募得的金額：[totaldrop.app/donate](https://totaldrop.app/donate/)。
 
-<a href="https://github.com/sponsors/ozdil"><img src="https://img.shields.io/badge/Sponsor%20on%20GitHub-EA4AAA?logo=githubsponsors&logoColor=white&style=for-the-badge" alt="在 GitHub 上贊助"></a>
+<a href="https://github.com/sponsors/ozdil"><img src="https://img.shields.io/badge/Sponsor%20on%20GitHub-EA4AAA?logo=githubsponsors&logoColor=white&style=flat-square" alt="在 GitHub 上贊助"></a>
 
 你也可以透過 [回報錯誤](https://github.com/totaldrop-app/totaldrop/issues/new/choose)、翻譯，或在桌面上測試來提供協助。
 
+---
+
 ## 開發者資訊
 
-### 儲存庫結構
+<details>
+<summary><strong>儲存庫結構</strong></summary>
 
 | 路徑 | 說明 | 授權 |
 | --- | --- | --- |
@@ -115,7 +143,10 @@ TotalDrop 能保持免費，是因為大家出手相助。捐款用於支付中�
 
 每個平台都有自己的版本、標籤（`linux-v…`、`android-v…`）和 CI 工作流程，因此一個平台可以單獨發布，而不影響其他平台。分支和發布的流程：[docs/gelistirme.md](../../docs/gelistirme.md)（土耳其文）和 [docs/versioning.md](../../docs/versioning.md)。設計規則：[docs/tasarim.md](../../docs/tasarim.md)，架構決策：[docs/kararlar](../../docs/kararlar/README.md)（土耳其文）。
 
-### 建置
+</details>
+
+<details>
+<summary><strong>建置</strong></summary>
 
 ```bash
 cargo test
@@ -145,6 +176,8 @@ TOTALDROP_SERVER=ws://127.0.0.1:4000 ./target/release/totaldrop receive 3-harbor
 cargo run --release -p totaldrop-linux
 packaging/build.sh arch   # or deb, rpm: a package in dist/packages/, built in a container
 ```
+
+</details>
 
 ### 貢獻與安全
 

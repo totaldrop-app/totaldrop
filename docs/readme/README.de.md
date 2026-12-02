@@ -1,4 +1,4 @@
-<!-- Translated from README.md a23318fee089. -->
+<!-- Translated from README.md ed2154336f1e. -->
 <div align="center">
 
 <picture>
@@ -8,17 +8,21 @@
 
 ### Jede Datei, an jeden, überall.
 
-Kostenlos und quelloffen. Ende-zu-Ende-verschlüsselt. Keine E-Mail, keine Telefonnummer, kein Konto.
-
-[![Linux](https://img.shields.io/github/v/release/totaldrop-app/totaldrop?filter=linux-v*&include_prereleases&label=Linux&color=6D4AE0)](https://github.com/totaldrop-app/totaldrop/releases?q=linux&expanded=true)
-[![Android](https://img.shields.io/badge/Android-closed%20beta-6D4AE0)](https://totaldrop.app/download/)
-[![CI](https://img.shields.io/github/actions/workflow/status/totaldrop-app/totaldrop/ci.yml?branch=main&event=push&label=CI)](https://github.com/totaldrop-app/totaldrop/actions/workflows/ci.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/totaldrop-app/totaldrop/badge)](https://scorecard.dev/viewer/?uri=github.com/totaldrop-app/totaldrop)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16332/badge)](https://www.bestpractices.dev/projects/16332)
-[![License](https://img.shields.io/badge/license-GPL--3.0%20%C2%B7%20MIT%2FApache--2.0-22184F)](../../LICENSING.md)
-[![Sponsor](https://img.shields.io/github/sponsors/ozdil?label=Sponsor&logo=githubsponsors&color=EA4AAA)](https://github.com/sponsors/ozdil)
+*Kostenlos und quelloffen. Ende-zu-Ende-verschlüsselt. Keine E-Mail, keine Telefonnummer, kein Konto.*
 
 **[Website](https://totaldrop.app)** · **[Herunterladen](https://totaldrop.app/download/)** · [Roadmap](https://totaldrop.app/roadmap/) · [Spenden](https://totaldrop.app/donate/) · [Releases](https://github.com/totaldrop-app/totaldrop/releases) · [X](https://x.com/totaldropapp) · [Instagram](https://www.instagram.com/totaldropapp/) · [Threads](https://www.threads.com/@totaldropapp)
+
+[![CI](https://img.shields.io/github/actions/workflow/status/totaldrop-app/totaldrop/ci.yml?branch=main&event=push&style=flat-square&label=CI)](https://github.com/totaldrop-app/totaldrop/actions/workflows/ci.yml)
+[![Linux](https://img.shields.io/github/v/release/totaldrop-app/totaldrop?filter=linux-v*&include_prereleases&style=flat-square&label=Linux&color=6D4AE0)](https://github.com/totaldrop-app/totaldrop/releases?q=linux&expanded=true)
+[![Android](https://img.shields.io/badge/Android-closed%20beta-6D4AE0?style=flat-square)](https://totaldrop.app/download/)
+[![Core](https://img.shields.io/badge/Core-Rust%20%7C%20unsafe%20forbidden-dea584?style=flat-square)](../../crates/)
+[![Formal Proofs](https://img.shields.io/badge/Tamarin-Formal%20Proofs-00756b?style=flat-square)](../../formal/README.md)
+[![Languages](https://img.shields.io/badge/Interface-35%20Languages%20%284%20RTL%29-1E47B8?style=flat-square)](../../l10n/)
+[![License](https://img.shields.io/badge/License-GPL--3.0%20%C2%B7%20MIT%2FApache--2.0%20%C2%B7%20AGPL--3.0-22184F?style=flat-square)](../../LICENSING.md)
+
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/totaldrop-app/totaldrop/badge)](https://scorecard.dev/viewer/?uri=github.com/totaldrop-app/totaldrop)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16332/badge)](https://www.bestpractices.dev/projects/16332)
+[![Sponsor](https://img.shields.io/github/sponsors/ozdil?style=flat-square&label=Sponsor&logo=githubsponsors&color=EA4AAA)](https://github.com/sponsors/ozdil)
 
 <!-- languages -->
 <sub>[العربية](README.ar.md) · [বাংলা](README.bn.md) · [Čeština](README.cs.md) · [Dansk](README.da.md) · **Deutsch** · [Ελληνικά](README.el.md) · [English](../../README.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Suomi](README.fi.md) · [Français](README.fr.md) · [עברית](README.he.md) · [हिन्दी](README.hi.md) · [Magyar](README.hu.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Bahasa Melayu](README.ms.md) · [Norsk bokmål](README.nb.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português (Brasil)](README.pt-BR.md) · [Português (Portugal)](README.pt-PT.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · [Kiswahili](README.sw.md) · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)</sub>
@@ -33,19 +37,25 @@ Kostenlos und quelloffen. Ende-zu-Ende-verschlüsselt. Keine E-Mail, keine Telef
 > [!NOTE]
 > Diese Übersetzung ist ein Entwurf und wird geprüft. Maßgeblich ist die [englische Fassung](../../README.md).
 
+---
+
 ## Warum TotalDrop
 
-- **Ein kurzer Code genügt.** Wählen Sie Dateien aus und Sie erhalten einen Code wie `7-harbor-rocket`. Lesen Sie ihn vor oder zeigen Sie den QR-Code; die andere Person gibt ihn ein, und die Dateien kommen an.
-- **Ende-zu-Ende-verschlüsselt, und Sie können es prüfen.** Beide Bildschirme zeigen dieselben vier Wörter, bevor etwas übertragen wird. Stimmen sie nicht überein, brechen Sie ab.
-- **Keine Anmeldung.** Kein Konto, keine E-Mail, keine Telefonnummer. Optionale Konten sind so geplant, dass der Server überhaupt kein Konto speichert: Ihre Geräte halten es selbst, und Sie tippen nie eine Kennung ein ([Konzept](../../docs/hesap.md)).
-- **Direkt von Gerät zu Gerät, überall.** Der Vermittlungsserver stellt die beiden Geräte nur einander vor und speichert selbst keine Protokolle; wie jeder Server sieht er ihre IP-Adressen, und Cloudflare, das ihn betreibt, speichert mindestens 31 Tage lang eine Stichprobe der Anfragen. Die Geräte verbinden sich über das Internet direkt, wo immer es geht. Steht ein Router oder eine Firewall im Weg, transportiert ein Relay-Server den Verkehr, ohne ihn lesen zu können.
-- **Auf Ihrem System zu Hause.** Die Apps folgen dem hellen oder dunklen Design des Systems, seiner Akzentfarbe, seiner Sprache und der Einstellung für reduzierte Bewegung. Die Linux-App ist natives Qt 6 unter Wayland und übernimmt außerdem live Schriften, Ecken und Symbole aus den Designs von KDE Plasma, Hyprland und Omarchy.
-- **Kostenlos, für immer.** Quelloffen und durch Spenden finanziert. Keine Werbung, kein Tracking, kein kostenpflichtiger Tarif für die Grundfunktionen.
+| | |
+| :--- | :--- |
+| **Ein kurzer Code genügt.** | Wählen Sie Dateien aus und Sie erhalten einen Code wie `7-harbor-rocket`. Lesen Sie ihn vor oder zeigen Sie den QR-Code; die andere Person gibt ihn ein, und die Dateien kommen an. |
+| **Ende-zu-Ende-verschlüsselt, und Sie können es prüfen.** | Beide Bildschirme zeigen dieselben vier Wörter, bevor etwas übertragen wird. Stimmen sie nicht überein, brechen Sie ab. |
+| **Keine Anmeldung.** | Kein Konto, keine E-Mail, keine Telefonnummer. Optionale Konten sind so geplant, dass der Server überhaupt kein Konto speichert: Ihre Geräte halten es selbst, und Sie tippen nie eine Kennung ein ([Konzept](../../docs/hesap.md)). |
+| **Direkt von Gerät zu Gerät, überall.** | Der Vermittlungsserver stellt die beiden Geräte nur einander vor und speichert selbst keine Protokolle; wie jeder Server sieht er ihre IP-Adressen, und Cloudflare, das ihn betreibt, speichert mindestens 31 Tage lang eine Stichprobe der Anfragen. Die Geräte verbinden sich über das Internet direkt, wo immer es geht. Steht ein Router oder eine Firewall im Weg, transportiert ein Relay-Server den Verkehr, ohne ihn lesen zu können. |
+| **Auf Ihrem System zu Hause.** | Die Apps folgen dem hellen oder dunklen Design des Systems, seiner Akzentfarbe, seiner Sprache und der Einstellung für reduzierte Bewegung. Die Linux-App ist natives Qt 6 unter Wayland und übernimmt außerdem live Schriften, Ecken und Symbole aus den Designs von KDE Plasma, Hyprland und Omarchy. |
+| **Kostenlos, für immer.** | Quelloffen und durch Spenden finanziert. Keine Werbung, kein Tracking, kein kostenpflichtiger Tarif für die Grundfunktionen. |
 
 <p align="center">
   <img src="../../docs/assets/linux.png" alt="Die Linux-App unter Omarchy, in den Farben, Schriften und Symbolen des Desktops" width="560">
   <br><sub>Die Linux-App unter Omarchy: Farben, Ecken, Schriften und Symbole kommen vom Desktop.</sub>
 </p>
+
+---
 
 ## Herunterladen
 
@@ -68,7 +78,18 @@ gh attestation verify totaldrop_0.3.0.beta.7-1_amd64.deb --repo totaldrop-app/to
 > [!NOTE]
 > **Beta.** Der Code wurde noch nicht unabhängig auf Sicherheit geprüft. Verlassen Sie sich daher bei sensiblen Dateien bitte nicht darauf.
 
+---
+
 ## So funktioniert es
+
+```mermaid
+flowchart LR
+    A["Kurzer Code<br/>(7-harbor-rocket / QR)"] --> B["Rendezvous<br/>(nur Vermittlung)"]
+    B --> C["CPace PAKE<br/>(1 Versuch / Übertragung)"]
+    C --> D["Direktes QUIC<br/>(oder verschlüsseltes Relay)"]
+    D --> E["Noise XXpsk3<br/>+ ML-KEM-768"]
+    E --> F["4-Wort-Prüfung<br/>&amp; STREAM BLAKE3"]
+```
 
 1. Der Absender bittet den Vermittlungsserver um einen kurzen Code. Der Code ist das einzige Geheimnis, das die beiden Personen teilen.
 2. Beide Geräte machen aus dem Code mit **CPace** einen starken Schlüssel. Ein Angreifer hat pro Übertragung einen Versuch und kann Codes nicht offline testen.
@@ -77,23 +98,30 @@ gh attestation verify totaldrop_0.3.0.beta.7-1_amd64.deb --repo totaldrop-app/to
 
 Das Protokoll ist in *TotalDrop Protocol v0* beschrieben. Entscheidungen, die bei der Implementierung getroffen wurden, stehen in [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md). Was jeder Server sehen kann und was nicht, steht im [Bedrohungsmodell](../../docs/tehdit-modeli.md) (auf Türkisch) und in der [Datenschutzerklärung](https://totaldrop.app/privacy).
 
+---
+
 ## In Ihrer Sprache
 
 TotalDrop spricht 35 Sprachen und folgt den Zahlenformaten Ihrer Region. Englisch und Türkisch sind geprüft; die anderen 33 sind Entwürfe, die Muttersprachler gerade prüfen. Deshalb behalten die Apps die Sicherheitstexte (Prüfung, falscher Code, Annehmen und Ablehnen) auf Englisch, bis eine Sprache geprüft ist. Die Website und die Apps haben sie alle, ab Android und Linux 0.3.0-beta.1.
 
 Einen holprigen Satz entdeckt? [Beim Übersetzen helfen](../../docs/ceviri.md).
 
+---
+
 ## Das Projekt unterstützen
 
 TotalDrop bleibt kostenlos, weil Menschen etwas beitragen. Spenden bezahlen den Relay-Server, das Apple Developer Program für die Codesignatur unter macOS und iOS und ein unabhängiges Sicherheitsaudit vor 1.0. Alle Kosten, Posten für Posten, und was bisher gesammelt wurde: [totaldrop.app/donate](https://totaldrop.app/donate/).
 
-<a href="https://github.com/sponsors/ozdil"><img src="https://img.shields.io/badge/Sponsor%20on%20GitHub-EA4AAA?logo=githubsponsors&logoColor=white&style=for-the-badge" alt="Auf GitHub unterstützen"></a>
+<a href="https://github.com/sponsors/ozdil"><img src="https://img.shields.io/badge/Sponsor%20on%20GitHub-EA4AAA?logo=githubsponsors&logoColor=white&style=flat-square" alt="Auf GitHub unterstützen"></a>
 
 Sie können auch helfen, indem Sie [Fehler melden](https://github.com/totaldrop-app/totaldrop/issues/new/choose), übersetzen oder auf Ihrem Desktop testen.
 
+---
+
 ## Für Entwickler
 
-### Aufbau des Repositorys
+<details>
+<summary><strong>Aufbau des Repositorys</strong></summary>
 
 | Pfad | Was es ist | Lizenz |
 | --- | --- | --- |
@@ -115,7 +143,10 @@ Die Bibliotheken stehen unter freizügigen Lizenzen, damit jeder auf dem Protoko
 
 Jede Plattform hat ihre eigene Version, ihren eigenen Tag (`linux-v…`, `android-v…`) und ihren eigenen CI-Workflow, sodass eine Plattform veröffentlicht werden kann, ohne die anderen anzufassen. Wie Branches und Releases funktionieren: [docs/gelistirme.md](../../docs/gelistirme.md) (auf Türkisch) und [docs/versioning.md](../../docs/versioning.md). Designregeln: [docs/tasarim.md](../../docs/tasarim.md) und Architekturentscheidungen: [docs/kararlar](../../docs/kararlar/README.md) (auf Türkisch).
 
-### Bauen
+</details>
+
+<details>
+<summary><strong>Bauen</strong></summary>
 
 ```bash
 cargo test
@@ -145,6 +176,8 @@ Das Projekt zielt immer auf die neueste stabile Rust-Version (festgelegt in `rus
 cargo run --release -p totaldrop-linux
 packaging/build.sh arch   # or deb, rpm: a package in dist/packages/, built in a container
 ```
+
+</details>
 
 ### Mitwirken und Sicherheit
 

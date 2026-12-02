@@ -1,4 +1,4 @@
-<!-- Translated from README.md a23318fee089. -->
+<!-- Translated from README.md ed2154336f1e. -->
 <div align="center">
 
 <picture>
@@ -8,17 +8,21 @@
 
 ### Jakýkoli soubor, komukoli, kamkoli.
 
-Zdarma a s otevřeným kódem. Koncové šifrování. Žádný e-mail, žádné telefonní číslo, žádný účet.
-
-[![Linux](https://img.shields.io/github/v/release/totaldrop-app/totaldrop?filter=linux-v*&include_prereleases&label=Linux&color=6D4AE0)](https://github.com/totaldrop-app/totaldrop/releases?q=linux&expanded=true)
-[![Android](https://img.shields.io/badge/Android-closed%20beta-6D4AE0)](https://totaldrop.app/download/)
-[![CI](https://img.shields.io/github/actions/workflow/status/totaldrop-app/totaldrop/ci.yml?branch=main&event=push&label=CI)](https://github.com/totaldrop-app/totaldrop/actions/workflows/ci.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/totaldrop-app/totaldrop/badge)](https://scorecard.dev/viewer/?uri=github.com/totaldrop-app/totaldrop)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16332/badge)](https://www.bestpractices.dev/projects/16332)
-[![License](https://img.shields.io/badge/license-GPL--3.0%20%C2%B7%20MIT%2FApache--2.0-22184F)](../../LICENSING.md)
-[![Sponsor](https://img.shields.io/github/sponsors/ozdil?label=Sponsor&logo=githubsponsors&color=EA4AAA)](https://github.com/sponsors/ozdil)
+*Zdarma a s otevřeným kódem. Koncové šifrování. Žádný e-mail, žádné telefonní číslo, žádný účet.*
 
 **[Web](https://totaldrop.app)** · **[Stáhnout](https://totaldrop.app/download/)** · [Plán vývoje](https://totaldrop.app/roadmap/) · [Přispět](https://totaldrop.app/donate/) · [Vydání](https://github.com/totaldrop-app/totaldrop/releases) · [X](https://x.com/totaldropapp) · [Instagram](https://www.instagram.com/totaldropapp/) · [Threads](https://www.threads.com/@totaldropapp)
+
+[![CI](https://img.shields.io/github/actions/workflow/status/totaldrop-app/totaldrop/ci.yml?branch=main&event=push&style=flat-square&label=CI)](https://github.com/totaldrop-app/totaldrop/actions/workflows/ci.yml)
+[![Linux](https://img.shields.io/github/v/release/totaldrop-app/totaldrop?filter=linux-v*&include_prereleases&style=flat-square&label=Linux&color=6D4AE0)](https://github.com/totaldrop-app/totaldrop/releases?q=linux&expanded=true)
+[![Android](https://img.shields.io/badge/Android-closed%20beta-6D4AE0?style=flat-square)](https://totaldrop.app/download/)
+[![Core](https://img.shields.io/badge/Core-Rust%20%7C%20unsafe%20forbidden-dea584?style=flat-square)](../../crates/)
+[![Formal Proofs](https://img.shields.io/badge/Tamarin-Formal%20Proofs-00756b?style=flat-square)](../../formal/README.md)
+[![Languages](https://img.shields.io/badge/Interface-35%20Languages%20%284%20RTL%29-1E47B8?style=flat-square)](../../l10n/)
+[![License](https://img.shields.io/badge/License-GPL--3.0%20%C2%B7%20MIT%2FApache--2.0%20%C2%B7%20AGPL--3.0-22184F?style=flat-square)](../../LICENSING.md)
+
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/totaldrop-app/totaldrop/badge)](https://scorecard.dev/viewer/?uri=github.com/totaldrop-app/totaldrop)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16332/badge)](https://www.bestpractices.dev/projects/16332)
+[![Sponsor](https://img.shields.io/github/sponsors/ozdil?style=flat-square&label=Sponsor&logo=githubsponsors&color=EA4AAA)](https://github.com/sponsors/ozdil)
 
 <!-- languages -->
 <sub>[العربية](README.ar.md) · [বাংলা](README.bn.md) · **Čeština** · [Dansk](README.da.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [English](../../README.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Suomi](README.fi.md) · [Français](README.fr.md) · [עברית](README.he.md) · [हिन्दी](README.hi.md) · [Magyar](README.hu.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Bahasa Melayu](README.ms.md) · [Norsk bokmål](README.nb.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português (Brasil)](README.pt-BR.md) · [Português (Portugal)](README.pt-PT.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · [Kiswahili](README.sw.md) · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)</sub>
@@ -33,19 +37,25 @@ Zdarma a s otevřeným kódem. Koncové šifrování. Žádný e-mail, žádné 
 > [!NOTE]
 > Tento překlad je koncept a prochází kontrolou. Závazná je [anglická verze](../../README.md).
 
+---
+
 ## Proč TotalDrop
 
-- **Stačí krátký kód.** Vyberte soubory a získáte kód jako `7-harbor-rocket`. Přečtěte ho nahlas nebo ukažte QR kód; druhá strana ho zadá a soubory dorazí.
-- **Koncově šifrované, a můžete si to ověřit.** Než se cokoli přenese, obě obrazovky ukážou stejná čtyři slova. Pokud se liší, přestaňte.
-- **Nikde se neregistrujete.** Žádný účet, e-mail ani telefonní číslo. Volitelné účty se navrhují tak, aby server neuchovával vůbec žádný účet: drží ho vaše zařízení a nikdy nezadáváte žádný identifikátor ([návrh](../../docs/hesap.md)).
-- **Přímo ze zařízení do zařízení, kdekoli.** Server pro navázání spojení obě zařízení jen seznámí a sám nevede žádné záznamy; jako každý server vidí jejich IP adresy a Cloudflare, který ho provozuje, uchovává vzorek požadavků nejméně 31 dní. Zařízení se přes internet spojí přímo všude, kde to jde. Když překáží router nebo firewall, provoz přenáší zprostředkující server, který ho nemůže přečíst.
-- **Jako doma ve vašem systému.** Aplikace se řídí světlým nebo tmavým motivem systému, barvou zvýraznění, jazykem a nastavením omezení pohybu. Linuxová aplikace je nativní Qt 6 na Waylandu a navíc živě přebírá písma, rohy a ikony z motivů KDE Plasma, Hyprland a Omarchy.
-- **Zdarma, natrvalo.** Otevřený kód, financovaný z darů. Žádné reklamy, žádné sledování, žádná placená verze pro základní funkce.
+| | |
+| :--- | :--- |
+| **Stačí krátký kód.** | Vyberte soubory a získáte kód jako `7-harbor-rocket`. Přečtěte ho nahlas nebo ukažte QR kód; druhá strana ho zadá a soubory dorazí. |
+| **Koncově šifrované, a můžete si to ověřit.** | Než se cokoli přenese, obě obrazovky ukážou stejná čtyři slova. Pokud se liší, přestaňte. |
+| **Nikde se neregistrujete.** | Žádný účet, e-mail ani telefonní číslo. Volitelné účty se navrhují tak, aby server neuchovával vůbec žádný účet: drží ho vaše zařízení a nikdy nezadáváte žádný identifikátor ([návrh](../../docs/hesap.md)). |
+| **Přímo ze zařízení do zařízení, kdekoli.** | Server pro navázání spojení obě zařízení jen seznámí a sám nevede žádné záznamy; jako každý server vidí jejich IP adresy a Cloudflare, který ho provozuje, uchovává vzorek požadavků nejméně 31 dní. Zařízení se přes internet spojí přímo všude, kde to jde. Když překáží router nebo firewall, provoz přenáší zprostředkující server, který ho nemůže přečíst. |
+| **Jako doma ve vašem systému.** | Aplikace se řídí světlým nebo tmavým motivem systému, barvou zvýraznění, jazykem a nastavením omezení pohybu. Linuxová aplikace je nativní Qt 6 na Waylandu a navíc živě přebírá písma, rohy a ikony z motivů KDE Plasma, Hyprland a Omarchy. |
+| **Zdarma, natrvalo.** | Otevřený kód, financovaný z darů. Žádné reklamy, žádné sledování, žádná placená verze pro základní funkce. |
 
 <p align="center">
   <img src="../../docs/assets/linux.png" alt="Linuxová aplikace v Omarchy, v barvách, písmech a ikonách prostředí" width="560">
   <br><sub>Linuxová aplikace v Omarchy: barvy, rohy, písma a ikony přebírá z prostředí.</sub>
 </p>
+
+---
 
 ## Stáhnout
 
@@ -68,7 +78,18 @@ gh attestation verify totaldrop_0.3.0.beta.7-1_amd64.deb --repo totaldrop-app/to
 > [!NOTE]
 > **Beta.** Kód zatím neprošel nezávislou bezpečnostní kontrolou, proto se na něj prosím u citlivých souborů nespoléhejte.
 
+---
+
 ## Jak to funguje
+
+```mermaid
+flowchart LR
+    A["Krátký kód<br/>(7-harbor-rocket / QR)"] --> B["Seznamovací server<br/>(jen představení)"]
+    B --> C["CPace PAKE<br/>(1 pokus / přenos)"]
+    C --> D["Přímé QUIC<br/>(nebo šifrovaný přenos)"]
+    D --> E["Noise XXpsk3<br/>+ ML-KEM-768"]
+    E --> F["Ověření 4 slovy<br/>a STREAM BLAKE3"]
+```
 
 1. Odesílatel si vyžádá krátký kód od serveru pro navázání spojení. Kód je jediné tajemství, které obě osoby sdílejí.
 2. Obě zařízení promění kód v silný klíč pomocí **CPace**. Útočník má na každý přenos jeden pokus a nemůže kódy zkoušet offline.
@@ -77,23 +98,30 @@ gh attestation verify totaldrop_0.3.0.beta.7-1_amd64.deb --repo totaldrop-app/to
 
 Protokol popisuje dokument *TotalDrop Protocol v0*. Rozhodnutí učiněná při jeho implementaci jsou v [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md) a co který server může a nemůže vidět, popisují [model hrozeb](../../docs/tehdit-modeli.md) (v turečtině) a [zásady ochrany soukromí](https://totaldrop.app/privacy).
 
+---
+
 ## Ve vašem jazyce
 
 TotalDrop mluví 35 jazyky a řídí se formáty čísel vašeho regionu. Angličtina a turečtina jsou zkontrolované; zbývajících 33 jsou koncepty, které kontrolují rodilí mluvčí, a proto aplikace ponechávají bezpečnostní texty (ověření, špatný kód, přijmout a odmítnout) v angličtině, dokud jazyk není zkontrolován. Web i aplikace je mají všechny, od verze 0.3.0-beta.1 pro Android a Linux.
 
 Narazili jste na neobratnou větu? [Pomozte s překladem](../../docs/ceviri.md).
 
+---
+
 ## Podpořte projekt
 
 TotalDrop zůstává zdarma, protože lidé přispívají. Dary platí zprostředkující server, Apple Developer Program pro podepisování kódu na macOS a iOS a nezávislý bezpečnostní audit před verzí 1.0. Všechny náklady položku po položce a kolik se zatím vybralo: [totaldrop.app/donate](https://totaldrop.app/donate/).
 
-<a href="https://github.com/sponsors/ozdil"><img src="https://img.shields.io/badge/Sponsor%20on%20GitHub-EA4AAA?logo=githubsponsors&logoColor=white&style=for-the-badge" alt="Podpořit na GitHubu"></a>
+<a href="https://github.com/sponsors/ozdil"><img src="https://img.shields.io/badge/Sponsor%20on%20GitHub-EA4AAA?logo=githubsponsors&logoColor=white&style=flat-square" alt="Podpořit na GitHubu"></a>
 
 Pomoci můžete také [hlášením chyb](https://github.com/totaldrop-app/totaldrop/issues/new/choose), překládáním nebo testováním na svém počítači.
 
+---
+
 ## Pro vývojáře
 
-### Struktura repozitáře
+<details>
+<summary><strong>Struktura repozitáře</strong></summary>
 
 | Cesta | Co to je | Licence |
 | --- | --- | --- |
@@ -115,7 +143,10 @@ Knihovny mají permisivní licence, aby na protokolu mohl stavět kdokoli; aplik
 
 Každá platforma má vlastní verzi, tag (`linux-v…`, `android-v…`) a CI workflow, takže jednu lze vydat bez zásahu do ostatních. Jak fungují větve a vydání: [docs/gelistirme.md](../../docs/gelistirme.md) (v turečtině) a [docs/versioning.md](../../docs/versioning.md). Pravidla návrhu: [docs/tasarim.md](../../docs/tasarim.md) a architektonická rozhodnutí: [docs/kararlar](../../docs/kararlar/README.md) (v turečtině).
 
-### Sestavení
+</details>
+
+<details>
+<summary><strong>Sestavení</strong></summary>
 
 ```bash
 cargo test
@@ -145,6 +176,8 @@ Projekt vždy cílí na nejnovější stabilní Rust (připnutý v `rust-toolcha
 cargo run --release -p totaldrop-linux
 packaging/build.sh arch   # or deb, rpm: a package in dist/packages/, built in a container
 ```
+
+</details>
 
 ### Přispívání a bezpečnost
 
