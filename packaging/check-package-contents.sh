@@ -43,7 +43,7 @@ check() {
   case $format in
   deb) bindings=python3-nautilus; weak='recommends|suggests'; hard=depends ;;
   rpm) bindings=nautilus-python; weak='recommends|suggests'; hard=depends ;;
-  arch) bindings=python-nautilus; weak=optdepend; hard=depend ;;
+  arch) bindings=nautilus-python; weak=optdepend; hard=depend ;;
   flatpak) [ "$bad" = 0 ] && echo "no file-manager menus, as expected"; return "$bad" ;;
   *) echo "unknown format $format" >&2; return 2 ;;
   esac

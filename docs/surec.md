@@ -260,7 +260,27 @@ elle bakar.
    `site/public/download/index.html` and `site/public/i18n/*.json`) stays
    manual and changes only when a build base moves, alongside `dl.version`,
    `dl.date` and `dl.new.*`.
-8. Android'de CI'ın imzaladığı paket Play Console'a yüklenir. Bundan önce
+8. Update the AUR packages (`totaldrop` and `totaldrop-bin`,
+   [decision 0015](kararlar/0015-paket-yoneticileri.md), #34) after the
+   Linux GitHub release is published (so the tag archive and `SHA256SUMS`
+   are public). First-time setup requires the project owner to register
+   both AUR repositories with a dedicated AUR-only SSH key and add the
+   co-maintainer on the AUR package pages; the SSH key never enters this
+   repository. For each published `linux-v<version>` release:
+   - Compute the SHA-256 of the GitHub tag archive
+     (`curl -sSL https://github.com/totaldrop-app/totaldrop/archive/refs/tags/linux-v<version>.tar.gz | sha256sum`)
+     and download `SHA256SUMS` from the published GitHub release.
+   - Stage both AUR repositories, generate `.SRCINFO`, and lint both
+     `PKGBUILD` files with `namcap`:
+     `packaging/arch/prepare-aur.sh --tag linux-v<version> --source-sha256 <src-sha256> --sha256sums SHA256SUMS --out <dir>`
+     (on non-Arch hosts with Docker, build `totaldrop-build-arch` first via
+     `packaging/build.sh arch` or `docker build -t totaldrop-build-arch -f packaging/containers/arch.Dockerfile packaging/containers`).
+   - Review the diff in the local clones of
+     `ssh://aur@aur.archlinux.org/totaldrop.git` and
+     `ssh://aur@aur.archlinux.org/totaldrop-bin.git` (the AUR submission
+     guidelines require human review before pushing), copy `PKGBUILD` and
+     `.SRCINFO` into each clone, commit, and push `master`.
+9. Android'de CI'ın imzaladığı paket Play Console'a yüklenir. Bundan önce
    `https://totaldrop.app/.well-known/assetlinks.json` yayında olmalıdır
    (sitenin dağıtım sonrası denetimi `server/tools/probe.mjs` bunu sınar):
    Android, `https://totaldrop.app/r` bağlantılarını uygulamaya ancak bu
