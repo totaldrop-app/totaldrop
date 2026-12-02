@@ -14,8 +14,10 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { TAGS } from "./build.mjs";
 import {
+  CHROME_START_TIMEOUT_MS,
   VIEWPORT_WIDTH,
   buildChecks,
+  buildChromeEnv,
   checkDistDir,
   checkPages,
   evaluateOverflow,
@@ -597,4 +599,79 @@ test("mock CDP Target closed and net::ERR_ABORTED cancel waitForEvent timers pro
   assert.deepEqual(errAborted.unhandled, []);
   assert.equal(errAborted.launches, 3);
   assert.match(errAborted.caughtError || "", /Chrome crashed 3 times.*net::ERR_ABORTED/);
+});
+
+test("headless Chrome launch uses CI-safe startup timeout, keyring flags, and strips D-Bus bus addresses (#710)", () => {
+  assert.ok(CHROME_START_TIMEOUT_MS >= 45000, `expected CHROME_START_TIMEOUT_MS >= 45000, got ${CHROME_START_TIMEOUT_MS}`);
+
+  const original = {
+    PATH: "/usr/bin",
+    HOME: "/tmp/home",
+    DBUS_SESSION_BUS_ADDRESS: "disabled:",
+    DBUS_SYSTEM_BUS_ADDRESS: "disabled:",
+  };
+  const cleaned = buildChromeEnv(original);
+  assert.equal("DBUS_SESSION_BUS_ADDRESS" in cleaned, false);
+  assert.equal("DBUS_SYSTEM_BUS_ADDRESS" in cleaned, false);
+  assert.equal(cleaned.PATH, "/usr/bin");
+  assert.equal(cleaned.HOME, "/tmp/home");
+  // Caller's env object must not be mutated.
+  assert.equal(original.DBUS_SESSION_BUS_ADDRESS, "disabled:");
+
+  // Verify the real spawned child receives --password-store=basic,
+  // --use-mock-keychain, and no inherited D-Bus bus addresses.
+  const workDir = mkdtempSync(join(tmpdir(), "td-test-chrome-env-"));
+  try {
+    writeFileSync(join(workDir, "ok.html"), '<!doctype html><html lang="en"><body>ok</body></html>');
+    const capturePath = join(workDir, "capture.json");
+    const mockScript = join(workDir, "capture-chrome.mjs");
+    writeFileSync(
+      mockScript,
+      `import { writeFileSync } from "node:fs";
+writeFileSync(${JSON.stringify(capturePath)}, JSON.stringify({
+  argv: process.argv.slice(2),
+  hasSessionDbus: "DBUS_SESSION_BUS_ADDRESS" in process.env,
+  hasSystemDbus: "DBUS_SYSTEM_BUS_ADDRESS" in process.env,
+}));
+process.exit(1);
+`,
+    );
+    const mockBin = join(workDir, "mock-chrome");
+    writeFileSync(mockBin, `#!/bin/sh\nexec "${process.execPath}" "${mockScript}" "$@"\n`);
+    chmodSync(mockBin, 0o755);
+
+    const runner = join(workDir, "runner.mjs");
+    writeFileSync(
+      runner,
+      `import { checkPages } from ${JSON.stringify(checkerModuleUrl)};
+try {
+  await checkPages({
+    rootDir: ${JSON.stringify(workDir)},
+    chromeBin: ${JSON.stringify(mockBin)},
+    checks: [{ tag: "en", page: "ok", path: "/ok.html", dynamic: false, expectedLang: "en" }],
+  });
+} catch {
+  // Expected: mock-chrome exits immediately after capturing argv/env.
+}
+`,
+    );
+
+    const res = spawnSync(process.execPath, [runner], {
+      encoding: "utf8",
+      timeout: 10000,
+      env: {
+        ...process.env,
+        DBUS_SESSION_BUS_ADDRESS: "disabled:",
+        DBUS_SYSTEM_BUS_ADDRESS: "disabled:",
+      },
+    });
+    assert.equal(res.status, 0, `capture runner failed: ${res.stderr}`);
+    const captured = JSON.parse(readFileSync(capturePath, "utf8"));
+    assert.ok(captured.argv.includes("--password-store=basic"), "missing --password-store=basic");
+    assert.ok(captured.argv.includes("--use-mock-keychain"), "missing --use-mock-keychain");
+    assert.equal(captured.hasSessionDbus, false, "DBUS_SESSION_BUS_ADDRESS leaked to Chrome");
+    assert.equal(captured.hasSystemDbus, false, "DBUS_SYSTEM_BUS_ADDRESS leaked to Chrome");
+  } finally {
+    rmSync(workDir, { recursive: true, force: true });
+  }
 });
