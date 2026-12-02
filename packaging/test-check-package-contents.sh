@@ -54,7 +54,7 @@ suggests: google-noto-sans-cjk-fonts'
 arch_deps='depend: qt6-base
 depend: qt6-declarative
 optdepend: qqc2-desktop-style: Breeze controls under KDE Plasma
-optdepend: python-nautilus: "Send with TotalDrop" in the Nautilus menu'
+optdepend: nautilus-python: "Send with TotalDrop" in the Nautilus menu'
 
 # Each format as it is built today.
 expect pass "deb as built" deb "$deb_files" "$deb_deps"
@@ -79,7 +79,7 @@ expect fail "deb without the suggestion" deb "$deb_files" \
 expect fail "rpm without the suggestion" rpm "$rpm_files" \
   "$(printf '%s\n' "$rpm_deps" | grep -v nautilus-python)"
 expect fail "arch without the suggestion" arch "$arch_files" \
-  "$(printf '%s\n' "$arch_deps" | grep -v python-nautilus)"
+  "$(printf '%s\n' "$arch_deps" | grep -v nautilus-python)"
 # A longer name that only starts with the bindings' name is not them.
 expect fail "deb suggests only a longer name" deb "$deb_files" \
   "$(printf '%s\n' "$deb_deps" | sed 's/python3-nautilus/python3-nautilus-extra/')"
@@ -93,7 +93,7 @@ expect fail "deb depends on the bindings" deb "$deb_files" \
 expect fail "rpm requires the bindings" rpm "$rpm_files" \
   "$(printf '%s\ndepends: nautilus-python\n' "$rpm_deps")"
 expect fail "arch depends on the bindings" arch "$arch_files" \
-  "$(printf '%s\ndepend: python-nautilus\n' "$arch_deps")"
+  "$(printf '%s\ndepend: nautilus-python\n' "$arch_deps")"
 
 # No hard dependency read: the fields were not read at all, and the
 # "required" check would pass on nothing.

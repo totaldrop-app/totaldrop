@@ -9,7 +9,7 @@ is added to the open window (`linux/src/instance.rs`).
 | File manager | How | Comes with the package |
 | --- | --- | --- |
 | Dolphin (KDE Plasma) | A KIO service menu, `/usr/share/kio/servicemenus/app.totaldrop.TotalDrop.send.desktop` | Yes |
-| Nautilus / Files (GNOME, Omarchy) | A nautilus-python extension, `/usr/share/nautilus-python/extensions/totaldrop_nautilus.py` | Yes; `python-nautilus` (Arch), `python3-nautilus` (Debian), `nautilus-python` (Fedora) must be installed |
+| Nautilus / Files (GNOME, Omarchy) | A nautilus-python extension, `/usr/share/nautilus-python/extensions/totaldrop_nautilus.py` | Yes; `nautilus-python` (Arch, Fedora) or `python3-nautilus` (Debian) must be installed |
 | Nemo (Cinnamon) | `/usr/share/nemo/actions/app.totaldrop.TotalDrop.nemo_action` | Yes |
 | Thunar (Xfce) | The user's own custom action (below) | No |
 | All | "Open with → Other application" and drag and drop onto the window | Yes |
@@ -80,8 +80,8 @@ generated.
 On every PR that touches the Linux area and on every release, CI checks in
 every package it builds (Arch; .deb and .rpm for x86-64 and ARM64) that the
 three menu files are in place, that Nautilus's Python bindings
-(`python-nautilus`, `python3-nautilus`, `nautilus-python`) are written as
-only recommended, not required, and that the Flatpak has no menus
+(`nautilus-python` on Arch and Fedora, `python3-nautilus` on Debian) are
+written as only recommended, not required, and that the Flatpak has no menus
 (`packaging/check-package-contents.sh`, #319). The container in which the
 package is read with the distribution's own tool is the one it was built
 in with `packaging/build.sh`:
