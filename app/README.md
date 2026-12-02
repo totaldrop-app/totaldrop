@@ -8,7 +8,7 @@ The Android application lives here (and later iOS; Linux lives in [`linux/`](../
 - `android/` — Android host (`applicationId = "app.totaldrop"`, `minSdk = 35` / Android 15+, `compileSdk = 37`, `useLegacyPackaging = false` so native `.so` libraries are stored uncompressed at 16 KB APK boundaries alongside Cargokit's `-Wl,-z,max-page-size=16384` ELF `PT_LOAD` alignment): share and multi-window drag-and-drop copying (`SharedFiles.kt`), user-initiated background transfer job (`TransferJob.kt`, [decision 0010](../docs/kararlar/0010-android-arka-plan-aktarim.md)), OEM battery guidance (`BackgroundAccess.kt`) and link/shortcut/drag routing (`MainActivity.kt`, `Launches.kt`).
 - `rust/` — `rust_lib_totaldrop` bridge crate (`rust/src/api/transfer.rs`, `rust/src/api/l10n.rs`) calling `totaldrop-core`, `totaldrop-proto` and `totaldrop-l10n`.
 - `rust_builder/` — Cargokit build integration invoked by Gradle/Flutter.
-- `tool/` — Generators for `locales_config.xml` and Android `res/values*/l10n.xml` from [`../l10n/app/`](../l10n/app), plus `check_16kb_elf.py` for 16 KB `PT_LOAD` and APK alignment verification.
+- `tool/` — Generators for `locales_config.xml` and Android `res/values*/l10n.xml` from [`../l10n/app/`](../l10n/app), `check_16kb_elf.py` for 16 KB `PT_LOAD` and `zipalign -c -P 16` verification, and `check_gradle_verification.py` for Gradle wrapper and dependency verification metadata checks.
 - `test/` — Dart and widget tests (including 35-locale layout, foldable postures, RTL static analysis and Material 3 Expressive checks); Kotlin JVM unit tests live under `android/app/src/test/`.
 
 ## Rules for this directory
@@ -37,16 +37,41 @@ find lib test tool -name '*.dart' -not -path 'lib/l10n/*' -not -path 'lib/src/ru
   xargs -0 dart format --output=none --set-exit-if-changed
 flutter test
 python3 -m unittest discover -s tool -p 'test_*.py' -v
+python3 tool/check_gradle_verification.py
 (cd .. && cargo test -p rust_lib_totaldrop --locked)
 ```
 
-With the Android SDK and JDK 21 installed, build the debug APK, verify 16 KB ELF/APK alignment, and run the Kotlin JVM unit tests:
+With the Android SDK (including Build-Tools `>= 35.0.0` for `zipalign -P 16`) and JDK 21 installed, build the debug APK, verify 16 KB ELF/APK alignment and `zipalign -c -P 16`, and run the Kotlin JVM unit tests:
 
 ```sh
 cd app
 flutter build apk --debug --target-platform android-arm64
-python3 tool/check_16kb_elf.py --require-uncompressed build/app/outputs/flutter-apk/app-debug.apk
+python3 tool/check_16kb_elf.py \
+  --require-uncompressed \
+  --require-lib librust_lib_totaldrop.so \
+  build/app/outputs/flutter-apk/app-debug.apk
+"$(python3 tool/check_16kb_elf.py --print-zipalign)" -c -P 16 -v 4 \
+  build/app/outputs/flutter-apk/app-debug.apk
 (cd android && ./gradlew --no-daemon :app:testDebugUnitTest)
 ```
+
+## Gradle dependency verification (`#457`, `#672`)
+
+`android/gradle/wrapper/gradle-wrapper.properties` pins the Gradle distribution's SHA-256 checksum (`distributionSha256Sum`), enforced in CI by `tool/check_gradle_verification.py`.
+
+To generate or refresh `android/gradle/verification-metadata.xml` with real SHA-256 checksums for Maven artifacts (including future `androidx.camera:*`, `androidx.lifecycle:*`, and `io.github.zxing-cpp:android` additions tracked in `#672`), run on a Linux host with the CI-pinned Flutter SDK (`3.47.8`), Android SDK (`compileSdk = 37`), NDK, and direct Maven Central / Google Maven access:
+
+```sh
+cd app
+flutter pub get --enforce-lockfile
+flutter build apk --debug --target-platform android-arm64
+cd android
+./gradlew --no-daemon --write-verification-metadata sha256 \
+  :app:assembleDebug :app:testDebugUnitTest :app:compileReleaseSources
+cd ..
+python3 tool/check_gradle_verification.py --require-metadata
+```
+
+Keep `<verify-metadata>true</verify-metadata>`, avoid catch-all `<trusted-artifacts>` rules, and note that refreshing `verification-metadata.xml` is required whenever Dependabot bumps Gradle/AGP/Kotlin or Maven dependencies in `/app/android` or when the CI-pinned Flutter version (and its `io.flutter:*` engine artifacts) changes.
 
 License: GPL-3.0-or-later for TotalDrop's own files in `app/`; bundled fonts are under `OFL-1.1` and `rust_builder/cargokit/` is under `MIT OR Apache-2.0` ([`LICENSING.md`](../LICENSING.md)).

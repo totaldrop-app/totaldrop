@@ -74,12 +74,19 @@ jobs:
           printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
           ANDROID_UPLOAD_STORE_FILE="$RUNNER_TEMP/upload.jks" flutter build appbundle --release
           rm -f "$RUNNER_TEMP/upload.jks"
-      # Verify ELF PT_LOAD >= 16 KB alignment inside the release AAB.
-      # Uncompressed APK zip alignment (--require-uncompressed) is checked on
-      # the debug APK in android.yml and enforced by Google Play when building
-      # Play-split APKs.
+      # Verify ELF PT_LOAD >= 16 KB alignment inside the release AAB across all
+      # 64-bit ABIs (including librust_lib_totaldrop.so and any third-party
+      # native libraries such as libzxingcpp_android.so). Uncompressed APK
+      # storage (--require-uncompressed) and `zipalign -c -P 16 -v 4` run on
+      # the debug APK in android.yml (via the `verify` job above); inside an
+      # AAB native libraries are stored compressed for Google Play, which
+      # enforces 16 KB zip alignment when generating split APKs from
+      # `useLegacyPackaging = false`.
       - name: Verify 16 KB ELF PT_LOAD alignment
-        run: python3 tool/check_16kb_elf.py build/app/outputs/bundle/release/app-release.aab
+        run: >-
+          python3 tool/check_16kb_elf.py
+          --require-lib librust_lib_totaldrop.so
+          build/app/outputs/bundle/release/app-release.aab
       - name: Signed with the upload key
         env:
           # SHA-256 of the upload certificate registered with Google Play.

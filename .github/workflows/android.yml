@@ -56,6 +56,10 @@ jobs:
       - name: State machines and generation checks
         working-directory: .
         run: node --test tools/test-check-state-machines.mjs && node tools/check-state-machines.mjs
+      - name: Android build and Gradle verification tool checks
+        run: |
+          python3 -m unittest discover -s tool -p 'test_*.py' -v
+          python3 tool/check_gradle_verification.py
 
   build:
     name: Debug build (arm64)
@@ -84,8 +88,19 @@ jobs:
       - run: flutter build apk --debug --target-platform android-arm64
       - name: Verify 16 KB ELF alignment and uncompressed jniLibs
         run: |
-          python3 -m unittest discover -s tool -p 'test_*.py'
-          python3 tool/check_16kb_elf.py --require-uncompressed build/app/outputs/flutter-apk/app-debug.apk
+          python3 tool/check_16kb_elf.py \
+            --require-uncompressed \
+            --require-lib librust_lib_totaldrop.so \
+            build/app/outputs/flutter-apk/app-debug.apk
+      - name: Verify 16 KB APK page alignment (zipalign -c -P 16)
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          [ -f "$apk" ] || { echo "FAIL: APK not found: $apk" >&2; exit 1; }
+          zipalign=$(python3 tool/check_16kb_elf.py --print-zipalign)
+          [ -x "$zipalign" ] || { echo "FAIL: zipalign not executable: $zipalign" >&2; exit 1; }
+          echo "Using zipalign: $zipalign"
+          "$zipalign" -c -P 16 -v 4 "$apk"
       # The build writes the Gradle wrapper script (android/gradlew).
       - name: Kotlin unit tests
         working-directory: app/android
