@@ -1,4 +1,4 @@
-<!-- Translated from README.md a23318fee089. -->
+<!-- Translated from README.md ed2154336f1e. -->
 <div align="center">
 
 <picture>
@@ -8,17 +8,21 @@
 
 ### Apa jua fail, kepada sesiapa, di mana-mana.
 
-Percuma dan sumber terbuka. Disulitkan hujung ke hujung. Tiada e-mel, tiada nombor telefon, tiada akaun.
-
-[![Linux](https://img.shields.io/github/v/release/totaldrop-app/totaldrop?filter=linux-v*&include_prereleases&label=Linux&color=6D4AE0)](https://github.com/totaldrop-app/totaldrop/releases?q=linux&expanded=true)
-[![Android](https://img.shields.io/badge/Android-closed%20beta-6D4AE0)](https://totaldrop.app/download/)
-[![CI](https://img.shields.io/github/actions/workflow/status/totaldrop-app/totaldrop/ci.yml?branch=main&event=push&label=CI)](https://github.com/totaldrop-app/totaldrop/actions/workflows/ci.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/totaldrop-app/totaldrop/badge)](https://scorecard.dev/viewer/?uri=github.com/totaldrop-app/totaldrop)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16332/badge)](https://www.bestpractices.dev/projects/16332)
-[![License](https://img.shields.io/badge/license-GPL--3.0%20%C2%B7%20MIT%2FApache--2.0-22184F)](../../LICENSING.md)
-[![Sponsor](https://img.shields.io/github/sponsors/ozdil?label=Sponsor&logo=githubsponsors&color=EA4AAA)](https://github.com/sponsors/ozdil)
+*Percuma dan sumber terbuka. Disulitkan hujung ke hujung. Tiada e-mel, tiada nombor telefon, tiada akaun.*
 
 **[Laman web](https://totaldrop.app)** · **[Muat turun](https://totaldrop.app/download/)** · [Peta hala tuju](https://totaldrop.app/roadmap/) · [Derma](https://totaldrop.app/donate/) · [Keluaran](https://github.com/totaldrop-app/totaldrop/releases) · [X](https://x.com/totaldropapp) · [Instagram](https://www.instagram.com/totaldropapp/) · [Threads](https://www.threads.com/@totaldropapp)
+
+[![CI](https://img.shields.io/github/actions/workflow/status/totaldrop-app/totaldrop/ci.yml?branch=main&event=push&style=flat-square&label=CI)](https://github.com/totaldrop-app/totaldrop/actions/workflows/ci.yml)
+[![Linux](https://img.shields.io/github/v/release/totaldrop-app/totaldrop?filter=linux-v*&include_prereleases&style=flat-square&label=Linux&color=6D4AE0)](https://github.com/totaldrop-app/totaldrop/releases?q=linux&expanded=true)
+[![Android](https://img.shields.io/badge/Android-closed%20beta-6D4AE0?style=flat-square)](https://totaldrop.app/download/)
+[![Core](https://img.shields.io/badge/Core-Rust%20%7C%20unsafe%20forbidden-dea584?style=flat-square)](../../crates/)
+[![Formal Proofs](https://img.shields.io/badge/Tamarin-Formal%20Proofs-00756b?style=flat-square)](../../formal/README.md)
+[![Languages](https://img.shields.io/badge/Interface-35%20Languages%20%284%20RTL%29-1E47B8?style=flat-square)](../../l10n/)
+[![License](https://img.shields.io/badge/License-GPL--3.0%20%C2%B7%20MIT%2FApache--2.0%20%C2%B7%20AGPL--3.0-22184F?style=flat-square)](../../LICENSING.md)
+
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/totaldrop-app/totaldrop/badge)](https://scorecard.dev/viewer/?uri=github.com/totaldrop-app/totaldrop)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16332/badge)](https://www.bestpractices.dev/projects/16332)
+[![Sponsor](https://img.shields.io/github/sponsors/ozdil?style=flat-square&label=Sponsor&logo=githubsponsors&color=EA4AAA)](https://github.com/sponsors/ozdil)
 
 <!-- languages -->
 <sub>[العربية](README.ar.md) · [বাংলা](README.bn.md) · [Čeština](README.cs.md) · [Dansk](README.da.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [English](../../README.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Suomi](README.fi.md) · [Français](README.fr.md) · [עברית](README.he.md) · [हिन्दी](README.hi.md) · [Magyar](README.hu.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Bahasa Melayu** · [Norsk bokmål](README.nb.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português (Brasil)](README.pt-BR.md) · [Português (Portugal)](README.pt-PT.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · [Kiswahili](README.sw.md) · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)</sub>
@@ -33,19 +37,25 @@ Percuma dan sumber terbuka. Disulitkan hujung ke hujung. Tiada e-mel, tiada nomb
 > [!NOTE]
 > Terjemahan ini masih draf dan sedang disemak. Versi [bahasa Inggeris](../../README.md) ialah rujukannya.
 
+---
+
 ## Mengapa TotalDrop
 
-- **Cukup dengan kod pendek.** Pilih fail dan dapatkan kod seperti `7-harbor-rocket`. Bacakan kod itu atau tunjukkan kod QR; orang yang satu lagi menaipnya dan fail pun tiba.
-- **Disulitkan hujung ke hujung, dan anda boleh menyemaknya.** Kedua-dua skrin menunjukkan empat perkataan yang sama sebelum apa-apa dihantar. Jika berbeza, berhenti.
-- **Tiada apa-apa untuk didaftarkan.** Tiada akaun, e-mel atau nombor telefon. Akaun pilihan sedang dirancang supaya pelayan langsung tidak menyimpan akaun: peranti anda sendiri yang menyimpannya, dan anda tidak perlu menaip ID ([reka bentuk](../../docs/hesap.md)).
-- **Terus dari peranti ke peranti, di mana-mana.** Pelayan pertemuan hanya memperkenalkan kedua-dua peranti dan tidak menyimpan log sendiri; seperti mana-mana pelayan, ia melihat alamat IP kedua-duanya, dan Cloudflare, yang mengendalikannya, menyimpan sampel permintaan selama sekurang-kurangnya 31 hari. Peranti bersambung secara terus melalui internet di mana-mana yang boleh. Apabila penghala atau tembok api menghalang, pelayan geganti membawa trafik yang tidak dapat dibacanya.
-- **Serasi dengan sistem anda.** Aplikasi mengikut tema cerah atau gelap sistem, warna aksen, bahasa dan tetapan kurangkan gerakan. Aplikasi Linux ialah Qt 6 asli pada Wayland dan juga mengambil fon, bucu dan ikon daripada tema KDE Plasma, Hyprland dan Omarchy secara langsung.
-- **Percuma, selama-lamanya.** Sumber terbuka dan dibiayai oleh derma. Tiada iklan, tiada penjejakan, tiada pakej berbayar untuk ciri asas.
+| | |
+| :--- | :--- |
+| **Cukup dengan kod pendek.** | Pilih fail dan dapatkan kod seperti `7-harbor-rocket`. Bacakan kod itu atau tunjukkan kod QR; orang yang satu lagi menaipnya dan fail pun tiba. |
+| **Disulitkan hujung ke hujung, dan anda boleh menyemaknya.** | Kedua-dua skrin menunjukkan empat perkataan yang sama sebelum apa-apa dihantar. Jika berbeza, berhenti. |
+| **Tiada apa-apa untuk didaftarkan.** | Tiada akaun, e-mel atau nombor telefon. Akaun pilihan sedang dirancang supaya pelayan langsung tidak menyimpan akaun: peranti anda sendiri yang menyimpannya, dan anda tidak perlu menaip ID ([reka bentuk](../../docs/hesap.md)). |
+| **Terus dari peranti ke peranti, di mana-mana.** | Pelayan pertemuan hanya memperkenalkan kedua-dua peranti dan tidak menyimpan log sendiri; seperti mana-mana pelayan, ia melihat alamat IP kedua-duanya, dan Cloudflare, yang mengendalikannya, menyimpan sampel permintaan selama sekurang-kurangnya 31 hari. Peranti bersambung secara terus melalui internet di mana-mana yang boleh. Apabila penghala atau tembok api menghalang, pelayan geganti membawa trafik yang tidak dapat dibacanya. |
+| **Serasi dengan sistem anda.** | Aplikasi mengikut tema cerah atau gelap sistem, warna aksen, bahasa dan tetapan kurangkan gerakan. Aplikasi Linux ialah Qt 6 asli pada Wayland dan juga mengambil fon, bucu dan ikon daripada tema KDE Plasma, Hyprland dan Omarchy secara langsung. |
+| **Percuma, selama-lamanya.** | Sumber terbuka dan dibiayai oleh derma. Tiada iklan, tiada penjejakan, tiada pakej berbayar untuk ciri asas. |
 
 <p align="center">
   <img src="../../docs/assets/linux.png" alt="Aplikasi Linux pada Omarchy, dalam warna, fon dan ikon desktop" width="560">
   <br><sub>Aplikasi Linux pada Omarchy: warna, bucu, fon dan ikon datang daripada desktop.</sub>
 </p>
+
+---
 
 ## Muat turun
 
@@ -68,7 +78,18 @@ gh attestation verify totaldrop_0.3.0.beta.7-1_amd64.deb --repo totaldrop-app/to
 > [!NOTE]
 > **Beta.** Kod ini belum menjalani semakan keselamatan bebas, jadi tolong jangan bergantung padanya untuk fail sensitif.
 
+---
+
 ## Cara ia berfungsi
+
+```mermaid
+flowchart LR
+    A["Kod ringkas<br/>(7-harbor-rocket / QR)"] --> B["Pelayan pertemuan<br/>(pengenalan sahaja)"]
+    B --> C["CPace PAKE<br/>(1 tekaan / pemindahan)"]
+    C --> D["QUIC terus<br/>(atau geganti disulitkan)"]
+    D --> E["Noise XXpsk3<br/>+ ML-KEM-768"]
+    E --> F["Pengesahan 4 perkataan<br/>dan STREAM BLAKE3"]
+```
 
 1. Penghantar meminta kod pendek daripada pelayan pertemuan. Kod itu satu-satunya rahsia yang dikongsi oleh kedua-dua orang.
 2. Kedua-dua peranti menukar kod menjadi kunci yang kuat dengan **CPace**. Penyerang hanya mendapat satu tekaan bagi setiap pemindahan dan tidak boleh menguji kod di luar talian.
@@ -77,23 +98,30 @@ gh attestation verify totaldrop_0.3.0.beta.7-1_amd64.deb --repo totaldrop-app/to
 
 Protokol ini diterangkan dalam *TotalDrop Protocol v0*. Keputusan yang dibuat semasa melaksanakannya ada dalam [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), dan apa yang boleh dan tidak boleh dilihat oleh setiap pelayan ada dalam [model ancaman](../../docs/tehdit-modeli.md) (dalam bahasa Turki) dan [dasar privasi](https://totaldrop.app/privacy).
 
+---
+
 ## Dalam bahasa anda
 
 TotalDrop tersedia dalam 35 bahasa dan mengikut format nombor wilayah anda. Bahasa Inggeris dan Turki telah disemak; 33 yang lain ialah draf yang sedang disemak oleh penutur asli, jadi aplikasi mengekalkan teks keselamatan (pengesahan, kod salah, terima dan tolak) dalam bahasa Inggeris sehingga sesuatu bahasa selesai disemak. Laman web dan aplikasi mempunyai kesemuanya, mulai Android dan Linux 0.3.0-beta.1.
 
 Terjumpa ayat yang janggal? [Bantu menterjemah](../../docs/ceviri.md).
 
+---
+
 ## Sokong projek ini
 
 TotalDrop kekal percuma kerana orang ramai menyumbang. Derma membiayai pelayan geganti, Apple Developer Program untuk penandatanganan kod pada macOS dan iOS, dan audit keselamatan bebas sebelum versi 1.0. Setiap kos, baris demi baris, dan jumlah yang terkumpul setakat ini: [totaldrop.app/donate](https://totaldrop.app/donate/).
 
-<a href="https://github.com/sponsors/ozdil"><img src="https://img.shields.io/badge/Sponsor%20on%20GitHub-EA4AAA?logo=githubsponsors&logoColor=white&style=for-the-badge" alt="Taja di GitHub"></a>
+<a href="https://github.com/sponsors/ozdil"><img src="https://img.shields.io/badge/Sponsor%20on%20GitHub-EA4AAA?logo=githubsponsors&logoColor=white&style=flat-square" alt="Taja di GitHub"></a>
 
 Anda juga boleh membantu dengan [melaporkan pepijat](https://github.com/totaldrop-app/totaldrop/issues/new/choose), menterjemah atau menguji pada desktop anda.
 
+---
+
 ## Untuk pembangun
 
-### Susun atur repositori
+<details>
+<summary><strong>Susun atur repositori</strong></summary>
 
 | Laluan | Apakah ia | Lesen |
 | --- | --- | --- |
@@ -115,7 +143,10 @@ Pustaka-pustakanya berlesen permisif supaya sesiapa sahaja boleh membina di atas
 
 Setiap platform mempunyai versi, tag (`linux-v…`, `android-v…`) dan aliran kerja CI tersendiri, jadi satu platform boleh dikeluarkan tanpa menyentuh yang lain. Cara cabang dan keluaran berfungsi: [docs/gelistirme.md](../../docs/gelistirme.md) (dalam bahasa Turki) dan [docs/versioning.md](../../docs/versioning.md). Peraturan reka bentuk: [docs/tasarim.md](../../docs/tasarim.md) dan keputusan seni bina: [docs/kararlar](../../docs/kararlar/README.md) (dalam bahasa Turki).
 
-### Bina
+</details>
+
+<details>
+<summary><strong>Bina</strong></summary>
 
 ```bash
 cargo test
@@ -145,6 +176,8 @@ Projek ini sentiasa menyasarkan Rust stabil terbaharu (disematkan dalam `rust-to
 cargo run --release -p totaldrop-linux
 packaging/build.sh arch   # or deb, rpm: a package in dist/packages/, built in a container
 ```
+
+</details>
 
 ### Menyumbang dan keselamatan
 
