@@ -31,13 +31,13 @@ jobs:
         run: node --test site/tools/test-build.mjs && node site/tools/build.mjs
       - name: Site icons in shape and declared on every page
         run: node --test site/tools/test-favicons.mjs && node site/tools/favicons.mjs
-      - name: Privacy policy pages, one per language, up to date and in shape
-        run: node site/tools/privacy.mjs
+      - name: Privacy policy sources, one per language, in shape
+        run: node --test site/tools/test-privacy.mjs && node site/tools/privacy.mjs
       - name: Brand page downloads made from the mark and up to date
         run: node site/tools/brand-files.mjs
       - name: Team page made from the GitHub snapshot and up to date
         run: node --test site/tools/test-team.mjs && node site/tools/team.mjs
-      - name: Pages ask for the current stylesheet and scripts
+      - name: Source pages carry bare asset paths for build-time versioning
         run: node --test site/tools/test-asset-versions.mjs && node site/tools/asset-versions.mjs
       - name: The site's App Links file matches the Android app
         run: node --test site/tools/test-assetlinks.mjs
@@ -49,16 +49,22 @@ jobs:
         run: node --test site/tools/test-donate.mjs
       - name: security.txt published, names SECURITY.md's channels, current
         run: node --test site/tools/test-security-txt.mjs
-      - name: Every page links only to files that exist
-        working-directory: site/public
+      - name: Showcase assets and Mineral meta tags
+        run: node --test site/tools/test-showcase.mjs
+      - name: Every built page links only to files that exist
+        working-directory: site/dist
         run: |
           status=0
-          for page in index.html download/index.html donate/index.html roadmap/index.html brand/index.html team/index.html r/index.html privacy.html privacy/*.html 404.html; do
+          count=0
+          while IFS= read -r page; do
+            count=$((count + 1))
             for ref in $(grep -oE '(href|src)="/[^"#]*"' "$page" | sed -E 's/.*="\/([^"?]*)[^"]*"/\1/'); do
               [ -z "$ref" ] && continue
-              [ -e "$ref" ] || [ -e "$ref/index.html" ] || [ -e "$ref.html" ] || { echo "$page → /$ref missing"; status=1; }
+              [ -f "$ref" ] || [ -f "$ref/index.html" ] || [ -f "$ref.html" ] || { echo "$page → /$ref missing"; status=1; }
             done
-          done
+          done < <(find . -type f -name '*.html' | sed 's|^\./||' | sort)
+          [ "$count" -gt 0 ] || { echo "no built HTML pages found in site/dist"; status=1; }
+          echo "checked internal links across $count built HTML pages"
           exit $status
       - name: Linux release links match across READMEs and the download page
         run: node --test tools/test-linux-release-links.mjs && node tools/linux-release-links.mjs check

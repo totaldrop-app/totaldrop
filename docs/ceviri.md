@@ -7,8 +7,8 @@ repository ([decision 0008](kararlar/0008-diller-ve-bolgeler.md)):
 | --- | --- | --- |
 | `l10n/app/` | The texts the Android and Linux apps share; the Linux desktop entry, the file manager menus and the description in software centres are generated from here too (`tools/desktop-entries.mjs`, [details](linux-dosya-yoneticileri.md#texts)) | ARB (`app_<language>.arb`, e.g. `app_pt_BR.arb`) |
 | `l10n/cli/` | The command-line client | ARB (`cli_<language>.arb`) |
-| `site/public/i18n/` | totaldrop.app (in its own folder, because the site is published as it is) | JSON (`<language>.json`) |
-| `site/privacy/` | The totaldrop.app privacy policy; the authoritative text is English (`en.html`), each translation carries the checksum of `en.html` on its first line, and the pages are generated with `site/tools/privacy.mjs --write` | HTML fragment (`<language>.html`) |
+| `site/public/i18n/` | totaldrop.app (used by `site/tools/build.mjs` at build time and by `/r` and `404.html` in the browser) | JSON (`<language>.json`) |
+| `site/privacy/` | The totaldrop.app privacy policy; the authoritative text is English (`en.html`), each translation carries the checksum of `en.html` on its first line, `site/tools/privacy.mjs` checks them in CI, and `site/tools/build.mjs` renders them into `site/dist/` | HTML fragment (`<language>.html`) |
 | `docs/readme/` | The GitHub page: translations of `README.md` | Markdown (`README.<language>.md`) |
 
 When `README.md` changes, its translations go stale: the first line of each

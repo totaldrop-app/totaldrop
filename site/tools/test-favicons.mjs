@@ -4,7 +4,11 @@
 // node --test site/tools/test-favicons.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildIco, icoSizes, pngSize } from "./favicons.mjs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { buildIco, icoSizes, pngSize, LINKS, missingLinks } from "./favicons.mjs";
+import { renderPrivacyPages } from "./privacy.mjs";
 
 // The smallest PNG header that pngSize reads: signature and IHDR.
 function fakePng(side) {
@@ -39,4 +43,34 @@ test("a non-PNG, a non-square image or a broken ICO is refused", () => {
   const lying = Buffer.from(ico);
   lying[6] = 32;
   assert.throws(() => icoSizes(lying), /directory says/);
+});
+
+test("missingLinks validates <head> icon declarations and rejects omitted or misplaced links", () => {
+  const good = `<!doctype html><head>\n${LINKS.join("\n")}\n</head><body></body>`;
+  assert.deepEqual(missingLinks(good), []);
+  assert.deepEqual(missingLinks("<!doctype html><body>no head</body>"), ["no </head>"]);
+  for (const omit of LINKS) {
+    const partial = `<!doctype html><head>${LINKS.filter((l) => l !== omit).join("\n")}</head>`;
+    assert.deepEqual(missingLinks(partial), [`<head> lacks ${omit}`]);
+  }
+  const inBody = `<!doctype html><head></head><body>${LINKS.join("\n")}</body>`;
+  assert.equal(missingLinks(inBody).length, LINKS.length);
+});
+
+test("all 8 source templates and all 35 rendered privacy pages declare all favicon links", () => {
+  const pub = join(dirname(fileURLToPath(import.meta.url)), "..", "public");
+  const walk = (dir) => readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    return statSync(p).isDirectory() ? walk(p) : name.endsWith(".html") ? [p] : [];
+  });
+  const sourcePages = walk(pub).sort();
+  assert.equal(sourcePages.length, 8, "expected 8 source HTML templates in site/public/");
+  for (const page of sourcePages) {
+    assert.deepEqual(missingLinks(readFileSync(page, "utf8")), [], page);
+  }
+  const privacyPages = renderPrivacyPages();
+  assert.equal(privacyPages.length, 35, "expected 35 rendered privacy pages");
+  for (const { relFile, html } of privacyPages) {
+    assert.deepEqual(missingLinks(html), [], relFile);
+  }
 });

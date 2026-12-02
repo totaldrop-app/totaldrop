@@ -23,7 +23,7 @@ for anything a stranger can reach.
   connections per client, time. Write the limit down in
   `docs/protocol-v0.1-notes.md` and test just over it.
 - What the server sees and stores is part of the privacy policy
-  (`site/public/privacy.html`, every language). If it changes, the policy
+  (`site/privacy/`, every language). If it changes, the policy
   changes before the feature ships.
 - No request logs and no addresses stored; per-client counters for rate
   limits live only in memory.

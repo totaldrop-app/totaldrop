@@ -35,10 +35,12 @@ built.
   (`script-src 'self'`, `style-src 'self'`).
 - **Claims match the code.** A size, limit, duration or price on the site is
   backed by code and a test (`docs/surec.md`, "Söz ile kod uyuşmuyor").
-- **Asset versions:** after changing `styles.css`, `app.js`, `lang.js` or
-  `msg.js`, run `node tools/asset-versions.mjs --write` and
-  `node tools/privacy.mjs --write` in `site/`, or visitors keep stale files
-  (`site/README.md`).
+- **Asset versions & privacy pages:** keep `/styles.css`, `/app.js`,
+  `/lang.js`, and `/msg.js` bare in `site/public/**/*.html` and edit privacy
+  bodies in `site/privacy/<tag>.html`. `site/tools/build.mjs` renders all 35
+  privacy pages and stamps `?v=<hash>` onto every built HTML page in
+  `site/dist/`; `site/tools/asset-versions.mjs` and `site/tools/privacy.mjs`
+  validate sources in CI (`site/README.md`).
 - **Download links** change with every release, in every language; check
   each link after the change.
 
