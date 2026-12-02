@@ -72,5 +72,9 @@
   "cliTextTooLong": "O texto passa de {size}. Envie-o como arquivo.",
   "cliDashAlone": "- lê um texto da entrada padrão e não pode ser misturado com arquivos. Para um arquivo chamado -, escreva ./-.",
   "cliTypeText": "Digite o texto e depois pressione Ctrl-D em uma nova linha.",
-  "cliTypeTextWindows": "Digite o texto e depois pressione Ctrl-Z e Enter em uma nova linha."
+  "cliTypeTextWindows": "Digite o texto e depois pressione Ctrl-Z e Enter em uma nova linha.",
+  "cliHelpRelayDirectory": "Caminho para um diretório CBOR assinado de servidores de retransmissão da comunidade (desativado por padrão).",
+  "cliHelpRelayDirectoryKey": "Chave pública Ed25519 confiável de 32 bytes em hexadecimal (64 caracteres; repetível para rotação de chaves).",
+  "cliHelpCommunityRelay": "Escolha explicitamente um ID de retransmissão do diretório comunitário verificado.",
+  "cliHelpRelayDirectoryMinSequence": "Número de sequência mínimo aceito do diretório contra reversão (padrão: 0)."
 }

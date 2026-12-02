@@ -72,5 +72,9 @@
   "cliTextTooLong": "Văn bản dài hơn {size}. Hãy gửi nó dưới dạng tệp.",
   "cliDashAlone": "- đọc một văn bản từ đầu vào chuẩn và không thể dùng chung với tệp. Với tệp tên là -, hãy viết ./-.",
   "cliTypeText": "Hãy nhập văn bản, rồi nhấn Ctrl-D trên một dòng mới.",
-  "cliTypeTextWindows": "Hãy nhập văn bản, rồi nhấn Ctrl-Z và Enter trên một dòng mới."
+  "cliTypeTextWindows": "Hãy nhập văn bản, rồi nhấn Ctrl-Z và Enter trên một dòng mới.",
+  "cliHelpRelayDirectory": "Đường dẫn tới danh mục CBOR đã ký của các máy chủ chuyển tiếp cộng đồng (tắt theo mặc định).",
+  "cliHelpRelayDirectoryKey": "Khóa công khai Ed25519 32 byte tin cậy ở dạng thập lục phân (64 ký tự; có thể lặp lại để xoay vòng khóa).",
+  "cliHelpCommunityRelay": "Chọn rõ ràng một mã máy chủ chuyển tiếp từ danh mục cộng đồng đã xác minh.",
+  "cliHelpRelayDirectoryMinSequence": "Số thứ tự danh mục tối thiểu được chấp nhận để chống quay lui phiên bản (mặc định: 0)."
 }

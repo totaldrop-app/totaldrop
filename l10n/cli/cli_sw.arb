@@ -72,5 +72,9 @@
   "cliTextTooLong": "Maandishi ni marefu kuliko {size}. Yatume kama faili.",
   "cliDashAlone": "- husoma maandishi kutoka kwenye ingizo la kawaida na haiwezi kuchanganywa na faili. Kwa faili inayoitwa -, andika ./-.",
   "cliTypeText": "Andika maandishi, kisha bonyeza Ctrl-D kwenye mstari mpya.",
-  "cliTypeTextWindows": "Andika maandishi, kisha bonyeza Ctrl-Z na Enter kwenye mstari mpya."
+  "cliTypeTextWindows": "Andika maandishi, kisha bonyeza Ctrl-Z na Enter kwenye mstari mpya.",
+  "cliHelpRelayDirectory": "Njia ya orodha iliyosainiwa ya CBOR ya seva za kati za jamii (imezimwa kwa chaguo-msingi).",
+  "cliHelpRelayDirectoryKey": "Ufunguo wa umma wa kuaminika wa Ed25519 wa baiti 32 katika heksadesimali (herufi 64; unaweza kurudiwa kwa mabadiliko ya funguo).",
+  "cliHelpCommunityRelay": "Chagua waziwazi kitambulisho cha seva ya kati kutoka kwenye orodha ya jamii iliyothibitishwa.",
+  "cliHelpRelayDirectoryMinSequence": "Nambari ya chini ya mfuatano wa orodha inayokubaliwa kuzuia kurudishwa nyuma (chaguo-msingi: 0)."
 }

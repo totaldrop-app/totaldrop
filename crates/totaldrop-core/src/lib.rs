@@ -23,6 +23,7 @@ pub mod pairing;
 pub mod path;
 pub mod portmap;
 pub mod relay;
+pub mod relay_directory;
 pub mod rendezvous;
 pub mod secure;
 mod stop;

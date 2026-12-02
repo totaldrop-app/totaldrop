@@ -54,3 +54,10 @@ path = "fuzz_targets/portmap.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "relay_directory"
+path = "fuzz_targets/relay_directory.rs"
+test = false
+doc = false
+bench = false

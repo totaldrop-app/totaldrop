@@ -72,5 +72,9 @@
   "cliTextTooLong": "A szöveg hosszabb, mint {size}. Küldd inkább fájlként.",
   "cliDashAlone": "A - szöveget olvas a szabványos bemenetről, és nem keverhető fájlokkal. A - nevű fájlhoz írd ezt: ./-.",
   "cliTypeText": "Írd be a szöveget, majd egy új sorban nyomd meg a Ctrl-D billentyűt.",
-  "cliTypeTextWindows": "Írd be a szöveget, majd egy új sorban nyomd meg a Ctrl-Z, aztán az Enter billentyűt."
+  "cliTypeTextWindows": "Írd be a szöveget, majd egy új sorban nyomd meg a Ctrl-Z, aztán az Enter billentyűt.",
+  "cliHelpRelayDirectory": "Aláírt CBOR közösségi továbbítószerver-jegyzék elérési útja (alapértelmezés szerint kikapcsolva).",
+  "cliHelpRelayDirectoryKey": "Megbízható, 32 bájtos Ed25519 nyilvános kulcs hexadecimális formában (64 karakter; kulcscseréhez ismételhető).",
+  "cliHelpCommunityRelay": "Továbbító szerver azonosítójának kifejezett kiválasztása az ellenőrzött közösségi jegyzékből.",
+  "cliHelpRelayDirectoryMinSequence": "A visszagörgetés ellen elfogadott legkisebb jegyzék-sorszám (alapértelmezett: 0)."
 }

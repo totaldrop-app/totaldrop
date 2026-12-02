@@ -72,5 +72,9 @@
   "cliTextTooLong": "Teks lebih panjang daripada {size}. Hantar sebagai fail.",
   "cliDashAlone": "- membaca teks daripada input standard dan tidak boleh dicampur dengan fail. Untuk fail bernama -, tulis ./-.",
   "cliTypeText": "Taip teks itu, kemudian tekan Ctrl-D pada baris baharu.",
-  "cliTypeTextWindows": "Taip teks itu, kemudian tekan Ctrl-Z dan Enter pada baris baharu."
+  "cliTypeTextWindows": "Taip teks itu, kemudian tekan Ctrl-Z dan Enter pada baris baharu.",
+  "cliHelpRelayDirectory": "Laluan ke direktori pelayan geganti komuniti CBOR bertandatangan (dimatikan secara lalai).",
+  "cliHelpRelayDirectoryKey": "Kunci awam Ed25519 32-bait yang dipercayai dalam heksadesimal (64 aksara; boleh diulang untuk penggiliran kunci).",
+  "cliHelpCommunityRelay": "Pilih ID pelayan geganti secara eksplisit daripada direktori komuniti yang disahkan.",
+  "cliHelpRelayDirectoryMinSequence": "Nombor jujukan direktori minimum yang diterima untuk pencegahan undur versi (lalai: 0)."
 }

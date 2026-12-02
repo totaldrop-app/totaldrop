@@ -7,6 +7,7 @@
 mod cbor;
 pub mod portmap;
 pub mod relay;
+pub mod relay_directory;
 pub mod wire;
 
 use unicode_normalization::UnicodeNormalization;
