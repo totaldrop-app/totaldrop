@@ -76,5 +76,11 @@
   "cliHelpRelayDirectory": "İmzalı CBOR topluluk aktarma sunucusu dizininin yolu (varsayılan olarak kapalı).",
   "cliHelpRelayDirectoryKey": "Onaltılık biçimde güvenilir 32 baytlık Ed25519 açık anahtarı (64 karakter; anahtar döndürme için yinelenebilir).",
   "cliHelpCommunityRelay": "Doğrulanmış topluluk aktarma sunucusu dizininden açıkça bir aktarma sunucusu kimliği seç.",
-  "cliHelpRelayDirectoryMinSequence": "Geri almayı önlemek için kabul edilen en düşük dizin sıra numarası (varsayılan: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Geri almayı önlemek için kabul edilen en düşük dizin sıra numarası (varsayılan: 0).",
+  "cliHelpProxy": "Buluşma ve aktarma bağlantıları için host:port biçiminde SOCKS5 vekil sunucusu (socks5h:// ya da socks5://), örneğin Tor. Sunucu adları vekil sunucu tarafından çözülür. --relay-only seçeneğini etkinleştirir. Boş bırakılırsa kapatılır.",
+  "cliHelpPad": "Teklifi 4 KiB katına ve her iki cihaz da destekliyorsa her dosya ya da metnin son parçasını 1 MiB boyutuna doldur. Daha yavaştır ama tam boyutları gizler.",
+  "cliHelpFullPrivacy": "Tam gizlilik modu: --relay-only ve --pad seçeneklerini etkinleştirir. IP adresinizi sunuculardan da gizlemek için --proxy (örneğin Tor) ile birlikte kullanın.",
+  "cliProxyNeedsRelay": "--proxy için bir aktarma sunucusu gerekir",
+  "cliFullPrivacyNeedsRelay": "--full-privacy için bir aktarma sunucusu gerekir",
+  "cliInvalidProxy": "Vekil sunucu adresi geçerli değil. Sunucu adı ve bağlantı noktasıyla socks5h:// ya da socks5:// kullanın."
 }

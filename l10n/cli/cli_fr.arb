@@ -76,5 +76,11 @@
   "cliHelpRelayDirectory": "Chemin vers un annuaire CBOR signé de serveurs relais communautaires (désactivé par défaut).",
   "cliHelpRelayDirectoryKey": "Clé publique Ed25519 de 32 octets de confiance en hexadécimal (64 caractères ; répétable pour la rotation des clés).",
   "cliHelpCommunityRelay": "Choisir explicitement un identifiant de serveur relais dans l'annuaire communautaire vérifié.",
-  "cliHelpRelayDirectoryMinSequence": "Numéro de séquence minimal accepté pour l'annuaire contre le retour en arrière (par défaut : 0)."
+  "cliHelpRelayDirectoryMinSequence": "Numéro de séquence minimal accepté pour l'annuaire contre le retour en arrière (par défaut : 0).",
+  "cliHelpProxy": "Proxy SOCKS5 (socks5h:// ou socks5://) sous la forme host:port, par exemple Tor. Les noms d'hôte sont résolus par le proxy. Implique --relay-only. Une valeur vide le désactive.",
+  "cliHelpPad": "Compléter l'offre à un multiple de 4 KiB et, si les deux appareils le prennent en charge, le dernier bloc de chaque fichier ou texte à 1 MiB. Plus lent, mais masque les tailles exactes.",
+  "cliHelpFullPrivacy": "Mode confidentialité totale : implique --relay-only et --pad. À combiner avec --proxy (par exemple Tor) pour masquer votre adresse IP aux serveurs également.",
+  "cliProxyNeedsRelay": "--proxy nécessite un relais",
+  "cliFullPrivacyNeedsRelay": "--full-privacy nécessite un relais",
+  "cliInvalidProxy": "L'adresse du proxy n'est pas valide. Utilisez socks5h:// ou socks5:// avec un hôte et un port."
 }

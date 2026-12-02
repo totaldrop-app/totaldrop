@@ -14,6 +14,7 @@ use totaldrop_proto::relay as wire;
 
 use crate::error::{Error, Result};
 use crate::path::{Fallback, RelayPipes};
+use crate::proxy::ProxyConfig;
 use crate::transport::EndpointKey;
 
 /// The project's relay.
@@ -50,6 +51,10 @@ const LIVENESS: Duration = Duration::from_secs(2);
 
 /// How long connecting and signing in to the relay may take.
 const CONNECT_WAIT: Duration = Duration::from_secs(10);
+
+/// How long connecting and signing in to the relay over a SOCKS5h proxy (such
+/// as Tor) may take.
+const PROXY_CONNECT_WAIT: Duration = Duration::from_secs(30);
 
 /// How long a link waits before connecting again after losing the relay,
 /// at first; it doubles up to [`RETRY_MAX`].
@@ -93,7 +98,13 @@ const LIMITS: Limits = Limits {
 /// Check a relay URL the same way as a rendezvous server address:
 /// `wss://`, or `ws://` only on this machine.
 pub fn check_url(url: &str) -> Result<()> {
-    crate::rendezvous::check_url(url)
+    check_url_with_proxy(url, false)
+}
+
+/// Like [`check_url`], additionally allowing validated Tor v3 `.onion`
+/// relay URLs (over `ws://` or `wss://`) when `has_proxy` is true.
+pub fn check_url_with_proxy(url: &str, has_proxy: bool) -> Result<()> {
+    crate::rendezvous::check_url_with_proxy(url, has_proxy)
         .map_err(|_| Error::Connect(crate::error::msg::INVALID_RELAY.into()))
 }
 
@@ -389,16 +400,42 @@ pub fn spawn(
     pipes: RelayPipes,
     gate: Gate,
 ) -> Link {
-    spawn_with(url, own, peer, pipes, gate, LIMITS)
+    spawn_via(url, own, peer, pipes, gate, None)
 }
 
+/// Like [`spawn`], routing the relay WebSocket through a SOCKS5h `proxy` when
+/// provided (zero local DNS lookup, zero direct fallback).
+pub fn spawn_via(
+    url: String,
+    own: Arc<EndpointKey>,
+    peer: [u8; 32],
+    pipes: RelayPipes,
+    gate: Gate,
+    proxy: Option<ProxyConfig>,
+) -> Link {
+    spawn_with_proxy(url, own, peer, pipes, gate, LIMITS, proxy)
+}
+
+#[cfg(test)]
 fn spawn_with(
+    url: String,
+    own: Arc<EndpointKey>,
+    peer: [u8; 32],
+    pipes: RelayPipes,
+    gate: Gate,
+    limits: Limits,
+) -> Link {
+    spawn_with_proxy(url, own, peer, pipes, gate, limits, None)
+}
+
+fn spawn_with_proxy(
     url: String,
     own: Arc<EndpointKey>,
     peer: [u8; 32],
     mut pipes: RelayPipes,
     gate: Gate,
     limits: Limits,
+    proxy: Option<ProxyConfig>,
 ) -> Link {
     let park = Arc::new(Park::default());
     let parked = park.clone();
@@ -414,7 +451,7 @@ fn spawn_with(
             // in the meantime may go too; QUIC sends it again.
             while pipes.outgoing.try_recv().is_ok() {}
         }
-        if check_url(&url).is_err() {
+        if check_url_with_proxy(&url, proxy.is_some()).is_err() {
             return;
         }
         let Some(end) = tokio::time::Instant::now().checked_add(limits.time) else {
@@ -454,6 +491,7 @@ fn spawn_with(
                     &url,
                     &own,
                     peer,
+                    proxy.as_ref(),
                     Conn {
                         pipes: &mut pipes,
                         sent: &mut sent,
@@ -531,7 +569,13 @@ async fn ping_within(ws: &mut crate::rendezvous::Ws, wait: Duration) -> Result<b
 /// nothing came back for `silence`, and, once parked, when its connection
 /// is on its direct path again: at once when parked, and after
 /// [`PARKED_IDLE`] without sending later.
-async fn run(url: &str, own: &EndpointKey, peer: [u8; 32], c: Conn<'_>) -> Result<Ended> {
+async fn run(
+    url: &str,
+    own: &EndpointKey,
+    peer: [u8; 32],
+    proxy: Option<&ProxyConfig>,
+    c: Conn<'_>,
+) -> Result<Ended> {
     let Conn {
         pipes,
         sent,
@@ -547,8 +591,13 @@ async fn run(url: &str, own: &EndpointKey, peer: [u8; 32], c: Conn<'_>) -> Resul
         url.trim_end_matches('/'),
         wire::pair_name(&own.public(), &peer)
     );
-    let mut ws = tokio::time::timeout(CONNECT_WAIT, async {
-        let mut ws = crate::rendezvous::open_ws(&url, wire::MAX_MESSAGE).await?;
+    let connect_wait = if proxy.is_some() {
+        PROXY_CONNECT_WAIT
+    } else {
+        CONNECT_WAIT
+    };
+    let mut ws = tokio::time::timeout(connect_wait, async {
+        let mut ws = crate::rendezvous::open_ws_via(&url, wire::MAX_MESSAGE, proxy).await?;
         let challenge = match ws.next().await {
             Some(Ok(Message::Binary(b))) => wire::parse_challenge(&b),
             _ => None,
@@ -1473,5 +1522,74 @@ mod tests {
         }
         let after = tokio::time::timeout(Duration::from_secs(4), relay.accept()).await;
         assert!(after.is_err(), "the link kept trying a relay that refuses");
+    }
+
+    #[test]
+    fn relay_check_url_with_proxy_enforces_onion_policy() {
+        let valid_v3 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaam2dqd.onion";
+        assert!(check_url(&format!("ws://{valid_v3}/v0/relay")).is_err());
+        assert!(check_url(&format!("wss://{valid_v3}/v0/relay")).is_err());
+        assert!(check_url_with_proxy(&format!("ws://{valid_v3}/v0/relay"), true).is_ok());
+        assert!(check_url_with_proxy(&format!("wss://{valid_v3}/v0/relay"), true).is_ok());
+        assert!(check_url_with_proxy("ws://example.com/v0/relay", true).is_err());
+        assert!(check_url_with_proxy("ws://facebookcorewwwi.onion/v0/relay", true).is_err());
+    }
+
+    #[tokio::test]
+    async fn spawn_via_connects_onion_relay_through_socks5h_proxy() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let onion = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaam2dqd.onion";
+        let relay = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let relay_addr = relay.local_addr().unwrap();
+
+        let proxy_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy_addr = proxy_listener.local_addr().unwrap();
+        let proxy_task = tokio::spawn(async move {
+            let (mut client, _) = proxy_listener.accept().await.unwrap();
+            let mut g = [0u8; 3];
+            client.read_exact(&mut g).await.unwrap();
+            assert_eq!(g, [0x05, 0x01, 0x00]);
+            client.write_all(&[0x05, 0x00]).await.unwrap();
+            let mut hdr = [0u8; 4];
+            client.read_exact(&mut hdr).await.unwrap();
+            assert_eq!(hdr, [0x05, 0x01, 0x00, 0x03]);
+            let mut dlen = [0u8; 1];
+            client.read_exact(&mut dlen).await.unwrap();
+            let mut dom = vec![0u8; usize::from(dlen[0])];
+            client.read_exact(&mut dom).await.unwrap();
+            let mut pb = [0u8; 2];
+            client.read_exact(&mut pb).await.unwrap();
+            assert_eq!(std::str::from_utf8(&dom).unwrap(), onion);
+            assert_eq!(u16::from_be_bytes(pb), 80);
+            let mut upstream = tokio::net::TcpStream::connect(relay_addr).await.unwrap();
+            client
+                .write_all(&[0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1, 0, 80])
+                .await
+                .unwrap();
+            let _ = tokio::io::copy_bidirectional(&mut client, &mut upstream).await;
+        });
+
+        let (own, peer) = (
+            Arc::new(EndpointKey::generate().unwrap()),
+            EndpointKey::generate().unwrap(),
+        );
+        let (_out, pipes) = pipes();
+        let gate = Gate::default();
+        gate.open();
+        let proxy_cfg = ProxyConfig::parse(&format!("socks5h://{proxy_addr}")).unwrap();
+        let link = spawn_via(
+            format!("ws://{onion}/v0/relay"),
+            own,
+            peer.public(),
+            pipes,
+            gate,
+            Some(proxy_cfg),
+        );
+        let mut ws = sign_in(&relay).await;
+        let _ = ws.close(None).await;
+        drop(ws);
+        drop(link);
+        proxy_task.await.unwrap();
     }
 }

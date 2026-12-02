@@ -76,5 +76,11 @@
   "cliHelpRelayDirectory": "Sti til en signert CBOR-katalog over fellesskapets reléservere (av som standard).",
   "cliHelpRelayDirectoryKey": "Betrodd 32-byte offentlig Ed25519-nøkkel i heksadesimal (64 tegn; kan gjentas ved nøkkelrotasjon).",
   "cliHelpCommunityRelay": "Velg uttrykkelig en reléserver-ID fra den verifiserte fellesskapskatalogen.",
-  "cliHelpRelayDirectoryMinSequence": "Minste godtatte sekvensnummer for katalogen mot tilbakerulling (standard: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Minste godtatte sekvensnummer for katalogen mot tilbakerulling (standard: 0).",
+  "cliHelpProxy": "SOCKS5-proxy (socks5h:// eller socks5://) som host:port, for eksempel Tor. Vertsnavn løses av proxyen. Medfører --relay-only. En tom verdi slår den av.",
+  "cliHelpPad": "Fyll ut tilbudet til et multiplum av 4 KiB og, når begge enheter støtter det, den siste delen av hver fil eller tekst til 1 MiB. Tregere, men skjuler nøyaktige størrelser.",
+  "cliHelpFullPrivacy": "Full personvernmodus: medfører --relay-only og --pad. Kombiner med --proxy (for eksempel Tor) for også å skjule IP-adressen din for serverne.",
+  "cliProxyNeedsRelay": "--proxy krever et relé",
+  "cliFullPrivacyNeedsRelay": "--full-privacy krever et relé",
+  "cliInvalidProxy": "Proxyadressen er ugyldig. Bruk socks5h:// eller socks5:// med vert og port."
 }
