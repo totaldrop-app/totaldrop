@@ -13,6 +13,7 @@ blake3 = "1.8.7"
 chacha20poly1305 = { version = "0.11.0", features = ["zeroize"] }
 curve25519-dalek = "5.1.0"
 ed25519-dalek = "3.0.0"
+ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc", "zeroize"] }
 ml-kem = { version = "0.3.3", features = ["getrandom", "zeroize"] }
 sha2 = "0.11.1"
 getrandom = "0.4.3"

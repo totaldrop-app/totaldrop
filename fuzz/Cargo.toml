@@ -61,3 +61,10 @@ path = "fuzz_targets/relay_directory.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "hybrid_certificate"
+path = "fuzz_targets/hybrid_certificate.rs"
+test = false
+doc = false
+bench = false
