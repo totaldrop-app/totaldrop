@@ -4,12 +4,12 @@
 //! Where the desktop keeps its theme files.
 //!
 //! Inside Flatpak the XDG base directories point into the app's own
-//! `~/.var/app/app.totaldrop.TotalDrop/`, but the desktop's theme files
-//! (`kdeglobals`, Omarchy's theme folder, GTK's settings) stay in the
-//! person's own folders. The Flatpak manifest (`packaging/flatpak`) exposes
-//! exactly those read-only, at the same paths as on the host. Flatpak passes
-//! the host's own `XDG_*_HOME` on as `HOST_XDG_*_HOME` when the host set
-//! them; otherwise they are the XDG defaults under `$HOME`.
+//! `~/.var/app/app.totaldrop.TotalDrop/`, while the desktop's theme files
+//! (Omarchy's theme folder, GTK settings and themes) stay in the person's
+//! folders and are exposed read-only by `packaging/flatpak` (KDE globals
+//! arrive live via the Settings portal, #299). Flatpak passes the host's
+//! own `XDG_*_HOME` on as `HOST_XDG_*_HOME` when the host set them;
+//! otherwise they are the XDG defaults under `$HOME`.
 //!
 //! Outside Flatpak these are the usual XDG directories.
 
