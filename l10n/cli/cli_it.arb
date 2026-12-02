@@ -72,5 +72,9 @@
   "cliTextTooLong": "Il testo supera {size}. Invialo come file.",
   "cliDashAlone": "- legge un testo dallo standard input e non può essere usato insieme ai file. Per un file chiamato -, scrivi ./-.",
   "cliTypeText": "Scrivi il testo, poi premi Ctrl-D su una nuova riga.",
-  "cliTypeTextWindows": "Scrivi il testo, poi premi Ctrl-Z e Invio su una nuova riga."
+  "cliTypeTextWindows": "Scrivi il testo, poi premi Ctrl-Z e Invio su una nuova riga.",
+  "cliHelpRelayDirectory": "Percorso di una directory CBOR firmata di server di inoltro della comunità (disattivata per impostazione predefinita).",
+  "cliHelpRelayDirectoryKey": "Chiave pubblica Ed25519 affidabile da 32 byte in esadecimale (64 caratteri; ripetibile per la rotazione delle chiavi).",
+  "cliHelpCommunityRelay": "Scegli esplicitamente un ID del server di inoltro dalla directory della comunità verificata.",
+  "cliHelpRelayDirectoryMinSequence": "Numero di sequenza minimo accettato per la directory contro il rollback (predefinito: 0)."
 }

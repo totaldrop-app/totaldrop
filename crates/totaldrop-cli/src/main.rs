@@ -46,6 +46,42 @@ struct Cli {
     /// address. When receiving, the sender must use the same relay.
     #[arg(long, global = true)]
     relay_only: bool,
+    /// Path to a signed CBOR community relay directory (off by default).
+    #[arg(
+        long,
+        global = true,
+        value_name = "PATH",
+        conflicts_with = "relay",
+        requires_all = ["relay_directory_key", "community_relay"]
+    )]
+    relay_directory: Option<PathBuf>,
+    /// Trusted 32-byte Ed25519 public key in hex (64 chars; repeatable for key rotation).
+    #[arg(
+        long,
+        global = true,
+        value_name = "HEX",
+        conflicts_with = "relay",
+        requires_all = ["relay_directory", "community_relay"]
+    )]
+    relay_directory_key: Vec<String>,
+    /// Explicitly choose a relay ID from the verified community relay directory.
+    #[arg(
+        long,
+        global = true,
+        value_name = "ID",
+        conflicts_with = "relay",
+        requires_all = ["relay_directory", "relay_directory_key"]
+    )]
+    community_relay: Option<String>,
+    /// Minimum accepted directory sequence number for anti-rollback (default: 0).
+    #[arg(
+        long,
+        global = true,
+        value_name = "N",
+        conflicts_with = "relay",
+        requires_all = ["relay_directory", "relay_directory_key", "community_relay"]
+    )]
+    relay_directory_min_sequence: Option<u64>,
     #[command(subcommand)]
     command: Command,
 }
@@ -129,11 +165,19 @@ fn printer(s: Arc<Strings>) -> Events {
 
 /// Help text keys of the arguments, by command (`""` for the top level) and
 /// argument id.
-const ARG_HELP: [(&str, &str, &str); 11] = [
+const ARG_HELP: [(&str, &str, &str); 15] = [
     ("", "server", "cliHelpServer"),
     ("", "relay", "cliHelpRelay"),
     ("", "stun", "cliHelpStun"),
     ("", "relay_only", "cliHelpRelayOnly"),
+    ("", "relay_directory", "cliHelpRelayDirectory"),
+    ("", "relay_directory_key", "cliHelpRelayDirectoryKey"),
+    ("", "community_relay", "cliHelpCommunityRelay"),
+    (
+        "",
+        "relay_directory_min_sequence",
+        "cliHelpRelayDirectoryMinSequence",
+    ),
     ("send", "paths", "cliHelpSendPaths"),
     ("send", "strong", "cliHelpSendStrong"),
     ("send", "text", "cliHelpSendText"),
@@ -236,6 +280,104 @@ fn paths(relay: Option<String>, stun: Option<String>, relay_only: bool) -> PathO
         relay_only,
         gateway: totaldrop_core::portmap::Gateway::Auto,
     }
+}
+
+/// Resolve an explicitly opted-in community relay from a signed CBOR directory,
+/// or leave `relay` unchanged when no community relay flags were supplied (off
+/// by default).
+fn resolve_relay(
+    relay: Option<String>,
+    relay_directory: Option<&std::path::Path>,
+    relay_directory_keys: &[String],
+    community_relay: Option<&str>,
+    min_sequence: Option<u64>,
+    now_unix_secs: u64,
+) -> Result<Option<String>, String> {
+    let any_community = relay_directory.is_some()
+        || !relay_directory_keys.is_empty()
+        || community_relay.is_some()
+        || min_sequence.is_some();
+    if !any_community {
+        return Ok(relay);
+    }
+    if relay.is_some() {
+        return Err(
+            "--community-relay cannot be combined with --relay or TOTALDROP_RELAY".to_owned(),
+        );
+    }
+    let Some(dir_path) = relay_directory else {
+        return Err("community relay opt-in requires --relay-directory".to_owned());
+    };
+    let Some(relay_id) = community_relay else {
+        return Err("community relay opt-in requires --community-relay".to_owned());
+    };
+    if relay_directory_keys.is_empty() {
+        return Err(
+            "community relay opt-in requires at least one --relay-directory-key".to_owned(),
+        );
+    }
+    let mut trusted_keys = Vec::with_capacity(relay_directory_keys.len());
+    for hex in relay_directory_keys {
+        let key = totaldrop_core::relay_directory::TrustedDirectoryKey::from_hex(hex).ok_or_else(
+            || {
+                "invalid --relay-directory-key: expected 64 hexadecimal characters (32-byte Ed25519 public key)".to_owned()
+            },
+        )?;
+        trusted_keys.push(key);
+    }
+    let raw = read_directory_file(dir_path)?;
+    let verified = totaldrop_core::relay_directory::verify_relay_directory(
+        &raw,
+        &trusted_keys,
+        now_unix_secs,
+        min_sequence.unwrap_or(0),
+    )
+    .map_err(|e| format!("community relay directory verification failed: {e}"))?;
+    let chosen = verified
+        .select(relay_id)
+        .map_err(|e| format!("community relay selection failed: {e}"))?;
+    totaldrop_core::relay::check_url(&chosen.url)
+        .map_err(|e| format!("community relay URL rejected: {e}"))?;
+    Ok(Some(chosen.url.clone()))
+}
+
+fn read_directory_file(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    // Inspect metadata before opening so directories, FIFOs, sockets, and
+    // device nodes are rejected without blocking on open().
+    let meta =
+        std::fs::metadata(path).map_err(|e| format!("could not open relay directory: {e}"))?;
+    if !meta.is_file() {
+        return Err("relay directory path must be a regular file".to_owned());
+    }
+    let file =
+        std::fs::File::open(path).map_err(|e| format!("could not open relay directory: {e}"))?;
+    let opened = file
+        .metadata()
+        .map_err(|e| format!("could not inspect relay directory: {e}"))?;
+    if !opened.is_file() {
+        return Err("relay directory path must be a regular file".to_owned());
+    }
+    let limit = u64::try_from(
+        totaldrop_proto::relay_directory::MAX_RELAY_DIRECTORY_BYTES.saturating_add(1),
+    )
+    .unwrap_or(u64::MAX);
+    let mut raw = Vec::new();
+    std::io::Read::read_to_end(&mut std::io::Read::take(file, limit), &mut raw)
+        .map_err(|e| format!("could not read relay directory: {e}"))?;
+    if raw.len() > totaldrop_proto::relay_directory::MAX_RELAY_DIRECTORY_BYTES {
+        return Err(format!(
+            "community relay directory verification failed: {}",
+            totaldrop_proto::relay_directory::RelayDirectoryError::TooLarge
+        ));
+    }
+    Ok(raw)
+}
+
+fn now_unix_secs() -> Result<u64, String> {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .map_err(|_| "system clock is before the Unix epoch".to_owned())
 }
 
 /// Ctrl-C stops the transfer cleanly: the other side is told and partial
@@ -642,10 +784,33 @@ fn ask(
 
 fn main() -> ExitCode {
     let strings = Arc::new(Strings::system(Domain::Cli));
-    let cli = match Cli::from_arg_matches(&help(&strings).get_matches()) {
+    let mut cli = match Cli::from_arg_matches(&help(&strings).get_matches()) {
         Ok(cli) => cli,
         Err(e) => e.exit(),
     };
+    if cli.relay_directory.is_some()
+        || !cli.relay_directory_key.is_empty()
+        || cli.community_relay.is_some()
+        || cli.relay_directory_min_sequence.is_some()
+    {
+        let resolved = now_unix_secs().and_then(|now| {
+            resolve_relay(
+                cli.relay.take(),
+                cli.relay_directory.as_deref(),
+                &cli.relay_directory_key,
+                cli.community_relay.as_deref(),
+                cli.relay_directory_min_sequence,
+                now,
+            )
+        });
+        match resolved {
+            Ok(url) => cli.relay = url,
+            Err(msg) => {
+                eprintln!("totaldrop: {}", visible(&msg));
+                return ExitCode::from(2);
+            }
+        }
+    }
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -802,11 +967,14 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::{
-        ARG_HELP, COMMAND_HELP, What, ask, connecting_line, detail_line, error_key, help,
-        run_then_release, shown_text, what_to_send,
+        ARG_HELP, COMMAND_HELP, Cli, What, ask, connecting_line, detail_line, error_key, help,
+        now_unix_secs, paths, resolve_relay, run_then_release, shown_text, what_to_send,
     };
+    use clap::FromArgMatches as _;
     use totaldrop_core::Error;
+    use totaldrop_core::relay_directory::{DirectorySigningKey, sign_relay_directory};
     use totaldrop_l10n::{Domain, Strings};
+    use totaldrop_proto::relay_directory::{CommunityRelay, MAX_RELAY_DIRECTORY_BYTES};
     use totaldrop_proto::wire::RejectReason;
 
     /// A panic in a send or receive must not skip the release of a router
@@ -875,6 +1043,31 @@ mod tests {
             )
         };
         help(&strings("en")).debug_assert();
+        // Every non-help, non-version CLI argument must have a localized key in ARG_HELP.
+        let raw_cmd = <Cli as clap::CommandFactory>::command();
+        for arg in raw_cmd.get_arguments() {
+            let id = arg.get_id().as_str();
+            if !matches!(id, "help" | "version") {
+                assert!(
+                    ARG_HELP.iter().any(|(c, i, _)| c.is_empty() && *i == id),
+                    "top-level argument `{id}` is missing from ARG_HELP"
+                );
+            }
+        }
+        for sub in raw_cmd.get_subcommands() {
+            let sub_name = sub.get_name();
+            for arg in sub.get_arguments() {
+                let id = arg.get_id().as_str();
+                if !matches!(id, "help" | "version") {
+                    assert!(
+                        ARG_HELP
+                            .iter()
+                            .any(|(c, i, _)| (c.is_empty() || *c == sub_name) && *i == id),
+                        "subcommand `{sub_name}` argument `{id}` is missing from ARG_HELP"
+                    );
+                }
+            }
+        }
         let tr = strings("tr");
         let mut cmd = help(&tr);
         let text = |cmd: &mut clap::Command, name: &str| match name {
@@ -1102,6 +1295,428 @@ mod tests {
         assert_eq!(
             detail_line(&Error::Cancelled("stopped".into())),
             "  (cancelled by the other side: stopped)"
+        );
+    }
+
+    fn hex_encode(bytes: &[u8]) -> String {
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    struct TempFile(std::path::PathBuf);
+
+    impl TempFile {
+        fn write(name: &str, bytes: &[u8]) -> Self {
+            let mut rnd = [0u8; 6];
+            getrandom::fill(&mut rnd).unwrap();
+            let path = std::env::temp_dir()
+                .join(format!("totaldrop-cli-{name}-{}.cbor", hex_encode(&rnd)));
+            std::fs::write(&path, bytes).unwrap();
+            Self(path)
+        }
+
+        fn path(&self) -> &std::path::Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TempFile {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
+    fn sample_community_relays() -> Vec<CommunityRelay> {
+        vec![
+            CommunityRelay {
+                id: "eu-fra-1".to_owned(),
+                url: "wss://fra1.relay.example.org/v0/relay".to_owned(),
+                region: "EU Central (Frankfurt)".to_owned(),
+                operator: "Example Community".to_owned(),
+            },
+            CommunityRelay {
+                id: "us-nyc-1".to_owned(),
+                url: "wss://nyc1.relay.example.org:8443/v0/relay".to_owned(),
+                region: "US East (New York)".to_owned(),
+                operator: "North America Ops".to_owned(),
+            },
+        ]
+    }
+
+    fn parse_cli(args: &[&str]) -> Result<Cli, clap::Error> {
+        let en = Strings::new(
+            Domain::Cli,
+            &[totaldrop_l10n::locale::parse("en").unwrap()],
+            None,
+        );
+        let matches = help(&en).try_get_matches_from(args)?;
+        Cli::from_arg_matches(&matches)
+    }
+
+    #[test]
+    fn community_relays_are_off_by_default() {
+        let cli = parse_cli(&["totaldrop", "code", "7-harbor-rocket"]).unwrap();
+        assert!(cli.relay.is_none());
+        assert!(cli.relay_directory.is_none());
+        assert!(cli.relay_directory_key.is_empty());
+        assert!(cli.community_relay.is_none());
+        assert!(cli.relay_directory_min_sequence.is_none());
+
+        let resolved = resolve_relay(
+            cli.relay,
+            cli.relay_directory.as_deref(),
+            &cli.relay_directory_key,
+            cli.community_relay.as_deref(),
+            cli.relay_directory_min_sequence,
+            now_unix_secs().unwrap(),
+        )
+        .unwrap();
+        assert!(resolved.is_none());
+        assert_eq!(
+            paths(resolved, None, false).relay,
+            totaldrop_core::relay::DEFAULT_RELAY
+        );
+
+        let explicit = resolve_relay(
+            Some("wss://custom.example.org/v0/relay".to_owned()),
+            None,
+            &[],
+            None,
+            None,
+            1_500,
+        )
+        .unwrap();
+        assert_eq!(
+            explicit.as_deref(),
+            Some("wss://custom.example.org/v0/relay")
+        );
+    }
+
+    #[test]
+    fn explicit_community_relay_opt_in_resolves_verified_url_with_rotation_and_min_sequence() {
+        let old_signer = DirectorySigningKey::generate().unwrap();
+        let new_signer = DirectorySigningKey::generate().unwrap();
+        let dir =
+            sign_relay_directory(&new_signer, 3, 1_000, 2_000, sample_community_relays()).unwrap();
+        let file = TempFile::write("valid", &dir.encode());
+        let path_str = file.path().to_str().unwrap();
+        let old_hex = hex_encode(&old_signer.public_key());
+        let new_hex = hex_encode(&new_signer.public_key());
+
+        let cli = parse_cli(&[
+            "totaldrop",
+            "receive",
+            "7-harbor-rocket",
+            "--relay-directory",
+            path_str,
+            "--relay-directory-key",
+            &old_hex,
+            "--relay-directory-key",
+            &new_hex,
+            "--community-relay",
+            "us-nyc-1",
+            "--relay-directory-min-sequence",
+            "3",
+            "--relay-only",
+        ])
+        .unwrap();
+        assert_eq!(cli.relay_directory_min_sequence, Some(3));
+        let resolved = resolve_relay(
+            cli.relay,
+            cli.relay_directory.as_deref(),
+            &cli.relay_directory_key,
+            cli.community_relay.as_deref(),
+            cli.relay_directory_min_sequence,
+            1_500,
+        )
+        .unwrap();
+
+        assert_eq!(
+            resolved.as_deref(),
+            Some("wss://nyc1.relay.example.org:8443/v0/relay")
+        );
+        let route = paths(resolved, None, cli.relay_only);
+        assert_eq!(route.relay, "wss://nyc1.relay.example.org:8443/v0/relay");
+        assert!(route.relay_only);
+    }
+
+    #[test]
+    fn community_relay_rejects_tampered_expired_rollback_non_regular_oversized_and_unknown_id() {
+        let signer = DirectorySigningKey::generate().unwrap();
+        let key_hex = hex_encode(&signer.public_key());
+        let dir =
+            sign_relay_directory(&signer, 5, 1_000, 2_000, sample_community_relays()).unwrap();
+
+        // Tampered directory bytes.
+        let mut tampered = dir.clone();
+        tampered.relays.first_mut().unwrap().url = "wss://attacker.example.org/v0/relay".to_owned();
+        let tampered_file = TempFile::write("tampered", &tampered.encode());
+        let err = resolve_relay(
+            None,
+            Some(tampered_file.path()),
+            std::slice::from_ref(&key_hex),
+            Some("eu-fra-1"),
+            None,
+            1_500,
+        )
+        .unwrap_err();
+        assert!(err.contains("signature verification failed"), "{err}");
+
+        // Valid file tested for expired, rollback, unknown relay ID, invalid hex key.
+        let valid_file = TempFile::write("valid2", &dir.encode());
+        let expired_err = resolve_relay(
+            None,
+            Some(valid_file.path()),
+            std::slice::from_ref(&key_hex),
+            Some("eu-fra-1"),
+            None,
+            2_500,
+        )
+        .unwrap_err();
+        assert!(expired_err.contains("expired"), "{expired_err}");
+
+        let rollback_err = resolve_relay(
+            None,
+            Some(valid_file.path()),
+            std::slice::from_ref(&key_hex),
+            Some("eu-fra-1"),
+            Some(6),
+            1_500,
+        )
+        .unwrap_err();
+        assert!(
+            rollback_err.contains("sequence 5 is older than minimum 6"),
+            "{rollback_err}"
+        );
+
+        let missing_id_err = resolve_relay(
+            None,
+            Some(valid_file.path()),
+            std::slice::from_ref(&key_hex),
+            Some("missing-relay"),
+            None,
+            1_500,
+        )
+        .unwrap_err();
+        assert!(missing_id_err.contains("not found"), "{missing_id_err}");
+
+        let bad_hex_err = resolve_relay(
+            None,
+            Some(valid_file.path()),
+            &["not-hex".to_owned()],
+            Some("eu-fra-1"),
+            None,
+            1_500,
+        )
+        .unwrap_err();
+        assert!(bad_hex_err.contains("64 hexadecimal"), "{bad_hex_err}");
+
+        // Oversized directory file rejected before full read.
+        let oversized_file = TempFile::write(
+            "oversized",
+            &vec![0u8; MAX_RELAY_DIRECTORY_BYTES.saturating_add(10)],
+        );
+        let size_err = resolve_relay(
+            None,
+            Some(oversized_file.path()),
+            std::slice::from_ref(&key_hex),
+            Some("eu-fra-1"),
+            None,
+            1_500,
+        )
+        .unwrap_err();
+        assert!(size_err.contains("exceeds"), "{size_err}");
+
+        // Non-regular directory path (a folder) rejected before opening.
+        let dir_err = resolve_relay(
+            None,
+            Some(std::env::temp_dir().as_path()),
+            std::slice::from_ref(&key_hex),
+            Some("eu-fra-1"),
+            None,
+            1_500,
+        )
+        .unwrap_err();
+        assert!(dir_err.contains("must be a regular file"), "{dir_err}");
+
+        // On Unix, device nodes such as /dev/null are non-regular and rejected before opening.
+        #[cfg(unix)]
+        {
+            let dev_err = resolve_relay(
+                None,
+                Some(std::path::Path::new("/dev/null")),
+                std::slice::from_ref(&key_hex),
+                Some("eu-fra-1"),
+                None,
+                1_500,
+            )
+            .unwrap_err();
+            assert!(dev_err.contains("must be a regular file"), "{dev_err}");
+        }
+
+        // Nonexistent directory file.
+        let missing_file_err = resolve_relay(
+            None,
+            Some(std::path::Path::new("/nonexistent/totaldrop/dir.cbor")),
+            std::slice::from_ref(&key_hex),
+            Some("eu-fra-1"),
+            None,
+            1_500,
+        )
+        .unwrap_err();
+        assert!(
+            missing_file_err.contains("could not open"),
+            "{missing_file_err}"
+        );
+    }
+
+    #[test]
+    fn community_relay_rejects_conflicting_and_partial_flags() {
+        let key = "00".repeat(32);
+        // Conflicting with --relay (both explicit URL and empty "--relay ''").
+        for relay_val in ["wss://relay.example.org/v0/relay", ""] {
+            let err = parse_cli(&[
+                "totaldrop",
+                "--relay",
+                relay_val,
+                "--relay-directory",
+                "dir.cbor",
+                "--relay-directory-key",
+                &key,
+                "--community-relay",
+                "eu-fra-1",
+                "code",
+                "7-harbor-rocket",
+            ])
+            .err()
+            .unwrap();
+            assert_eq!(
+                err.kind(),
+                clap::error::ErrorKind::ArgumentConflict,
+                "relay={relay_val:?}: {err}"
+            );
+        }
+
+        // Partial flag specifications must fail with MissingRequiredArgument.
+        for partial in [
+            vec![
+                "totaldrop",
+                "--community-relay",
+                "eu-fra-1",
+                "code",
+                "7-harbor-rocket",
+            ],
+            vec![
+                "totaldrop",
+                "--relay-directory",
+                "dir.cbor",
+                "code",
+                "7-harbor-rocket",
+            ],
+            vec![
+                "totaldrop",
+                "--relay-directory-key",
+                &key,
+                "code",
+                "7-harbor-rocket",
+            ],
+            vec![
+                "totaldrop",
+                "--relay-directory-min-sequence",
+                "2",
+                "code",
+                "7-harbor-rocket",
+            ],
+            vec![
+                "totaldrop",
+                "--relay-directory",
+                "dir.cbor",
+                "--relay-directory-key",
+                &key,
+                "code",
+                "7-harbor-rocket",
+            ],
+            vec![
+                "totaldrop",
+                "--relay-directory",
+                "dir.cbor",
+                "--community-relay",
+                "eu-fra-1",
+                "code",
+                "7-harbor-rocket",
+            ],
+            vec![
+                "totaldrop",
+                "--relay-directory-key",
+                &key,
+                "--community-relay",
+                "eu-fra-1",
+                "code",
+                "7-harbor-rocket",
+            ],
+        ] {
+            let err = parse_cli(&partial).err().unwrap();
+            assert_eq!(
+                err.kind(),
+                clap::error::ErrorKind::MissingRequiredArgument,
+                "{partial:?}: {err}"
+            );
+        }
+
+        // Defensive checks directly on resolve_relay with exact error assertions.
+        let conflict_err = resolve_relay(
+            Some("wss://relay.example.org/v0/relay".to_owned()),
+            Some(std::path::Path::new("dir.cbor")),
+            std::slice::from_ref(&key),
+            Some("eu-fra-1"),
+            None,
+            1_500,
+        )
+        .unwrap_err();
+        assert!(
+            conflict_err.contains("cannot be combined with --relay"),
+            "{conflict_err}"
+        );
+
+        let missing_dir_err = resolve_relay(
+            None,
+            None,
+            std::slice::from_ref(&key),
+            Some("eu-fra-1"),
+            None,
+            1_500,
+        )
+        .unwrap_err();
+        assert!(
+            missing_dir_err.contains("requires --relay-directory"),
+            "{missing_dir_err}"
+        );
+
+        let missing_id_flag_err = resolve_relay(
+            None,
+            Some(std::path::Path::new("dir.cbor")),
+            std::slice::from_ref(&key),
+            None,
+            None,
+            1_500,
+        )
+        .unwrap_err();
+        assert!(
+            missing_id_flag_err.contains("requires --community-relay"),
+            "{missing_id_flag_err}"
+        );
+
+        let missing_key_err = resolve_relay(
+            None,
+            Some(std::path::Path::new("dir.cbor")),
+            &[],
+            Some("eu-fra-1"),
+            None,
+            1_500,
+        )
+        .unwrap_err();
+        assert!(
+            missing_key_err.contains("requires at least one --relay-directory-key"),
+            "{missing_key_err}"
         );
     }
 }

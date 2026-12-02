@@ -72,5 +72,9 @@
   "cliTextTooLong": "Text je delší než {size}. Odešlete ho raději jako soubor.",
   "cliDashAlone": "- načítá text ze standardního vstupu a nelze ho kombinovat se soubory. Pro soubor s názvem - napište ./-.",
   "cliTypeText": "Napište text a pak na novém řádku stiskněte Ctrl-D.",
-  "cliTypeTextWindows": "Napište text a pak na novém řádku stiskněte Ctrl-Z a Enter."
+  "cliTypeTextWindows": "Napište text a pak na novém řádku stiskněte Ctrl-Z a Enter.",
+  "cliHelpRelayDirectory": "Cesta k podepsanému CBOR adresáři komunitních zprostředkujících serverů (ve výchozím nastavení vypnuto).",
+  "cliHelpRelayDirectoryKey": "Důvěryhodný 32bajtový veřejný klíč Ed25519 v hexadecimálním tvaru (64 znaků; lze opakovat při obměně klíčů).",
+  "cliHelpCommunityRelay": "Výslovně vyberte ID zprostředkujícího serveru z ověřeného komunitního adresáře.",
+  "cliHelpRelayDirectoryMinSequence": "Nejmenší přijímané pořadové číslo adresáře proti návratu ke starší verzi (výchozí: 0)."
 }

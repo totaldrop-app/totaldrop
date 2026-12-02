@@ -72,5 +72,9 @@
   "cliTextTooLong": "Textul depășește {size}. Trimiteți-l ca fișier.",
   "cliDashAlone": "- citește un text de la intrarea standard și nu poate fi amestecat cu fișiere. Pentru un fișier numit -, scrieți ./-.",
   "cliTypeText": "Tastați textul, apoi apăsați Ctrl-D pe un rând nou.",
-  "cliTypeTextWindows": "Tastați textul, apoi apăsați Ctrl-Z și Enter pe un rând nou."
+  "cliTypeTextWindows": "Tastați textul, apoi apăsați Ctrl-Z și Enter pe un rând nou.",
+  "cliHelpRelayDirectory": "Calea către un director CBOR semnat de servere releu comunitare (dezactivat implicit).",
+  "cliHelpRelayDirectoryKey": "Cheie publică Ed25519 de încredere de 32 de octeți în hexazecimal (64 de caractere; repetabilă pentru rotația cheilor).",
+  "cliHelpCommunityRelay": "Alege explicit un ID de server releu din directorul comunitar verificat.",
+  "cliHelpRelayDirectoryMinSequence": "Numărul minim de secvență acceptat al directorului împotriva revenirii la o versiune veche (implicit: 0)."
 }

@@ -274,3 +274,198 @@ async fn no_answer_declines_and_the_sender_is_told() {
     );
     assert!(!dest.join("note.txt").exists());
 }
+
+#[test]
+fn community_relay_opt_in_accepts_verified_directory_and_rejects_bad_ones() {
+    use totaldrop_core::relay_directory::{DirectorySigningKey, sign_relay_directory};
+    use totaldrop_proto::relay_directory::CommunityRelay;
+
+    let clean_bin = || {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_totaldrop"));
+        for var in [
+            "TOTALDROP_SERVER",
+            "TOTALDROP_RELAY",
+            "TOTALDROP_STUN",
+            "LANGUAGE",
+            "LC_MESSAGES",
+            "LC_NUMERIC",
+        ] {
+            cmd.env_remove(var);
+        }
+        cmd.env("LC_ALL", "en_US.UTF-8").env("LANG", "en_US.UTF-8");
+        cmd
+    };
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let signer = DirectorySigningKey::generate().unwrap();
+    let key_hex: String = signer
+        .public_key()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let relays = vec![CommunityRelay {
+        id: "eu-fra-1".to_owned(),
+        url: "wss://fra1.relay.example.org/v0/relay".to_owned(),
+        region: "EU Central (Frankfurt)".to_owned(),
+        operator: "Example Community".to_owned(),
+    }];
+    let scratch = Scratch::new("community-relay");
+
+    // Valid directory + explicit --community-relay succeeds.
+    let valid = sign_relay_directory(
+        &signer,
+        1,
+        now.saturating_sub(60),
+        now.saturating_add(3600),
+        relays.clone(),
+    )
+    .unwrap();
+    let valid_path = scratch.join("valid.cbor");
+    std::fs::write(&valid_path, valid.encode()).unwrap();
+
+    let ok = clean_bin()
+        .arg("--relay-directory")
+        .arg(&valid_path)
+        .args([
+            "--relay-directory-key",
+            &key_hex,
+            "--community-relay",
+            "eu-fra-1",
+            "--relay-directory-min-sequence",
+            "1",
+            "--relay-only",
+            "code",
+            "7-harbor-rocket",
+        ])
+        .output()
+        .unwrap();
+    assert!(ok.status.success(), "{}", stderr(&ok));
+
+    // Anti-rollback: directory sequence below --relay-directory-min-sequence fails with exit 2.
+    let rollback = clean_bin()
+        .arg("--relay-directory")
+        .arg(&valid_path)
+        .args([
+            "--relay-directory-key",
+            &key_hex,
+            "--community-relay",
+            "eu-fra-1",
+            "--relay-directory-min-sequence",
+            "2",
+            "code",
+            "7-harbor-rocket",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(rollback.status.code(), Some(2), "{}", stderr(&rollback));
+    assert!(
+        stderr(&rollback).contains("sequence 1 is older than minimum 2"),
+        "{}",
+        stderr(&rollback)
+    );
+
+    // Tampered directory fails with exit code 2.
+    let mut tampered = valid.clone();
+    tampered.relays[0].url = "wss://evil.relay.example.org/v0/relay".to_owned();
+    let tampered_path = scratch.join("tampered.cbor");
+    std::fs::write(&tampered_path, tampered.encode()).unwrap();
+    let bad_sig = clean_bin()
+        .arg("--relay-directory")
+        .arg(&tampered_path)
+        .args([
+            "--relay-directory-key",
+            &key_hex,
+            "--community-relay",
+            "eu-fra-1",
+            "code",
+            "7-harbor-rocket",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(bad_sig.status.code(), Some(2), "{}", stderr(&bad_sig));
+    assert!(
+        stderr(&bad_sig).contains("signature verification failed"),
+        "{}",
+        stderr(&bad_sig)
+    );
+
+    // Expired directory fails with exit code 2.
+    let expired = sign_relay_directory(
+        &signer,
+        2,
+        now.saturating_sub(7200),
+        now.saturating_sub(60),
+        relays,
+    )
+    .unwrap();
+    let expired_path = scratch.join("expired.cbor");
+    std::fs::write(&expired_path, expired.encode()).unwrap();
+    let exp = clean_bin()
+        .arg("--relay-directory")
+        .arg(&expired_path)
+        .args([
+            "--relay-directory-key",
+            &key_hex,
+            "--community-relay",
+            "eu-fra-1",
+            "code",
+            "7-harbor-rocket",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(exp.status.code(), Some(2), "{}", stderr(&exp));
+    assert!(stderr(&exp).contains("expired"), "{}", stderr(&exp));
+
+    // Combining --relay with --community-relay fails with exit code 2.
+    let conflict = clean_bin()
+        .arg("--relay-directory")
+        .arg(&valid_path)
+        .args([
+            "--relay",
+            "wss://relay.example.org/v0/relay",
+            "--relay-directory-key",
+            &key_hex,
+            "--community-relay",
+            "eu-fra-1",
+            "code",
+            "7-harbor-rocket",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(conflict.status.code(), Some(2), "{}", stderr(&conflict));
+    assert!(
+        stderr(&conflict).contains("cannot be used with"),
+        "{}",
+        stderr(&conflict)
+    );
+
+    // Setting TOTALDROP_RELAY in the environment also conflicts with --community-relay.
+    let env_conflict = clean_bin()
+        .env("TOTALDROP_RELAY", "wss://relay.example.org/v0/relay")
+        .arg("--relay-directory")
+        .arg(&valid_path)
+        .args([
+            "--relay-directory-key",
+            &key_hex,
+            "--community-relay",
+            "eu-fra-1",
+            "code",
+            "7-harbor-rocket",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        env_conflict.status.code(),
+        Some(2),
+        "{}",
+        stderr(&env_conflict)
+    );
+    assert!(
+        stderr(&env_conflict).contains("cannot be used with"),
+        "{}",
+        stderr(&env_conflict)
+    );
+}

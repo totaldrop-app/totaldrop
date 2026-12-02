@@ -132,7 +132,9 @@ path later. That move (QUIC connection migration) is the next step.
 | Part | Location |
 | --- | --- |
 | Message format | `crates/totaldrop-proto/src/relay.rs` |
+| Signed community relay directory format | `crates/totaldrop-proto/src/relay_directory.rs` |
 | Client: address discovery, relay connection | `crates/totaldrop-core/src/relay.rs` |
+| Client: directory verification and selection | `crates/totaldrop-core/src/relay_directory.rs` |
 | Client: one QUIC socket, two paths | `crates/totaldrop-core/src/path.rs` |
 | Server (Cloudflare) | `server/relay-worker` |
 | Server (on your own machine) | `server/totaldrop-relay`, setup files under `deploy/` |
@@ -142,6 +144,50 @@ normal packets to the real UDP socket, and those addressed to
 `240.84.68.1:1` to the relay server. 240.0.0.0/4 is a reserved block and is
 routed nowhere. QUIC sees the relay server as one of the other device's
 addresses.
+
+## Community relays (signed directory)
+
+Community-operated relays are **off by default** and are never contacted or
+selected automatically. A user must explicitly opt in by supplying a signed
+directory file, one or more pinned Ed25519 directory signing keys, and the
+exact relay identifier to use.
+
+- **Format:** A directory is a deterministic CBOR map capped at 64 KiB
+  (`MAX_RELAY_DIRECTORY_BYTES`) before parsing, holding integer-keyed fields
+  `1: version` (`1`), `2: sequence` (anti-rollback counter), `3: issued_at`
+  and `4: expires_at` (Unix seconds with `expires_at > issued_at`),
+  `5: relays` (at most 64 entries), `6: signer_key_id` (8 bytes), and
+  `7: signature` (64-byte Ed25519 signature).
+- **Relay entries:** Each entry is a deterministic CBOR map with `1: id`
+  (unique lowercase ASCII `[a-z0-9-]`, 1–32 bytes, no leading or trailing
+  hyphen), `2: url` (strict lowercase public `wss://` FQDN — no `ws://`,
+  userinfo, query, fragment, raw IP literal, `localhost`, `.local`,
+  `.internal`, `.localdomain`, or `.arpa`), `3: region`, and `4: operator`
+  (1–64 UTF-8 bytes, rejecting ASCII/C1 control characters, Unicode Bidi
+  overrides/isolates/marks, zero-width and invisible format characters
+  `U+00AD`/`U+034F`/`U+180E`/`U+200B–U+200D`/`U+2060–U+2064`/`U+FEFF`,
+  Unicode Tag characters `U+E0000–U+E007F`, line/paragraph separators, and
+  noncharacters).
+- **Verification and key rotation:** `totaldrop-core` verifies the Ed25519
+  signature strictly over the domain-separated payload
+  `b"totaldrop-relay-directory-v1\0" || CBOR(fields 1..=6)` recomputed from
+  parsed fields, matching `signer_key_id` against the caller's pinned
+  `TrustedDirectoryKey` list (allowing multiple pinned keys during key
+  rotation), enforcing `sequence >= min_sequence` (anti-rollback) and the
+  half-open validity window `issued_at <= now < expires_at`.
+- **CLI opt-in:** Pass `--relay-directory <PATH>`, one or more
+  `--relay-directory-key <HEX>` (64-character hex Ed25519 public key),
+  `--community-relay <ID>`, and optionally
+  `--relay-directory-min-sequence <N>` (default `0`, enforcing
+  `sequence >= N` against rollback). The directory path must be a regular
+  file (directories, FIFOs, sockets, and devices are rejected before open)
+  and is read with a strict 64 KiB cap. These flags conflict with `--relay`
+  / `TOTALDROP_RELAY`. Without them, default relay behaviour is completely
+  unchanged.
+- **Security boundary:** A community relay sees only single-use endpoint
+  keys, packet sizes, timing, and client IP addresses — never file names,
+  contents, or identity keys. Both peers still require matching relay
+  settings before either dials a relay.
 
 ## Server
 

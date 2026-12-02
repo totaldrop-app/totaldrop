@@ -72,5 +72,9 @@
   "cliTextTooLong": "Teksti on pidempi kuin {size}. Lähetä se tiedostona.",
   "cliDashAlone": "- lukee tekstin vakiosyötteestä, eikä sitä voi yhdistää tiedostoihin. Kirjoita ./- tiedostolle, jonka nimi on -.",
   "cliTypeText": "Kirjoita teksti ja paina sitten uudella rivillä Ctrl-D.",
-  "cliTypeTextWindows": "Kirjoita teksti ja paina sitten uudella rivillä Ctrl-Z ja Enter."
+  "cliTypeTextWindows": "Kirjoita teksti ja paina sitten uudella rivillä Ctrl-Z ja Enter.",
+  "cliHelpRelayDirectory": "Polku allekirjoitettuun CBOR-muotoiseen yhteisön välityspalvelinhakemistoon (oletuksena pois käytöstä).",
+  "cliHelpRelayDirectoryKey": "Luotettu 32 tavun julkinen Ed25519-avain heksamuodossa (64 merkkiä; toistettavissa avainten vaihtoa varten).",
+  "cliHelpCommunityRelay": "Valitse välityspalvelimen tunnus nimenomaisesti vahvistetusta yhteisöhakemistosta.",
+  "cliHelpRelayDirectoryMinSequence": "Pienin hyväksytty hakemiston järjestysnumero vanhaan versioon palauttamisen estämiseksi (oletus: 0)."
 }

@@ -72,5 +72,9 @@
   "cliTextTooLong": "文字超過 {size}。請改以檔案傳送。",
   "cliDashAlone": "- 會從標準輸入讀取文字，不能與檔案混用。名為 - 的檔案請寫成 ./-。",
   "cliTypeText": "輸入文字，然後在新的一行按 Ctrl-D。",
-  "cliTypeTextWindows": "輸入文字，然後在新的一行按 Ctrl-Z 再按 Enter。"
+  "cliTypeTextWindows": "輸入文字，然後在新的一行按 Ctrl-Z 再按 Enter。",
+  "cliHelpRelayDirectory": "已簽章的 CBOR 社群中繼伺服器目錄路徑（預設關閉）。",
+  "cliHelpRelayDirectoryKey": "十六進位表示的受信任 32 位元組 Ed25519 公鑰（64 個字元；可重複指定以支援金鑰輪換）。",
+  "cliHelpCommunityRelay": "從已驗證的社群中繼伺服器目錄中明確選擇一個中繼 ID。",
+  "cliHelpRelayDirectoryMinSequence": "防回滾所接受的最小目錄序列號（預設：0）。"
 }

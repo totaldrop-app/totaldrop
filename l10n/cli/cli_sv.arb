@@ -72,5 +72,9 @@
   "cliTextTooLong": "Texten är längre än {size}. Skicka den som en fil i stället.",
   "cliDashAlone": "- läser en text från standard in och kan inte blandas med filer. Skriv ./- för en fil som heter -.",
   "cliTypeText": "Skriv texten och tryck sedan på Ctrl-D på en ny rad.",
-  "cliTypeTextWindows": "Skriv texten och tryck sedan på Ctrl-Z och Enter på en ny rad."
+  "cliTypeTextWindows": "Skriv texten och tryck sedan på Ctrl-Z och Enter på en ny rad.",
+  "cliHelpRelayDirectory": "Sökväg till en signerad CBOR-katalog över gemenskapens reläservrar (av som standard).",
+  "cliHelpRelayDirectoryKey": "Betrodd 32-bytes publik Ed25519-nyckel i hex (64 tecken; kan upprepas för nyckelrotation).",
+  "cliHelpCommunityRelay": "Välj uttryckligen ett reläserver-ID från den verifierade gemenskapskatalogen.",
+  "cliHelpRelayDirectoryMinSequence": "Lägsta godkända sekvensnummer för katalogen mot återställning (standard: 0)."
 }
