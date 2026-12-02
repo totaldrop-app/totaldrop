@@ -313,7 +313,7 @@
   "crates/totaldrop-core/src/transfer.rs:1609": [
     "pub async fn accept_text("
   ],
-  "crates/totaldrop-core/src/transfer.rs:1882": [
+  "crates/totaldrop-core/src/transfer.rs:1889": [
     "pub async fn accept("
   ],
   "crates/totaldrop-core/src/transfer.rs:461": [

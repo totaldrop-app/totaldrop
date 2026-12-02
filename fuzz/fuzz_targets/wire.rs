@@ -7,7 +7,8 @@
 
 use libfuzzer_sys::fuzz_target;
 use totaldrop_proto::wire::{
-    Certificate, ClientMessage, Control, DataHeader, Hints, LengthDecoder, ServerMessage,
+    Certificate, ClientMessage, Control, DataHeader, Hints, LengthDecoder, ResumeRecord,
+    ServerMessage,
 };
 
 fuzz_target!(|data: &[u8]| {
@@ -28,6 +29,9 @@ fuzz_target!(|data: &[u8]| {
     }
     if let Ok(m) = DataHeader::decode(data) {
         assert_eq!(DataHeader::decode(&m.encode()).ok(), Some(m));
+    }
+    if let Ok(m) = ResumeRecord::decode(data) {
+        assert_eq!(ResumeRecord::decode(&m.encode()).ok(), Some(m));
     }
     let mut d = LengthDecoder::new(1 << 20);
     for b in data {

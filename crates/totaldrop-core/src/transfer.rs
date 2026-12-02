@@ -1787,7 +1787,10 @@ fn usable_part(
     chunks: u64,
     entry: &Entry,
 ) -> Option<(PathBuf, u64)> {
-    if !crate::resume::is_part_beneath(dest, part) || part.parent() != final_path.parent() {
+    if !crate::resume::is_part_beneath(dest, part)
+        || !crate::resume::no_symlink_beneath(dest, part)
+        || part.parent() != final_path.parent()
+    {
         return None;
     }
     let meta = std::fs::symlink_metadata(part).ok()?;
@@ -1802,8 +1805,12 @@ fn usable_part(
 }
 
 /// Whether a file placed by an interrupted attempt is still there as it
-/// was: a plain file of the entry's size and hash.
-fn still_placed(path: &Path, entry: &Entry) -> bool {
+/// was: a plain file beneath `dest` (through no symbolic links) of the
+/// entry's size and hash.
+fn still_placed(dest: &Path, path: &Path, entry: &Entry) -> bool {
+    if !crate::resume::no_symlink_beneath(dest, path) {
+        return false;
+    }
     let ok = std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() == entry.size);
     if !ok {
         return false;
@@ -2098,7 +2105,7 @@ where
         if let Some(r) = previous {
             for d in &r.dirs {
                 let d = PathBuf::from(d);
-                if plainly_beneath(&canonical_dir, &d)
+                if crate::resume::no_symlink_beneath(&canonical_dir, &d)
                     && std::fs::symlink_metadata(&d).is_ok_and(|m| m.is_dir())
                 {
                     earlier_dirs.push(d);
@@ -2204,7 +2211,7 @@ where
                 let mut resume_part = None;
                 match earlier_files.remove(&entry_idx) {
                     Some(f) if f.part.is_none() => {
-                        if still_placed(&path, entry) {
+                        if still_placed(&canonical_dir, &path, entry) {
                             // Already here from the interrupted attempt.
                             already = already.saturating_add(1);
                             already_bytes = already_bytes.saturating_add(entry.size);
@@ -2230,7 +2237,10 @@ where
                                     chunks: held,
                                 },
                             );
-                        } else if crate::resume::is_part_beneath(&canonical_dir, &part) {
+                        } else if crate::resume::is_part_beneath(&canonical_dir, &part)
+                            && crate::resume::no_symlink_beneath(&canonical_dir, &part)
+                            && std::fs::symlink_metadata(&part).is_ok_and(|m| m.is_file())
+                        {
                             let _ = std::fs::remove_file(&part);
                         }
                     }
@@ -3273,6 +3283,288 @@ mod tests {
             );
         }
         assert_eq!(first_missing(&[0xff, 0], 9).unwrap(), 8);
+    }
+
+    /// Resuming skips already-placed files that still match their hash,
+    /// subtracts already-held bytes from the free-space check, and keeps the
+    /// resume record intact when remaining free space is still insufficient
+    /// (decision 0020, #31, #455).
+    #[tokio::test]
+    async fn resuming_skips_placed_files_and_counts_held_bytes_against_free_space() {
+        let dir = tempfile::tempdir().unwrap();
+        let (folder, dest) = (dir.path().join("src").join("f"), dir.path().join("dest"));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::create_dir_all(&dest).unwrap();
+        let a: Vec<u8> = (0..(1u32 << 20)).map(|i| (i % 251) as u8).collect();
+        let b: Vec<u8> = (0..(2u32 << 20)).map(|i| (i % 241) as u8).collect();
+        std::fs::write(folder.join("a.bin"), &a).unwrap();
+        std::fs::write(folder.join("b.bin"), &b).unwrap();
+
+        let (entries, _) = scan(std::slice::from_ref(&folder)).unwrap();
+        let manifest = Manifest {
+            transfer_id: [1; 16],
+            entries: entries.iter().map(|e| e.entry.clone()).collect(),
+            total_size: (a.len() + b.len()) as u64,
+            chunk_size: limits::CHUNK_SIZE,
+        };
+        let a_idx = entries
+            .iter()
+            .position(|e| e.entry.path.last().map(String::as_str) == Some("a.bin"))
+            .unwrap() as u64;
+        let b_idx = entries
+            .iter()
+            .position(|e| e.entry.path.last().map(String::as_str) == Some("b.bin"))
+            .unwrap() as u64;
+
+        let canonical_dest = std::fs::canonicalize(&dest).unwrap();
+        let dest_f = canonical_dest.join("f");
+        std::fs::create_dir_all(&dest_f).unwrap();
+        std::fs::write(dest_f.join("a.bin"), &a).unwrap();
+        let part_b = dest_f.join(".totaldrop-0123456789abcdef.part");
+        std::fs::write(&part_b, b.get(..(1 << 20)).unwrap()).unwrap();
+
+        let store = crate::resume::Store::new(dir.path().join("state"));
+        let record_path = store.path_for(&manifest, &canonical_dest).unwrap();
+        let record = totaldrop_proto::wire::ResumeRecord {
+            interrupted: crate::resume::now(),
+            dest: canonical_dest.to_str().unwrap().into(),
+            tops: vec![("f".into(), "f".into())],
+            dirs: vec![dest_f.to_str().unwrap().into()],
+            files: vec![
+                totaldrop_proto::wire::ResumeFile {
+                    index: a_idx,
+                    part: None,
+                    chunks: 0,
+                },
+                totaldrop_proto::wire::ResumeFile {
+                    index: b_idx,
+                    part: Some(part_b.to_str().unwrap().into()),
+                    chunks: 1,
+                },
+            ],
+        };
+        store.save(&record_path, &record).unwrap();
+
+        // 1) One byte short of the 1 MiB still missing -> StorageFull, and
+        //    both the resume record and the partial file stay intact.
+        {
+            let pair = crate::transport::testing::over_cuttable_direct().await;
+            let (schan, mut rchan, skeys, scert) =
+                secure_pair(&pair.sender_conn, &pair.receiver_conn).await;
+            let send_entries = entries.clone();
+            let sender_conn = pair.sender_conn.clone();
+            let send = tokio::spawn(async move {
+                send_files(
+                    &sender_conn,
+                    schan,
+                    &skeys,
+                    send_entries,
+                    false,
+                    Arc::new(|_, _| {}),
+                    &Stop::new(),
+                )
+                .await
+            });
+            let offer = receive_offer(&mut rchan, &scert).await.unwrap();
+            let res = accept_with_all_hooks(
+                &pair.receiver_conn,
+                rchan,
+                offer,
+                &dest,
+                Arc::new(|_, _| {}),
+                &Stop::new(),
+                None,
+                Some(&store),
+                |_| Ok((1 << 20) - 1),
+                probe_destination_writable,
+                |_| {},
+                None,
+            )
+            .await;
+            assert!(
+                matches!(res, Err(Error::Io(ref e)) if e.kind() == std::io::ErrorKind::StorageFull),
+                "{res:?}"
+            );
+            let sent = send.await.unwrap();
+            assert!(matches!(sent, Err(Error::Rejected(RejectReason::NoSpace))));
+            assert!(record_path.exists());
+            assert!(part_b.exists());
+        }
+
+        // 2) Exactly the 1 MiB still missing (< 3 MiB total_size) -> succeeds,
+        //    skips placed a.bin, and transfers only the remaining 1 MiB of b.bin.
+        {
+            let pair = crate::transport::testing::over_cuttable_direct().await;
+            let (schan, mut rchan, skeys, scert) =
+                secure_pair(&pair.sender_conn, &pair.receiver_conn).await;
+            let to_send = Arc::new(AtomicU64::new(u64::MAX));
+            let to_send_c = Arc::clone(&to_send);
+            let sender_conn = pair.sender_conn.clone();
+            let send = tokio::spawn(async move {
+                let bar: Progress = Arc::new(move |_, total| {
+                    to_send_c.store(total, Ordering::Relaxed);
+                });
+                send_files(
+                    &sender_conn,
+                    schan,
+                    &skeys,
+                    entries,
+                    false,
+                    bar,
+                    &Stop::new(),
+                )
+                .await
+            });
+            let offer = receive_offer(&mut rchan, &scert).await.unwrap();
+            let report = accept_with_all_hooks(
+                &pair.receiver_conn,
+                rchan,
+                offer,
+                &dest,
+                Arc::new(|_, _| {}),
+                &Stop::new(),
+                None,
+                Some(&store),
+                |_| Ok(1 << 20),
+                probe_destination_writable,
+                |_| {},
+                None,
+            )
+            .await
+            .unwrap();
+            let _ = send.await.unwrap().unwrap();
+            assert_eq!(to_send.load(Ordering::Relaxed), 1 << 20);
+            assert_eq!(report.files_ok, 2);
+            assert_eq!(report.placed, vec![dest.join("f")]);
+            assert_eq!(std::fs::read(dest.join("f").join("a.bin")).unwrap(), a);
+            assert_eq!(std::fs::read(dest.join("f").join("b.bin")).unwrap(), b);
+            assert!(hidden(&dest).is_empty());
+            assert!(!record_path.exists());
+        }
+    }
+
+    /// An older sender ignores the receiver's resume bitmap and starts at
+    /// chunk 0: the receiver truncates the held partial file and takes the
+    /// whole file again cleanly (decision 0020, #31).
+    #[tokio::test]
+    async fn an_older_sender_starting_at_chunk_zero_replaces_held_chunks() {
+        let dir = tempfile::tempdir().unwrap();
+        let (folder, dest) = (dir.path().join("src").join("f"), dir.path().join("dest"));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::create_dir_all(&dest).unwrap();
+        let data: Vec<u8> = (0..(2u32 << 20)).map(|i| (i % 199) as u8).collect();
+        std::fs::write(folder.join("a.bin"), &data).unwrap();
+
+        let (entries, _) = scan(std::slice::from_ref(&folder)).unwrap();
+        let manifest = Manifest {
+            transfer_id: [2; 16],
+            entries: entries.iter().map(|e| e.entry.clone()).collect(),
+            total_size: data.len() as u64,
+            chunk_size: limits::CHUNK_SIZE,
+        };
+        let file_idx = entries
+            .iter()
+            .position(|e| e.entry.kind == EntryKind::File)
+            .unwrap();
+
+        let canonical_dest = std::fs::canonicalize(&dest).unwrap();
+        let dest_f = canonical_dest.join("f");
+        std::fs::create_dir_all(&dest_f).unwrap();
+        let part = dest_f.join(".totaldrop-fedcba9876543210.part");
+        // Write stale bytes so only a real truncation to 0 passes BLAKE3.
+        std::fs::write(&part, vec![0xaa; 1 << 20]).unwrap();
+
+        let store = crate::resume::Store::new(dir.path().join("state"));
+        let record_path = store.path_for(&manifest, &canonical_dest).unwrap();
+        let record = totaldrop_proto::wire::ResumeRecord {
+            interrupted: crate::resume::now(),
+            dest: canonical_dest.to_str().unwrap().into(),
+            tops: vec![("f".into(), "f".into())],
+            dirs: vec![dest_f.to_str().unwrap().into()],
+            files: vec![totaldrop_proto::wire::ResumeFile {
+                index: file_idx as u64,
+                part: Some(part.to_str().unwrap().into()),
+                chunks: 1,
+            }],
+        };
+        store.save(&record_path, &record).unwrap();
+
+        let pair = crate::transport::testing::over_cuttable_direct().await;
+        let (mut schan, mut rchan, skeys, scert) =
+            secure_pair(&pair.sender_conn, &pair.receiver_conn).await;
+        let sender_conn = pair.sender_conn.clone();
+        let send_entries = entries.clone();
+        let data_len = data.len() as u64;
+        let send = tokio::spawn(async move {
+            let transfer_id = totaldrop_crypto::new_transfer_id().unwrap();
+            let ck = ContentKey::generate().unwrap();
+            let offer_manifest = Manifest {
+                transfer_id,
+                entries: send_entries.iter().map(|e| e.entry.clone()).collect(),
+                total_size: data_len,
+                chunk_size: limits::CHUNK_SIZE,
+            };
+            let signature = skeys.sign(&offer_manifest.signed_bytes());
+            send_control(
+                &mut schan.sealer,
+                &mut schan.send,
+                &Control::Offer {
+                    manifest: offer_manifest,
+                    content_key: *ck.as_bytes(),
+                    signature,
+                    progress: false,
+                    text: false,
+                },
+            )
+            .await
+            .unwrap();
+            let (_reader, mut ctl_rx) = control_reader(schan.opener, schan.recv);
+            let msg = ctl_rx.recv().await.unwrap().unwrap();
+            assert!(
+                matches!(
+                    msg,
+                    Control::Accept { ref wanted, .. }
+                        if *wanted == vec![(file_idx as u64, vec![0b0000_0001])]
+                ),
+                "expected Accept with resume bitmap, got {msg:?}"
+            );
+            // Simulate an older sender that ignores the bitmap and starts at 0.
+            let mut stream = sender_conn.open_uni().await.unwrap();
+            let src = send_entries.get(file_idx).unwrap().clone();
+            send_entry(
+                &mut stream,
+                src.source.unwrap(),
+                src.entry,
+                file_idx as u64,
+                0,
+                ck,
+                transfer_id,
+                Arc::new(AtomicU64::new(0)),
+            )
+            .await
+            .unwrap();
+            let done_msg = ctl_rx.recv().await.unwrap().unwrap();
+            assert!(matches!(done_msg, Control::EntryDone { ok: true, .. }));
+            let _ = schan.send.finish();
+            sender_conn.close(0u32.into(), b"done");
+        });
+
+        let offer = receive_offer(&mut rchan, &scert).await.unwrap();
+        let report = accept(
+            &pair.receiver_conn,
+            rchan,
+            offer,
+            &dest,
+            Arc::new(|_, _| {}),
+            &Stop::new(),
+            Some(&store),
+        )
+        .await
+        .unwrap();
+        send.await.unwrap();
+        assert_eq!(report.files_ok, 1);
+        assert_eq!(std::fs::read(dest.join("f").join("a.bin")).unwrap(), data);
+        assert!(hidden(&dest).is_empty());
     }
 
     /// How the test receiver takes an offer.

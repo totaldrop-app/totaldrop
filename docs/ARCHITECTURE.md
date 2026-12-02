@@ -256,7 +256,7 @@ Adım adım:
    `secure::handshake` (`crates/totaldrop-core/src/secure.rs:106`), `transfer::receive_offer`
    (`crates/totaldrop-core/src/transfer.rs:1148`): manifest doğrulanır, diske hiçbir şey yazılmaz.
 5. Kişi kabul ederse `accept_with` (`crates/totaldrop-cli/src/main.rs:614` → `crates/totaldrop-core/src/lib.rs:795`) →
-   `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:1882`). Yazma yolu: `check_beneath`
+   `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:1889`). Yazma yolu: `check_beneath`
    (`crates/totaldrop-core/src/transfer.rs:1281`), sembolik bağlantı izlemeyen `make_dir`
    (`crates/totaldrop-core/src/transfer.rs:1298`), üzerine yazmayan `place_no_clobber`
    (`crates/totaldrop-core/src/transfer.rs:1249`). Metin için `accept_text` (`crates/totaldrop-core/src/transfer.rs:1609`),

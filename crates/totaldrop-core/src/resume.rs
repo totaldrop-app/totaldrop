@@ -67,6 +67,40 @@ pub(crate) fn is_part_beneath(dest: &Path, path: &Path) -> bool {
             .is_some_and(is_part_name)
 }
 
+/// Whether `path` lies strictly beneath `dest` through plain components only
+/// and no component from `dest` down to `path` is a symbolic link. Every
+/// intermediate component must be a real directory.
+pub(crate) fn no_symlink_beneath(dest: &Path, path: &Path) -> bool {
+    let Ok(rest) = path.strip_prefix(dest) else {
+        return false;
+    };
+    let parts: Vec<_> = rest.components().collect();
+    if parts.is_empty()
+        || !parts
+            .iter()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+    {
+        return false;
+    }
+    if !std::fs::symlink_metadata(dest).is_ok_and(|m| m.is_dir()) {
+        return false;
+    }
+    let mut cur = dest.to_path_buf();
+    for (idx, comp) in parts.iter().enumerate() {
+        cur.push(comp);
+        let Ok(meta) = std::fs::symlink_metadata(&cur) else {
+            return false;
+        };
+        if meta.file_type().is_symlink() {
+            return false;
+        }
+        if idx.saturating_add(1) < parts.len() && !meta.is_dir() {
+            return false;
+        }
+    }
+    true
+}
+
 /// The resume records of one state folder.
 #[derive(Debug, Clone)]
 pub struct Store {
@@ -189,24 +223,24 @@ fn expired(record: &ResumeRecord) -> bool {
 
 /// Remove the partial files a record names and then the empty folders it
 /// created, deepest first. Only partial file names beneath the record's
-/// destination are touched; folders are removed only when empty.
+/// destination (with no symbolic link anywhere along the path) are touched;
+/// folders are removed only when empty.
 pub(crate) fn discard(record: &ResumeRecord) {
     let dest = Path::new(&record.dest);
     for f in &record.files {
         if let Some(p) = &f.part {
             let p = Path::new(p);
-            if is_part_beneath(dest, p) {
+            if is_part_beneath(dest, p)
+                && no_symlink_beneath(dest, p)
+                && std::fs::symlink_metadata(p).is_ok_and(|m| m.is_file())
+            {
                 let _ = std::fs::remove_file(p);
             }
         }
     }
     for d in record.dirs.iter().rev() {
         let d = Path::new(d);
-        if d.strip_prefix(dest).is_ok_and(|r| {
-            r.components()
-                .all(|c| matches!(c, std::path::Component::Normal(_)))
-        }) && d != dest
-        {
+        if no_symlink_beneath(dest, d) && std::fs::symlink_metadata(d).is_ok_and(|m| m.is_dir()) {
             let _ = std::fs::remove_dir(d);
         }
     }
@@ -325,6 +359,101 @@ mod tests {
         assert!(!path.exists());
         assert!(!part.exists());
         assert!(other.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sweep_discards_future_and_corrupt_records_and_empty_dirs() {
+        let dir = scratch("sweep-extra");
+        let state = dir.join("state");
+        let s = Store::new(&state);
+        let sub = dir.join("sub");
+        let nested = sub.join("nested");
+        std::fs::create_dir_all(&nested).unwrap();
+        let part = nested.join(".totaldrop-abcdef0123456789.part");
+        std::fs::write(&part, b"partial").unwrap();
+
+        // Future timestamp beyond KEEP_FOR is rejected and discarded with dirs.
+        let future_path = s.path_for(&manifest(5), &dir).unwrap();
+        let future = ResumeRecord {
+            interrupted: now().saturating_add(KEEP_FOR.as_secs()).saturating_add(60),
+            dest: dir.to_str().unwrap().into(),
+            tops: vec![("sub".into(), "sub".into())],
+            dirs: vec![
+                sub.to_str().unwrap().into(),
+                nested.to_str().unwrap().into(),
+            ],
+            files: vec![ResumeFile {
+                index: 0,
+                part: Some(part.to_str().unwrap().into()),
+                chunks: 1,
+            }],
+        };
+        s.save(&future_path, &future).unwrap();
+        // Corrupt record and unrelated non-.resume file in state dir.
+        let corrupt = state.join("corrupt.resume");
+        let unrelated = state.join("notes.txt");
+        std::fs::write(&corrupt, b"\xff\xfe\xfd").unwrap();
+        std::fs::write(&unrelated, b"keep").unwrap();
+
+        s.sweep();
+        assert!(!future_path.exists());
+        assert!(!corrupt.exists());
+        assert!(unrelated.exists());
+        assert!(!part.exists());
+        assert!(!nested.exists());
+        assert!(!sub.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn discard_and_confinement_never_follow_symlinks() {
+        use std::os::unix::fs::symlink;
+
+        let dir = scratch("symlink");
+        let dest = dir.join("dest");
+        let outside = dir.join("outside");
+        std::fs::create_dir_all(&dest).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+
+        let target_part = outside.join(".totaldrop-0123456789abcdef.part");
+        std::fs::write(&target_part, b"victim").unwrap();
+        let link_dir = dest.join("sub");
+        symlink(&outside, &link_dir).unwrap();
+        let linked_part = link_dir.join(".totaldrop-0123456789abcdef.part");
+
+        let direct_link_part = dest.join(".totaldrop-fedcba9876543210.part");
+        symlink(&target_part, &direct_link_part).unwrap();
+
+        assert!(!no_symlink_beneath(&dest, &linked_part));
+        assert!(!no_symlink_beneath(&dest, &direct_link_part));
+        assert!(!no_symlink_beneath(&dest, &link_dir));
+
+        let record = ResumeRecord {
+            interrupted: now().saturating_sub(KEEP_FOR.as_secs()),
+            dest: dest.to_str().unwrap().into(),
+            tops: vec![("sub".into(), "sub".into())],
+            dirs: vec![link_dir.to_str().unwrap().into()],
+            files: vec![
+                ResumeFile {
+                    index: 0,
+                    part: Some(linked_part.to_str().unwrap().into()),
+                    chunks: 1,
+                },
+                ResumeFile {
+                    index: 1,
+                    part: Some(direct_link_part.to_str().unwrap().into()),
+                    chunks: 1,
+                },
+            ],
+        };
+        discard(&record);
+
+        // Neither the outside victim nor the symlink entries were removed.
+        assert!(target_part.exists());
+        assert!(std::fs::symlink_metadata(&link_dir).is_ok());
+        assert!(std::fs::symlink_metadata(&direct_link_part).is_ok());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

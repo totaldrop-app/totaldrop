@@ -1689,6 +1689,25 @@ mod tests {
                 relay: Some("wss://r".into()),
             }
             .encode(),
+            ResumeRecord {
+                interrupted: 1_700_000_000,
+                dest: "/tmp/dest".into(),
+                tops: vec![("docs".into(), "docs (2)".into())],
+                dirs: vec!["/tmp/dest/docs (2)".into()],
+                files: vec![
+                    ResumeFile {
+                        index: 0,
+                        part: None,
+                        chunks: 0,
+                    },
+                    ResumeFile {
+                        index: 1,
+                        part: Some("/tmp/dest/docs (2)/.totaldrop-0123456789abcdef.part".into()),
+                        chunks: 3,
+                    },
+                ],
+            }
+            .encode(),
         ];
         for sample in samples {
             for cut in 0..sample.len() {
@@ -1720,5 +1739,256 @@ mod tests {
         if let Ok(m) = DataHeader::decode(data) {
             assert_eq!(DataHeader::decode(&m.encode()).unwrap(), m);
         }
+        if let Ok(m) = ResumeRecord::decode(data) {
+            assert_eq!(ResumeRecord::decode(&m.encode()).unwrap(), m);
+        }
+    }
+
+    #[test]
+    fn manifest_entries_bytes_ignores_transfer_id_and_tracks_entry_fields() {
+        let mut a = match sample_offer() {
+            Control::Offer { manifest, .. } => manifest,
+            _ => unreachable!(),
+        };
+        let mut b = a.clone();
+        b.transfer_id = [99; 16];
+        assert_eq!(a.entries_bytes(), b.entries_bytes());
+
+        b.entries[1].size = 6;
+        assert_ne!(a.entries_bytes(), b.entries_bytes());
+
+        a.entries[1].mtime = None;
+        assert_ne!(
+            a.entries_bytes(),
+            match sample_offer() {
+                Control::Offer { manifest, .. } => manifest.entries_bytes(),
+                _ => unreachable!(),
+            }
+        );
+    }
+
+    #[test]
+    fn resume_record_round_trip_and_error_variants() {
+        let record = ResumeRecord {
+            interrupted: 1_762_900_000,
+            dest: "/home/user/Downloads".into(),
+            tops: vec![("photos".into(), "photos (2)".into())],
+            dirs: vec!["/home/user/Downloads/photos (2)".into()],
+            files: vec![
+                ResumeFile {
+                    index: 0,
+                    part: None,
+                    chunks: 0,
+                },
+                ResumeFile {
+                    index: 1,
+                    part: Some(
+                        "/home/user/Downloads/photos (2)/.totaldrop-0123456789abcdef.part".into(),
+                    ),
+                    chunks: 4,
+                },
+            ],
+        };
+        let bytes = record.encode();
+        assert_eq!(ResumeRecord::decode(&bytes).unwrap(), record);
+
+        // Trailing bytes -> WireError::Cbor.
+        let mut trailing = bytes.clone();
+        trailing.push(0);
+        assert_eq!(
+            ResumeRecord::decode(&trailing).unwrap_err(),
+            WireError::Cbor
+        );
+
+        // Oversized input -> WireError::Limit("resume record").
+        let huge = vec![0u8; MAX_RESUME_RECORD + 1];
+        assert_eq!(
+            ResumeRecord::decode(&huge).unwrap_err(),
+            WireError::Limit("resume record")
+        );
+
+        // Non-map CBOR -> WireError::Shape.
+        assert_eq!(ResumeRecord::decode(&[0x00]).unwrap_err(), WireError::Shape);
+
+        // Unknown top-level keys are ignored for forward compatibility.
+        let with_extra = encode_map(vec![
+            (1, int(10)),
+            (2, text("/d")),
+            (3, Value::Array(vec![])),
+            (4, Value::Array(vec![])),
+            (5, Value::Array(vec![])),
+            (99, text("future")),
+        ]);
+        assert_eq!(
+            ResumeRecord::decode(&with_extra).unwrap(),
+            ResumeRecord {
+                interrupted: 10,
+                dest: "/d".into(),
+                tops: vec![],
+                dirs: vec![],
+                files: vec![],
+            }
+        );
+
+        // Overlong path in dest, tops, dirs, and file part -> WireError::Limit("path bytes").
+        let long_path = "a".repeat(MAX_RECORD_PATH + 1);
+        let cases_path_limit = [
+            encode_map(vec![
+                (1, int(1)),
+                (2, text(&long_path)),
+                (3, Value::Array(vec![])),
+                (4, Value::Array(vec![])),
+                (5, Value::Array(vec![])),
+            ]),
+            encode_map(vec![
+                (1, int(1)),
+                (2, text("/d")),
+                (
+                    3,
+                    Value::Array(vec![Value::Array(vec![text(&long_path), text("ok")])]),
+                ),
+                (4, Value::Array(vec![])),
+                (5, Value::Array(vec![])),
+            ]),
+            encode_map(vec![
+                (1, int(1)),
+                (2, text("/d")),
+                (3, Value::Array(vec![])),
+                (4, Value::Array(vec![text(&long_path)])),
+                (5, Value::Array(vec![])),
+            ]),
+            encode_map(vec![
+                (1, int(1)),
+                (2, text("/d")),
+                (3, Value::Array(vec![])),
+                (4, Value::Array(vec![])),
+                (
+                    5,
+                    Value::Array(vec![Value::Map(vec![
+                        (int(1), int(0)),
+                        (int(2), text(&long_path)),
+                        (int(3), int(1)),
+                    ])]),
+                ),
+            ]),
+        ];
+        for raw in cases_path_limit {
+            assert_eq!(
+                ResumeRecord::decode(&raw).unwrap_err(),
+                WireError::Limit("path bytes")
+            );
+        }
+
+        // Chunks beyond MAX_CHUNKS -> WireError::Limit("chunks per file").
+        let too_many_chunks = encode_map(vec![
+            (1, int(1)),
+            (2, text("/d")),
+            (3, Value::Array(vec![])),
+            (4, Value::Array(vec![])),
+            (
+                5,
+                Value::Array(vec![Value::Map(vec![
+                    (int(1), int(0)),
+                    (int(3), int(crate::limits::MAX_CHUNKS + 1)),
+                ])]),
+            ),
+        ]);
+        assert_eq!(
+            ResumeRecord::decode(&too_many_chunks).unwrap_err(),
+            WireError::Limit("chunks per file")
+        );
+
+        // Wrong field types / pair arity -> specific WireError::Field(k) / Shape.
+        let bad_tops_not_array = encode_map(vec![
+            (1, int(1)),
+            (2, text("/d")),
+            (3, Value::Array(vec![text("not-a-pair")])),
+            (4, Value::Array(vec![])),
+            (5, Value::Array(vec![])),
+        ]);
+        assert_eq!(
+            ResumeRecord::decode(&bad_tops_not_array).unwrap_err(),
+            WireError::Field(3)
+        );
+        let bad_tops_triple = encode_map(vec![
+            (1, int(1)),
+            (2, text("/d")),
+            (
+                3,
+                Value::Array(vec![Value::Array(vec![text("a"), text("b"), text("c")])]),
+            ),
+            (4, Value::Array(vec![])),
+            (5, Value::Array(vec![])),
+        ]);
+        assert_eq!(
+            ResumeRecord::decode(&bad_tops_triple).unwrap_err(),
+            WireError::Field(3)
+        );
+        let bad_dirs_non_text = encode_map(vec![
+            (1, int(1)),
+            (2, text("/d")),
+            (3, Value::Array(vec![])),
+            (4, Value::Array(vec![int(7)])),
+            (5, Value::Array(vec![])),
+        ]);
+        assert_eq!(
+            ResumeRecord::decode(&bad_dirs_non_text).unwrap_err(),
+            WireError::Field(4)
+        );
+        let bad_file_part_non_text = encode_map(vec![
+            (1, int(1)),
+            (2, text("/d")),
+            (3, Value::Array(vec![])),
+            (4, Value::Array(vec![])),
+            (
+                5,
+                Value::Array(vec![Value::Map(vec![
+                    (int(1), int(0)),
+                    (int(2), int(42)),
+                    (int(3), int(1)),
+                ])]),
+            ),
+        ]);
+        assert_eq!(
+            ResumeRecord::decode(&bad_file_part_non_text).unwrap_err(),
+            WireError::Field(2)
+        );
+        let missing_interrupted = encode_map(vec![
+            (2, text("/d")),
+            (3, Value::Array(vec![])),
+            (4, Value::Array(vec![])),
+            (5, Value::Array(vec![])),
+        ]);
+        assert_eq!(
+            ResumeRecord::decode(&missing_interrupted).unwrap_err(),
+            WireError::Missing(1)
+        );
+        let bad_file_entry_not_map = encode_map(vec![
+            (1, int(1)),
+            (2, text("/d")),
+            (3, Value::Array(vec![])),
+            (4, Value::Array(vec![])),
+            (5, Value::Array(vec![int(0)])),
+        ]);
+        assert_eq!(
+            ResumeRecord::decode(&bad_file_entry_not_map).unwrap_err(),
+            WireError::Shape
+        );
+
+        // List length exceeding MAX_ENTRIES -> WireError::Limit("entries").
+        let too_many_dirs = encode_map(vec![
+            (1, int(1)),
+            (2, text("/d")),
+            (3, Value::Array(vec![])),
+            (
+                4,
+                Value::Array(vec![text("x"); crate::limits::MAX_ENTRIES + 1]),
+            ),
+            (5, Value::Array(vec![])),
+        ]);
+        assert_eq!(
+            ResumeRecord::decode(&too_many_dirs).unwrap_err(),
+            WireError::Limit("entries")
+        );
     }
 }
