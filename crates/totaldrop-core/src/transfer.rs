@@ -248,9 +248,9 @@ struct CreatedDirs {
 impl Drop for CreatedDirs {
     fn drop(&mut self) {
         if !self.keep {
-            for dir in self.dirs.iter().rev() {
-                let _ = std::fs::remove_dir(dir);
-            }
+            // Retry briefly on transient Windows delete-pending / AV locks
+            // so empty created folders are not left behind (#92).
+            remove_created_dirs(&self.dirs);
         }
     }
 }
@@ -1403,10 +1403,13 @@ fn resolve_destination_dir(dest: &Path) -> Result<PathBuf> {
 /// so one named probe is created and immediately unlinked. Closing the handle
 /// before unlinking and propagating any unlink error other than `NotFound`
 /// ensures mounts that allow creation without unlink fail up front instead of
-/// leaving `.totaldrop-*.part` files behind.
-fn probe_destination_with_unlink<U>(dir: &Path, unlink: U) -> Result<()>
+/// leaving `.totaldrop-*.part` files behind. Transient sharing/access errors
+/// (such as Windows antivirus or search indexing briefly holding the fresh
+/// probe file) are retried briefly (~50 ms total) before failing (#92).
+fn probe_destination_with_retry<U, S>(dir: &Path, unlink: U, sleep: S) -> Result<()>
 where
-    U: FnOnce(&Path) -> std::io::Result<()>,
+    U: FnMut(&Path) -> std::io::Result<()>,
+    S: FnMut(Duration),
 {
     let mut tag = [0u8; 8];
     getrandom::fill(&mut tag).map_err(|_| Error::Random)?;
@@ -1419,15 +1422,12 @@ where
         .create_new(true)
         .open(&probe)?;
     drop(file);
-    match unlink(&probe) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(Error::Io(e)),
-    }
+    unlink_probe_with_retry(&probe, unlink, sleep)
 }
 
+/// Probe `dir` with the real filesystem unlink and bounded retry sleep.
 fn probe_destination_writable(dir: &Path) -> Result<()> {
-    probe_destination_with_unlink(dir, |p| std::fs::remove_file(p))
+    probe_destination_with_retry(dir, |p| std::fs::remove_file(p), std::thread::sleep)
 }
 
 /// Check the folder a receive will write into, before anything is shared:
@@ -2113,6 +2113,150 @@ where
     // Wait briefly for the sender to close, so our last messages arrive.
     let _ = tokio::time::timeout(Duration::from_secs(5), conn.closed()).await;
     Ok(report)
+}
+
+/// Backoff delays (50 ms total) for bounded retries when Windows antivirus,
+/// search indexing, or FAT/exFAT delete-pending handles briefly block an
+/// unlink or empty-directory removal (#92).
+const FS_RETRY_DELAYS: [Duration; 3] = [
+    Duration::from_millis(10),
+    Duration::from_millis(15),
+    Duration::from_millis(25),
+];
+
+/// Maximum total retry sleep `CreatedDirs::drop` may spend across all created
+/// folders in one cancelled transfer, so a transfer with many non-empty
+/// folders never stalls cleanup (#92).
+const RMDIR_RETRY_BUDGET: Duration = Duration::from_millis(200);
+
+/// Win32 `ERROR_SHARING_VIOLATION` (`32`), reported as `Uncategorized` by Rust
+/// `std` on Windows when antivirus, search indexing, or delete-pending handles
+/// briefly hold a file or folder (#92).
+const WIN_ERROR_SHARING_VIOLATION: i32 = 32;
+
+/// Win32 `ERROR_LOCK_VIOLATION` (`33`), reported as `Uncategorized` by Rust
+/// `std` on Windows for transient byte-range or share locks (#92).
+const WIN_ERROR_LOCK_VIOLATION: i32 = 33;
+
+/// Win32 `ERROR_DIR_NOT_EMPTY` (`145`), returned by `RemoveDirectoryW` when a
+/// folder still contains an entry or a delete-pending handle (#92).
+const WIN_ERROR_DIR_NOT_EMPTY: i32 = 145;
+
+/// Pure platform-parameterized classifier for transient destination-probe
+/// unlink errors so Windows raw OS codes are tested on all hosts without ever
+/// misclassifying POSIX `errno 32` (`EPIPE`) on non-Windows systems (#92).
+fn is_transient_unlink_parts(kind: std::io::ErrorKind, raw: Option<i32>, windows: bool) -> bool {
+    matches!(
+        kind,
+        std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ResourceBusy
+    ) || (windows
+        && matches!(
+            raw,
+            Some(WIN_ERROR_SHARING_VIOLATION | WIN_ERROR_LOCK_VIOLATION)
+        ))
+}
+
+/// Whether `err` from unlinking the destination probe file may be a transient
+/// Windows antivirus/indexer sharing or access lock rather than a permanent
+/// error (#92).
+fn is_transient_unlink_error(err: &std::io::Error) -> bool {
+    is_transient_unlink_parts(err.kind(), err.raw_os_error(), cfg!(windows))
+}
+
+/// Retry unlinking `probe` briefly on transient sharing/access errors while
+/// treating `NotFound` as harmless and propagating persistent or non-transient
+/// failures unchanged (#92).
+fn unlink_probe_with_retry<U, S>(probe: &Path, mut unlink: U, mut sleep: S) -> Result<()>
+where
+    U: FnMut(&Path) -> std::io::Result<()>,
+    S: FnMut(Duration),
+{
+    let mut delays = FS_RETRY_DELAYS.iter().copied();
+    loop {
+        match unlink(probe) {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) if is_transient_unlink_error(&e) => match delays.next() {
+                Some(delay) => sleep(delay),
+                None => return Err(Error::Io(e)),
+            },
+            Err(e) => return Err(Error::Io(e)),
+        }
+    }
+}
+
+/// Pure platform-parameterized classifier for transient empty-folder removal
+/// errors so Windows raw OS codes are tested on all hosts without ever
+/// misclassifying POSIX `errno 32` (`EPIPE`) on non-Windows systems (#92).
+fn is_transient_rmdir_parts(kind: std::io::ErrorKind, raw: Option<i32>, windows: bool) -> bool {
+    matches!(
+        kind,
+        std::io::ErrorKind::DirectoryNotEmpty
+            | std::io::ErrorKind::PermissionDenied
+            | std::io::ErrorKind::ResourceBusy
+    ) || (windows
+        && matches!(
+            raw,
+            Some(WIN_ERROR_SHARING_VIOLATION | WIN_ERROR_LOCK_VIOLATION | WIN_ERROR_DIR_NOT_EMPTY)
+        ))
+}
+
+/// Whether `err` from removing an empty created directory may be a transient
+/// Windows delete-pending or antivirus/indexer sharing/access lock (#92).
+fn is_transient_rmdir_error(err: &std::io::Error) -> bool {
+    is_transient_rmdir_parts(err.kind(), err.raw_os_error(), cfg!(windows))
+}
+
+/// Remove `dirs` deepest-first, retrying briefly on transient Windows
+/// delete-pending / sharing errors within `RMDIR_RETRY_BUDGET` while skipping
+/// ancestors of directories that remained non-empty and never panicking (#92).
+fn remove_created_dirs_with_retry<R, S>(dirs: &[PathBuf], mut rmdir: R, mut sleep: S)
+where
+    R: FnMut(&Path) -> std::io::Result<()>,
+    S: FnMut(Duration),
+{
+    let mut budget = RMDIR_RETRY_BUDGET;
+    let mut kept: HashSet<&Path> = HashSet::new();
+    for dir in dirs.iter().rev() {
+        if kept.contains(dir.as_path()) {
+            if let Some(parent) = dir.parent() {
+                kept.insert(parent);
+            }
+            continue;
+        }
+        let mut delays = FS_RETRY_DELAYS.iter().copied();
+        let removed = loop {
+            match rmdir(dir) {
+                Ok(()) => break true,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => break true,
+                Err(e) if is_transient_rmdir_error(&e) => {
+                    match delays.next().filter(|d| *d <= budget) {
+                        Some(delay) => {
+                            budget = budget.saturating_sub(delay);
+                            sleep(delay);
+                        }
+                        None => break false,
+                    }
+                }
+                Err(_) => break false,
+            }
+        };
+        if !removed && let Some(parent) = dir.parent() {
+            kept.insert(parent);
+        }
+    }
+}
+
+fn remove_created_dirs(dirs: &[PathBuf]) {
+    remove_created_dirs_with_retry(dirs, |d| std::fs::remove_dir(d), std::thread::sleep);
+}
+
+#[cfg(test)]
+fn probe_destination_with_unlink<U>(dir: &Path, unlink: U) -> Result<()>
+where
+    U: FnMut(&Path) -> std::io::Result<()>,
+{
+    probe_destination_with_retry(dir, unlink, std::thread::sleep)
 }
 
 #[cfg(test)]
@@ -3728,6 +3872,489 @@ mod tests {
             Err(std::io::Error::from(std::io::ErrorKind::NotFound))
         })
         .unwrap();
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// #92: transient unlink errors (Windows antivirus / search indexer locks)
+    /// recover on bounded short retries while persistent `PermissionDenied`
+    /// and non-transient errors still fail deterministically.
+    #[test]
+    fn destination_probe_retries_transient_unlink_and_fails_on_persistent_or_non_transient() {
+        let base = temp_test_dir("probe-unlink-retry");
+
+        // (a) Transient `PermissionDenied` recovers on attempt 3.
+        {
+            let mut attempts = 0usize;
+            let mut sleeps = Vec::new();
+            let mut probe_path = None::<PathBuf>;
+            probe_destination_with_retry(
+                &base,
+                |p| {
+                    attempts = attempts.saturating_add(1);
+                    probe_path = Some(p.to_path_buf());
+                    if attempts < 3 {
+                        Err(std::io::Error::new(
+                            std::io::ErrorKind::PermissionDenied,
+                            "transient antivirus lock",
+                        ))
+                    } else {
+                        std::fs::remove_file(p)
+                    }
+                },
+                |d| sleeps.push(d),
+            )
+            .unwrap();
+            assert_eq!(attempts, 3);
+            assert_eq!(
+                sleeps,
+                vec![Duration::from_millis(10), Duration::from_millis(15)]
+            );
+            assert!(
+                !probe_path.unwrap().exists(),
+                "probe file must be removed once unlink recovers"
+            );
+        }
+
+        // (a2) Transient `ResourceBusy` recovers on attempt 2.
+        {
+            let mut attempts = 0usize;
+            let mut sleeps = Vec::new();
+            let mut probe_path = None::<PathBuf>;
+            probe_destination_with_retry(
+                &base,
+                |p| {
+                    attempts = attempts.saturating_add(1);
+                    probe_path = Some(p.to_path_buf());
+                    if attempts == 1 {
+                        Err(std::io::Error::from(std::io::ErrorKind::ResourceBusy))
+                    } else {
+                        std::fs::remove_file(p)
+                    }
+                },
+                |d| sleeps.push(d),
+            )
+            .unwrap();
+            assert_eq!(attempts, 2);
+            assert_eq!(sleeps, vec![Duration::from_millis(10)]);
+            assert!(!probe_path.unwrap().exists());
+        }
+
+        // (a3) Transient `PermissionDenied` followed by `NotFound` recovers.
+        {
+            let mut attempts = 0usize;
+            let mut sleeps = Vec::new();
+            let mut probe_path = None::<PathBuf>;
+            probe_destination_with_retry(
+                &base,
+                |p| {
+                    attempts = attempts.saturating_add(1);
+                    probe_path = Some(p.to_path_buf());
+                    if attempts == 1 {
+                        Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+                    } else {
+                        Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+                    }
+                },
+                |d| sleeps.push(d),
+            )
+            .unwrap();
+            if let Some(p) = probe_path {
+                let _ = std::fs::remove_file(p);
+            }
+            assert_eq!(attempts, 2);
+            assert_eq!(sleeps, vec![Duration::from_millis(10)]);
+        }
+
+        // (b) Persistent `PermissionDenied` exhausts all retries and still fails.
+        {
+            let mut attempts = 0usize;
+            let mut sleeps = Vec::new();
+            let mut probe_path = None::<PathBuf>;
+            let err = probe_destination_with_retry(
+                &base,
+                |p| {
+                    attempts = attempts.saturating_add(1);
+                    probe_path = Some(p.to_path_buf());
+                    Err(std::io::Error::new(
+                        std::io::ErrorKind::PermissionDenied,
+                        "ACL denies delete_child",
+                    ))
+                },
+                |d| sleeps.push(d),
+            )
+            .unwrap_err();
+            if let Some(p) = probe_path {
+                let _ = std::fs::remove_file(p);
+            }
+            assert!(
+                matches!(err, Error::Io(ref e) if e.kind() == std::io::ErrorKind::PermissionDenied),
+                "expected PermissionDenied, got {err:?}"
+            );
+            assert_eq!(err.cause(), crate::error::Cause::NoPermission);
+            assert_eq!(attempts, 4);
+            assert_eq!(sleeps, FS_RETRY_DELAYS);
+        }
+
+        // (c) Non-transient error fails immediately on attempt 1 without retry.
+        {
+            let mut attempts = 0usize;
+            let mut sleeps = Vec::new();
+            let mut probe_path = None::<PathBuf>;
+            let err = probe_destination_with_retry(
+                &base,
+                |p| {
+                    attempts = attempts.saturating_add(1);
+                    probe_path = Some(p.to_path_buf());
+                    Err(std::io::Error::from(std::io::ErrorKind::ReadOnlyFilesystem))
+                },
+                |d| sleeps.push(d),
+            )
+            .unwrap_err();
+            if let Some(p) = probe_path {
+                let _ = std::fs::remove_file(p);
+            }
+            assert!(
+                matches!(err, Error::Io(ref e) if e.kind() == std::io::ErrorKind::ReadOnlyFilesystem),
+                "expected ReadOnlyFilesystem, got {err:?}"
+            );
+            assert_eq!(err.cause(), crate::error::Cause::ReadOnly);
+            assert_eq!(attempts, 1);
+            assert!(sleeps.is_empty());
+        }
+
+        // (d) Pure Windows/POSIX error-code classification checks.
+        assert!(is_transient_unlink_parts(
+            std::io::ErrorKind::Other,
+            Some(WIN_ERROR_SHARING_VIOLATION),
+            true,
+        ));
+        assert!(is_transient_unlink_parts(
+            std::io::ErrorKind::Other,
+            Some(WIN_ERROR_LOCK_VIOLATION),
+            true,
+        ));
+        assert!(!is_transient_unlink_parts(
+            std::io::ErrorKind::Other,
+            Some(WIN_ERROR_DIR_NOT_EMPTY),
+            true,
+        ));
+        assert!(!is_transient_unlink_parts(
+            std::io::ErrorKind::Other,
+            Some(2),
+            true,
+        ));
+        assert!(!is_transient_unlink_parts(
+            std::io::ErrorKind::BrokenPipe,
+            Some(WIN_ERROR_SHARING_VIOLATION),
+            false,
+        ));
+        assert!(!is_transient_unlink_parts(
+            std::io::ErrorKind::Other,
+            Some(5),
+            false,
+        ));
+
+        #[cfg(not(windows))]
+        {
+            let mut attempts = 0usize;
+            let mut sleeps = Vec::new();
+            let mut probe_path = None::<PathBuf>;
+            let err = probe_destination_with_retry(
+                &base,
+                |p| {
+                    attempts = attempts.saturating_add(1);
+                    probe_path = Some(p.to_path_buf());
+                    Err(std::io::Error::from_raw_os_error(
+                        WIN_ERROR_SHARING_VIOLATION,
+                    ))
+                },
+                |d| sleeps.push(d),
+            )
+            .unwrap_err();
+            if let Some(p) = probe_path {
+                let _ = std::fs::remove_file(p);
+            }
+            assert!(
+                matches!(err, Error::Io(ref e) if e.kind() == std::io::ErrorKind::BrokenPipe),
+                "POSIX errno 32 (EPIPE) must not be retried as Windows sharing violation: {err:?}"
+            );
+            assert_eq!(attempts, 1);
+            assert!(sleeps.is_empty());
+        }
+
+        #[cfg(windows)]
+        {
+            let mut attempts = 0usize;
+            let mut sleeps = Vec::new();
+            probe_destination_with_retry(
+                &base,
+                |p| {
+                    attempts = attempts.saturating_add(1);
+                    if attempts < 3 {
+                        Err(std::io::Error::from_raw_os_error(
+                            WIN_ERROR_SHARING_VIOLATION,
+                        ))
+                    } else {
+                        std::fs::remove_file(p)
+                    }
+                },
+                |d| sleeps.push(d),
+            )
+            .unwrap();
+            assert_eq!(attempts, 3);
+            assert_eq!(
+                sleeps,
+                vec![Duration::from_millis(10), Duration::from_millis(15)]
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// #92: `CreatedDirs::drop` retries transient empty-directory removal
+    /// errors deepest-first within a bounded total sleep budget, short-circuits
+    /// ancestors of non-empty folders, and never panics on persistent failure.
+    #[test]
+    fn created_dirs_drop_retries_transient_rmdir_and_bounds_non_empty_cleanup() {
+        let base = temp_test_dir("created-dirs-retry");
+
+        // (a) Transient `DirectoryNotEmpty` and `PermissionDenied` recover
+        // deepest-first on real nested temporary directories.
+        {
+            let a = base.join("nested-a");
+            let a_b = a.join("nested-b");
+            std::fs::create_dir_all(&a_b).unwrap();
+            let dirs = vec![a.clone(), a_b.clone()];
+            let mut child_attempts = 0usize;
+            let mut parent_attempts = 0usize;
+            let mut order = Vec::new();
+            let mut sleeps = Vec::new();
+            remove_created_dirs_with_retry(
+                &dirs,
+                |dir| {
+                    order.push(dir.to_path_buf());
+                    if dir == a_b {
+                        child_attempts = child_attempts.saturating_add(1);
+                        if child_attempts < 3 {
+                            return Err(std::io::Error::from(
+                                std::io::ErrorKind::DirectoryNotEmpty,
+                            ));
+                        }
+                    } else if dir == a {
+                        parent_attempts = parent_attempts.saturating_add(1);
+                        if parent_attempts < 2 {
+                            return Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+                        }
+                    }
+                    std::fs::remove_dir(dir)
+                },
+                |d| sleeps.push(d),
+            );
+            assert!(!a_b.exists());
+            assert!(!a.exists());
+            assert_eq!(child_attempts, 3);
+            assert_eq!(parent_attempts, 2);
+            assert_eq!(order, vec![a_b.clone(), a_b.clone(), a_b, a.clone(), a]);
+            assert_eq!(
+                sleeps,
+                vec![
+                    Duration::from_millis(10),
+                    Duration::from_millis(15),
+                    Duration::from_millis(10),
+                ]
+            );
+        }
+
+        // (b) Persistent `DirectoryNotEmpty` on child `a/b` stops after 4
+        // attempts without panic and short-circuits ancestor `a`.
+        {
+            let a = base.join("kept-a");
+            let a_b = a.join("kept-b");
+            let dirs = vec![a.clone(), a_b.clone()];
+            let mut child_attempts = 0usize;
+            let mut parent_attempts = 0usize;
+            let mut sleeps = Vec::new();
+            remove_created_dirs_with_retry(
+                &dirs,
+                |dir| {
+                    if dir == a_b {
+                        child_attempts = child_attempts.saturating_add(1);
+                    } else if dir == a {
+                        parent_attempts = parent_attempts.saturating_add(1);
+                    }
+                    Err(std::io::Error::from(std::io::ErrorKind::DirectoryNotEmpty))
+                },
+                |d| sleeps.push(d),
+            );
+            assert_eq!(child_attempts, 4);
+            assert_eq!(parent_attempts, 0);
+            assert_eq!(sleeps, FS_RETRY_DELAYS);
+        }
+
+        // (c) Non-transient `ReadOnlyFilesystem` fails immediately without retry.
+        {
+            let dir = base.join("readonly-dir");
+            let dirs = vec![dir];
+            let mut attempts = 0usize;
+            let mut sleeps = Vec::new();
+            remove_created_dirs_with_retry(
+                &dirs,
+                |_| {
+                    attempts = attempts.saturating_add(1);
+                    Err(std::io::Error::from(std::io::ErrorKind::ReadOnlyFilesystem))
+                },
+                |d| sleeps.push(d),
+            );
+            assert_eq!(attempts, 1);
+            assert!(sleeps.is_empty());
+        }
+
+        // (d) `NotFound` is treated as already removed and parent is attempted.
+        {
+            let parent = base.join("gone-parent");
+            let child = parent.join("gone-child");
+            let dirs = vec![parent.clone(), child.clone()];
+            let mut child_attempts = 0usize;
+            let mut parent_attempts = 0usize;
+            let mut sleeps = Vec::new();
+            remove_created_dirs_with_retry(
+                &dirs,
+                |dir| {
+                    if dir == child {
+                        child_attempts = child_attempts.saturating_add(1);
+                        Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+                    } else {
+                        parent_attempts = parent_attempts.saturating_add(1);
+                        Ok(())
+                    }
+                },
+                |d| sleeps.push(d),
+            );
+            assert_eq!(child_attempts, 1);
+            assert_eq!(parent_attempts, 1);
+            assert!(sleeps.is_empty());
+        }
+
+        // (e) `RMDIR_RETRY_BUDGET` caps total sleep across 10 non-empty sibling
+        // folders while still removing an empty sibling visited last.
+        {
+            let empty_sibling = base.join("budget-empty");
+            std::fs::create_dir_all(&empty_sibling).unwrap();
+            let mut dirs = vec![empty_sibling.clone()];
+            let mut nonempty_siblings = Vec::new();
+            for idx in 0..10usize {
+                let d = base.join(format!("budget-nonempty-{idx}"));
+                nonempty_siblings.push(d.clone());
+                dirs.push(d);
+            }
+            let mut attempted: HashSet<PathBuf> = HashSet::new();
+            let mut sleeps = Vec::new();
+            remove_created_dirs_with_retry(
+                &dirs,
+                |dir| {
+                    attempted.insert(dir.to_path_buf());
+                    if dir == empty_sibling {
+                        std::fs::remove_dir(dir)
+                    } else {
+                        Err(std::io::Error::from(std::io::ErrorKind::DirectoryNotEmpty))
+                    }
+                },
+                |d| sleeps.push(d),
+            );
+            let total_sleep = sleeps
+                .iter()
+                .copied()
+                .fold(Duration::ZERO, Duration::saturating_add);
+            assert!(
+                total_sleep <= RMDIR_RETRY_BUDGET,
+                "total sleep {total_sleep:?} exceeded budget {RMDIR_RETRY_BUDGET:?}"
+            );
+            for sibling in &nonempty_siblings {
+                assert!(
+                    attempted.contains(sibling),
+                    "expected sibling {sibling:?} to be attempted at least once"
+                );
+            }
+            assert!(
+                !empty_sibling.exists(),
+                "empty sibling visited after budget exhaustion must still be removed"
+            );
+        }
+
+        // (f) Pure Windows/POSIX error-code classification checks.
+        assert!(is_transient_rmdir_parts(
+            std::io::ErrorKind::Other,
+            Some(WIN_ERROR_SHARING_VIOLATION),
+            true,
+        ));
+        assert!(is_transient_rmdir_parts(
+            std::io::ErrorKind::Other,
+            Some(WIN_ERROR_LOCK_VIOLATION),
+            true,
+        ));
+        assert!(is_transient_rmdir_parts(
+            std::io::ErrorKind::Other,
+            Some(WIN_ERROR_DIR_NOT_EMPTY),
+            true,
+        ));
+        assert!(!is_transient_rmdir_parts(
+            std::io::ErrorKind::Other,
+            Some(2),
+            true,
+        ));
+        assert!(!is_transient_rmdir_parts(
+            std::io::ErrorKind::BrokenPipe,
+            Some(WIN_ERROR_SHARING_VIOLATION),
+            false,
+        ));
+
+        #[cfg(windows)]
+        {
+            let win_dir = base.join("win-sharing");
+            std::fs::create_dir_all(&win_dir).unwrap();
+            let dirs = vec![win_dir.clone()];
+            let mut attempts = 0usize;
+            let mut sleeps = Vec::new();
+            remove_created_dirs_with_retry(
+                &dirs,
+                |dir| {
+                    attempts = attempts.saturating_add(1);
+                    if attempts == 1 {
+                        Err(std::io::Error::from_raw_os_error(
+                            WIN_ERROR_SHARING_VIOLATION,
+                        ))
+                    } else {
+                        std::fs::remove_dir(dir)
+                    }
+                },
+                |d| sleeps.push(d),
+            );
+            assert!(!win_dir.exists());
+            assert_eq!(attempts, 2);
+            assert_eq!(sleeps, vec![Duration::from_millis(10)]);
+        }
+
+        // (g) Real-FS `CreatedDirs` drop removes empty nested folders deepest-first
+        // and leaves a folder holding a file intact without panicking.
+        {
+            let empty_parent = base.join("real-empty-parent");
+            let empty_child = empty_parent.join("real-empty-child");
+            let non_empty = base.join("real-non-empty");
+            std::fs::create_dir_all(&empty_child).unwrap();
+            std::fs::create_dir_all(&non_empty).unwrap();
+            let kept_file = non_empty.join("placed.txt");
+            std::fs::write(&kept_file, b"ok").unwrap();
+            let created = CreatedDirs {
+                dirs: vec![non_empty.clone(), empty_parent.clone(), empty_child.clone()],
+                keep: false,
+            };
+            drop(created);
+            assert!(!empty_child.exists());
+            assert!(!empty_parent.exists());
+            assert!(non_empty.exists());
+            assert!(kept_file.exists());
+        }
 
         let _ = std::fs::remove_dir_all(&base);
     }
