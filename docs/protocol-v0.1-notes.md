@@ -6,6 +6,12 @@ the code decides each one. Every item is a clarification, not a change of
 security design. Each one goes into the v0.1 draft for review before it is
 treated as final.
 
+For the optional account system (Ghost Ring, [decision 0013](kararlar/0013-hayalet-halka-hesap.md),
+#37), the Stage 2 byte-level wire specification lives in
+[ghost-ring-protocol-spec.md](ghost-ring-protocol-spec.md) and the mandatory
+pre-code human cryptography review package lives in
+[ghost-ring-crypto-review-brief.md](ghost-ring-crypto-review-brief.md).
+
 ## Section 5: transfer codes and rendezvous
 
 1. **CPace roles and inputs.** The sender is always party A, the initiator,
