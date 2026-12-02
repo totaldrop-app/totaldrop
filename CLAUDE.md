@@ -1,74 +1,74 @@
 # TotalDrop
 
-Bu dosya, bu depoda çalışan Claude Code oturumlarına yol gösterir.
+This file guides Claude Code sessions working in this repository.
 
-- Proje kıdemli bir yazılım ekibinin disipliniyle yürür: yazılım mühendisliği yöntemi kısaltılmadan uygulanır. Çalışma süreci `docs/surec.md` bağlayıcıdır:
-  - her iş bir issue ile başlar, kısa ömürlü bir branch'te yapılır ve PR ile `main`'e girer;
-  - bütün CI kontrolleri yeşil olmadan ve kodu yazmamış bir inceleyici (ayrı bir inceleme ajanı) okumadan birleştirme yapılmaz;
-  - "bitti tanımı" ve sürüm listesi adım adım izlenir; yayınlanan her paket CI'da derlenir.
-- Mimari kararlar `docs/kararlar/`, protokol kararları `docs/protocol-v0.1-notes.md`, tehdit modeli `docs/tehdit-modeli.md` içindedir.
+- The project runs with the discipline of a senior software team: software engineering practice is applied without shortcuts. The working process in `docs/surec.md` is binding:
+  - every task starts with an issue, is done on a short-lived branch, and enters `main` through a PR;
+  - nothing is merged until all CI checks are green and a reviewer who did not write the code (a separate review agent) has read it;
+  - the "definition of done" and release checklist are followed step by step; every published package is built in CI.
+- Architectural decisions live in `docs/kararlar/`, protocol decisions in `docs/protocol-v0.1-notes.md`, and the threat model in `docs/tehdit-modeli.md`.
 - The repository is written in English: documents, decision records, issues, pull requests, commits and changelog entries ([decision 0019](docs/kararlar/0019-english-by-default.md)); the Turkish documents that remain stay binding until they are translated (#490). Text that users read stays in every supported language ([0008](docs/kararlar/0008-diller-ve-bolgeler.md)). Replies to the maintainers stay in their language (Turkish).
-- Tasarım kuralları: `docs/tasarim.md`. Bu kurallar bağlayıcıdır, özellikle şu ikisi:
-  - Arayüz her platformda sistem temasına yüzde yüz uyar. Linux'ta KDE, Hyprland ve Omarchy desteklenir. Her adımda üçü de kontrol edilir.
-  - Aktarım sırasında işaret, web sitesindeki animasyonun aynısını oynatır.
-- Gizli bilgiler (`key.properties`, imza anahtarı parolası) okunmaz ve depoya eklenmez.
-- Paketler yalnızca CI'da derlenir; CI çıktısı (ör. Play Console için `.aab`) yerelde `~/Projects/totaldrop/dist` altına indirilir.
-  Tek istisna Flathub: Flathub, Flatpak'i kendi altyapısında `packaging/flatpak` tarifinden ve etiketli kaynaktan derler ve kendi anahtarıyla imzalar; aynı tarif her PR'da bizim CI'ımızda da derlenir ([karar 0014](docs/kararlar/0014-steam-deck.md)).
-- Skill'ler depoda, `.claude/skills/<ad>/SKILL.md` altındadır; Claude Code onları klondan kendiliğinden tanır (#458). Skill'ler ajan yönergesidir ve İngilizce yazılır. Her işin başında, değişen klasörlerin alanına göre aşağıdaki skill'leri yükle (birden çok alan varsa hepsini; branch adı yalnızca ipucudur, klasörler belirler). `software-engineering-discipline` her zaman geçerlidir; tabloda karşılığı olmayan işlerde yalnızca o yüklenir:
+- Design rules: `docs/tasarim.md`. These rules are binding, especially these two:
+  - The interface matches the system theme 100 percent on every platform. On Linux, KDE, Hyprland, and Omarchy are supported. All three are checked at every step.
+  - During a transfer, the mark plays the exact same animation as on the website.
+- Secrets (`key.properties`, signing key passphrase) are never read and never added to the repository.
+- Packages are built only in CI; CI outputs (e.g. `.aab` for Play Console) are downloaded locally under `~/Projects/totaldrop/dist`.
+  The only exception is Flathub: Flathub builds the Flatpak on its own infrastructure from the `packaging/flatpak` recipe and the tagged source, and signs it with its own key; the same recipe is also built on every PR in our CI ([decision 0014](docs/kararlar/0014-steam-deck.md)).
+- Skills live in the repository under `.claude/skills/<name>/SKILL.md`; Claude Code discovers them automatically from the clone (#458). Skills are agent instructions and are written in English. At the start of every task, load the skills below matching the area of the folders being changed (if multiple areas apply, load all of them; the branch name is only a hint — the folders decide). `software-engineering-discipline` always applies; for tasks with no matching row in the table, load only that one:
 
-  | Alan | Klasör (branch ipucu) | Skill |
+  | Area | Folder (branch hint) | Skill |
   | --- | --- | --- |
-  | Android, ileride iOS (Flutter) | `app/` (`*android*`), `app/ios/` (`*ios*`) | `android-app-engineering`; iOS kodu için `ios-app-engineering` |
-  | Linux masaüstü (Qt 6, QML, CXX-Qt) | `linux/`, `packaging/` (`*linux*`, `*packaging*`) | `fullstack-engineering` (Qt/QML için ayrı skill yok; arayüz kuralları `docs/tasarim.md`) |
-  | Web sitesi | `site/` (`*site*`) | `web-design-pro`; `site/functions/` ve `site/public/_headers` için ayrıca `fullstack-engineering` ve `security-engineering-analyst` |
-  | Sunucular, Worker'lar, CI | `server/`, `.github/` | `fullstack-engineering`, `security-engineering-analyst` |
-  | Protokol, kriptografi, çekirdek | `crates/totaldrop-crypto`, `-proto`, `-core`, `fuzz/`, `docs/protocol-v0.1-notes.md` (`*core*`) | `applied-cryptography-review`, `security-engineering-analyst` |
-  | Komut satırı | `crates/totaldrop-cli` (`*cli*`) | `fullstack-engineering` |
-  | Bağımlılıklar ve tedarik zinciri | `Cargo.toml`, `Cargo.lock`, `deny.toml`, Dependabot PR'ları | `security-engineering-analyst` |
-  | Güvenlik ve gizlilik | `docs/tehdit-modeli.md`, `site/public/privacy.html`, `SECURITY.md` | `security-engineering-analyst` (açık raporları `SECURITY.md`'deki gizli kanaldan gelir, herkese açık issue'dan değil) |
-  | Diller ve çeviriler | `l10n/`, `crates/totaldrop-l10n` | kurallar `docs/kararlar/0008-diller-ve-bolgeler.md` ve `docs/ceviri.md` |
-  | macOS, Windows | ileride `macos/`, `windows/` | `macos-app-engineering`, `windows-app-engineering` |
-- Tabloda `security-engineering-analyst` istenen her işte (`site/functions/` ve `site/public/_headers` dahil) bu skill'e ek olarak `securitymaxxing` eklentisinin `/securitymaxxing:` komutları da kullanılır (`diff`, `deps`, `secrets`, `crypto` ve konuya göre diğerleri). Eklenti hesap düzeyinde kuruludur, depoya kopyalanmaz; kurulu olmayan oturumda bu adım atlanır ve PR'da belirtilir. Bütün dosyaları okunan sürüm v0.2.1'dir (#422: yalnızca Markdown, hook ya da MCP sunucusu yok); daha yeni bir sürüm, dosyaları okunup bu satır güncellenmeden kullanılmaz. Üç sınır:
-  1. Sızan bir anahtar ya da belirteç hiçbir zaman canlı bir çağrıyla doğrulanmaz (`redteam` ve eklentinin `PROMPTS.md`'si bunu önerir). Ajan gizli bilgiyi okumaz ve kullanmaz: `secrets` yalnızca `git ls-files` ile izlenen dosyaları ve git geçmişini tarar, gitignore'daki gizli dosyalar (`key.properties`, `*.jks` gibi) açılmaz. Bulunan bir gizli bilginin yalnızca yeri (`dosya:satır`, değerin hiçbir parçası değil) proje liderine ([GOVERNANCE.md](GOVERNANCE.md)) gizli kanaldan ([SECURITY.md](SECURITY.md)) bildirilir, herkese açık bir issue ya da PR'a yazılmaz; değeri proje lideri değiştirir ([docs/surec.md](docs/surec.md), "Gizli bilgiler").
-  2. `redteam` gerçek saldırı gönderir. Yerelde çalıştırılır: loopback'teki Rust sunucularına ya da `wrangler dev --local` ile açılan Worker'lara karşı (`.github/workflows/server.yml`'deki gibi; ayrı bir deneme ortamı yok). totaldrop.app'e ve canlı sunuculara karşı yalnızca proje liderinin açık onayıyla çalıştırılır; üçüncü taraf sistemlere karşı hiçbir zaman çalıştırılmaz.
-  3. `fix` kod yazar ama issue → branch → PR → bağımsız inceleme akışı aynen geçerlidir. `crypto` komutu `applied-cryptography-review`, Tamarin modeli ve insan kripto incelemesinin yerini tutmaz, onlara ek olarak kullanılır.
+  | Android, later iOS (Flutter) | `app/` (`*android*`), `app/ios/` (`*ios*`) | `android-app-engineering`; `ios-app-engineering` for iOS code |
+  | Linux desktop (Qt 6, QML, CXX-Qt) | `linux/`, `packaging/` (`*linux*`, `*packaging*`) | `fullstack-engineering` (no separate skill for Qt/QML; interface rules are in `docs/tasarim.md`) |
+  | Website | `site/` (`*site*`) | `web-design-pro`; for `site/functions/` and `site/public/_headers` also `fullstack-engineering` and `security-engineering-analyst` |
+  | Servers, Workers, CI | `server/`, `.github/` | `fullstack-engineering`, `security-engineering-analyst` |
+  | Protocol, cryptography, core | `crates/totaldrop-crypto`, `-proto`, `-core`, `fuzz/`, `docs/protocol-v0.1-notes.md` (`*core*`) | `applied-cryptography-review`, `security-engineering-analyst` |
+  | Command line | `crates/totaldrop-cli` (`*cli*`) | `fullstack-engineering` |
+  | Dependencies and supply chain | `Cargo.toml`, `Cargo.lock`, `deny.toml`, Dependabot PRs | `security-engineering-analyst` |
+  | Security and privacy | `docs/tehdit-modeli.md`, `site/public/privacy.html`, `SECURITY.md` | `security-engineering-analyst` (vulnerability reports arrive through the private channel in `SECURITY.md`, not a public issue) |
+  | Languages and translations | `l10n/`, `crates/totaldrop-l10n` | rules are in `docs/kararlar/0008-diller-ve-bolgeler.md` and `docs/ceviri.md` |
+  | macOS, Windows | later `macos/`, `windows/` | `macos-app-engineering`, `windows-app-engineering` |
+- For every task where the table asks for `security-engineering-analyst` (including `site/functions/` and `site/public/_headers`), in addition to that skill also use the `/securitymaxxing:` commands of the `securitymaxxing` plugin (`diff`, `deps`, `secrets`, `crypto`, and others as relevant). The plugin is installed at the account level and is not copied into the repository; in a session where it is not installed, skip this step and note it in the PR. The version whose files have all been read is v0.2.1 (#422: Markdown only, no hooks or MCP servers); do not use a newer version until its files have been read and this line updated. Three boundaries:
+  1. A leaked key or token is never verified with a live call (`redteam` and the plugin's `PROMPTS.md` recommend doing so). The agent never reads or uses secrets: `secrets` scans only files tracked by `git ls-files` and git history; gitignored secret files (such as `key.properties`, `*.jks`) are never opened. Only the location of a discovered secret (`file:line`, never any part of its value) is reported to the project lead ([GOVERNANCE.md](GOVERNANCE.md)) through the private channel ([SECURITY.md](SECURITY.md)), never written to a public issue or PR; the project lead rotates the value ([Secrets](docs/surec.md#gizli-bilgiler)).
+  2. `redteam` sends real attacks. Run it locally: against the Rust servers on loopback or against Workers started with `wrangler dev --local` (as in `.github/workflows/server.yml`; there is no separate staging environment). Run it against `totaldrop.app` and live servers only with explicit approval from the project lead; never run it against third-party systems.
+  3. `fix` writes code, but the issue → branch → PR → independent review flow still applies in full. The `crypto` command does not replace `applied-cryptography-review`, the Tamarin model, or human cryptographic review; it is used alongside them.
 
-## Komutlar
+## Commands
 
-Zorunlu denetim CI'dır; aşağıdakiler aynı denetimlerin yerel karşılığıdır (ayrıntı: `docs/gelistirme.md`, "Local checks").
+CI is the binding check; the commands below are the local counterparts of the same checks (details: `docs/gelistirme.md`, "Local checks").
 
-- Rust çekirdeği, CLI ve Rust sunucuları (`core.yml` ile aynı; `linux/` Qt 6 istediği için `linux.yml`'de, Android köprüsü `app/rust` `android.yml`'de derlenir, bu yüzden burada dışarıda). CI `RUSTFLAGS=-D warnings` ile derler; yerelde aynısını görmek için komutların başına `RUSTFLAGS="-D warnings"` ekle (ör. `RUSTFLAGS="-D warnings" cargo test …`):
+- Rust core, CLI, and Rust servers (same as `core.yml`; `linux/` is built in `linux.yml` because it needs Qt 6, and the Android bridge `app/rust` is built in `android.yml`, so both are excluded here). CI builds with `RUSTFLAGS=-D warnings`; to see the same locally, prefix the commands with `RUSTFLAGS="-D warnings"` (e.g. `RUSTFLAGS="-D warnings" cargo test …`):
   ```sh
   cargo fmt --check -p totaldrop-crypto -p totaldrop-proto -p totaldrop-core -p totaldrop-cli -p totaldrop-l10n -p totaldrop-rendezvous -p totaldrop-relay
   cargo clippy --workspace --exclude totaldrop-linux --exclude rust_lib_totaldrop --all-targets --locked -- -D warnings
   cargo test --workspace --exclude totaldrop-linux --exclude rust_lib_totaldrop --locked
-  cargo test -p totaldrop-proto <test_adı>            # tek test
-  cargo test -p totaldrop-cli --test end_to_end --locked   # CLI ↔ sunucu uçtan uca
+  cargo test -p totaldrop-proto <test_name>             # single test
+  cargo test -p totaldrop-cli --test end_to_end --locked   # CLI ↔ server end-to-end
   ```
-  `end_to_end` yerelde yalnızca Rust sunucularına karşı çalışır. Worker'lara karşı çalıştırmak için `wrangler dev` ile Worker'ları başlatıp `TOTALDROP_TEST_SERVER`, `TOTALDROP_TEST_SERVER_LIMITED` ve `TOTALDROP_TEST_RELAY` değişkenlerini ayarla (`.github/workflows/server.yml`, "End to end against both Workers").
-  CI'da `TOTALDROP_REQUIRE_IPV6=1` ile çalışır (çift yığın testleri IPv4'e düşmesin, #403). Kapsam eşiği (`core.yml`): `cargo llvm-cov --locked --summary-only --fail-under-lines 90` ve fmt satırındaki aynı yedi `-p`.
-- Worker'lar (`server/rendezvous-worker`, `server/relay-worker`, `server/mail-worker`, her birinde): `npm ci && npm run check && npm run --if-present test` (`relay-worker`'da `test` betiği yok).
-- Site: `node site/tools/check-i18n.mjs`, `node --test site/tools/test-*.mjs`; yayınlanan klasörü (`site/dist`, her dil için `/<dil>/` sayfaları, karar 0021) `node site/tools/build.mjs` yazar; üretilen dosyaları denetleyen araçlar (`privacy.mjs`, `team.mjs`, `favicons.mjs`, `brand-files.mjs`, `asset-versions.mjs`, `check-readmes.mjs`) `--write` ile yeniden yazar; CI yalnızca denetler (`.github/workflows/site.yml`).
-- Android (`app/`): `flutter pub get --enforce-lockfile`, `flutter gen-l10n`, `flutter analyze`, `flutter test`; köprü crate'i `cargo test -p rust_lib_totaldrop --locked`.
-- Linux QML bileşen testleri (Rust derlemesi istemez): `linux/tests/qml/run.sh`.
-- Tamarin modeli: `formal/check.sh`, `formal/mutants.py` (`formal/README.md`).
-- Depo denetimleri: `node tools/changelog.mjs check`, `tools/check-spdx.sh`, `tools/check-component-versions.sh`, `packaging/check-versions.sh`, `tools/check-advisory-ignores.sh`, `node tools/check-layers.mjs` (crate katmanları), `node tools/check-doc-refs.mjs` (`docs/ARCHITECTURE.md` satır referansları; kayan satır uyarır, `--fix` günceller, `--strict` kayanı da kırar).
-- Hepsi birden: `pre-commit run -c .pre-commit-config-extra.yaml --all-files` (olmayan araçları `SKIP=dart-format,flutter-analyze,worker-tsc` ile atla).
+  Locally, `end_to_end` runs only against the Rust servers. To run it against the Workers, start them with `wrangler dev` and set `TOTALDROP_TEST_SERVER`, `TOTALDROP_TEST_SERVER_LIMITED`, and `TOTALDROP_TEST_RELAY` (`.github/workflows/server.yml`, "End to end against both Workers").
+  In CI it runs with `TOTALDROP_REQUIRE_IPV6=1` (so dual-stack tests do not fall back to IPv4, #403). Coverage threshold (`core.yml`): `cargo llvm-cov --locked --summary-only --fail-under-lines 90` with the same seven `-p` flags as the `fmt` line.
+- Workers (`server/rendezvous-worker`, `server/relay-worker`, `server/mail-worker`, in each): `npm ci && npm run check && npm run --if-present test` (`relay-worker` has no `test` script).
+- Site: `node site/tools/check-i18n.mjs`, `node --test site/tools/test-*.mjs`; `node site/tools/build.mjs` writes the published folder (`site/dist`, `/<lang>/` pages for every language, decision 0021); the tools that check generated files (`privacy.mjs`, `team.mjs`, `favicons.mjs`, `brand-files.mjs`, `asset-versions.mjs`, `check-readmes.mjs`) rewrite them with `--write`; CI only checks (`.github/workflows/site.yml`).
+- Android (`app/`): `flutter pub get --enforce-lockfile`, `flutter gen-l10n`, `flutter analyze`, `flutter test`; bridge crate `cargo test -p rust_lib_totaldrop --locked`.
+- Linux QML component tests (no Rust build needed): `linux/tests/qml/run.sh`.
+- Tamarin model: `formal/check.sh`, `formal/mutants.py` (`formal/README.md`).
+- Repository checks: `node tools/changelog.mjs check`, `tools/check-spdx.sh`, `tools/check-component-versions.sh`, `packaging/check-versions.sh`, `tools/check-advisory-ignores.sh`, `node tools/check-layers.mjs` (crate layers), `node tools/check-doc-refs.mjs` (`docs/ARCHITECTURE.md` line references; warns on moved lines, `--fix` updates them, `--strict` also fails on moved lines).
+- All at once: `pre-commit run -c .pre-commit-config-extra.yaml --all-files` (skip unavailable tools with `SKIP=dart-format,flutter-analyze,worker-tsc`).
 
-## Her PR'da unutulanlar
+## Easy to forget in PRs
 
-- Changelog: her PR `changelog.d/<issue>-<kısa-ad>.<bölüm>.md` ekler; bölüm `added|changed|deprecated|removed|fixed|security|none`. Yayından önce herkese açık issue'su olmayan güvenlik düzeltmesi `ghsa-<id>-<kısa-ad>.security.md` adını alır. Girdi biçimi `tools/changelog.mjs` başındaki açıklamada. `CHANGELOG.md` elle değişmez, yalnızca sürümde `node tools/changelog.mjs release "<başlık>"`.
-- Her dosya SPDX başlığı taşır (`tools/check-spdx.sh`, `REUSE.toml`).
-- Kullanıcıya görünen her yeni metin 35 dilin hepsine girer, yalnızca TR/EN'e değil: uygulama ve Linux masaüstü metinleri `l10n/app/*.arb`, CLI `l10n/cli/*.arb`, site `site/public/i18n/*.json`, gizlilik `site/privacy/`, README çevirileri `docs/readme/` (`docs/ceviri.md`). İngilizce dosya şablondur; anahtar önce oraya açıklamasıyla eklenir. CI eksik çeviriyi yalnızca raporlar (İngilizce'ye düşer) ama proje kuralı çevirilerin aynı PR'da doldurulmasıdır. Dosya sayısı 35'ten fazladır, çünkü bölge varyantlarının temel dosyası da vardır (`app_pt.arb`, `app_pt_BR.arb`).
-- Her platformun kendi sürümü vardır (`docs/versioning.md`); bileşen sürümlerinin tutarlılığını `tools/check-component-versions.sh` denetler.
+- Changelog: every PR adds `changelog.d/<issue>-<short-name>.<section>.md`; section is `added|changed|deprecated|removed|fixed|security|none`. A security fix with no public issue before release is named `ghsa-<id>-<short-name>.security.md`. The entry format is documented at the top of `tools/changelog.mjs`. `CHANGELOG.md` is never edited by hand, only at release time with `node tools/changelog.mjs release "<heading>"`.
+- Every file carries an SPDX header (`tools/check-spdx.sh`, `REUSE.toml`).
+- Every new user-visible string goes into all 35 languages, not just TR/EN: app and Linux desktop strings in `l10n/app/*.arb`, CLI in `l10n/cli/*.arb`, site in `site/public/i18n/*.json`, privacy in `site/privacy/`, README translations in `docs/readme/` (`docs/ceviri.md`). The English file is the template; add the key there first with its description. CI only reports missing translations (falling back to English), but the project rule is to fill in the translations in the same PR. There are more than 35 files because regional variants also have a base file (`app_pt.arb`, `app_pt_BR.arb`).
+- Every platform has its own version (`docs/versioning.md`); `tools/check-component-versions.sh` checks that component versions stay consistent.
 
-## Mimari (büyük resim)
+## Architecture (big picture)
 
-Ayrıntı `docs/mimari.md`; dosya ve satır düzeyindeki karşılığı `docs/ARCHITECTURE.md`. Kısaca:
+Details are in `docs/mimari.md`; the file-and-line counterpart is `docs/ARCHITECTURE.md`. In brief:
 
-- Tek Cargo çalışma alanı (`Cargo.toml`): `crates/*`, iki Rust sunucusu, `app/rust` (Android köprüsü), `linux`. `fuzz/` ayrı çalışma alanıdır. Çalışma alanı lint'leri `unsafe_code = forbid`; `missing_docs` ve `unwrap/expect/panic/indexing_slicing/arithmetic_side_effects` uyarı (belgesiz bir `pub` öğe de CI'ı kırar); CI uyarıyı hata sayar (`RUSTFLAGS=-D warnings`, clippy `-D warnings`).
-- Çekirdek bütün platformlarda aynıdır ve kriptografi yalnızca orada yapılır: `totaldrop-crypto` (CPace, anahtar türetme, STREAM parça şifrelemesi), `totaldrop-proto` (aktarım kodu, sınırlar, yol güvenliği, CBOR kablo mesajları; dışarıdan gelen her veri burada ayrıştırılır, fuzz hedefleri `fuzz/`), `totaldrop-core` (istemci motoru: rendezvous, ham açık anahtarlı QUIC, Noise XXpsk3 + ML-KEM-768, gönder/al, aktarmaya geçiş), `totaldrop-l10n`.
-- Arayüzler çekirdeği çağırır, kriptografi yapmaz: Linux Qt 6/QML + CXX-Qt (`linux/`), Android Flutter + flutter_rust_bridge (`app/`, `app/rust`; `frb_generated.rs` üretilmiş dosyadır, elle düzenlenmez), CLI (`crates/totaldrop-cli`).
-- Her sunucunun iki uygulaması vardır ve ikisi aynı uçtan uca testten geçer: Rust (`server/totaldrop-rendezvous`, `server/totaldrop-relay`; kendi sunucusunu kuranlar ve testler için) ve Cloudflare Workers + Durable Objects (`server/*-worker`; totaldrop.app). Davranış değişikliği ikisine birden yapılır. Sunucular dosya içeriğini görmez, kayıt tutmaz. Projenin STUN sunucusu yok: varsayılan `stun.cloudflare.com`, ya da kendi kurulan aktarma sunucusunun keşif portu (`server/totaldrop-relay/src/lib.rs:8-10`, `docs/mimari.md`).
-- Site (`site/`) Cloudflare Pages'te, dışarıdan hiçbir şey yüklemez; tarayıcıdan gönderme yoktur.
-- CI: `ci.yml` değişen klasörlere bakıp platform iş akışlarını çağırır; sondaki `CI` işi `main` için tek zorunlu kontroldür. Sürümler etiketten `android-release.yml` / `linux-release.yml` ile derlenir, dağıtım `deploy.yml` ile.
+- Single Cargo workspace (`Cargo.toml`): `crates/*`, both Rust servers, `app/rust` (Android bridge), `linux`. `fuzz/` is a separate workspace. Workspace lints set `unsafe_code = forbid`; `missing_docs` and `unwrap/expect/panic/indexing_slicing/arithmetic_side_effects` warn (an undocumented `pub` item breaks CI too); CI treats warnings as errors (`RUSTFLAGS=-D warnings`, clippy `-D warnings`).
+- The core is shared across all platforms and all cryptography lives only there: `totaldrop-crypto` (CPace, key derivation, STREAM chunk encryption), `totaldrop-proto` (transfer code, limits, path safety, CBOR wire messages; all external input is parsed here, fuzz targets in `fuzz/`), `totaldrop-core` (client engine: rendezvous, QUIC with raw public keys, Noise XXpsk3 + ML-KEM-768, send/receive, fallback to relay), `totaldrop-l10n`.
+- Interfaces call the core and do no cryptography: Linux Qt 6/QML + CXX-Qt (`linux/`), Android Flutter + flutter_rust_bridge (`app/`, `app/rust`; `frb_generated.rs` is a generated file and is never edited by hand), CLI (`crates/totaldrop-cli`).
+- Each server has two implementations and both pass the same end-to-end test suite: Rust (`server/totaldrop-rendezvous`, `server/totaldrop-relay`; for self-hosting and tests) and Cloudflare Workers + Durable Objects (`server/*-worker`; `totaldrop.app`). Any behavioural change is made in both. Servers never see file contents and keep no logs. The project runs no STUN server: the default is `stun.cloudflare.com`, or the discovery port of a self-hosted relay server (`server/totaldrop-relay/src/lib.rs:8-10`, `docs/mimari.md`).
+- The site (`site/`) is hosted on Cloudflare Pages and loads nothing from third parties; there is no sending from the browser.
+- CI: `ci.yml` inspects changed folders and calls the relevant platform workflows; the final `CI` job is the single required check for `main`. Releases are built from tags by `android-release.yml` / `linux-release.yml`, and deployments by `deploy.yml`.
