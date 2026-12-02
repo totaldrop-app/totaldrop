@@ -25,7 +25,7 @@ export const VIEWPORT_WIDTH = 320;
 export const VIEWPORT_HEIGHT = 800;
 export const BATCH_SIZE = 5;
 const PAGE_TIMEOUT_MS = 20000;
-const CHROME_START_TIMEOUT_MS = 15000;
+export const CHROME_START_TIMEOUT_MS = 45000;
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -482,6 +482,16 @@ function unregisterActiveChrome(entry) {
   if (activeChromes.size === 0) uninstallSignalHandlers();
 }
 
+export function buildChromeEnv(baseEnv = process.env) {
+  const env = { ...baseEnv };
+  // Headless Chrome on Linux CI runners (notably ubuntu-26.04) can stall
+  // probing unavailable D-Bus / keyring services when bogus bus addresses are
+  // inherited from the runner environment (#710).
+  delete env.DBUS_SESSION_BUS_ADDRESS;
+  delete env.DBUS_SYSTEM_BUS_ADDRESS;
+  return env;
+}
+
 async function launchChrome(chromeBin) {
   const userDataDir = mkdtempSync(join(tmpdir(), "td-layout-320-"));
   const args = [
@@ -508,6 +518,8 @@ async function launchChrome(chromeBin) {
     "--mute-audio",
     "--no-first-run",
     "--no-default-browser-check",
+    "--password-store=basic",
+    "--use-mock-keychain",
     "--remote-debugging-port=0",
     `--user-data-dir=${userDataDir}`,
     "about:blank",
@@ -515,6 +527,7 @@ async function launchChrome(chromeBin) {
   const proc = spawn(chromeBin, args, {
     stdio: ["ignore", "pipe", "pipe"],
     detached: process.platform !== "win32",
+    env: buildChromeEnv(),
   });
   const activeEntry = { proc, userDataDir };
   registerActiveChrome(activeEntry);
