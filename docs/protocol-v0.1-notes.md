@@ -554,9 +554,16 @@ treated as final.
 
 - The rendezvous server has no per-client rate limiting yet. Adding it
   without logging addresses needs a design: short-lived in-memory counters.
-- One control message of up to 16 MiB can cost about 1 GiB of memory while
-  it is decoded. Only a peer that holds the code can send it. A streaming
-  manifest format for v0.1 would remove this.
+- Wire messages (including `offer` manifests up to 16 MiB and 100 000
+  entries) are now encoded and decoded directly with a zero-DOM streaming
+  CBOR cursor (`crates/totaldrop-proto/src/cbor.rs`, #47), without changing
+  the v0 wire format or building an intermediate `ciborium::Value` tree.
+  Memory use is linear in the manifest size and bounded (measured in
+  `crates/totaldrop-proto/tests/manifest_memory.rs` and fuzzed by
+  `fuzz/fuzz_targets/wire.rs`); only the framed ciphertext/plaintext buffer
+  (up to 16 MiB) and the final `Manifest` remain in memory. A multi-frame
+  streaming manifest for v0.1 can still remove even that 16 MiB buffer if
+  future transfer sizes exceed v0's limits.
 - Secrets inside third-party library types (snow's Noise handshake state) are
   wiped only as far as those libraries do it; `chacha20poly1305` and `ml-kem`
   enable their `zeroize` features (#678).

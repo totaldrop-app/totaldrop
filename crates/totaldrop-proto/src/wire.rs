@@ -8,13 +8,7 @@
 //! Each message type here has `encode` (always deterministic) and `decode`
 //! (strict about what it needs, lenient about what it does not know).
 
-use ciborium::Value;
-
-/// Most keys accepted in one map, known or unknown.
-const MAX_MAP_KEYS: usize = 64;
-
-/// Deepest nesting any v0 message needs (offer → entries → entry → path).
-const RECURSION_LIMIT: usize = 16;
+use crate::cbor::{Decoder, Encoder, MapIndex, RECURSION_LIMIT};
 
 /// Why a message could not be decoded.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,156 +41,6 @@ impl core::fmt::Display for WireError {
 }
 
 impl std::error::Error for WireError {}
-
-// ---------------------------------------------------------------------------
-// Generic helpers
-
-/// A field value being encoded.
-fn int(v: u64) -> Value {
-    Value::Integer(v.into())
-}
-
-fn bytes(v: &[u8]) -> Value {
-    Value::Bytes(v.to_vec())
-}
-
-fn text(v: &str) -> Value {
-    Value::Text(v.to_owned())
-}
-
-/// Encode a map in deterministic order. For unsigned integer keys below
-/// 2^64, ascending numeric order equals the bytewise order of their
-/// shortest encodings, which is what RFC 8949 section 4.2.1 requires.
-fn encode_map(mut fields: Vec<(u64, Value)>) -> Vec<u8> {
-    fields.sort_by_key(|(k, _)| *k);
-    let map = Value::Map(fields.into_iter().map(|(k, v)| (int(k), v)).collect());
-    let mut out = Vec::new();
-    // Writing to a Vec cannot fail.
-    let _ = ciborium::into_writer(&map, &mut out);
-    out
-}
-
-fn value_to_map(value: Value) -> Result<Fields, WireError> {
-    let Value::Map(entries) = value else {
-        return Err(WireError::Shape);
-    };
-    // No v0 map has more than a handful of fields; a huge map is an attack.
-    if entries.len() > MAX_MAP_KEYS {
-        return Err(WireError::Limit("map keys"));
-    }
-    let mut fields: Vec<(u64, Value)> = Vec::with_capacity(entries.len());
-    let mut seen = std::collections::HashSet::with_capacity(entries.len());
-    for (k, v) in entries {
-        let Value::Integer(i) = k else {
-            // Unknown, non-integer keys are ignored like any unknown key.
-            continue;
-        };
-        let Ok(key) = u64::try_from(i) else {
-            continue;
-        };
-        if !seen.insert(key) {
-            return Err(WireError::Shape);
-        }
-        fields.push((key, v));
-    }
-    Ok(Fields(fields))
-}
-
-fn decode_map(input: &[u8]) -> Result<Fields, WireError> {
-    let mut reader = input;
-    let value: Value = ciborium::de::from_reader_with_recursion_limit(&mut reader, RECURSION_LIMIT)
-        .map_err(|_| WireError::Cbor)?;
-    if !reader.is_empty() {
-        return Err(WireError::Cbor);
-    }
-    value_to_map(value)
-}
-
-/// The fields of one decoded map.
-struct Fields(Vec<(u64, Value)>);
-
-impl Fields {
-    fn get(&self, key: u64) -> Option<&Value> {
-        self.0.iter().find(|(k, _)| *k == key).map(|(_, v)| v)
-    }
-
-    fn take(&mut self, key: u64) -> Option<Value> {
-        let pos = self.0.iter().position(|(k, _)| *k == key)?;
-        Some(self.0.swap_remove(pos).1)
-    }
-
-    fn u64(&self, key: u64) -> Result<u64, WireError> {
-        match self.get(key) {
-            None => Err(WireError::Missing(key)),
-            Some(Value::Integer(i)) => u64::try_from(*i).map_err(|_| WireError::Field(key)),
-            Some(_) => Err(WireError::Field(key)),
-        }
-    }
-
-    fn opt_u64(&self, key: u64) -> Result<Option<u64>, WireError> {
-        match self.get(key) {
-            None => Ok(None),
-            Some(_) => self.u64(key).map(Some),
-        }
-    }
-
-    /// An optional boolean; absent reads as false.
-    fn opt_bool(&self, key: u64) -> Result<bool, WireError> {
-        match self.get(key) {
-            None => Ok(false),
-            Some(Value::Bool(b)) => Ok(*b),
-            Some(_) => Err(WireError::Field(key)),
-        }
-    }
-
-    fn text(&self, key: u64) -> Result<&str, WireError> {
-        match self.get(key) {
-            None => Err(WireError::Missing(key)),
-            Some(Value::Text(t)) => Ok(t),
-            Some(_) => Err(WireError::Field(key)),
-        }
-    }
-
-    fn opt_text(&self, key: u64) -> Result<Option<&str>, WireError> {
-        match self.get(key) {
-            None => Ok(None),
-            Some(_) => self.text(key).map(Some),
-        }
-    }
-
-    fn bytes(&self, key: u64) -> Result<&[u8], WireError> {
-        match self.get(key) {
-            None => Err(WireError::Missing(key)),
-            Some(Value::Bytes(b)) => Ok(b),
-            Some(_) => Err(WireError::Field(key)),
-        }
-    }
-
-    fn array<const N: usize>(&self, key: u64) -> Result<[u8; N], WireError> {
-        self.bytes(key)?
-            .try_into()
-            .map_err(|_| WireError::Field(key))
-    }
-
-    fn list(&mut self, key: u64) -> Result<Vec<Value>, WireError> {
-        match self.take(key) {
-            None => Err(WireError::Missing(key)),
-            Some(Value::Array(a)) => Ok(a),
-            Some(_) => Err(WireError::Field(key)),
-        }
-    }
-
-    fn kind(&self) -> Result<&str, WireError> {
-        self.text(0)
-    }
-}
-
-fn value_u64(v: &Value, key: u64) -> Result<u64, WireError> {
-    match v {
-        Value::Integer(i) => u64::try_from(*i).map_err(|_| WireError::Field(key)),
-        _ => Err(WireError::Field(key)),
-    }
-}
 
 // ---------------------------------------------------------------------------
 // Rendezvous (spec section 5)
@@ -267,27 +111,54 @@ impl ClientMessage {
     /// Deterministic CBOR encoding.
     pub fn encode(&self) -> Vec<u8> {
         match self {
-            ClientMessage::Allocate => encode_map(vec![(0, text("allocate"))]),
+            ClientMessage::Allocate => {
+                let mut enc = Encoder::with_capacity(16);
+                enc.write_map_len(1);
+                enc.write_uint(0);
+                enc.write_text("allocate");
+                enc.into_vec()
+            }
             ClientMessage::Claim { nameplate, token } => {
-                let mut fields = vec![(0, text("claim")), (1, int(u64::from(*nameplate)))];
+                let mut enc = Encoder::with_capacity(40);
+                enc.write_map_len(if token.is_some() { 3 } else { 2 });
+                enc.write_uint(0);
+                enc.write_text("claim");
+                enc.write_uint(1);
+                enc.write_uint(u64::from(*nameplate));
                 if let Some(t) = token {
-                    fields.push((2, bytes(t)));
+                    enc.write_uint(2);
+                    enc.write_bytes(t);
                 }
-                encode_map(fields)
+                enc.into_vec()
             }
             ClientMessage::Add { phase, body } => {
-                encode_map(vec![(0, text("add")), (1, text(phase)), (2, bytes(body))])
+                let cap = phase.len().saturating_add(body.len()).saturating_add(24);
+                let mut enc = Encoder::with_capacity(cap);
+                enc.write_map_len(3);
+                enc.write_uint(0);
+                enc.write_text("add");
+                enc.write_uint(1);
+                enc.write_text(phase);
+                enc.write_uint(2);
+                enc.write_bytes(body);
+                enc.into_vec()
             }
             ClientMessage::Close { mood } => {
-                encode_map(vec![(0, text("close")), (1, text(mood.as_str()))])
+                let mut enc = Encoder::with_capacity(24);
+                enc.write_map_len(2);
+                enc.write_uint(0);
+                enc.write_text("close");
+                enc.write_uint(1);
+                enc.write_text(mood.as_str());
+                enc.into_vec()
             }
         }
     }
 
     /// Strict decoding.
     pub fn decode(input: &[u8]) -> Result<Self, WireError> {
-        let f = decode_map(input)?;
-        match f.kind()? {
+        let f = MapIndex::decode_top(input)?;
+        match f.kind()?.as_ref() {
             "allocate" => Ok(ClientMessage::Allocate),
             "claim" => Ok(ClientMessage::Claim {
                 nameplate: u32::try_from(f.u64(1)?).map_err(|_| WireError::Field(1))?,
@@ -306,12 +177,12 @@ impl ClientMessage {
                     return Err(WireError::Limit("mailbox body"));
                 }
                 Ok(ClientMessage::Add {
-                    phase: phase.to_owned(),
-                    body: body.to_vec(),
+                    phase: phase.into_owned(),
+                    body: body.into_owned(),
                 })
             }
             "close" => Ok(ClientMessage::Close {
-                mood: Mood::parse(f.text(1)?, 1)?,
+                mood: Mood::parse(&f.text(1)?, 1)?,
             }),
             other => Err(WireError::UnknownType(other.to_owned())),
         }
@@ -356,32 +227,63 @@ impl ServerMessage {
     /// Deterministic CBOR encoding.
     pub fn encode(&self) -> Vec<u8> {
         match self {
-            ServerMessage::Allocated { nameplate, token } => encode_map(vec![
-                (0, text("allocated")),
-                (1, int(u64::from(*nameplate))),
-                (2, bytes(token)),
-            ]),
-            ServerMessage::Claimed { mailbox } => {
-                encode_map(vec![(0, text("claimed")), (1, bytes(mailbox))])
+            ServerMessage::Allocated { nameplate, token } => {
+                let mut enc = Encoder::with_capacity(48);
+                enc.write_map_len(3);
+                enc.write_uint(0);
+                enc.write_text("allocated");
+                enc.write_uint(1);
+                enc.write_uint(u64::from(*nameplate));
+                enc.write_uint(2);
+                enc.write_bytes(token);
+                enc.into_vec()
             }
-            ServerMessage::Message { phase, body } => encode_map(vec![
-                (0, text("message")),
-                (1, text(phase)),
-                (2, bytes(body)),
-            ]),
+            ServerMessage::Claimed { mailbox } => {
+                let mut enc = Encoder::with_capacity(32);
+                enc.write_map_len(2);
+                enc.write_uint(0);
+                enc.write_text("claimed");
+                enc.write_uint(1);
+                enc.write_bytes(mailbox);
+                enc.into_vec()
+            }
+            ServerMessage::Message { phase, body } => {
+                let cap = phase.len().saturating_add(body.len()).saturating_add(24);
+                let mut enc = Encoder::with_capacity(cap);
+                enc.write_map_len(3);
+                enc.write_uint(0);
+                enc.write_text("message");
+                enc.write_uint(1);
+                enc.write_text(phase);
+                enc.write_uint(2);
+                enc.write_bytes(body);
+                enc.into_vec()
+            }
             ServerMessage::PeerClosed { mood } => {
-                encode_map(vec![(0, text("peer_closed")), (1, text(mood.as_str()))])
+                let mut enc = Encoder::with_capacity(32);
+                enc.write_map_len(2);
+                enc.write_uint(0);
+                enc.write_text("peer_closed");
+                enc.write_uint(1);
+                enc.write_text(mood.as_str());
+                enc.into_vec()
             }
             ServerMessage::Error { reason } => {
-                encode_map(vec![(0, text("error")), (1, text(reason))])
+                let mut enc = Encoder::with_capacity(reason.len().saturating_add(20));
+                enc.write_map_len(2);
+                enc.write_uint(0);
+                enc.write_text("error");
+                enc.write_uint(1);
+                enc.write_text(reason);
+                enc.into_vec()
             }
         }
     }
 
     /// Strict decoding.
     pub fn decode(input: &[u8]) -> Result<Self, WireError> {
-        let f = decode_map(input)?;
-        match f.kind()? {
+        let f = MapIndex::decode_top(input)?;
+        match f.kind()?.as_ref() {
             "allocated" => Ok(ServerMessage::Allocated {
                 nameplate: u32::try_from(f.u64(1)?).map_err(|_| WireError::Field(1))?,
                 token: f.array(2)?,
@@ -395,12 +297,12 @@ impl ServerMessage {
                     return Err(WireError::Limit("mailbox body"));
                 }
                 Ok(ServerMessage::Message {
-                    phase: f.text(1)?.to_owned(),
-                    body: body.to_vec(),
+                    phase: f.text(1)?.into_owned(),
+                    body: body.into_owned(),
                 })
             }
             "peer_closed" => Ok(ServerMessage::PeerClosed {
-                mood: Mood::parse(f.text(1)?, 1)?,
+                mood: Mood::parse(&f.text(1)?, 1)?,
             }),
             "error" => Ok(ServerMessage::Error {
                 reason: f.text(1)?.chars().take(200).collect(),
@@ -435,33 +337,42 @@ pub struct Certificate {
 }
 
 impl Certificate {
-    fn body_fields(&self) -> Vec<(u64, Value)> {
-        vec![
-            (1, int(self.version)),
-            (2, bytes(&self.signing_key)),
-            (3, bytes(&self.static_key)),
-            (4, bytes(&self.kem_key)),
-            (5, int(self.created)),
-        ]
+    fn encode_body_fields(&self, enc: &mut Encoder) {
+        enc.write_uint(1);
+        enc.write_uint(self.version);
+        enc.write_uint(2);
+        enc.write_bytes(&self.signing_key);
+        enc.write_uint(3);
+        enc.write_bytes(&self.static_key);
+        enc.write_uint(4);
+        enc.write_bytes(&self.kem_key);
+        enc.write_uint(5);
+        enc.write_uint(self.created);
     }
 
     /// The bytes the signature covers: the deterministic encoding of
     /// fields 1–5. Recomputed from the parsed fields, never taken from the
     /// wire, so a different encoding of the same values cannot slip through.
     pub fn signed_bytes(&self) -> Vec<u8> {
-        encode_map(self.body_fields())
+        let mut enc = Encoder::with_capacity(self.kem_key.len().saturating_add(100));
+        enc.write_map_len(5);
+        self.encode_body_fields(&mut enc);
+        enc.into_vec()
     }
 
     /// Deterministic CBOR encoding of all six fields.
     pub fn encode(&self) -> Vec<u8> {
-        let mut fields = self.body_fields();
-        fields.push((6, bytes(&self.signature)));
-        encode_map(fields)
+        let mut enc = Encoder::with_capacity(self.kem_key.len().saturating_add(170));
+        enc.write_map_len(6);
+        self.encode_body_fields(&mut enc);
+        enc.write_uint(6);
+        enc.write_bytes(&self.signature);
+        enc.into_vec()
     }
 
     /// Strict decoding. Does not check the signature.
     pub fn decode(input: &[u8]) -> Result<Self, WireError> {
-        let f = decode_map(input)?;
+        let f = MapIndex::decode_top(input)?;
         let version = f.u64(1)?;
         if version != 0 {
             return Err(WireError::Field(1));
@@ -474,7 +385,7 @@ impl Certificate {
             version,
             signing_key: f.array(2)?,
             static_key: f.array(3)?,
-            kem_key: kem_key.to_vec(),
+            kem_key: kem_key.into_owned(),
             created: f.u64(5)?,
             signature: f.array(6)?,
         })
@@ -488,33 +399,46 @@ impl Certificate {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Address(pub std::net::SocketAddr);
 
-fn encode_addr(a: &Address) -> Value {
-    let ip = match a.0.ip() {
-        std::net::IpAddr::V4(v4) => v4.octets().to_vec(),
-        std::net::IpAddr::V6(v6) => v6.octets().to_vec(),
-    };
-    Value::Array(vec![Value::Bytes(ip), int(u64::from(a.0.port()))])
+fn encode_addr(enc: &mut Encoder, a: &Address) {
+    enc.write_array_len(2);
+    match a.0.ip() {
+        std::net::IpAddr::V4(v4) => enc.write_bytes(&v4.octets()),
+        std::net::IpAddr::V6(v6) => enc.write_bytes(&v6.octets()),
+    }
+    enc.write_uint(u64::from(a.0.port()));
 }
 
-fn decode_addr(v: &Value, key: u64) -> Result<Address, WireError> {
-    let Value::Array(parts) = v else {
+fn decode_addr(dec: &mut Decoder<'_>, key: u64) -> Result<Address, WireError> {
+    let header = dec.read_array_header(key)?;
+    match header {
+        Some(2) => {}
+        Some(_) => return Err(WireError::Field(key)),
+        None => {
+            if dec.consume_break()? {
+                return Err(WireError::Field(key));
+            }
+        }
+    }
+    let ip_bytes = dec.read_bytes(key)?;
+    if header.is_none() && dec.consume_break()? {
         return Err(WireError::Field(key));
-    };
-    let [Value::Bytes(ip), port] = parts.as_slice() else {
+    }
+    let port_u64 = dec.read_u64(key)?;
+    if header.is_none() && !dec.consume_break()? {
         return Err(WireError::Field(key));
-    };
-    let port = u16::try_from(value_u64(port, key)?).map_err(|_| WireError::Field(key))?;
-    let ip = match ip.len() {
+    }
+    let port = u16::try_from(port_u64).map_err(|_| WireError::Field(key))?;
+    let ip = match ip_bytes.len() {
         4 => {
-            let o: [u8; 4] = ip
-                .as_slice()
+            let o: [u8; 4] = ip_bytes
+                .as_ref()
                 .try_into()
                 .map_err(|_| WireError::Field(key))?;
             std::net::IpAddr::from(o)
         }
         16 => {
-            let o: [u8; 16] = ip
-                .as_slice()
+            let o: [u8; 16] = ip_bytes
+                .as_ref()
                 .try_into()
                 .map_err(|_| WireError::Field(key))?;
             std::net::IpAddr::from(o)
@@ -546,53 +470,94 @@ pub struct Hints {
 impl Hints {
     /// Deterministic CBOR encoding.
     pub fn encode(&self) -> Vec<u8> {
-        let mut fields = vec![
-            (
-                1,
-                Value::Array(self.versions.iter().map(|v| int(*v)).collect()),
-            ),
-            (2, bytes(&self.endpoint_key)),
-            (
-                3,
-                Value::Array(self.public.iter().map(encode_addr).collect()),
-            ),
-            (
-                4,
-                Value::Array(self.local.iter().map(encode_addr).collect()),
-            ),
-        ];
-        if let Some(r) = &self.relay {
-            fields.push((5, text(r)));
+        let mut enc = Encoder::with_capacity(128);
+        enc.write_map_len(if self.relay.is_some() { 5 } else { 4 });
+        enc.write_uint(1);
+        enc.write_array_len(self.versions.len());
+        for v in &self.versions {
+            enc.write_uint(*v);
         }
-        encode_map(fields)
+        enc.write_uint(2);
+        enc.write_bytes(&self.endpoint_key);
+        enc.write_uint(3);
+        enc.write_array_len(self.public.len());
+        for a in &self.public {
+            encode_addr(&mut enc, a);
+        }
+        enc.write_uint(4);
+        enc.write_array_len(self.local.len());
+        for a in &self.local {
+            encode_addr(&mut enc, a);
+        }
+        if let Some(r) = &self.relay {
+            enc.write_uint(5);
+            enc.write_text(r);
+        }
+        enc.into_vec()
     }
 
     /// Strict decoding.
     pub fn decode(input: &[u8]) -> Result<Self, WireError> {
-        let mut f = decode_map(input)?;
-        let versions = f
-            .list(1)?
-            .iter()
-            .map(|v| value_u64(v, 1))
-            .collect::<Result<Vec<_>, _>>()?;
-        if versions.is_empty() || versions.len() > 16 {
-            return Err(WireError::Field(1));
-        }
-        let mut addrs = |key: u64| -> Result<Vec<Address>, WireError> {
-            let list = f.list(key)?;
-            if list.len() > MAX_HINT_ADDRESSES {
-                return Err(WireError::Limit("hint addresses"));
+        let f = MapIndex::decode_top(input)?;
+        let mut v_dec = Decoder::new(f.require(1)?);
+        let versions = match v_dec.read_array_header(1)? {
+            Some(len) => {
+                if len == 0 || len > 16 {
+                    return Err(WireError::Field(1));
+                }
+                let mut out = Vec::with_capacity(len);
+                for _ in 0..len {
+                    out.push(v_dec.read_u64(1)?);
+                }
+                out
             }
-            list.iter().map(|v| decode_addr(v, key)).collect()
+            None => {
+                let mut out = Vec::new();
+                while !v_dec.consume_break()? {
+                    if out.len() >= 16 {
+                        return Err(WireError::Field(1));
+                    }
+                    out.push(v_dec.read_u64(1)?);
+                }
+                if out.is_empty() {
+                    return Err(WireError::Field(1));
+                }
+                out
+            }
         };
-        let public = addrs(3)?;
-        let local = addrs(4)?;
+        let decode_addrs = |key: u64| -> Result<Vec<Address>, WireError> {
+            let mut dec = Decoder::new(f.require(key)?);
+            match dec.read_array_header(key)? {
+                Some(len) => {
+                    if len > MAX_HINT_ADDRESSES {
+                        return Err(WireError::Limit("hint addresses"));
+                    }
+                    let mut out = Vec::with_capacity(len);
+                    for _ in 0..len {
+                        out.push(decode_addr(&mut dec, key)?);
+                    }
+                    Ok(out)
+                }
+                None => {
+                    let mut out = Vec::new();
+                    while !dec.consume_break()? {
+                        if out.len() >= MAX_HINT_ADDRESSES {
+                            return Err(WireError::Limit("hint addresses"));
+                        }
+                        out.push(decode_addr(&mut dec, key)?);
+                    }
+                    Ok(out)
+                }
+            }
+        };
+        let public = decode_addrs(3)?;
+        let local = decode_addrs(4)?;
         Ok(Hints {
             versions,
             endpoint_key: f.array(2)?,
             public,
             local,
-            relay: f.opt_text(5)?.map(str::to_owned),
+            relay: f.opt_text(5)?.map(std::borrow::Cow::into_owned),
         })
     }
 }
@@ -625,42 +590,59 @@ pub struct Entry {
 }
 
 impl Entry {
-    fn to_value(&self) -> Value {
-        let mut fields = vec![
-            (1, Value::Array(self.path.iter().map(|s| text(s)).collect())),
-            (
-                2,
-                text(match self.kind {
-                    EntryKind::File => "file",
-                    EntryKind::Dir => "dir",
-                }),
-            ),
-            (3, int(self.size)),
-        ];
+    fn encode_into(&self, enc: &mut Encoder) {
+        let len = 3usize
+            .saturating_add(usize::from(self.hash.is_some()))
+            .saturating_add(usize::from(self.mtime.is_some()));
+        enc.write_map_len(len);
+        enc.write_uint(1);
+        enc.write_array_len(self.path.len());
+        for seg in &self.path {
+            enc.write_text(seg);
+        }
+        enc.write_uint(2);
+        enc.write_text(match self.kind {
+            EntryKind::File => "file",
+            EntryKind::Dir => "dir",
+        });
+        enc.write_uint(3);
+        enc.write_uint(self.size);
         if let Some(h) = &self.hash {
-            fields.push((4, bytes(h)));
+            enc.write_uint(4);
+            enc.write_bytes(h);
         }
         if let Some(m) = self.mtime {
-            fields.push((5, int(m)));
+            enc.write_uint(5);
+            enc.write_uint(m);
         }
-        fields.sort_by_key(|(k, _)| *k);
-        Value::Map(fields.into_iter().map(|(k, v)| (int(k), v)).collect())
     }
 
-    fn from_value(v: Value) -> Result<Self, WireError> {
-        let mut f = value_to_map(v)?;
-        let path = f
-            .list(1)?
-            .into_iter()
-            .map(|s| match s {
-                Value::Text(t) => Ok(t),
-                _ => Err(WireError::Field(1)),
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        if path.len() > crate::limits::MAX_PATH_DEPTH {
-            return Err(WireError::Limit("path depth"));
-        }
-        let kind = match f.text(2)? {
+    fn decode_from(dec: &mut Decoder<'_>, depth: usize) -> Result<Self, WireError> {
+        let f = MapIndex::decode_from(dec, depth)?;
+        let mut p_dec = Decoder::new(f.require(1)?);
+        let path = match p_dec.read_array_header(1)? {
+            Some(len) => {
+                if len > crate::limits::MAX_PATH_DEPTH {
+                    return Err(WireError::Limit("path depth"));
+                }
+                let mut out = Vec::with_capacity(len);
+                for _ in 0..len {
+                    out.push(p_dec.read_text(1)?.into_owned());
+                }
+                out
+            }
+            None => {
+                let mut out = Vec::new();
+                while !p_dec.consume_break()? {
+                    if out.len() >= crate::limits::MAX_PATH_DEPTH {
+                        return Err(WireError::Limit("path depth"));
+                    }
+                    out.push(p_dec.read_text(1)?.into_owned());
+                }
+                out
+            }
+        };
+        let kind = match f.text(2)?.as_ref() {
             "file" => EntryKind::File,
             "dir" => EntryKind::Dir,
             _ => return Err(WireError::Field(2)),
@@ -736,22 +718,59 @@ pub struct Manifest {
 }
 
 impl Manifest {
-    fn fields(&self) -> Vec<(u64, Value)> {
-        vec![
-            (1, bytes(&self.transfer_id)),
-            (
-                2,
-                Value::Array(self.entries.iter().map(Entry::to_value).collect()),
-            ),
-            (3, int(self.total_size)),
-            (4, int(self.chunk_size)),
-        ]
+    fn encode_body_into(&self, enc: &mut Encoder) {
+        enc.write_uint(1);
+        enc.write_bytes(&self.transfer_id);
+        enc.write_uint(2);
+        enc.write_array_len(self.entries.len());
+        for entry in &self.entries {
+            entry.encode_into(enc);
+        }
+        enc.write_uint(3);
+        enc.write_uint(self.total_size);
+        enc.write_uint(4);
+        enc.write_uint(self.chunk_size);
+    }
+
+    /// Estimate the encoded byte size to avoid repeated `Vec` reallocations.
+    fn estimated_bytes(&self) -> usize {
+        let per_entry = 80usize;
+        self.entries
+            .len()
+            .saturating_mul(per_entry)
+            .saturating_add(160)
+            .min(crate::limits::MAX_MANIFEST_BYTES)
     }
 
     /// Deterministic encoding of fields 1–4: what the sender signs.
     pub fn signed_bytes(&self) -> Vec<u8> {
-        encode_map(self.fields())
+        let mut enc = Encoder::with_capacity(self.estimated_bytes());
+        enc.write_map_len(4);
+        self.encode_body_into(&mut enc);
+        enc.into_vec()
     }
+}
+
+fn decode_wanted_pair(dec: &mut Decoder<'_>) -> Result<(u64, Vec<u8>), WireError> {
+    let header = dec.read_array_header(2)?;
+    match header {
+        Some(2) => {}
+        Some(_) => return Err(WireError::Field(2)),
+        None => {
+            if dec.consume_break()? {
+                return Err(WireError::Field(2));
+            }
+        }
+    }
+    let idx = dec.read_u64(2)?;
+    if header.is_none() && dec.consume_break()? {
+        return Err(WireError::Field(2));
+    }
+    let bm = dec.read_bytes(2)?.into_owned();
+    if header.is_none() && !dec.consume_break()? {
+        return Err(WireError::Field(2));
+    }
+    Ok((idx, bm))
 }
 
 /// A message on the control stream (spec section 8), plus the key
@@ -825,7 +844,13 @@ impl Control {
     /// Deterministic CBOR encoding.
     pub fn encode(&self) -> Vec<u8> {
         match self {
-            Control::Confirm => encode_map(vec![(0, text("confirm"))]),
+            Control::Confirm => {
+                let mut enc = Encoder::with_capacity(12);
+                enc.write_map_len(1);
+                enc.write_uint(0);
+                enc.write_text("confirm");
+                enc.into_vec()
+            }
             Control::Offer {
                 manifest,
                 content_key,
@@ -833,96 +858,155 @@ impl Control {
                 progress,
                 text: is_text,
             } => {
-                let mut fields = manifest.fields();
-                fields.push((0, text("offer")));
-                fields.push((5, bytes(content_key)));
-                fields.push((6, bytes(signature)));
+                let fields = 7usize
+                    .saturating_add(usize::from(*progress))
+                    .saturating_add(usize::from(*is_text));
+                let mut enc =
+                    Encoder::with_capacity(manifest.estimated_bytes().saturating_add(120));
+                enc.write_map_len(fields);
+                enc.write_uint(0);
+                enc.write_text("offer");
+                manifest.encode_body_into(&mut enc);
+                enc.write_uint(5);
+                enc.write_bytes(content_key);
+                enc.write_uint(6);
+                enc.write_bytes(signature);
                 if *progress {
-                    fields.push((7, Value::Bool(true)));
+                    enc.write_uint(7);
+                    enc.write_bool(true);
                 }
                 if *is_text {
-                    fields.push((8, Value::Bool(true)));
+                    enc.write_uint(8);
+                    enc.write_bool(true);
                 }
-                encode_map(fields)
+                enc.into_vec()
             }
             Control::Accept {
                 transfer_id,
                 wanted,
                 progress,
             } => {
-                let mut fields = vec![
-                    (0, text("accept")),
-                    (1, bytes(transfer_id)),
-                    (
-                        2,
-                        Value::Array(
-                            wanted
-                                .iter()
-                                .map(|(i, bm)| Value::Array(vec![int(*i), bytes(bm)]))
-                                .collect(),
-                        ),
-                    ),
-                ];
-                if *progress {
-                    fields.push((3, Value::Bool(true)));
+                let cap = wanted
+                    .len()
+                    .saturating_mul(8)
+                    .saturating_add(40)
+                    .min(crate::limits::MAX_MANIFEST_BYTES);
+                let mut enc = Encoder::with_capacity(cap);
+                enc.write_map_len(if *progress { 4 } else { 3 });
+                enc.write_uint(0);
+                enc.write_text("accept");
+                enc.write_uint(1);
+                enc.write_bytes(transfer_id);
+                enc.write_uint(2);
+                enc.write_array_len(wanted.len());
+                for (i, bm) in wanted {
+                    enc.write_array_len(2);
+                    enc.write_uint(*i);
+                    enc.write_bytes(bm);
                 }
-                encode_map(fields)
+                if *progress {
+                    enc.write_uint(3);
+                    enc.write_bool(true);
+                }
+                enc.into_vec()
             }
             Control::Reject {
                 transfer_id,
                 reason,
-            } => encode_map(vec![
-                (0, text("reject")),
-                (1, bytes(transfer_id)),
-                (2, text(reason.as_str())),
-            ]),
+            } => {
+                let mut enc = Encoder::with_capacity(48);
+                enc.write_map_len(3);
+                enc.write_uint(0);
+                enc.write_text("reject");
+                enc.write_uint(1);
+                enc.write_bytes(transfer_id);
+                enc.write_uint(2);
+                enc.write_text(reason.as_str());
+                enc.into_vec()
+            }
             Control::EntryDone {
                 transfer_id,
                 index,
                 ok,
-            } => encode_map(vec![
-                (0, text("entry_done")),
-                (1, bytes(transfer_id)),
-                (2, int(*index)),
-                (3, text(if *ok { "ok" } else { "hash_mismatch" })),
-            ]),
+            } => {
+                let mut enc = Encoder::with_capacity(56);
+                enc.write_map_len(4);
+                enc.write_uint(0);
+                enc.write_text("entry_done");
+                enc.write_uint(1);
+                enc.write_bytes(transfer_id);
+                enc.write_uint(2);
+                enc.write_uint(*index);
+                enc.write_uint(3);
+                enc.write_text(if *ok { "ok" } else { "hash_mismatch" });
+                enc.into_vec()
+            }
             Control::Received {
                 transfer_id,
                 bytes: n,
-            } => encode_map(vec![
-                (0, text("received")),
-                (1, bytes(transfer_id)),
-                (2, int(*n)),
-            ]),
+            } => {
+                let mut enc = Encoder::with_capacity(48);
+                enc.write_map_len(3);
+                enc.write_uint(0);
+                enc.write_text("received");
+                enc.write_uint(1);
+                enc.write_bytes(transfer_id);
+                enc.write_uint(2);
+                enc.write_uint(*n);
+                enc.into_vec()
+            }
             Control::Cancel {
                 transfer_id,
                 reason,
-            } => encode_map(vec![
-                (0, text("cancel")),
-                (1, bytes(transfer_id)),
-                (2, text(reason)),
-            ]),
+            } => {
+                let mut enc = Encoder::with_capacity(reason.len().saturating_add(40));
+                enc.write_map_len(3);
+                enc.write_uint(0);
+                enc.write_text("cancel");
+                enc.write_uint(1);
+                enc.write_bytes(transfer_id);
+                enc.write_uint(2);
+                enc.write_text(reason);
+                enc.into_vec()
+            }
         }
     }
 
-    /// Strict decoding, enforcing the limits of spec section 11.
+    /// Strict decoding, enforcing the limits of spec section 11 without
+    /// allocating an intermediate CBOR value tree.
     pub fn decode(input: &[u8]) -> Result<Self, WireError> {
         if input.len() > crate::limits::MAX_MANIFEST_BYTES {
             return Err(WireError::Limit("manifest size"));
         }
-        let mut f = decode_map(input)?;
-        let kind = f.kind()?.to_owned();
-        match kind.as_str() {
+        let f = MapIndex::decode_top(input)?;
+        let kind = f.kind()?;
+        match kind.as_ref() {
             "confirm" => Ok(Control::Confirm),
             "offer" => {
-                let list = f.list(2)?;
-                if list.len() > crate::limits::MAX_ENTRIES {
-                    return Err(WireError::Limit("entries per transfer"));
-                }
-                let entries = list
-                    .into_iter()
-                    .map(Entry::from_value)
-                    .collect::<Result<Vec<_>, _>>()?;
+                let mut e_dec = Decoder::new(f.require(2)?);
+                let entry_depth = RECURSION_LIMIT.saturating_sub(2);
+                let entries = match e_dec.read_array_header(2)? {
+                    Some(len) => {
+                        if len > crate::limits::MAX_ENTRIES {
+                            return Err(WireError::Limit("entries per transfer"));
+                        }
+                        let mut out = Vec::with_capacity(len.min(4096));
+                        for _ in 0..len {
+                            out.push(Entry::decode_from(&mut e_dec, entry_depth)?);
+                        }
+                        out
+                    }
+                    None => {
+                        let mut out = Vec::new();
+                        while !e_dec.consume_break()? {
+                            if out.len() >= crate::limits::MAX_ENTRIES {
+                                return Err(WireError::Limit("entries per transfer"));
+                            }
+                            out.push(Entry::decode_from(&mut e_dec, entry_depth)?);
+                        }
+                        out
+                    }
+                };
                 let chunk_size = f.u64(4)?;
                 if chunk_size != crate::limits::CHUNK_SIZE {
                     return Err(WireError::Field(4));
@@ -949,20 +1033,29 @@ impl Control {
                 })
             }
             "accept" => {
-                let list = f.list(2)?;
-                if list.len() > crate::limits::MAX_ENTRIES {
-                    return Err(WireError::Limit("entries per transfer"));
-                }
-                let wanted = list
-                    .into_iter()
-                    .map(|v| match v {
-                        Value::Array(pair) => match pair.as_slice() {
-                            [i, Value::Bytes(bm)] => Ok((value_u64(i, 2)?, bm.clone())),
-                            _ => Err(WireError::Field(2)),
-                        },
-                        _ => Err(WireError::Field(2)),
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
+                let mut w_dec = Decoder::new(f.require(2)?);
+                let wanted = match w_dec.read_array_header(2)? {
+                    Some(len) => {
+                        if len > crate::limits::MAX_ENTRIES {
+                            return Err(WireError::Limit("entries per transfer"));
+                        }
+                        let mut out = Vec::with_capacity(len.min(4096));
+                        for _ in 0..len {
+                            out.push(decode_wanted_pair(&mut w_dec)?);
+                        }
+                        out
+                    }
+                    None => {
+                        let mut out = Vec::new();
+                        while !w_dec.consume_break()? {
+                            if out.len() >= crate::limits::MAX_ENTRIES {
+                                return Err(WireError::Limit("entries per transfer"));
+                            }
+                            out.push(decode_wanted_pair(&mut w_dec)?);
+                        }
+                        out
+                    }
+                };
                 Ok(Control::Accept {
                     transfer_id: f.array(1)?,
                     wanted,
@@ -971,12 +1064,12 @@ impl Control {
             }
             "reject" => Ok(Control::Reject {
                 transfer_id: f.array(1)?,
-                reason: RejectReason::parse(f.text(2)?),
+                reason: RejectReason::parse(&f.text(2)?),
             }),
             "entry_done" => Ok(Control::EntryDone {
                 transfer_id: f.array(1)?,
                 index: f.u64(2)?,
-                ok: match f.text(3)? {
+                ok: match f.text(3)?.as_ref() {
                     "ok" => true,
                     "hash_mismatch" => false,
                     _ => return Err(WireError::Field(3)),
@@ -1009,16 +1102,20 @@ pub struct DataHeader {
 impl DataHeader {
     /// Deterministic CBOR encoding.
     pub fn encode(&self) -> Vec<u8> {
-        encode_map(vec![
-            (1, bytes(&self.transfer_id)),
-            (2, int(self.entry)),
-            (3, int(self.first_chunk)),
-        ])
+        let mut enc = Encoder::with_capacity(32);
+        enc.write_map_len(3);
+        enc.write_uint(1);
+        enc.write_bytes(&self.transfer_id);
+        enc.write_uint(2);
+        enc.write_uint(self.entry);
+        enc.write_uint(3);
+        enc.write_uint(self.first_chunk);
+        enc.into_vec()
     }
 
     /// Strict decoding.
     pub fn decode(input: &[u8]) -> Result<Self, WireError> {
-        let f = decode_map(input)?;
+        let f = MapIndex::decode_top(input)?;
         Ok(DataHeader {
             transfer_id: f.array(1)?,
             entry: f.u64(2)?,
@@ -1092,7 +1189,64 @@ impl LengthDecoder {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
+    use ciborium::Value;
+
     use super::*;
+
+    fn int(v: u64) -> Value {
+        Value::Integer(v.into())
+    }
+
+    fn bytes(v: &[u8]) -> Value {
+        Value::Bytes(v.to_vec())
+    }
+
+    fn text(v: &str) -> Value {
+        Value::Text(v.to_owned())
+    }
+
+    fn encode_map(mut fields: Vec<(u64, Value)>) -> Vec<u8> {
+        fields.sort_by_key(|(k, _)| *k);
+        let map = Value::Map(fields.into_iter().map(|(k, v)| (int(k), v)).collect());
+        let mut out = Vec::new();
+        ciborium::into_writer(&map, &mut out).unwrap();
+        out
+    }
+
+    fn entry_to_value(e: &Entry) -> Value {
+        let mut fields = vec![
+            (1, Value::Array(e.path.iter().map(|s| text(s)).collect())),
+            (
+                2,
+                text(match e.kind {
+                    EntryKind::File => "file",
+                    EntryKind::Dir => "dir",
+                }),
+            ),
+            (3, int(e.size)),
+        ];
+        if let Some(h) = &e.hash {
+            fields.push((4, bytes(h)));
+        }
+        if let Some(m) = e.mtime {
+            fields.push((5, int(m)));
+        }
+        Value::Map(fields.into_iter().map(|(k, v)| (int(k), v)).collect())
+    }
+
+    impl Manifest {
+        fn fields(&self) -> Vec<(u64, Value)> {
+            vec![
+                (1, bytes(&self.transfer_id)),
+                (
+                    2,
+                    Value::Array(self.entries.iter().map(entry_to_value).collect()),
+                ),
+                (3, int(self.total_size)),
+                (4, int(self.chunk_size)),
+            ]
+        }
+    }
 
     #[test]
     fn rendezvous_round_trip() {
@@ -1564,5 +1718,696 @@ mod tests {
         if let Ok(m) = DataHeader::decode(data) {
             assert_eq!(DataHeader::decode(&m.encode()).unwrap(), m);
         }
+    }
+
+    #[test]
+    fn streaming_encoder_matches_ciborium_byte_for_byte() {
+        let offer = sample_offer();
+        let Control::Offer {
+            ref manifest,
+            content_key,
+            signature,
+            progress,
+            text: is_text,
+        } = offer
+        else {
+            unreachable!()
+        };
+        assert_eq!(manifest.signed_bytes(), encode_map(manifest.fields()));
+
+        let mut offer_fields = manifest.fields();
+        offer_fields.push((0, text("offer")));
+        offer_fields.push((5, bytes(&content_key)));
+        offer_fields.push((6, bytes(&signature)));
+        if progress {
+            offer_fields.push((7, Value::Bool(true)));
+        }
+        if is_text {
+            offer_fields.push((8, Value::Bool(true)));
+        }
+        assert_eq!(offer.encode(), encode_map(offer_fields));
+
+        // Verify all unsigned integer encoding widths (0..=u64::MAX).
+        for v in [
+            0u64,
+            23,
+            24,
+            255,
+            256,
+            65_535,
+            65_536,
+            u64::from(u32::MAX),
+            u64::from(u32::MAX) + 1,
+            u64::MAX,
+        ] {
+            let dh = DataHeader {
+                transfer_id: [0xaa; 16],
+                entry: v,
+                first_chunk: v,
+            };
+            let ref_bytes = encode_map(vec![(1, bytes(&[0xaa; 16])), (2, int(v)), (3, int(v))]);
+            assert_eq!(dh.encode(), ref_bytes);
+            assert_eq!(DataHeader::decode(&ref_bytes).unwrap(), dh);
+        }
+    }
+
+    #[test]
+    fn streaming_decoder_handles_indefinite_containers_and_strings() {
+        // Indefinite-length offer map with out-of-order keys, indefinite entries
+        // array, indefinite entry map, indefinite path array, and indefinite
+        // text/byte strings.
+        let mut raw = Vec::new();
+        raw.push(0xbf); // indefinite map
+        // Key 4 before key 0 (out-of-order)
+        raw.extend_from_slice(&[0x04, 0x1a, 0x00, 0x10, 0x00, 0x00]); // 4: 1 MiB
+        raw.extend_from_slice(&[0x03, 0x05]); // 3: 5
+        // Key 2: indefinite array of 1 indefinite entry map
+        raw.extend_from_slice(&[0x02, 0x9f, 0xbf]);
+        // Entry key 1: indefinite path array with indefinite text string "ab"
+        raw.extend_from_slice(&[0x01, 0x9f, 0x7f, 0x61, b'a', 0x61, b'b', 0xff, 0xff]);
+        // Entry key 2: "file"
+        raw.extend_from_slice(&[0x02, 0x64, b'f', b'i', b'l', b'e']);
+        // Entry key 3: size 5
+        raw.extend_from_slice(&[0x03, 0x05]);
+        // Entry key 4: indefinite 32-byte hash split across two chunks
+        raw.push(0x04);
+        raw.push(0x5f);
+        raw.push(0x50);
+        raw.extend_from_slice(&[0x77; 16]);
+        raw.push(0x50);
+        raw.extend_from_slice(&[0x88; 16]);
+        raw.push(0xff);
+        // End entry map and entries array
+        raw.extend_from_slice(&[0xff, 0xff]);
+        // Key 1: transfer_id
+        raw.push(0x01);
+        raw.push(0x50);
+        raw.extend_from_slice(&[0x11; 16]);
+        // Key 5: content_key
+        raw.push(0x05);
+        raw.extend_from_slice(&[0x58, 32]);
+        raw.extend_from_slice(&[0x22; 32]);
+        // Key 6: signature
+        raw.push(0x06);
+        raw.extend_from_slice(&[0x58, 64]);
+        raw.extend_from_slice(&[0x33; 64]);
+        // Key 0 last: "offer"
+        raw.extend_from_slice(&[0x00, 0x65, b'o', b'f', b'f', b'e', b'r']);
+        raw.push(0xff); // end top-level map
+
+        let decoded = Control::decode(&raw).unwrap();
+        let Control::Offer { manifest, .. } = decoded else {
+            unreachable!()
+        };
+        assert_eq!(manifest.entries.len(), 1);
+        assert_eq!(manifest.entries[0].path, vec!["ab".to_owned()]);
+        let mut expected_hash = [0x77u8; 32];
+        expected_hash[16..].fill(0x88);
+        assert_eq!(manifest.entries[0].hash, Some(expected_hash));
+
+        // Indefinite accept wanted array & pair
+        let mut accept_raw = vec![0xbf, 0x00, 0x66];
+        accept_raw.extend_from_slice(b"accept");
+        accept_raw.push(0x01);
+        accept_raw.push(0x50);
+        accept_raw.extend_from_slice(&[0x44; 16]);
+        accept_raw.extend_from_slice(&[0x02, 0x9f, 0x9f, 0x00, 0x41, 0x03, 0xff, 0xff, 0xff]);
+        assert_eq!(
+            Control::decode(&accept_raw).unwrap(),
+            Control::Accept {
+                transfer_id: [0x44; 16],
+                wanted: vec![(0, vec![0x03])],
+                progress: false,
+            }
+        );
+
+        // Indefinite hints arrays & addresses
+        let mut hints_raw = vec![0xbf];
+        hints_raw.extend_from_slice(&[0x01, 0x9f, 0x00, 0xff]);
+        hints_raw.push(0x02);
+        hints_raw.extend_from_slice(&[0x58, 32]);
+        hints_raw.extend_from_slice(&[0x55; 32]);
+        hints_raw.extend_from_slice(&[
+            0x03, 0x9f, 0x9f, 0x44, 127, 0, 0, 1, 0x19, 0x10, 0x00, 0xff, 0xff,
+        ]);
+        hints_raw.extend_from_slice(&[0x04, 0x9f, 0xff]);
+        hints_raw.push(0xff);
+        let h = Hints::decode(&hints_raw).unwrap();
+        assert_eq!(h.versions, vec![0]);
+        assert_eq!(h.public, vec![Address("127.0.0.1:4096".parse().unwrap())]);
+    }
+
+    #[test]
+    fn streaming_decoder_enforces_cbor_and_protocol_errors() {
+        // Empty, bare break, reserved additional info, non-map vs malformed non-map.
+        assert_eq!(Control::decode(&[]).unwrap_err(), WireError::Cbor);
+        assert_eq!(Control::decode(&[0xff]).unwrap_err(), WireError::Cbor);
+        assert_eq!(Control::decode(&[0x1c]).unwrap_err(), WireError::Cbor);
+        assert_eq!(Control::decode(&[0x1f]).unwrap_err(), WireError::Cbor);
+        assert_eq!(Control::decode(&[0x00]).unwrap_err(), WireError::Shape);
+        assert_eq!(Control::decode(&[0x00, 0x00]).unwrap_err(), WireError::Cbor);
+
+        // Unknown keys carrying negative ints, tags, floats, simple values, nested maps,
+        // and non-u64 keys are skipped cleanly without allocating a DOM.
+        let mut exotic = vec![0xa9]; // 9-entry map
+        exotic.extend_from_slice(&[0x00, 0x67]);
+        exotic.extend_from_slice(b"confirm");
+        exotic.extend_from_slice(&[0x61, b'k', 0x20]); // "k": -1
+        exotic.extend_from_slice(&[0x20, 0xc0, 0x61, b't']); // -1: tag(0, "t")
+        exotic.extend_from_slice(&[0x18, 50, 0xf9, 0x3c, 0x00]); // 50: f16(1.0)
+        exotic.extend_from_slice(&[0x18, 51, 0xfa, 0x00, 0x00, 0x00, 0x00]); // 51: f32
+        exotic.extend_from_slice(&[0x18, 52, 0xfb, 0, 0, 0, 0, 0, 0, 0, 0]); // 52: f64
+        exotic.extend_from_slice(&[0x18, 53, 0xf8, 0x20]); // 53: simple(32)
+        exotic.extend_from_slice(&[0x18, 54, 0xf6]); // 54: null
+        exotic.extend_from_slice(&[0x18, 55, 0xbf, 0x61, b'a', 0x01, 0xff]); // 55: indef map
+        assert_eq!(Control::decode(&exotic).unwrap(), Control::Confirm);
+
+        // Simple value < 32 in 1-byte form (RFC 8949 section 3.3) is malformed.
+        let bad_simple = [
+            0xa2, 0x00, 0x67, b'c', b'o', b'n', b'f', b'i', b'r', b'm', 0x09, 0xf8, 0x1f,
+        ];
+        assert_eq!(Control::decode(&bad_simple).unwrap_err(), WireError::Cbor);
+
+        // Invalid UTF-8 in both definite and indefinite text strings is malformed.
+        let bad_utf8 = [0xa1, 0x00, 0x62, 0xff, 0xfe];
+        assert_eq!(Control::decode(&bad_utf8).unwrap_err(), WireError::Cbor);
+        let bad_indef_utf8 = [0xa1, 0x00, 0x7f, 0x62, 0xff, 0xfe, 0xff];
+        assert_eq!(
+            Control::decode(&bad_indef_utf8).unwrap_err(),
+            WireError::Cbor
+        );
+
+        // Nested indefinite byte string is malformed per RFC 8949 section 3.2.3.
+        let nested_indef = [
+            0xa2, 0x00, 0x67, b'c', b'o', b'n', b'f', b'i', b'r', b'm', 0x09, 0x5f, 0x5f, 0xff,
+            0xff,
+        ];
+        assert_eq!(Control::decode(&nested_indef).unwrap_err(), WireError::Cbor);
+
+        // Recursion limit: 17 nested arrays inside an unknown key must fail with Cbor.
+        let mut deep = vec![0xa2, 0x00, 0x67];
+        deep.extend_from_slice(b"confirm");
+        deep.push(0x09);
+        deep.extend(std::iter::repeat_n(0x81, 17));
+        deep.push(0x00);
+        assert_eq!(Control::decode(&deep).unwrap_err(), WireError::Cbor);
+
+        // MAX_MAP_KEYS = 64 accepted, 65 rejected with Limit("map keys").
+        let make_keys = |n: usize| {
+            let mut fields: Vec<(u64, Value)> = (1..n).map(|i| (i as u64, int(0))).collect();
+            fields.push((0, text("confirm")));
+            encode_map(fields)
+        };
+        assert_eq!(Control::decode(&make_keys(64)).unwrap(), Control::Confirm);
+        assert_eq!(
+            Control::decode(&make_keys(65)).unwrap_err(),
+            WireError::Limit("map keys")
+        );
+
+        // Indefinite map with > 64 entries also rejected with Limit("map keys").
+        let mut indef_65 = vec![0xbf, 0x00, 0x67];
+        indef_65.extend_from_slice(b"confirm");
+        for i in 1u8..=64 {
+            indef_65.extend_from_slice(&[0x18, i, 0x00]);
+        }
+        indef_65.push(0xff);
+        assert_eq!(
+            Control::decode(&indef_65).unwrap_err(),
+            WireError::Limit("map keys")
+        );
+
+        // Unknown message type, missing key 0, negative int for u64 field, tagged field.
+        let unknown_ctl = encode_map(vec![(0, text("future_msg"))]);
+        assert_eq!(
+            Control::decode(&unknown_ctl).unwrap_err(),
+            WireError::UnknownType("future_msg".into())
+        );
+        let no_kind = encode_map(vec![(1, int(0))]);
+        assert_eq!(
+            Control::decode(&no_kind).unwrap_err(),
+            WireError::Missing(0)
+        );
+        let neg_entry = [
+            0xa3, 0x01, 0x50, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0x02, 0x20, 0x03,
+            0x00,
+        ];
+        assert_eq!(
+            DataHeader::decode(&neg_entry).unwrap_err(),
+            WireError::Field(2)
+        );
+
+        // Display impl covers every WireError variant cleanly.
+        for err in [
+            WireError::Cbor,
+            WireError::Shape,
+            WireError::Missing(1),
+            WireError::Field(2),
+            WireError::UnknownType("x".into()),
+            WireError::Limit("map keys"),
+        ] {
+            assert!(!err.to_string().is_empty());
+        }
+    }
+
+    #[test]
+    #[allow(clippy::arithmetic_side_effects)]
+    fn streaming_codec_error_variants_and_cbor_edge_cases() {
+        // Unknown-key skipping across all definite argument widths (u8, u16, u32, u64),
+        // indefinite byte/text strings, and indefinite arrays.
+        let mut skip_widths = vec![0xbf, 0x00, 0x67];
+        skip_widths.extend_from_slice(b"confirm");
+        skip_widths.extend_from_slice(&[0x18, 30, 0x38, 24]); // -25 (ai 24)
+        skip_widths.extend_from_slice(&[0x18, 31, 0x39, 0x01, 0x00]); // -257 (ai 25)
+        skip_widths.extend_from_slice(&[0x18, 32, 0x3a, 0x00, 0x01, 0x00, 0x00]); // ai 26
+        skip_widths.extend_from_slice(&[0x18, 33, 0x3b, 0, 0, 0, 1, 0, 0, 0, 0]); // ai 27
+        skip_widths.extend_from_slice(&[0x18, 34, 0x5f, 0x41, 0xaa, 0xff]); // indef bytes
+        skip_widths.extend_from_slice(&[0x18, 35, 0x7f, 0x61, b'z', 0xff]); // indef text
+        skip_widths.extend_from_slice(&[0x18, 36, 0x9f, 0x01, 0x02, 0xff]); // indef array
+        skip_widths.push(0xff);
+        assert_eq!(Control::decode(&skip_widths).unwrap(), Control::Confirm);
+
+        // Malformed skip cases: reserved ai (28), indef tag (0xdf), wrong chunk major in
+        // indef bytes, invalid UTF-8 inside skipped indef text, depth=0 indef string,
+        // bogus map length, invalid major 7 ai=28, and invalid major 0 key ai=31.
+        for bad in [
+            vec![
+                0xa2, 0x00, 0x67, b'c', b'o', b'n', b'f', b'i', b'r', b'm', 0x09, 0x3c,
+            ],
+            vec![
+                0xa2, 0x00, 0x67, b'c', b'o', b'n', b'f', b'i', b'r', b'm', 0x09, 0xdf, 0x00,
+            ],
+            vec![
+                0xa2, 0x00, 0x67, b'c', b'o', b'n', b'f', b'i', b'r', b'm', 0x09, 0x5f, 0x61, b'a',
+                0xff,
+            ],
+            vec![
+                0xa2, 0x00, 0x67, b'c', b'o', b'n', b'f', b'i', b'r', b'm', 0x09, 0x7f, 0x62, 0xff,
+                0xfe, 0xff,
+            ],
+            vec![
+                0xa2, 0x00, 0x67, b'c', b'o', b'n', b'f', b'i', b'r', b'm', 0x09, 0xba, 0xff, 0xff,
+                0xff, 0xff,
+            ],
+            vec![
+                0xa2, 0x00, 0x67, b'c', b'o', b'n', b'f', b'i', b'r', b'm', 0x09, 0xfc,
+            ],
+            vec![0xbf, 0x1f, 0x00, 0xff],
+        ] {
+            assert_eq!(Control::decode(&bad).unwrap_err(), WireError::Cbor);
+        }
+
+        // Depth exhaustion right at an indefinite string inside an unknown key.
+        let mut deep_str = vec![0xa2, 0x00, 0x67];
+        deep_str.extend_from_slice(b"confirm");
+        deep_str.push(0x09);
+        deep_str.extend(std::iter::repeat_n(0x81, 15));
+        deep_str.extend_from_slice(&[0x5f, 0xff]);
+        assert_eq!(Control::decode(&deep_str).unwrap_err(), WireError::Cbor);
+
+        // Wrong field types for bytes, text, array header, and malformed indefinite chunk types.
+        let bad_bytes_type = encode_map(vec![(1, int(5)), (2, int(0)), (3, int(0))]);
+        assert_eq!(
+            DataHeader::decode(&bad_bytes_type).unwrap_err(),
+            WireError::Field(1)
+        );
+        let bad_text_type = encode_map(vec![(0, int(1))]);
+        assert_eq!(
+            ClientMessage::decode(&bad_text_type).unwrap_err(),
+            WireError::Field(0)
+        );
+        let bad_indef_bytes_chunk = [0xa3, 0x01, 0x5f, 0x00, 0xff, 0x02, 0x00, 0x03, 0x00];
+        assert_eq!(
+            DataHeader::decode(&bad_indef_bytes_chunk).unwrap_err(),
+            WireError::Cbor
+        );
+        let bad_indef_text_chunk = [0xa1, 0x00, 0x7f, 0x00, 0xff];
+        assert_eq!(
+            ClientMessage::decode(&bad_indef_text_chunk).unwrap_err(),
+            WireError::Cbor
+        );
+
+        // ClientMessage error variants + Mood::Lonely.
+        let lonely = ClientMessage::Close { mood: Mood::Lonely };
+        assert_eq!(ClientMessage::decode(&lonely.encode()).unwrap(), lonely);
+        assert_eq!(
+            ClientMessage::decode(&encode_map(vec![(0, text("unknown"))])).unwrap_err(),
+            WireError::UnknownType("unknown".into())
+        );
+        assert_eq!(
+            ClientMessage::decode(&encode_map(vec![
+                (0, text("claim")),
+                (1, int(u64::from(u32::MAX) + 1)),
+            ]))
+            .unwrap_err(),
+            WireError::Field(1)
+        );
+        assert_eq!(
+            ClientMessage::decode(&encode_map(vec![
+                (0, text("add")),
+                (1, text("")),
+                (2, bytes(&[])),
+            ]))
+            .unwrap_err(),
+            WireError::Field(1)
+        );
+        assert_eq!(
+            ClientMessage::decode(&encode_map(vec![
+                (0, text("add")),
+                (1, text(&"p".repeat(MAX_PHASE + 1))),
+                (2, bytes(&[])),
+            ]))
+            .unwrap_err(),
+            WireError::Field(1)
+        );
+        assert_eq!(
+            ClientMessage::decode(&encode_map(vec![
+                (0, text("add")),
+                (1, text("pake")),
+                (2, bytes(&vec![0u8; MAX_MAILBOX_BODY + 1])),
+            ]))
+            .unwrap_err(),
+            WireError::Limit("mailbox body")
+        );
+        assert_eq!(
+            ClientMessage::decode(&encode_map(vec![(0, text("close")), (1, text("angry"))]))
+                .unwrap_err(),
+            WireError::Field(1)
+        );
+
+        // ServerMessage error variants and long error truncation.
+        assert_eq!(
+            ServerMessage::decode(&encode_map(vec![(0, text("nope"))])).unwrap_err(),
+            WireError::UnknownType("nope".into())
+        );
+        assert_eq!(
+            ServerMessage::decode(&encode_map(vec![
+                (0, text("allocated")),
+                (1, int(u64::from(u32::MAX) + 1)),
+                (2, bytes(&[0; 16])),
+            ]))
+            .unwrap_err(),
+            WireError::Field(1)
+        );
+        assert_eq!(
+            ServerMessage::decode(&encode_map(vec![
+                (0, text("message")),
+                (1, text("pake")),
+                (2, bytes(&vec![0u8; MAX_MAILBOX_BODY + 1])),
+            ]))
+            .unwrap_err(),
+            WireError::Limit("mailbox body")
+        );
+        assert_eq!(
+            ServerMessage::decode(&encode_map(vec![
+                (0, text("peer_closed")),
+                (1, text("bad_mood")),
+            ]))
+            .unwrap_err(),
+            WireError::Field(1)
+        );
+        let long_err = ServerMessage::Error {
+            reason: "x".repeat(300),
+        };
+        assert_eq!(
+            ServerMessage::decode(&long_err.encode()).unwrap(),
+            ServerMessage::Error {
+                reason: "x".repeat(200),
+            }
+        );
+
+        // Certificate version != 0.
+        let bad_cert = Certificate {
+            version: 1,
+            signing_key: [1; 32],
+            static_key: [2; 32],
+            kem_key: vec![3; KEM_KEY_SIZE],
+            created: 0,
+            signature: [4; 64],
+        };
+        assert_eq!(
+            Certificate::decode(&bad_cert.encode()).unwrap_err(),
+            WireError::Field(1)
+        );
+
+        // Hints error variants: non-array versions, empty/over-16 versions (def & indef),
+        // over-limit indefinite addrs, malformed addresses (wrong len, bad IP len, bad port,
+        // indefinite 0/1/3 element addresses).
+        let base_hints = |versions: Value, public: Value| {
+            encode_map(vec![
+                (1, versions),
+                (2, bytes(&[3; 32])),
+                (3, public),
+                (4, Value::Array(vec![])),
+            ])
+        };
+        assert_eq!(
+            Hints::decode(&base_hints(int(0), Value::Array(vec![]))).unwrap_err(),
+            WireError::Field(1)
+        );
+        assert_eq!(
+            Hints::decode(&base_hints(Value::Array(vec![]), Value::Array(vec![]))).unwrap_err(),
+            WireError::Field(1)
+        );
+        assert_eq!(
+            Hints::decode(&base_hints(
+                Value::Array((0..17).map(int).collect()),
+                Value::Array(vec![]),
+            ))
+            .unwrap_err(),
+            WireError::Field(1)
+        );
+        assert_eq!(
+            Hints::decode(&base_hints(
+                Value::Array(vec![int(0)]),
+                Value::Array(vec![Value::Array(vec![bytes(&[1, 2, 3]), int(80)])]),
+            ))
+            .unwrap_err(),
+            WireError::Field(3)
+        );
+        assert_eq!(
+            Hints::decode(&base_hints(
+                Value::Array(vec![int(0)]),
+                Value::Array(vec![Value::Array(vec![bytes(&[1, 2, 3, 4]), int(70_000)])]),
+            ))
+            .unwrap_err(),
+            WireError::Field(3)
+        );
+        assert_eq!(
+            Hints::decode(&base_hints(
+                Value::Array(vec![int(0)]),
+                Value::Array(vec![Value::Array(vec![bytes(&[1, 2, 3, 4])])]),
+            ))
+            .unwrap_err(),
+            WireError::Field(3)
+        );
+        // Indefinite Hints edge cases: empty versions, >16 versions, >8 public addrs,
+        // and 0/1/3-element indefinite address arrays.
+        let make_indef_hints = |v_raw: &[u8], p_raw: &[u8]| {
+            let mut buf = vec![0xbf, 0x01];
+            buf.extend_from_slice(v_raw);
+            buf.extend_from_slice(&[0x02, 0x58, 32]);
+            buf.extend_from_slice(&[3; 32]);
+            buf.push(0x03);
+            buf.extend_from_slice(p_raw);
+            buf.extend_from_slice(&[0x04, 0x80, 0xff]);
+            buf
+        };
+        assert_eq!(
+            Hints::decode(&make_indef_hints(&[0x9f, 0xff], &[0x80])).unwrap_err(),
+            WireError::Field(1)
+        );
+        let mut seventeen = vec![0x9f];
+        seventeen.extend(std::iter::repeat_n(0x00, 17));
+        seventeen.push(0xff);
+        assert_eq!(
+            Hints::decode(&make_indef_hints(&seventeen, &[0x80])).unwrap_err(),
+            WireError::Field(1)
+        );
+        let mut nine_addrs = vec![0x9f];
+        for _ in 0..=MAX_HINT_ADDRESSES {
+            nine_addrs.extend_from_slice(&[0x82, 0x44, 127, 0, 0, 1, 0x01]);
+        }
+        nine_addrs.push(0xff);
+        assert_eq!(
+            Hints::decode(&make_indef_hints(&[0x81, 0x00], &nine_addrs)).unwrap_err(),
+            WireError::Limit("hint addresses")
+        );
+        for bad_indef_addr in [
+            vec![0x9f, 0x9f, 0xff, 0xff],
+            vec![0x9f, 0x9f, 0x44, 1, 2, 3, 4, 0xff, 0xff],
+            vec![0x9f, 0x9f, 0x44, 1, 2, 3, 4, 0x01, 0x02, 0xff, 0xff],
+        ] {
+            assert_eq!(
+                Hints::decode(&make_indef_hints(&[0x81, 0x00], &bad_indef_addr)).unwrap_err(),
+                WireError::Field(3)
+            );
+        }
+
+        // Entry & Offer edge cases: non-map entry, bad entry kind, dir with size != 0,
+        // over-MAX_PATH_DEPTH (def & indef), file exceeding MAX_CHUNKS, total_size overflow.
+        let make_offer_entries = |entries_val: Value, total: u64| {
+            encode_map(vec![
+                (0, text("offer")),
+                (1, bytes(&[1; 16])),
+                (2, entries_val),
+                (3, int(total)),
+                (4, int(crate::limits::CHUNK_SIZE)),
+                (5, bytes(&[2; 32])),
+                (6, bytes(&[3; 64])),
+            ])
+        };
+        assert_eq!(
+            Control::decode(&make_offer_entries(Value::Array(vec![int(5)]), 0)).unwrap_err(),
+            WireError::Shape
+        );
+        let bad_kind_entry = Value::Map(vec![
+            (int(1), Value::Array(vec![text("a")])),
+            (int(2), text("symlink")),
+            (int(3), int(0)),
+        ]);
+        assert_eq!(
+            Control::decode(&make_offer_entries(Value::Array(vec![bad_kind_entry]), 0))
+                .unwrap_err(),
+            WireError::Field(2)
+        );
+        let bad_dir_entry = Value::Map(vec![
+            (int(1), Value::Array(vec![text("d")])),
+            (int(2), text("dir")),
+            (int(3), int(10)),
+        ]);
+        assert_eq!(
+            Control::decode(&make_offer_entries(Value::Array(vec![bad_dir_entry]), 10))
+                .unwrap_err(),
+            WireError::Field(3)
+        );
+        let deep_path_entry = Value::Map(vec![
+            (
+                int(1),
+                Value::Array(vec![text("x"); crate::limits::MAX_PATH_DEPTH + 1]),
+            ),
+            (int(2), text("dir")),
+            (int(3), int(0)),
+        ]);
+        assert_eq!(
+            Control::decode(&make_offer_entries(Value::Array(vec![deep_path_entry]), 0))
+                .unwrap_err(),
+            WireError::Limit("path depth")
+        );
+        let huge_file_entry = Value::Map(vec![
+            (int(1), Value::Array(vec![text("big")])),
+            (int(2), text("file")),
+            (int(3), int(u64::MAX)),
+            (int(4), bytes(&[7; 32])),
+        ]);
+        assert_eq!(
+            Control::decode(&make_offer_entries(
+                Value::Array(vec![huge_file_entry]),
+                u64::MAX,
+            ))
+            .unwrap_err(),
+            WireError::Limit("chunks per file")
+        );
+        // Indefinite entry path exceeding MAX_PATH_DEPTH.
+        let mut indef_deep = vec![0xbf, 0x00, 0x65];
+        indef_deep.extend_from_slice(b"offer");
+        indef_deep.extend_from_slice(&[0x01, 0x50]);
+        indef_deep.extend_from_slice(&[1; 16]);
+        indef_deep.extend_from_slice(&[0x02, 0x9f, 0xbf, 0x01, 0x9f]);
+        for _ in 0..=crate::limits::MAX_PATH_DEPTH {
+            indef_deep.extend_from_slice(&[0x61, b'x']);
+        }
+        indef_deep.extend_from_slice(&[0xff, 0x02, 0x63, b'd', b'i', b'r', 0x03, 0x00, 0xff, 0xff]);
+        indef_deep.extend_from_slice(&[0x03, 0x00, 0x04, 0x1a, 0x00, 0x10, 0x00, 0x00]);
+        indef_deep.extend_from_slice(&[0x05, 0x58, 32]);
+        indef_deep.extend_from_slice(&[2; 32]);
+        indef_deep.extend_from_slice(&[0x06, 0x58, 64]);
+        indef_deep.extend_from_slice(&[3; 64]);
+        indef_deep.push(0xff);
+        assert_eq!(
+            Control::decode(&indef_deep).unwrap_err(),
+            WireError::Limit("path depth")
+        );
+
+        // Accept malformed wanted pairs (definite wrong len, indefinite 0/1/3 elems).
+        let bad_accept = encode_map(vec![
+            (0, text("accept")),
+            (1, bytes(&[1; 16])),
+            (2, Value::Array(vec![Value::Array(vec![int(0)])])),
+        ]);
+        assert_eq!(
+            Control::decode(&bad_accept).unwrap_err(),
+            WireError::Field(2)
+        );
+        for bad_pair in [
+            vec![0x9f, 0x9f, 0xff, 0xff],
+            vec![0x9f, 0x9f, 0x00, 0xff, 0xff],
+            vec![0x9f, 0x9f, 0x00, 0x41, 0x01, 0x02, 0xff, 0xff],
+        ] {
+            let mut raw = vec![0xbf, 0x00, 0x66];
+            raw.extend_from_slice(b"accept");
+            raw.extend_from_slice(&[0x01, 0x50]);
+            raw.extend_from_slice(&[1; 16]);
+            raw.push(0x02);
+            raw.extend_from_slice(&bad_pair);
+            raw.push(0xff);
+            assert_eq!(Control::decode(&raw).unwrap_err(), WireError::Field(2));
+        }
+
+        // Reject reasons (all variants + unknown -> Invalid), EntryDone ok=true & bad status,
+        // Cancel reason truncation.
+        for (reason, raw_str) in [
+            (RejectReason::Declined, "declined"),
+            (RejectReason::TooLarge, "too_large"),
+            (RejectReason::NoSpace, "no_space"),
+            (RejectReason::Invalid, "invalid"),
+        ] {
+            let msg = Control::Reject {
+                transfer_id: [2; 16],
+                reason,
+            };
+            assert_eq!(Control::decode(&msg.encode()).unwrap(), msg);
+            let manual = encode_map(vec![
+                (0, text("reject")),
+                (1, bytes(&[2; 16])),
+                (2, text(raw_str)),
+            ]);
+            assert_eq!(Control::decode(&manual).unwrap(), msg);
+        }
+        let unknown_reject = encode_map(vec![
+            (0, text("reject")),
+            (1, bytes(&[2; 16])),
+            (2, text("future_reason")),
+        ]);
+        assert_eq!(
+            Control::decode(&unknown_reject).unwrap(),
+            Control::Reject {
+                transfer_id: [2; 16],
+                reason: RejectReason::Invalid,
+            }
+        );
+        let done_ok = Control::EntryDone {
+            transfer_id: [2; 16],
+            index: 0,
+            ok: true,
+        };
+        assert_eq!(Control::decode(&done_ok.encode()).unwrap(), done_ok);
+        let bad_done = encode_map(vec![
+            (0, text("entry_done")),
+            (1, bytes(&[2; 16])),
+            (2, int(0)),
+            (3, text("weird")),
+        ]);
+        assert_eq!(Control::decode(&bad_done).unwrap_err(), WireError::Field(3));
+        let long_cancel = Control::Cancel {
+            transfer_id: [2; 16],
+            reason: "c".repeat(250),
+        };
+        assert_eq!(
+            Control::decode(&long_cancel.encode()).unwrap(),
+            Control::Cancel {
+                transfer_id: [2; 16],
+                reason: "c".repeat(200),
+            }
+        );
     }
 }
