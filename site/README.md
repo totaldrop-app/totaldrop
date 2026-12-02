@@ -7,12 +7,16 @@ Fonts are served from the site itself.
 
 What is published is not `public/`, but the `dist/` folder built from it
 ([decision 0021](../docs/kararlar/0021-site-language-addresses.md)):
-`node tools/build.mjs` copies `public/` as it is and writes the six pages
+`node tools/build.mjs` copies `public/`, writes the six addressed pages
 (home, download, roadmap, donate, team, brand) for every language under
-`/<tag>/`, adding `hreflang` links and a `#languages` list at the end of
-`<main>` on all 35 versions of each page. `dist/` is not committed; CI and
-deployment run the same command. To try it locally, serve `dist/` with any
-static file server.
+`/<tag>/` (adding `hreflang` links and a `#languages` list at the end of
+`<main>` on all 35 versions of each page), renders all 35 privacy policy
+pages (`/privacy` and `/privacy/<tag>`) from `privacy/<tag>.html` with
+social-preview metadata, stamps content-hashed `?v=<hash>` versions onto
+stylesheet and script references across all 247 built HTML pages (including
+`/r` and `404.html`), and writes the full 245-URL `dist/sitemap.xml`.
+`dist/` is not committed; CI and deployment run the same command. To try it
+locally, serve `dist/` with any static file server.
 
 ```
 public/
@@ -28,8 +32,6 @@ public/
                       person given a `bio` in team.json has that line in 35 languages
   team/avatars/       Copied GitHub profile pictures of team members; the page
                       loads nothing from GitHub
-  privacy.html        Privacy policy, English (the authoritative text)
-  privacy/<tag>.html  The same policy in the other 34 languages; both generated (below)
   404.html            For every missing address; without it Pages serves the home
                       page with 200 for unknown paths
   styles.css          Aurora tokens, light and dark themes, turning mark
@@ -49,10 +51,14 @@ public/
                       scripts and translation files are served directly (without a
                       redirect on www either; pages still redirect)
   fonts/              Bricolage Grotesque and Atkinson Hyperlegible (SIL OFL 1.1)
-privacy/<tag>.html    Privacy policy body in each language (inside <article> only)
+privacy/<tag>.html    Privacy policy body in each language (inside <article> only;
+                      built into dist/privacy.html and dist/privacy/<tag>.html)
 tools/build.mjs       Writes dist/ with 35 language versions of the six pages,
-                      hreflang links, #languages navigation and sitemap entries
-tools/privacy.mjs     Builds the privacy pages from privacy/<tag>.html (--write) and checks them
+                      35 privacy pages, ?v= asset versions across all 247 HTML
+                      files, hreflang links, #languages navigation, and the
+                      245-URL sitemap.xml
+tools/privacy.mjs     Checks privacy/<tag>.html sources in CI and exports the
+                      renderer used by tools/build.mjs
 tools/brand-files.mjs Builds brand downloads from the mark's geometry (--write, --png)
                       and checks in CI that they are up to date
 team/team.json        Who is on the team page, with which role, optional display name (`name`),
@@ -62,8 +68,10 @@ team/github.json      Snapshot fetched from GitHub (profiles, contribution count
 tools/team.mjs        Builds the team page from the snapshot (--write), fetches a
                       fresh snapshot from GitHub's public API (--fetch) and checks it
                       in CI; a new person is added only with their permission
-tools/asset-versions.mjs Appends file hashes to stylesheet and script URLs in pages
-                      (`/styles.css?v=…`, --write) and checks them in CI
+tools/asset-versions.mjs Checks in CI that source templates keep bare
+                      `/styles.css`, `/app.js`, `/lang.js`, `/msg.js` paths
+                      (no committed `?v=`) and exports the hash stamper used
+                      by tools/build.mjs
 tools/check-layout-320.mjs Checks in CI that none of the 9 pages scrolls horizontally at
                       320 px in any of the 35 languages using headless Chrome over CDP
 tools/wordmark.py     Extracts the outlines of "TotalDrop" from the site's display font
@@ -90,14 +98,17 @@ App Links file. Setup and rollback: [docs/surec.md](../docs/surec.md),
   `i18n/en.json`, then fill in the other languages according to
   [docs/ceviri.md](../docs/ceviri.md). `node tools/check-i18n.mjs` checks all
   of them.
-- After changing `styles.css`, `app.js`, `lang.js` or `msg.js`, run
-  `node tools/asset-versions.mjs --write` and `node tools/privacy.mjs --write`.
-  Pages ask for these files with a content hash; Cloudflare caches `.css` and
-  `.js` files in the browser for 4 hours, so without a new hash visitors would
-  see the new page with the old stylesheet or script (#291).
+- Keep stylesheet and script URLs bare in committed `public/**/*.html`
+  (`/styles.css`, `/app.js`, `/lang.js`, `/msg.js`); do not write `?v=` by
+  hand. `tools/build.mjs` stamps a 10-hex SHA-256 content hash (`?v=<hash>`)
+  onto every built HTML page in `dist/` at build and deploy time, and
+  `node site/tools/asset-versions.mjs` verifies the source templates in CI.
+  Cloudflare caches `.css` and `.js` files in the browser for 4 hours, so the
+  build-time hash prevents visitors from seeing a new page with an old
+  stylesheet or script (#291, #513).
 - On the six pages that have an address per language, keep the English
   `canonical` and `og:url` hand-written in the page (the build reads the
-  address from there), keep `<script src="/lang.js?v=…" data-redirect></script>`
+  address from there), keep `<script src="/lang.js" data-redirect></script>`
   in `<head>` right after `styles.css` (so first-visit redirects run before
   `<body>` is painted without inline scripts while warming the stylesheet cache),
   and keep `<a class="lang-jump" href="#languages">` next to `#lang-select` in
@@ -114,16 +125,19 @@ App Links file. Setup and rollback: [docs/surec.md](../docs/surec.md),
 - Never add third-party resources (CDNs, analytics, font services). The CSP
   blocks them already.
 - The privacy policy has its own address in every language (`/privacy`,
-  `/privacy/<tag>`). Edit the text in `site/privacy/<tag>.html`, then rebuild
-  the pages with `node tools/privacy.mjs --write`. The first line of each
-  translation records the hash of the English text it was translated from
-  (`<!-- Translated from en.html <hash>. -->`). When the English text changes,
-  the hash no longer matches and CI rejects all 34 translations until they are
-  updated and re-stamped, so a policy change updates all 35 languages in the
-  same PR. CI also checks that every translation has the same structure as
-  English (headings, paragraphs, links, `code` contents, version numbers,
-  Linux paths, and every number in English) and that the generated pages are
-  up to date.
+  `/privacy/<tag>`). Edit the text in `site/privacy/<tag>.html`;
+  `tools/build.mjs` renders `dist/privacy.html` and `dist/privacy/<tag>.html`
+  (with social-preview metadata and `?v=` stylesheet hashing) at build and
+  deploy time, so no generated privacy HTML is committed under `site/public/`.
+  The first line of each translation records the hash of the English text it
+  was translated from (`<!-- Translated from en.html <hash>. -->`). When the
+  English text changes, the hash no longer matches and CI rejects all 34
+  translations until they are updated and re-stamped, so a policy change
+  updates all 35 languages in the same PR. `node site/tools/privacy.mjs`
+  checks hashes, markup allowlist, structure (headings, paragraphs, links,
+  `code` contents, version numbers, Linux paths, and every number in English),
+  required i18n keys, and RTL `<bdi dir="ltr">` / `<em dir="ltr">` isolation
+  in CI.
 - Site icons are generated from the mark. The mark's path and colours match
   across `app/assets/logo.svg`, `favicon.svg` and the constants at the top of
   `tools/favicons.mjs`. If the mark changes, update all three together, then

@@ -373,8 +373,9 @@ yalnızca CI'dan, `main`'den dağıtılır
 (`.github/workflows/deploy.yml`). Böylece üretimde çalışan şey her zaman
 incelenmiş bir commit'tir.
 
-- **Ne zaman:** `main`'e gelen bir commit `site/public/`,
-  `site/functions/`, `site/wrangler.toml`, `site/tools/build.mjs` ya da
+- **Ne zaman:** `main`'e gelen bir commit `site/public/`, `site/privacy/`,
+  `site/functions/`, `site/wrangler.toml`, `site/tools/build.mjs`,
+  `site/tools/privacy.mjs`, `site/tools/asset-versions.mjs` ya da
   `server/*-worker/` altında `src/`, `wrangler.jsonc` veya `tsconfig.json`
   dosyalarını değiştirdiyse yalnızca değişen hedef dağıtılır;
   `server/tools/probe.mjs` değişirse site, rendezvous ve relay (e-posta

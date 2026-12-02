@@ -18,13 +18,15 @@
 // SVG and lose the SVG's dark-theme colour (docs/tasarim.md, "Colours");
 // the ICO's 48 px entry already meets Google's rule.
 // The files are committed; the check fails when one is missing or has the
-// wrong size, when a page lacks the <link> lines below, or when the mark
-// here no longer matches favicon.svg and app/assets/logo.svg (change the
-// mark there and here, then --write).
+// wrong size, when a source template in site/public/ or a privacy page
+// rendered by site/tools/privacy.mjs lacks the <link> lines below, or when
+// the mark here no longer matches favicon.svg and app/assets/logo.svg
+// (change the mark there and here, then --write).
 import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
+import { renderPrivacyPages } from "./privacy.mjs";
 
 const site = join(dirname(fileURLToPath(import.meta.url)), "..", "public");
 const logo = join(site, "..", "..", "app", "assets", "logo.svg");
@@ -101,6 +103,13 @@ export function icoSizes(buf) {
   return sizes;
 }
 
+export function missingLinks(html) {
+  const end = html.indexOf("</head>");
+  if (end < 0) return ["no </head>"];
+  const head = html.slice(0, end);
+  return LINKS.filter((link) => !head.includes(link)).map((link) => `<head> lacks ${link}`);
+}
+
 function pages(dir = site) {
   const out = [];
   for (const name of readdirSync(dir)) {
@@ -134,18 +143,21 @@ function check() {
   } catch (e) {
     problems.push(`favicon.ico: ${e.code === "ENOENT" ? "missing; run with --write" : e.message}`);
   }
-  for (const page of pages()) {
+  const sourcePages = pages();
+  for (const page of sourcePages) {
     const html = readFileSync(page, "utf8");
-    const end = html.indexOf("</head>");
-    if (end < 0) { problems.push(`${relative(site, page)}: no </head>`); continue; }
-    const head = html.slice(0, end);
-    for (const link of LINKS) if (!head.includes(link)) problems.push(`${relative(site, page)}: <head> lacks ${link}`);
+    for (const issue of missingLinks(html)) problems.push(`${relative(site, page)}: ${issue}`);
+  }
+  const privacyPages = renderPrivacyPages();
+  if (privacyPages.length === 0) problems.push("privacy.mjs rendered 0 privacy pages");
+  for (const { relFile, html } of privacyPages) {
+    for (const issue of missingLinks(html)) problems.push(`${relFile}: ${issue}`);
   }
   if (problems.length) {
     console.error(problems.join("\n"));
     process.exit(1);
   }
-  console.log(`icons in shape; ${pages().length} pages declare them`);
+  console.log(`icons in shape; ${sourcePages.length} source pages and ${privacyPages.length} privacy pages declare them`);
 }
 
 async function write() {
