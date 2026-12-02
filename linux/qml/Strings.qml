@@ -22,9 +22,16 @@ QtObject {
         return Texts.format(key, JSON.stringify(args || {}))
     }
 
-    // "1,5 MB" in the region's format.
-    function size(bytes) {
+    // "1,5 MB" in the region's format, without bidi marks, for desktop
+    // notifications where external daemons (Plasma/mako/dunst) render plain text (#493).
+    function plainSize(bytes) {
         return Texts.bytes(bytes)
+    }
+
+    // "1,5 MB" in the region's format, direction-isolated so right-to-left
+    // labels do not reorder the number and unit (#493).
+    function size(bytes) {
+        return "\u2068" + Texts.bytes(bytes) + "\u2069"
     }
 
     // A name from the other side, with hidden direction characters shown.

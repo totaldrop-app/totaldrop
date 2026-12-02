@@ -27,7 +27,7 @@ The language, the regional formats and the text direction also come from the sys
 - In right-to-left languages (Arabic, Persian, Hebrew, Urdu) the layout is mirrored. Icons that show a direction (the back arrow) are mirrored; the mark (Köşe) and logos are not.
 - Text boxes grow with long translations: in German and Finnish, text can be 30–40% longer than in English; no fixed width is given.
 - The transfer code and the verification words are shown in English in every language and isolated left to right (in Flutter `Directionality(textDirection: ltr)` and FSI…PDI inside a sentence; in Qt kept out of `LayoutMirroring`). Automatic capitalisation and correction are off in the code field.
-- File names from the other side enter a sentence with direction isolation; the directional control characters in them are made visible.
+- File names from the other side enter a sentence with direction isolation; the directional control characters in them are made visible. Byte sizes and `done / total` progress labels stay direction-isolated so right-to-left locales never reorder numbers and units, and file-name rows align to the layout's start edge while keeping each name's own reading direction ([#493](https://github.com/totaldrop-app/totaldrop/issues/493)).
 
 Besides the light and the dark theme, interface changes are tried in at least one right-to-left language (Arabic) and one CJK language (Japanese).
 

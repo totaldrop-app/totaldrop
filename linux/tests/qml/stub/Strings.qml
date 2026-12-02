@@ -8,7 +8,7 @@ import QtQuick
 // so QML component tests can instantiate SendPage, ReceivePage, ResultPanel
 // and TransferProgress without a Rust build.
 QtObject {
-    readonly property bool rtl: false
+    property bool rtl: false
     readonly property bool draft: false
 
     readonly property var s: ({
@@ -162,8 +162,12 @@ QtObject {
         }
     }
 
-    function size(bytes) {
+    function plainSize(bytes) {
         return Math.round(bytes) + " B"
+    }
+
+    function size(bytes) {
+        return "\u2068" + plainSize(bytes) + "\u2069"
     }
 
     function name(text) {
