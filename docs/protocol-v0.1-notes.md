@@ -429,9 +429,65 @@ pre-code human cryptography review package lives in
     seconds, until the side gives up (20 seconds for the receiver): QUIC
     waits longer and longer between resending an unanswered handshake
     packet, so a path that starts working late would otherwise go unnoticed
-    (#185). Moving a connection from the relay to a direct path that opens
-    later (QUIC migration) is not done yet.
-    - The other way round is done: a direct connection whose path goes quiet
+    (#185). A relayed connection outside privacy mode also probes for a direct
+    path and migrates onto it when one opens (#32):
+    - Probing begins only after the Noise XXpsk3 + ML-KEM-768 handshake and
+      mutual `Control::Confirm` complete, so a direct probe can never race a
+      peer's initial path-selection `accept_bi()`. Both sides keep accepting
+      direct QUIC handshakes on the same endpoint (pinned to the peer's
+      single-use endpoint key) and periodically dial the peer's announced
+      direct addresses, starting after 2 seconds and doubling the pause after
+      each round up to 30 seconds (each handshake bounded to 4 seconds).
+      Because the probe uses the same UDP socket, simultaneous NAT hole
+      punching works and an accepting side learns the peer's live NAT-mapped
+      address even when it had none in `HINTS`.
+    - Once a direct probe completes (incoming probes are accepted with a
+      dedicated `ServerConfig::migration(false)` so an active probe can never
+      be migrated onto `RELAY_PEER` or a spoofed address, and `dialable` /
+      probe dialing exclude RFC 1112 `240.0.0.0/4` including `RELAY_PEER`),
+      the receiver opens one bidirectional stream on its chosen probe and runs
+      a 4-step commit exchange (`TDM0` → `TDA0` → `TDG0` → `TDO0`, 3 seconds
+      per phase) so both sides pick the same probe even on a dual-dial race and
+      never switch outgoing traffic before the other side commits. `PathSocket`
+      records outgoing non-reset 1-RTT destination CIDs sent by our own
+      endpoint to `RELAY_PEER` in a bounded non-evicting set of up to 16 DCIDs
+      (filtering stateless resets via `ResetTokens::is_reset` and ignoring Long
+      Header packets); `TDM0` and `TDA0` each carry a 1-byte count (`1..=16`)
+      followed by `count * 8` bytes over the Ed25519-pinned TLS 1.3 probe, so
+      each side learns the exact `main_conn` DCIDs its peer puts on the wire
+      without trusting any untrusted relay frame, off-path UDP packet, or
+      evictable ring, and stores them inline in `PathState` with no
+      receive-path lock. The sender first enters `RelayAcceptingDirect`
+      (rewriting incoming `main_conn` short-header packets matching the peer's
+      verified DCIDs and direct address to `RELAY_PEER` while keeping outgoing
+      traffic on the relay) before sending `TDA0`; after reading `TDA0`, the
+      receiver likewise enters `RelayAcceptingDirect`, sends `TDG0`, and waits
+      on the reliable QUIC stream for `TDO0`; after reading `TDG0`, the sender
+      disables incoming handshakes (`set_server_config(None)`), commits
+      `UpgradedDirect`, parks and closes its relay link, and spawns a bounded
+      cleanup task that writes `TDO0` + `FIN` on the reliable stream (so a
+      dropped UDP packet is PTO-retransmitted while a peer with a zero stream
+      window cannot stall `Fallback::watch`) until the receiver closes the
+      probe; on reading `TDO0`, the receiver commits `UpgradedDirect`, parks
+      and closes its relay link, disables `server_config`, and closes the probe
+      with `"migrated"`. Both sides then watch the migrated path with
+      `Fallback` so a later drop moves back onto the parked relay, and
+      `set_server_config(None)` is always applied when migration exits.
+    - QUIC continues on the exact same connection (`RELAY_PEER`), so TLS 1.3
+      keys, Noise XXpsk3 + ML-KEM-768 session keys, verification words, peer
+      certificates, and open streams remain unchanged. Older v0 peers stop
+      accepting on the endpoint after setup, so probes time out without
+      disturbing the relayed transfer. In privacy mode (`relay_only`),
+      `transport::endpoint_for` initializes `PathSocket` directly in
+      `PathState::RelayOnly` *before* Quinn's `EndpointDriver` starts (silently
+      dropping all direct UDP sends and receives with a per-poll discard bound
+      so a direct UDP flood cannot starve the driver, while keeping
+      `server_config` enabled during setup solely so the incoming `RELAY_PEER`
+      handshake succeeds, then calling `set_server_config(None)` once the
+      relayed connection is chosen), so even pre-queued UDP packets trigger
+      zero direct UDP packets—not even stateless resets—and the device neither
+      probes nor answers direct handshakes.
+    - The other way round is also done: a direct connection whose path goes quiet
       moves onto the relay (#185). Each side sends a QUIC keep-alive after 2
       seconds with nothing to send. A side that has received no datagram at
       all from the connection's direct address for 8 seconds opens its relay
@@ -680,7 +736,6 @@ pre-code human cryptography review package lives in
 
 These parts of v0 are not implemented yet:
 
-- moving a relayed connection to a direct path that opens later;
 - the parts of privacy mode beyond relay only: Tor and size padding;
 - resuming a transfer (the `accept` bitmaps are always empty);
 - links and offline delivery, saved contacts and accounts.

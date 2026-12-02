@@ -16,9 +16,14 @@
 //!
 //! A direct connection can also move onto the relay once it is up
 //! ([`Fallback`]): from then on, datagrams for its address go through the
-//! relay, and datagrams from the relay appear to come from that address. QUIC
-//! sees the same address throughout, so neither side has to migrate, and
-//! each side can move on its own clock, and back (#185).
+//! relay, and datagrams from the relay appear to come from that address.
+//! Conversely, a connection that started on [`RELAY_PEER`] can migrate to a
+//! verified direct address when one opens (#32): outgoing datagrams for
+//! [`RELAY_PEER`] go directly to that address, incoming short-header datagrams
+//! from it matching the peer's authenticated `main_conn` destination CIDs
+//! appear to come from [`RELAY_PEER`], and the relay link is parked. QUIC sees
+//! the same address throughout, so neither side has to migrate at the QUIC
+//! layer, and keys and peer verification remain unchanged (#185, #32).
 
 use std::collections::VecDeque;
 use std::io::{self, IoSliceMut};
@@ -215,7 +220,7 @@ const MIN_SHORT_PKT_LEN: usize = DCID_END + 1 + 16;
 const MAX_TRACKED_DCIDS: usize = 8;
 
 /// Generates random [`QUIC_CID_LEN`]-byte QUIC Connection IDs so both sides'
-/// short-header destination CIDs have an enforced, known length (#555).
+/// short-header destination CIDs have an enforced, known length (#555, #32).
 #[derive(Debug, Default, Clone, Copy)]
 pub(crate) struct FixedCidGenerator;
 
@@ -273,15 +278,211 @@ struct Closing {
     replays_sent: u8,
 }
 
+/// Extract the [`QUIC_CID_LEN`]-byte destination connection ID from a 1-RTT
+/// short-header QUIC packet (RFC 9000, section 17.3.1: header form bit 0).
+/// The fixed bit (`0x40`) is intentionally NOT required because `quinn`
+/// enables RFC 9287 (`grease_quic_bit = true`) by default and clears bit 6 on
+/// ~50% of 1-RTT packets; non-QUIC UDP noise (STUN/PCP/UPnP) is excluded by
+/// matching against the exact 64-bit `main_conn` DCIDs exchanged over the
+/// Ed25519-pinned TLS 1.3 direct probe.
+fn short_header_dcid(segment: &[u8]) -> Option<[u8; QUIC_CID_LEN]> {
+    if segment.len() < MIN_SHORT_PKT_LEN || segment.first().is_none_or(|b| b & 0x80 != 0) {
+        return None;
+    }
+    segment.get(1..DCID_END).and_then(|s| s.try_into().ok())
+}
+
+/// Maximum number of distinct outgoing 1-RTT `RELAY_PEER` destination CIDs
+/// recorded per endpoint (#32). Once full, earlier entries are never evicted:
+/// with direct-probe QUIC migration disabled (`ServerConfig::migration(false)`)
+/// and `RELAY_PEER` excluded from direct dials, an untrusted relay cannot forge
+/// TLS 1.3 handshakes to mint new 1-RTT connections, and the worst-case number
+/// of setup connections stays strictly below 16 so losing `State::Closed`
+/// connections can never evict `main_conn`'s DCIDs.
+pub(crate) const MAX_RELAY_TX_DCIDS: usize = 16;
+
+/// Bounded non-evicting inline set of up to [`MAX_RELAY_TX_DCIDS`] distinct
+/// 8-byte QUIC destination CIDs stamped by our own endpoint onto outgoing
+/// non-reset 1-RTT packets addressed to [`RELAY_PEER`] (#32). Stored inline so
+/// receive-path matching in [`PathState`] needs zero heap allocations and zero
+/// locks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct MainDcids {
+    ids: [[u8; QUIC_CID_LEN]; MAX_RELAY_TX_DCIDS],
+    len: u8,
+}
+
+impl MainDcids {
+    pub(crate) const fn empty() -> Self {
+        Self {
+            ids: [[0u8; QUIC_CID_LEN]; MAX_RELAY_TX_DCIDS],
+            len: 0,
+        }
+    }
+
+    pub(crate) fn as_slice(&self) -> &[[u8; QUIC_CID_LEN]] {
+        self.ids.get(..usize::from(self.len)).unwrap_or_default()
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    pub(crate) fn is_full(&self) -> bool {
+        usize::from(self.len) >= MAX_RELAY_TX_DCIDS
+    }
+
+    pub(crate) fn contains(&self, dcid: &[u8; QUIC_CID_LEN]) -> bool {
+        self.as_slice().contains(dcid)
+    }
+
+    /// Insert `dcid` if not already present and capacity remains. Never evicts
+    /// earlier entries once full.
+    pub(crate) fn insert(&mut self, dcid: [u8; QUIC_CID_LEN]) -> bool {
+        if self.contains(&dcid) {
+            return false;
+        }
+        let idx = usize::from(self.len);
+        if let Some(slot) = self.ids.get_mut(idx) {
+            *slot = dcid;
+            self.len = self.len.saturating_add(1);
+            true
+        } else {
+            false
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn from_slice(slice: &[[u8; QUIC_CID_LEN]]) -> Self {
+        let mut out = Self::empty();
+        for &id in slice {
+            out.insert(id);
+        }
+        out
+    }
+}
+
+/// Explicit routing state of [`PathSocket`] for the active connection
+/// (#185, #32).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PathState {
+    /// Before any fallback watch or relay-to-direct migration runs:
+    /// `RELAY_PEER` goes through the relay and everything else goes over UDP.
+    Initial,
+    /// Privacy mode (`relay_only`): only `RELAY_PEER` traffic is carried; all
+    /// direct UDP sends and receives are dropped silently so the socket emits
+    /// zero direct UDP packets (not even QUIC stateless resets, T6).
+    RelayOnly,
+    /// Started direct at `peer`; currently sending directly (#185).
+    Direct(SocketAddr),
+    /// Started direct at `peer`; moved onto the relay after silence (#185).
+    DirectOnRelay(SocketAddr),
+    /// Started on `RELAY_PEER`; watching for a direct path to open (#32).
+    Relay,
+    /// Started on `RELAY_PEER`; this side verified a direct probe with `peer`
+    /// and rewrites incoming `main_conn` short-header packets carrying `dcids`
+    /// from `peer` to `RELAY_PEER` while keeping outgoing `RELAY_PEER`
+    /// datagrams on the relay until the commit handshake completes (#32).
+    RelayAcceptingDirect { peer: SocketAddr, dcids: MainDcids },
+    /// Started on `RELAY_PEER` and migrated to `peer` (#32): outgoing
+    /// `RELAY_PEER` datagrams go directly to `peer`, incoming `main_conn`
+    /// short-header datagrams carrying `dcids` from `peer` appear as
+    /// `RELAY_PEER`, and the relay link is parked.
+    UpgradedDirect { peer: SocketAddr, dcids: MainDcids },
+    /// Started on `RELAY_PEER`, migrated to `peer`, and later moved back onto
+    /// the relay after `peer` went silent (#32, #185).
+    UpgradedOnRelay { peer: SocketAddr, dcids: MainDcids },
+}
+
+impl PathState {
+    fn direct(self) -> Option<SocketAddr> {
+        match self {
+            Self::Initial | Self::RelayOnly | Self::Relay => None,
+            Self::Direct(p)
+            | Self::DirectOnRelay(p)
+            | Self::RelayAcceptingDirect { peer: p, .. }
+            | Self::UpgradedDirect { peer: p, .. }
+            | Self::UpgradedOnRelay { peer: p, .. } => Some(p),
+        }
+    }
+
+    fn moved(self) -> bool {
+        matches!(
+            self,
+            Self::RelayOnly
+                | Self::DirectOnRelay(_)
+                | Self::Relay
+                | Self::RelayAcceptingDirect { .. }
+                | Self::UpgradedOnRelay { .. }
+        )
+    }
+
+    fn relay_source(self) -> SocketAddr {
+        match self {
+            Self::Direct(p) | Self::DirectOnRelay(p) => p,
+            Self::Initial
+            | Self::RelayOnly
+            | Self::Relay
+            | Self::RelayAcceptingDirect { .. }
+            | Self::UpgradedDirect { .. }
+            | Self::UpgradedOnRelay { .. } => RELAY_PEER,
+        }
+    }
+}
+
+/// How [`PathSocket::send_one`] routes one outgoing `Transmit`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SendRoute {
+    /// Drop the datagram silently without touching the direct UDP socket
+    /// (`PathState::RelayOnly`, T6).
+    Drop,
+    /// Send directly via `self.inner.try_send(transmit)` unchanged.
+    Direct,
+    /// Send through `self.to_relay` without recording for `#435` replay.
+    Relay,
+    /// Send through `self.to_relay` and keep the last [`REPLAY`] segments to
+    /// replay directly to `replay_dest` when coming back (#435).
+    RelayAndRecord {
+        replay_dest: SocketAddr,
+        keep_src_ip: bool,
+    },
+    /// Rewrite `destination` to `target` (clearing `src_ip`) and send directly
+    /// via `self.inner.try_send` (#32).
+    RewriteDirect(SocketAddr),
+}
+
+#[derive(Debug)]
+struct Routing {
+    state: PathState,
+    /// Bounded non-evicting set of distinct 8-byte destination CIDs stamped by
+    /// our own Quinn endpoint onto outgoing 1-RTT short-header packets
+    /// addressed to `RELAY_PEER` (excluding stateless resets). Exchanged over
+    /// the Ed25519-pinned TLS 1.3 direct probe so each side knows the exact
+    /// `main_conn` DCIDs the other side sends, immune to off-path UDP floods,
+    /// untrusted relay frames, and losing `State::Closed` connections (#32).
+    relay_tx_dcids: MainDcids,
+}
+
+impl Routing {
+    fn new(relay_only: bool) -> Self {
+        Self {
+            state: if relay_only {
+                PathState::RelayOnly
+            } else {
+                PathState::Initial
+            },
+            relay_tx_dcids: MainDcids::empty(),
+        }
+    }
+}
+
 #[derive(Debug)]
 struct FallbackState {
-    /// The direct address being watched: the connection's remote address,
-    /// followed while the connection is direct.
-    direct: RwLock<Option<SocketAddr>>,
-    /// Whether datagrams for `direct` now go through the relay.
-    moved: AtomicBool,
-    /// When a datagram from `direct` last arrived, in milliseconds after
-    /// `start`.
+    /// Explicit routing state and DCID sets shared between [`PathSocket`],
+    /// [`Fallback::watch`], and relay-to-direct migration (#185, #32).
+    routing: RwLock<Routing>,
+    /// When a datagram from the direct path last arrived, in milliseconds
+    /// after `start`.
     heard: AtomicU64,
     /// When the connection last moved onto the relay, likewise.
     moved_at: AtomicU64,
@@ -299,6 +500,10 @@ struct FallbackState {
     rerouted_total: AtomicU64,
     /// The real UDP socket, to send `rerouted` again on coming back.
     socket: OnceLock<Arc<dyn AsyncUdpSocket>>,
+    /// Server configuration with QUIC peer migration disabled (`migration(false)`)
+    /// used exclusively for direct migration probes so an active probe cannot
+    /// be migrated onto `RELAY_PEER` or a spoofed address (#32).
+    probe_server: OnceLock<Arc<quinn::ServerConfig>>,
     /// Stateless-reset tokens issued by the QUIC endpoint on this socket.
     reset_tokens: Option<Arc<ResetTokens>>,
     /// Set by [`Fallback::watch_closing`] while a stop notice is being sent so
@@ -320,13 +525,21 @@ impl Fallback {
         Self::with_reset_tokens(relay, None)
     }
 
+    #[cfg(test)]
     pub(crate) fn with_reset_tokens(
         relay: mpsc::Sender<Vec<u8>>,
         reset_tokens: Option<Arc<ResetTokens>>,
     ) -> Self {
+        Self::with_options(relay, reset_tokens, false)
+    }
+
+    pub(crate) fn with_options(
+        relay: mpsc::Sender<Vec<u8>>,
+        reset_tokens: Option<Arc<ResetTokens>>,
+        relay_only: bool,
+    ) -> Self {
         Self(Arc::new(FallbackState {
-            direct: RwLock::new(None),
-            moved: AtomicBool::new(false),
+            routing: RwLock::new(Routing::new(relay_only)),
             heard: AtomicU64::new(0),
             moved_at: AtomicU64::new(0),
             start: tokio::time::Instant::now(),
@@ -336,12 +549,25 @@ impl Fallback {
             #[cfg(test)]
             rerouted_total: AtomicU64::new(0),
             socket: OnceLock::new(),
+            probe_server: OnceLock::new(),
             reset_tokens,
             watching_closing: AtomicBool::new(false),
             closing_armed: AtomicBool::new(false),
             closing: Mutex::new(Closing::default()),
             answered: tokio::sync::Notify::new(),
         }))
+    }
+
+    /// Attach the endpoint's `migration(false)` server config for `#32` direct
+    /// probes.
+    pub(crate) fn set_probe_server(&self, server: Arc<quinn::ServerConfig>) {
+        let _ = self.0.probe_server.set(server);
+    }
+
+    /// Return the endpoint's `migration(false)` server config for `#32` direct
+    /// probes.
+    pub(crate) fn probe_server(&self) -> Option<Arc<quinn::ServerConfig>> {
+        self.0.probe_server.get().cloned()
     }
 
     /// Begin or update watching outgoing short-header packets to `peer` so the
@@ -511,8 +737,15 @@ impl Fallback {
         None
     }
 
-    /// Note one segment of `transmit`, sent through the relay instead.
-    fn rerouted(&self, transmit: &Transmit, segment: &[u8]) {
+    /// Note one segment sent through the relay while moved, to replay directly
+    /// to `destination` when coming back (#435).
+    fn rerouted(
+        &self,
+        destination: SocketAddr,
+        ecn: Option<EcnCodepoint>,
+        src_ip: Option<IpAddr>,
+        segment: &[u8],
+    ) {
         #[cfg(test)]
         self.0.rerouted_total.fetch_add(1, Ordering::AcqRel);
         if let Ok(mut kept) = self.0.rerouted.lock() {
@@ -520,12 +753,12 @@ impl Fallback {
                 kept.pop_front();
             }
             kept.push_back(Rerouted {
-                destination: transmit.destination,
+                destination,
                 // Sent again with QUIC's own ECN mark: without it QUIC
                 // would take the acknowledged copy for a network that
                 // clears marks and turn ECN off.
-                ecn: transmit.ecn,
-                src_ip: transmit.src_ip,
+                ecn,
+                src_ip,
                 datagram: segment.to_vec(),
             });
         }
@@ -600,6 +833,14 @@ impl Fallback {
         }
     }
 
+    /// Current explicit routing state.
+    fn state(&self) -> PathState {
+        self.0
+            .routing
+            .read()
+            .map_or(PathState::Initial, |r| r.state)
+    }
+
     /// Move onto the relay at `now`. What was kept from an earlier move
     /// is not sent again after this one.
     fn move_now(&self, now: u64) {
@@ -607,60 +848,486 @@ impl Fallback {
             kept.clear();
         }
         self.0.moved_at.store(now, Ordering::Release);
-        self.0.moved.store(true, Ordering::Release);
+        if let Ok(mut r) = self.0.routing.write() {
+            r.state = match r.state {
+                PathState::Direct(p) | PathState::DirectOnRelay(p) => PathState::DirectOnRelay(p),
+                PathState::UpgradedDirect { peer, dcids }
+                | PathState::UpgradedOnRelay { peer, dcids } => {
+                    PathState::UpgradedOnRelay { peer, dcids }
+                }
+                other => other,
+            };
+        }
+    }
+
+    fn return_direct(&self) {
+        if let Ok(mut r) = self.0.routing.write() {
+            r.state = match r.state {
+                PathState::DirectOnRelay(p) => PathState::Direct(p),
+                PathState::UpgradedOnRelay { peer, dcids } => {
+                    PathState::UpgradedDirect { peer, dcids }
+                }
+                other => other,
+            };
+        }
+    }
+
+    fn follow_direct(&self, remote: SocketAddr) {
+        if let Ok(mut r) = self.0.routing.write() {
+            r.state = match r.state {
+                PathState::Initial | PathState::Direct(_) | PathState::UpgradedDirect { .. } => {
+                    PathState::Direct(remote)
+                }
+                PathState::DirectOnRelay(_) | PathState::UpgradedOnRelay { .. } => {
+                    PathState::DirectOnRelay(remote)
+                }
+                other => other,
+            };
+        }
+    }
+
+    /// Lock the socket into privacy mode (`relay_only`): only `RELAY_PEER`
+    /// traffic is sent or received; direct UDP sends and receives are dropped
+    /// silently so the device emits zero direct UDP packets (T6).
+    pub(crate) fn set_relay_only(&self) {
+        if let Ok(mut r) = self.0.routing.write() {
+            r.state = PathState::RelayOnly;
+        }
+    }
+
+    /// Mark a relayed connection as watching for a direct path to open (#32).
+    pub(crate) fn start_relay(&self) {
+        if let Ok(mut r) = self.0.routing.write()
+            && r.state == PathState::Initial
+        {
+            r.state = PathState::Relay;
+        }
+    }
+
+    /// Begin accepting incoming `main_conn` packets carrying one of `dcids`
+    /// (received over the Ed25519-pinned TLS 1.3 direct probe) from `peer` as
+    /// `RELAY_PEER` while keeping outgoing `RELAY_PEER` packets on the relay
+    /// until the commit handshake finishes (#32).
+    pub(crate) fn accept_direct_upgrade(&self, peer: SocketAddr, dcids: MainDcids) -> bool {
+        let peer = canonical(peer);
+        if is_relay(peer) || dcids.is_empty() {
+            return false;
+        }
+        if let Ok(mut r) = self.0.routing.write()
+            && r.state == PathState::Relay
+        {
+            r.state = PathState::RelayAcceptingDirect { peer, dcids };
+            return true;
+        }
+        false
+    }
+
+    /// Revert [`Self::accept_direct_upgrade`] if the probe commit handshake
+    /// fails, times out, or is cancelled before completing (#32).
+    pub(crate) fn revert_direct_upgrade(&self, peer: SocketAddr) {
+        let peer = canonical(peer);
+        if let Ok(mut r) = self.0.routing.write()
+            && matches!(r.state, PathState::RelayAcceptingDirect { peer: p, .. } if p == peer)
+        {
+            r.state = PathState::Relay;
+        }
+    }
+
+    /// Complete `#32` migration onto `peer`: outgoing `RELAY_PEER` traffic
+    /// goes directly to `peer`, and incoming `main_conn` short-header packets
+    /// from `peer` carrying its authenticated `dcids` appear as `RELAY_PEER`.
+    pub(crate) fn finish_direct_upgrade(&self, peer: SocketAddr) -> bool {
+        let peer = canonical(peer);
+        if let Ok(mut kept) = self.0.rerouted.lock() {
+            kept.clear();
+        }
+        if let Ok(mut r) = self.0.routing.write()
+            && let PathState::RelayAcceptingDirect { peer: p, dcids } = r.state
+            && p == peer
+        {
+            r.state = PathState::UpgradedDirect { peer: p, dcids };
+            self.0.heard.store(self.now(), Ordering::Release);
+            return true;
+        }
+        false
+    }
+
+    /// The verified direct address a relayed connection migrated to, while it
+    /// is actively carrying traffic directly (#32).
+    #[cfg(test)]
+    pub(crate) fn upgraded_peer(&self) -> Option<SocketAddr> {
+        match self.state() {
+            PathState::UpgradedDirect { peer, .. } => Some(peer),
+            _ => None,
+        }
+    }
+
+    /// Record the destination CID from an outgoing 1-RTT short-header packet
+    /// addressed to `RELAY_PEER` (excluding stateless resets and Long Header
+    /// packets). Because only our own Quinn endpoint produces these transmits
+    /// and the bounded set is non-evicting once full, neither off-path UDP
+    /// floods, untrusted relay frames, nor losing `State::Closed` connections
+    /// can evict `main_conn`'s DCIDs (#32).
+    fn record_relay_tx(&self, transmit: &Transmit) {
+        let seg_len = transmit
+            .segment_size
+            .unwrap_or(transmit.contents.len())
+            .max(1);
+        let Some(seg) = transmit
+            .contents
+            .get(..seg_len.min(transmit.contents.len()))
+        else {
+            return;
+        };
+        if transmit.segment_size.is_none()
+            && self
+                .0
+                .reset_tokens
+                .as_ref()
+                .is_some_and(|rt| rt.is_reset(seg))
+        {
+            return;
+        }
+        let Some(dcid) = short_header_dcid(seg) else {
+            return;
+        };
+        if self.0.routing.read().is_ok_and(|r| {
+            r.state == PathState::RelayOnly
+                || r.relay_tx_dcids.contains(&dcid)
+                || r.relay_tx_dcids.is_full()
+        }) {
+            return;
+        }
+        if let Ok(mut r) = self.0.routing.write()
+            && r.state != PathState::RelayOnly
+        {
+            r.relay_tx_dcids.insert(dcid);
+        }
+    }
+
+    /// Return the non-evicting set of outgoing 1-RTT destination CIDs this
+    /// endpoint stamped onto packets addressed to `RELAY_PEER` (#32).
+    pub(crate) fn relay_tx_dcids(&self) -> Option<MainDcids> {
+        let r = self.0.routing.read().ok()?;
+        (!r.relay_tx_dcids.is_empty()).then_some(r.relay_tx_dcids)
     }
 
     fn now(&self) -> u64 {
         u64::try_from(self.0.start.elapsed().as_millis()).unwrap_or(u64::MAX)
     }
 
-    fn direct(&self) -> Option<SocketAddr> {
-        self.0.direct.read().ok().and_then(|d| *d)
+    fn record_heard(&self) {
+        self.0.heard.store(self.now(), Ordering::Release);
     }
 
-    /// Whether datagrams for `addr` go through the relay instead.
-    fn reroutes(&self, addr: SocketAddr) -> bool {
-        self.0.moved.load(Ordering::Acquire)
-            && self.direct().map(canonical) == Some(canonical(addr))
+    fn direct(&self) -> Option<SocketAddr> {
+        self.state().direct()
+    }
+
+    /// Decide how [`PathSocket::send_one`] should route an outgoing datagram.
+    fn route_send(&self, destination: SocketAddr, ipv6: bool) -> SendRoute {
+        let state = self.state();
+        if is_relay(destination) {
+            match state {
+                PathState::UpgradedDirect { peer, .. } => {
+                    SendRoute::RewriteDirect(in_family(peer, ipv6))
+                }
+                PathState::UpgradedOnRelay { peer, .. } => SendRoute::RelayAndRecord {
+                    replay_dest: in_family(peer, ipv6),
+                    keep_src_ip: false,
+                },
+                PathState::Initial
+                | PathState::RelayOnly
+                | PathState::Direct(_)
+                | PathState::DirectOnRelay(_)
+                | PathState::Relay
+                | PathState::RelayAcceptingDirect { .. } => SendRoute::Relay,
+            }
+        } else if state == PathState::RelayOnly {
+            SendRoute::Drop
+        } else if let PathState::DirectOnRelay(p) = state
+            && canonical(destination) == canonical(p)
+        {
+            SendRoute::RelayAndRecord {
+                replay_dest: destination,
+                keep_src_ip: true,
+            }
+        } else {
+            SendRoute::Direct
+        }
     }
 
     /// The address datagrams from the relay appear to come from: the
-    /// watched direct address once a watch runs, whether or not this side
-    /// moved, so that QUIC never sees a second address for the other
+    /// watched direct address once a direct watch runs, whether or not this
+    /// side moved, so that QUIC never sees a second address for the other
     /// device (quinn drops a client's packets from one and migrates a
     /// server to it); otherwise the stand-in.
     fn relay_source(&self) -> SocketAddr {
-        self.direct().unwrap_or(RELAY_PEER)
+        self.state().relay_source()
     }
 
-    /// Note datagrams that came in on the real socket.
-    fn heard_from(&self, meta: &[RecvMeta]) {
-        if let Some(direct) = self.direct()
-            && meta.iter().any(|m| canonical(m.addr) == canonical(direct))
-        {
-            self.0.heard.store(self.now(), Ordering::Release);
+    /// Process datagrams just received on the real UDP socket: update `heard`
+    /// for `#185` fallback, and rewrite migrated `main_conn` short-header
+    /// packets (matching the authenticated `dcids` embedded in `PathState`)
+    /// from `peer` to `RELAY_PEER`, splitting any mixed UDP GRO batch safely
+    /// (#32).
+    fn on_inner_recv(
+        &self,
+        bufs: &mut [IoSliceMut<'_>],
+        meta: &mut [RecvMeta],
+        count: usize,
+        ipv6: bool,
+    ) -> usize {
+        let cap = bufs.len().min(meta.len());
+        let count = count.min(cap);
+        if count == 0 {
+            return 0;
+        }
+        let state = self.state();
+        match state {
+            PathState::Initial | PathState::Relay => count,
+            PathState::RelayOnly => 0,
+            PathState::Direct(direct) | PathState::DirectOnRelay(direct) => {
+                let direct_canon = canonical(direct);
+                if meta
+                    .get(..count)
+                    .is_some_and(|ms| ms.iter().any(|m| canonical(m.addr) == direct_canon))
+                {
+                    self.record_heard();
+                }
+                count
+            }
+            PathState::RelayAcceptingDirect { peer, dcids }
+            | PathState::UpgradedDirect { peer, dcids }
+            | PathState::UpgradedOnRelay { peer, dcids } => {
+                let prefer_probe_if_full = matches!(state, PathState::RelayAcceptingDirect { .. });
+                let peer_canon = canonical(peer);
+                let relay_addr = in_family(RELAY_PEER, ipv6);
+                let is_main = |seg: &[u8]| -> bool {
+                    short_header_dcid(seg).is_some_and(|d| dcids.contains(&d))
+                };
+                let mut out_count = count;
+                let mut heard_main = false;
+
+                for i in 0..count {
+                    let Some(orig_meta) = meta.get(i).copied() else {
+                        continue;
+                    };
+                    if canonical(orig_meta.addr) != peer_canon {
+                        continue;
+                    }
+                    let (len, stride) = match bufs.get(i) {
+                        Some(buf) => {
+                            let len = orig_meta.len.min(buf.as_ref().len());
+                            (len, orig_meta.stride.max(1))
+                        }
+                        None => continue,
+                    };
+                    if len == 0 {
+                        continue;
+                    }
+
+                    enum BatchClass {
+                        AllMain,
+                        NoMain,
+                        Mixed {
+                            main_bytes: Vec<u8>,
+                            main_count: usize,
+                            other_bytes: Vec<u8>,
+                            other_count: usize,
+                        },
+                    }
+                    let class = {
+                        let Some(slice) = bufs.get(i).and_then(|b| b.as_ref().get(..len)) else {
+                            continue;
+                        };
+                        if len <= stride {
+                            if is_main(slice) {
+                                BatchClass::AllMain
+                            } else {
+                                BatchClass::NoMain
+                            }
+                        } else {
+                            let mut has_main = false;
+                            let mut has_other = false;
+                            for seg in slice.chunks(stride) {
+                                if is_main(seg) {
+                                    has_main = true;
+                                } else {
+                                    has_other = true;
+                                }
+                            }
+                            if has_main && !has_other {
+                                BatchClass::AllMain
+                            } else if !has_main {
+                                BatchClass::NoMain
+                            } else {
+                                let mut main_bytes = Vec::with_capacity(len);
+                                let mut main_count = 0usize;
+                                let mut other_bytes = Vec::with_capacity(len);
+                                let mut other_count = 0usize;
+                                for seg in slice.chunks(stride) {
+                                    if is_main(seg) {
+                                        main_bytes.extend_from_slice(seg);
+                                        main_count = main_count.saturating_add(1);
+                                    } else {
+                                        other_bytes.extend_from_slice(seg);
+                                        other_count = other_count.saturating_add(1);
+                                    }
+                                }
+                                BatchClass::Mixed {
+                                    main_bytes,
+                                    main_count,
+                                    other_bytes,
+                                    other_count,
+                                }
+                            }
+                        }
+                    };
+
+                    match class {
+                        BatchClass::NoMain => {}
+                        BatchClass::AllMain => {
+                            if let Some(m) = meta.get_mut(i) {
+                                m.addr = relay_addr;
+                                m.dst_ip = None;
+                            }
+                            heard_main = true;
+                        }
+                        BatchClass::Mixed {
+                            main_bytes,
+                            main_count,
+                            other_bytes,
+                            other_count,
+                        } => {
+                            let main_meta = RecvMeta {
+                                addr: relay_addr,
+                                len: main_bytes.len(),
+                                stride: if main_count <= 1 {
+                                    main_bytes.len()
+                                } else {
+                                    stride
+                                },
+                                ecn: orig_meta.ecn,
+                                dst_ip: None,
+                            };
+                            let other_meta = RecvMeta {
+                                addr: orig_meta.addr,
+                                len: other_bytes.len(),
+                                stride: if other_count <= 1 {
+                                    other_bytes.len()
+                                } else {
+                                    stride
+                                },
+                                ecn: orig_meta.ecn,
+                                dst_ip: orig_meta.dst_ip,
+                            };
+                            let can_split = out_count < cap
+                                && bufs
+                                    .get(out_count)
+                                    .is_some_and(|b| b.as_ref().len() >= other_bytes.len());
+                            if can_split {
+                                if let Some(dst) = bufs
+                                    .get_mut(i)
+                                    .and_then(|b| b.as_mut().get_mut(..main_bytes.len()))
+                                {
+                                    dst.copy_from_slice(&main_bytes);
+                                }
+                                if let Some(m) = meta.get_mut(i) {
+                                    *m = main_meta;
+                                }
+                                if let Some(dst) = bufs
+                                    .get_mut(out_count)
+                                    .and_then(|b| b.as_mut().get_mut(..other_bytes.len()))
+                                {
+                                    dst.copy_from_slice(&other_bytes);
+                                }
+                                if let Some(m) = meta.get_mut(out_count) {
+                                    *m = other_meta;
+                                }
+                                out_count = out_count.saturating_add(1);
+                                heard_main = true;
+                            } else if prefer_probe_if_full {
+                                // Preserve probe control packets during sync;
+                                // QUIC retransmits any dropped main packet.
+                                if let Some(dst) = bufs
+                                    .get_mut(i)
+                                    .and_then(|b| b.as_mut().get_mut(..other_bytes.len()))
+                                {
+                                    dst.copy_from_slice(&other_bytes);
+                                }
+                                if let Some(m) = meta.get_mut(i) {
+                                    *m = other_meta;
+                                }
+                            } else {
+                                if let Some(dst) = bufs
+                                    .get_mut(i)
+                                    .and_then(|b| b.as_mut().get_mut(..main_bytes.len()))
+                                {
+                                    dst.copy_from_slice(&main_bytes);
+                                }
+                                if let Some(m) = meta.get_mut(i) {
+                                    *m = main_meta;
+                                }
+                                heard_main = true;
+                            }
+                        }
+                    }
+                }
+
+                if heard_main {
+                    self.record_heard();
+                }
+                out_count
+            }
         }
     }
 
     /// Whether the connection currently goes through the relay.
     pub fn moved(&self) -> bool {
-        self.0.moved.load(Ordering::Acquire)
+        self.state().moved()
+    }
+
+    /// Set the watched direct address directly, for unit tests.
+    #[cfg(test)]
+    pub(crate) fn set_direct(&self, peer: SocketAddr) {
+        if let Ok(mut r) = self.0.routing.write() {
+            r.state = match r.state {
+                PathState::DirectOnRelay(_) => PathState::DirectOnRelay(peer),
+                _ => PathState::Direct(peer),
+            };
+        }
     }
 
     /// Say whether the connection is on the relay, as a watch would.
     #[cfg(test)]
     pub(crate) fn set_moved(&self, moved: bool) {
-        self.0.moved.store(moved, Ordering::Release);
+        if let Ok(mut r) = self.0.routing.write() {
+            r.state = match (r.state, moved) {
+                (PathState::Initial, true) => PathState::Relay,
+                (PathState::Relay, false) => PathState::Initial,
+                (PathState::Direct(p), true) => PathState::DirectOnRelay(p),
+                (PathState::DirectOnRelay(p), false) => PathState::Direct(p),
+                (PathState::UpgradedDirect { peer, dcids }, true) => {
+                    PathState::UpgradedOnRelay { peer, dcids }
+                }
+                (PathState::UpgradedOnRelay { peer, dcids }, false) => {
+                    PathState::UpgradedDirect { peer, dcids }
+                }
+                (other, _) => other,
+            };
+        }
     }
 
-    /// Watch the direct connection `conn` until it closes. Once nothing
-    /// came from its address for `silence`, send what is addressed to it
-    /// through the relay instead and open `gate`; as soon as something
-    /// comes from the address again (the other side never moved, or was
-    /// only paused), send directly again. Once both sides moved, nothing
-    /// goes to the direct address any more, so the connection stays on the
-    /// relay. The address follows QUIC's, so a peer whose NAT mapping
-    /// changed is not taken for a silent one.
+    /// Watch the direct (or relay-upgraded) connection `conn` until it closes.
+    /// Once nothing came from its direct address for `silence`, send its
+    /// datagrams through the relay instead and open `gate`; as soon as
+    /// something comes from the direct address again (the other side never
+    /// moved, or was only paused), send directly again. Once both sides moved,
+    /// nothing goes to the direct address any more, so the connection stays on
+    /// the relay. For a connection that started direct, the address follows
+    /// QUIC's, so a peer whose NAT mapping changed is not taken for a silent
+    /// one.
     pub async fn watch(
         &self,
         conn: quinn::Connection,
@@ -691,9 +1358,7 @@ impl Fallback {
             match step(&seen, silence) {
                 Step::Wait => {}
                 Step::Follow(remote) => {
-                    if let Ok(mut d) = self.0.direct.write() {
-                        *d = Some(remote);
-                    }
+                    self.follow_direct(remote);
                     if self.0.watching_closing.load(Ordering::Acquire) {
                         self.watch_closing(remote);
                     }
@@ -708,7 +1373,7 @@ impl Fallback {
                 }
                 // The relay link closes itself once it has been idle.
                 Step::Back => {
-                    self.0.moved.store(false, Ordering::Release);
+                    self.return_direct();
                     // Holds this loop for at most REPLAY × REPLAY_WAIT
                     // (0.4 s), well inside a tick's worth of slack; the
                     // next tick checks the close and the address as usual.
@@ -769,6 +1434,9 @@ fn step(s: &Seen, silence: u64) -> Step {
     if s.direct != Some(s.remote) && !is_relay(s.remote) {
         return Step::Follow(s.remote);
     }
+    if s.direct.is_none() {
+        return Step::Wait;
+    }
     let paused = u64::try_from(WATCH_TICK.saturating_add(PAUSED).as_millis()).unwrap_or(u64::MAX);
     if !s.link {
         // Nothing would carry the connection on the relay: the direct
@@ -796,7 +1464,8 @@ fn step(s: &Seen, silence: u64) -> Step {
     }
 }
 
-/// A [`Fallback::watch`] that runs until dropped.
+/// A background path task ([`Fallback::watch`] or relay-to-direct migration)
+/// that runs until dropped.
 #[derive(Debug)]
 pub struct Watch(tokio::task::JoinHandle<()>);
 
@@ -812,6 +1481,11 @@ impl Watch {
         Self(tokio::spawn(async move {
             fallback.watch(conn, gate, silence).await;
         }))
+    }
+
+    /// Wrap a background migration/watch task handle so it aborts on drop.
+    pub(crate) fn from_handle(handle: tokio::task::JoinHandle<()>) -> Self {
+        Self(handle)
     }
 }
 
@@ -837,23 +1511,33 @@ impl PathSocket {
     /// Wrap `inner` without stateless-reset token tracking, for unit tests.
     #[cfg(test)]
     pub(crate) fn new(inner: Arc<dyn AsyncUdpSocket>) -> (Arc<Self>, RelayPipes, Fallback) {
-        Self::build(inner, None)
+        Self::build(inner, None, false)
     }
 
+    #[cfg(test)]
     pub(crate) fn with_reset_tokens(
         inner: Arc<dyn AsyncUdpSocket>,
         reset_tokens: Arc<ResetTokens>,
     ) -> (Arc<Self>, RelayPipes, Fallback) {
-        Self::build(inner, Some(reset_tokens))
+        Self::build(inner, Some(reset_tokens), false)
+    }
+
+    pub(crate) fn with_options(
+        inner: Arc<dyn AsyncUdpSocket>,
+        reset_tokens: Arc<ResetTokens>,
+        relay_only: bool,
+    ) -> (Arc<Self>, RelayPipes, Fallback) {
+        Self::build(inner, Some(reset_tokens), relay_only)
     }
 
     fn build(
         inner: Arc<dyn AsyncUdpSocket>,
         reset_tokens: Option<Arc<ResetTokens>>,
+        relay_only: bool,
     ) -> (Arc<Self>, RelayPipes, Fallback) {
         let (to_relay, outgoing) = mpsc::channel(QUEUE);
         let (incoming, from_relay) = mpsc::channel(QUEUE);
-        let fallback = Fallback::with_reset_tokens(to_relay.clone(), reset_tokens);
+        let fallback = Fallback::with_options(to_relay.clone(), reset_tokens, relay_only);
         let _ = fallback.0.socket.set(inner.clone());
         let ipv6 = inner.local_addr().is_ok_and(|a| a.is_ipv6());
         (
@@ -870,23 +1554,42 @@ impl PathSocket {
     }
 
     fn send_one(&self, transmit: &Transmit, record_rerouted: bool) -> io::Result<()> {
-        if is_relay(transmit.destination) {
-            self.relay_send(transmit);
-            Ok(())
-        } else if self.fallback.reroutes(transmit.destination) {
-            self.relay_send(transmit);
-            if record_rerouted {
-                let size = transmit
-                    .segment_size
-                    .unwrap_or(transmit.contents.len())
-                    .max(1);
-                for segment in transmit.contents.chunks(size) {
-                    self.fallback.rerouted(transmit, segment);
-                }
+        match self.fallback.route_send(transmit.destination, self.ipv6) {
+            SendRoute::Drop => Ok(()),
+            SendRoute::Direct => self.inner.try_send(transmit),
+            SendRoute::Relay => {
+                self.fallback.record_relay_tx(transmit);
+                self.relay_send(transmit);
+                Ok(())
             }
-            Ok(())
-        } else {
-            self.inner.try_send(transmit)
+            SendRoute::RelayAndRecord {
+                replay_dest,
+                keep_src_ip,
+            } => {
+                self.relay_send(transmit);
+                if record_rerouted {
+                    let size = transmit
+                        .segment_size
+                        .unwrap_or(transmit.contents.len())
+                        .max(1);
+                    let src_ip = if keep_src_ip { transmit.src_ip } else { None };
+                    for segment in transmit.contents.chunks(size) {
+                        self.fallback
+                            .rerouted(replay_dest, transmit.ecn, src_ip, segment);
+                    }
+                }
+                Ok(())
+            }
+            SendRoute::RewriteDirect(target) => {
+                let rewritten = Transmit {
+                    destination: target,
+                    ecn: transmit.ecn,
+                    contents: transmit.contents,
+                    segment_size: transmit.segment_size,
+                    src_ip: None,
+                };
+                self.inner.try_send(&rewritten)
+            }
         }
     }
 
@@ -971,14 +1674,32 @@ impl AsyncUdpSocket for PathSocket {
         bufs: &mut [IoSliceMut<'_>],
         meta: &mut [RecvMeta],
     ) -> Poll<io::Result<usize>> {
-        if let Poll::Ready(n) = self.poll_relay(cx, bufs, meta) {
-            return Poll::Ready(Ok(n));
+        // Bound consecutive discarded UDP batches (e.g., an unsolicited UDP
+        // flood in `PathState::RelayOnly`) so Quinn's `EndpointDriver` always
+        // returns to service `handle_events()`, release `EndpointInner::state`,
+        // and yield fairly to Tokio instead of spinning forever (T6, #32).
+        const MAX_DROPPED_BATCHES: usize = 8;
+        let mut dropped = 0usize;
+        loop {
+            if let Poll::Ready(n) = self.poll_relay(cx, bufs, meta) {
+                return Poll::Ready(Ok(n));
+            }
+            match self.inner.poll_recv(cx, bufs, meta) {
+                Poll::Ready(Ok(n)) => {
+                    let out = self.fallback.on_inner_recv(bufs, meta, n, self.ipv6);
+                    if out == 0 && n > 0 {
+                        dropped = dropped.saturating_add(1);
+                        if dropped >= MAX_DROPPED_BATCHES {
+                            cx.waker().wake_by_ref();
+                            return Poll::Pending;
+                        }
+                        continue;
+                    }
+                    return Poll::Ready(Ok(out));
+                }
+                other => return other,
+            }
         }
-        let polled = self.inner.poll_recv(cx, bufs, meta);
-        if let Poll::Ready(Ok(n)) = &polled {
-            self.fallback.heard_from(meta.get(..*n).unwrap_or_default());
-        }
-        polled
     }
 
     fn local_addr(&self) -> io::Result<SocketAddr> {
@@ -1058,22 +1779,29 @@ mod tests {
     async fn a_moved_address_matches_in_either_family() {
         let (tx, _rx) = mpsc::channel(1);
         let f = Fallback::new(tx);
-        if let Ok(mut d) = f.0.direct.write() {
-            *d = Some(in_family(A, true));
-        }
+        f.set_direct(in_family(A, true));
         f.set_moved(true);
-        assert!(f.reroutes(A) && f.reroutes(in_family(A, true)));
-        assert!(!f.reroutes(B));
-        let meta = RecvMeta {
+        assert!(matches!(
+            f.route_send(A, false),
+            SendRoute::RelayAndRecord { .. }
+        ));
+        assert!(matches!(
+            f.route_send(in_family(A, true), true),
+            SendRoute::RelayAndRecord { .. }
+        ));
+        assert_eq!(f.route_send(B, false), SendRoute::Direct);
+        let mut raw = [0u8; 4];
+        let mut bufs = [IoSliceMut::new(&mut raw)];
+        let mut meta = [RecvMeta {
             addr: A,
             len: 1,
             stride: 1,
             ecn: None,
             dst_ip: None,
-        };
+        }];
         f.0.heard.store(0, Ordering::Release);
         tokio::time::sleep(Duration::from_millis(5)).await;
-        f.heard_from(&[meta]);
+        assert_eq!(f.on_inner_recv(&mut bufs, &mut meta, 1, false), 1);
         assert!(f.0.heard.load(Ordering::Acquire) > 0);
     }
 
@@ -1098,9 +1826,7 @@ mod tests {
         std::future::poll_fn(|cx| poller.as_mut().poll_writable(cx))
             .await
             .unwrap();
-        if let Ok(mut d) = f.0.direct.write() {
-            *d = Some(to);
-        }
+        f.set_direct(to);
         let send = |contents: &[u8], segment_size: Option<usize>, destination| {
             socket
                 .try_send(&Transmit {
@@ -1157,9 +1883,7 @@ mod tests {
             .unwrap();
         f.move_now(3);
         send(b"8", None, to);
-        if let Ok(mut d) = f.0.direct.write() {
-            *d = Some(other.local_addr().unwrap());
-        }
+        f.set_direct(other.local_addr().unwrap());
         f.set_moved(false);
         f.replay().await;
         assert_eq!(recv(), None, "sent again to an address left");
@@ -1499,5 +2223,664 @@ mod tests {
         drop(guard);
 
         handle.join().unwrap();
+    }
+
+    fn short_packet(dcid: [u8; QUIC_CID_LEN], len: usize, fill: u8) -> Vec<u8> {
+        let mut pkt = vec![fill; len.max(MIN_SHORT_PKT_LEN)];
+        pkt[0] = 0x40;
+        pkt[1..DCID_END].copy_from_slice(&dcid);
+        pkt
+    }
+
+    /// #32: explicit [`PathState`] transitions for relay-to-direct migration,
+    /// dual-stack IPv6 upgrades, post-migration fallback onto the relay, and
+    /// NAT rebind (`follow_direct`) after upgrade.
+    #[test]
+    fn relay_upgrade_state_transitions_and_routing() {
+        let (tx, _rx) = mpsc::channel(4);
+        let fb = Fallback::new(tx.clone());
+        let dcids = MainDcids::from_slice(&[[0x11; QUIC_CID_LEN], [0x22; QUIC_CID_LEN]]);
+        assert!(!fb.moved());
+        assert_eq!(fb.relay_source(), RELAY_PEER);
+
+        fb.start_relay();
+        assert!(fb.moved());
+        assert_eq!(fb.route_send(RELAY_PEER, false), SendRoute::Relay);
+        assert_eq!(fb.route_send(A, false), SendRoute::Direct);
+
+        // `RELAY_PEER` (IPv4 or IPv4-mapped) and empty DCID sets are rejected.
+        assert!(!fb.accept_direct_upgrade(RELAY_PEER, dcids));
+        assert!(!fb.accept_direct_upgrade(in_family(RELAY_PEER, true), dcids));
+        assert!(!fb.accept_direct_upgrade(A, MainDcids::empty()));
+
+        // Accept a probe, revert on failed sync, then commit.
+        assert!(fb.accept_direct_upgrade(in_family(A, true), dcids));
+        assert!(fb.moved());
+        assert_eq!(fb.route_send(RELAY_PEER, false), SendRoute::Relay);
+        assert_eq!(fb.route_send(A, false), SendRoute::Direct);
+        // Accepting a second upgrade while already accepting is refused.
+        assert!(!fb.accept_direct_upgrade(B, dcids));
+
+        fb.revert_direct_upgrade(B); // wrong peer does not revert
+        assert_eq!(
+            fb.state(),
+            PathState::RelayAcceptingDirect { peer: A, dcids }
+        );
+        fb.revert_direct_upgrade(A);
+        assert_eq!(fb.state(), PathState::Relay);
+
+        assert!(fb.accept_direct_upgrade(A, dcids));
+        assert!(!fb.finish_direct_upgrade(B)); // wrong peer refused
+        assert!(fb.finish_direct_upgrade(A));
+        assert!(!fb.moved());
+        assert_eq!(fb.upgraded_peer(), Some(A));
+        assert_eq!(fb.relay_source(), RELAY_PEER);
+        assert_eq!(
+            fb.route_send(RELAY_PEER, false),
+            SendRoute::RewriteDirect(A)
+        );
+        assert_eq!(
+            fb.route_send(in_family(RELAY_PEER, true), true),
+            SendRoute::RewriteDirect(in_family(A, true))
+        );
+
+        // Post-migration silence moves back onto the relay and records for replay.
+        fb.move_now(1000);
+        assert!(fb.moved());
+        assert_eq!(fb.upgraded_peer(), None);
+        assert_eq!(
+            fb.route_send(in_family(RELAY_PEER, true), true),
+            SendRoute::RelayAndRecord {
+                replay_dest: in_family(A, true),
+                keep_src_ip: false,
+            }
+        );
+        fb.return_direct();
+        assert!(!fb.moved());
+        assert_eq!(fb.upgraded_peer(), Some(A));
+
+        // If Quinn migrates `conn.remote_address()` after a peer NAT rebind
+        // (`A -> B`), `follow_direct` moves `UpgradedDirect`/`UpgradedOnRelay`
+        // to `Direct(B)`/`DirectOnRelay(B)` so `Fallback::watch` does not loop
+        // forever returning `Step::Follow(B)`.
+        fb.follow_direct(B);
+        assert_eq!(fb.state(), PathState::Direct(B));
+        assert_eq!(fb.relay_source(), B);
+
+        let fb_moved = Fallback::new(tx.clone());
+        fb_moved.start_relay();
+        assert!(fb_moved.accept_direct_upgrade(A, dcids));
+        assert!(fb_moved.finish_direct_upgrade(A));
+        fb_moved.move_now(500);
+        fb_moved.follow_direct(B);
+        assert_eq!(fb_moved.state(), PathState::DirectOnRelay(B));
+        assert!(fb_moved.moved());
+
+        // Migrating onto a native IPv6 peer address.
+        let v6: SocketAddr = "[2001:db8::5]:4433".parse().unwrap();
+        let initiator = Fallback::new(tx);
+        initiator.start_relay();
+        assert!(initiator.accept_direct_upgrade(v6, dcids));
+        assert!(initiator.moved());
+        assert!(initiator.finish_direct_upgrade(v6));
+        assert!(!initiator.moved());
+        assert_eq!(
+            initiator.route_send(in_family(RELAY_PEER, true), true),
+            SendRoute::RewriteDirect(v6)
+        );
+        assert_eq!(initiator.upgraded_peer(), Some(v6));
+
+        // `step` on an un-upgraded relay connection never panics or moves;
+        // once upgraded, `step` watches `direct` without following `RELAY_PEER`.
+        let unupgraded = Seen {
+            remote: RELAY_PEER,
+            direct: None,
+            heard: 0,
+            ..seen()
+        };
+        assert_eq!(step(&unupgraded, SILENCE), Step::Wait);
+        let upgraded_quiet = Seen {
+            remote: RELAY_PEER,
+            direct: Some(A),
+            heard: 20_000 - SILENCE,
+            ..seen()
+        };
+        assert_eq!(step(&upgraded_quiet, SILENCE), Step::Move);
+        let upgraded_back = Seen {
+            remote: RELAY_PEER,
+            direct: Some(A),
+            moved: true,
+            moved_at: 18_000,
+            heard: 18_001 + LATE,
+            ..seen()
+        };
+        assert_eq!(step(&upgraded_back, SILENCE), Step::Back);
+    }
+
+    /// #32: `PathSocket::send_one` records only our own endpoint's outgoing
+    /// 1-RTT short-header DCIDs addressed to `RELAY_PEER` in a non-evicting
+    /// bounded set (`MAX_RELAY_TX_DCIDS = 16`), ignoring stateless resets
+    /// (`ResetTokens::is_reset`), Long Header packets, and direct UDP traffic
+    /// so neither off-path UDP floods, untrusted relays, nor losing
+    /// `State::Closed` connections can pollute or evict `main_conn` DCIDs.
+    #[tokio::test]
+    async fn relay_tx_dcids_ignores_stateless_resets_long_headers_and_direct_udp_floods() {
+        use quinn::crypto::HmacKey;
+
+        let peer = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let peer_addr = peer.local_addr().unwrap();
+        let own = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let inner = quinn::default_runtime()
+            .unwrap()
+            .wrap_udp_socket(own)
+            .unwrap();
+        let tokens = ResetTokens::new().unwrap();
+        let (socket, _pipes, fb) = PathSocket::with_reset_tokens(inner, tokens.clone());
+        assert_eq!(fb.relay_tx_dcids(), None);
+
+        let cid_initial: [u8; QUIC_CID_LEN] = [0x10; QUIC_CID_LEN];
+        let cid_active: [u8; QUIC_CID_LEN] = [0x20; QUIC_CID_LEN];
+        let pkt0 = short_packet(cid_initial, 40, 0x01);
+        let pkt1 = short_packet(cid_active, 40, 0x02);
+        socket
+            .try_send(&Transmit {
+                destination: RELAY_PEER,
+                ecn: None,
+                contents: &pkt0,
+                segment_size: None,
+                src_ip: None,
+            })
+            .unwrap();
+        assert_eq!(
+            fb.relay_tx_dcids(),
+            Some(MainDcids::from_slice(&[cid_initial]))
+        );
+
+        socket
+            .try_send(&Transmit {
+                destination: RELAY_PEER,
+                ecn: None,
+                contents: &pkt1,
+                segment_size: None,
+                src_ip: None,
+            })
+            .unwrap();
+        assert_eq!(
+            fb.relay_tx_dcids(),
+            Some(MainDcids::from_slice(&[cid_initial, cid_active]))
+        );
+
+        // 200 direct UDP sends (e.g. off-path Initial closes or direct probes)
+        // never touch `relay_tx_dcids`.
+        for n in 0..200u16 {
+            let mut dcid = [0u8; QUIC_CID_LEN];
+            dcid[..2].copy_from_slice(&n.to_be_bytes());
+            let direct_pkt = short_packet(dcid, 40, 0x33);
+            let _ = socket.try_send(&Transmit {
+                destination: peer_addr,
+                ecn: None,
+                contents: &direct_pkt,
+                segment_size: None,
+                src_ip: None,
+            });
+        }
+        assert_eq!(
+            fb.relay_tx_dcids(),
+            Some(MainDcids::from_slice(&[cid_initial, cid_active]))
+        );
+
+        // 200 Long Header packets and 200 stateless resets addressed to
+        // `RELAY_PEER` (e.g. triggered by a malicious relay injecting forged
+        // frames) never overwrite `relay_tx_dcids`.
+        let mut long_hdr = vec![0xC0u8; 64];
+        long_hdr[1..DCID_END].copy_from_slice(&[0xEE; QUIC_CID_LEN]);
+        for n in 0..200u16 {
+            socket
+                .try_send(&Transmit {
+                    destination: RELAY_PEER,
+                    ecn: None,
+                    contents: &long_hdr,
+                    segment_size: None,
+                    src_ip: None,
+                })
+                .unwrap();
+            let mut sig = [0u8; 32];
+            tokens.sign(&n.to_be_bytes(), &mut sig);
+            let mut reset = [0x40u8; MIN_RESET_LEN + 8];
+            reset[1..3].copy_from_slice(&n.to_be_bytes());
+            let tail = reset.len() - 16;
+            reset[tail..].copy_from_slice(&sig[..16]);
+            socket
+                .try_send(&Transmit {
+                    destination: RELAY_PEER,
+                    ecn: None,
+                    contents: &reset,
+                    segment_size: None,
+                    src_ip: None,
+                })
+                .unwrap();
+        }
+        assert_eq!(
+            fb.relay_tx_dcids(),
+            Some(MainDcids::from_slice(&[cid_initial, cid_active]))
+        );
+
+        // Even 32 additional distinct 1-RTT `RELAY_PEER` DCIDs (e.g., losing
+        // `State::Closed` connections) saturate the 16-slot set without ever
+        // evicting `cid_initial` or `cid_active` (P3-B4).
+        for n in 0..32u16 {
+            let mut loser_cid = [0x99u8; QUIC_CID_LEN];
+            loser_cid[..2].copy_from_slice(&n.to_be_bytes());
+            let pkt = short_packet(loser_cid, 40, 0x05);
+            socket
+                .try_send(&Transmit {
+                    destination: RELAY_PEER,
+                    ecn: None,
+                    contents: &pkt,
+                    segment_size: None,
+                    src_ip: None,
+                })
+                .unwrap();
+        }
+        let recorded = fb.relay_tx_dcids().unwrap();
+        assert_eq!(recorded.as_slice().len(), MAX_RELAY_TX_DCIDS);
+        assert!(recorded.contains(&cid_initial));
+        assert!(recorded.contains(&cid_active));
+    }
+
+    /// #32: `on_inner_recv` rewrites only packets carrying the exact
+    /// authenticated `dcids` embedded in `PathState` (including RFC 9287
+    /// greased fixed bit packets), leaves winning/losing probe CIDs, Long
+    /// Header packets, and spoofed DCIDs untouched without refreshing `heard`,
+    /// and splits mixed UDP GRO batches cleanly.
+    #[test]
+    fn on_inner_recv_uses_authoritative_cids_and_splits_mixed_gro_batches() {
+        let (tx, _rx) = mpsc::channel(4);
+        let fb = Fallback::new(tx);
+        let main_dcid: [u8; QUIC_CID_LEN] = [0xA1; QUIC_CID_LEN];
+        let prev_main_dcid: [u8; QUIC_CID_LEN] = [0xA2; QUIC_CID_LEN];
+        let probe_dcid: [u8; QUIC_CID_LEN] = [0xB1; QUIC_CID_LEN];
+        let losing_probe_dcid: [u8; QUIC_CID_LEN] = [0xB2; QUIC_CID_LEN];
+
+        fb.start_relay();
+        assert!(fb.accept_direct_upgrade(A, MainDcids::from_slice(&[main_dcid, prev_main_dcid])));
+
+        // During `RelayAcceptingDirect`: only authenticated `dcids` rewrite
+        // (including RFC 9287 packets with the QUIC fixed bit greased to 0, as
+        // `quinn` sends on ~50% of 1-RTT packets); probe CIDs, Long Header
+        // packets, spoofed random DCIDs (or STUN/PCP noise), and packets from
+        // `B` stay untouched.
+        let mut main_pkt = short_packet(main_dcid, 40, 0x33);
+        let mut probe_pkt = short_packet(probe_dcid, 40, 0x44);
+        let mut long_hdr = vec![0xC0u8; 40];
+        long_hdr[1..DCID_END].copy_from_slice(&main_dcid);
+        let mut greased_main_pkt = short_packet(main_dcid, 40, 0x55);
+        greased_main_pkt[0] = 0x01; // RFC 9287 greased fixed bit
+        let mut stranger = short_packet(main_dcid, 40, 0x56);
+        let mut spoofed_dcid = short_packet([0xFE; QUIC_CID_LEN], 40, 0x57);
+        let mut bufs = [
+            IoSliceMut::new(&mut main_pkt),
+            IoSliceMut::new(&mut probe_pkt),
+            IoSliceMut::new(&mut long_hdr),
+            IoSliceMut::new(&mut greased_main_pkt),
+            IoSliceMut::new(&mut stranger),
+            IoSliceMut::new(&mut spoofed_dcid),
+        ];
+        let mut meta = [
+            RecvMeta {
+                addr: A,
+                len: 40,
+                stride: 40,
+                ecn: Some(EcnCodepoint::Ect0),
+                dst_ip: Some(IpAddr::V4(Ipv4Addr::LOCALHOST)),
+            },
+            RecvMeta {
+                addr: A,
+                len: 40,
+                stride: 40,
+                ecn: None,
+                dst_ip: Some(IpAddr::V4(Ipv4Addr::LOCALHOST)),
+            },
+            RecvMeta {
+                addr: A,
+                len: 40,
+                stride: 40,
+                ecn: None,
+                dst_ip: None,
+            },
+            RecvMeta {
+                addr: A,
+                len: 40,
+                stride: 40,
+                ecn: None,
+                dst_ip: None,
+            },
+            RecvMeta {
+                addr: B,
+                len: 40,
+                stride: 40,
+                ecn: None,
+                dst_ip: None,
+            },
+            RecvMeta {
+                addr: A,
+                len: 40,
+                stride: 40,
+                ecn: None,
+                dst_ip: None,
+            },
+        ];
+        assert_eq!(fb.on_inner_recv(&mut bufs, &mut meta, 6, false), 6);
+        assert_eq!(meta[0].addr, RELAY_PEER);
+        assert_eq!(meta[0].dst_ip, None);
+        assert_eq!(meta[0].ecn, Some(EcnCodepoint::Ect0));
+        assert_eq!(meta[1].addr, A);
+        assert_eq!(meta[2].addr, A);
+        assert_eq!(meta[3].addr, RELAY_PEER);
+        assert_eq!(meta[4].addr, B);
+        assert_eq!(meta[5].addr, A);
+
+        // Mixed UDP GRO batch (40B main segment + 32B probe segment in slot 0):
+        // splits cleanly across slots 0 and 1 with valid strides.
+        let mut gro = vec![0u8; 128];
+        let seg_main = short_packet(main_dcid, 40, 0x61);
+        let seg_probe = short_packet(probe_dcid, 32, 0x62);
+        gro[..40].copy_from_slice(&seg_main);
+        gro[40..72].copy_from_slice(&seg_probe);
+        let mut spare = vec![0u8; 128];
+        let mut bufs = [IoSliceMut::new(&mut gro), IoSliceMut::new(&mut spare)];
+        let mut meta = [
+            RecvMeta {
+                addr: A,
+                len: 72,
+                stride: 40,
+                ecn: None,
+                dst_ip: Some(IpAddr::V4(Ipv4Addr::LOCALHOST)),
+            },
+            RecvMeta::default(),
+        ];
+        assert_eq!(fb.on_inner_recv(&mut bufs, &mut meta, 1, false), 2);
+        assert_eq!(meta[0].addr, RELAY_PEER);
+        assert_eq!(meta[0].len, 40);
+        assert_eq!(meta[0].stride, 40);
+        assert_eq!(meta[0].dst_ip, None);
+        assert_eq!(&bufs[0][..40], seg_main.as_slice());
+        assert_eq!(meta[1].addr, A);
+        assert_eq!(meta[1].len, 32);
+        assert_eq!(meta[1].stride, 32);
+        assert_eq!(meta[1].dst_ip, Some(IpAddr::V4(Ipv4Addr::LOCALHOST)));
+        assert_eq!(&bufs[1][..32], seg_probe.as_slice());
+
+        // When no spare slot exists during `RelayAcceptingDirect`, probe wins.
+        let mut gro_tight = vec![0u8; 128];
+        gro_tight[..40].copy_from_slice(&seg_main);
+        gro_tight[40..72].copy_from_slice(&seg_probe);
+        let mut bufs = [IoSliceMut::new(&mut gro_tight)];
+        let mut meta = [RecvMeta {
+            addr: A,
+            len: 72,
+            stride: 40,
+            ecn: None,
+            dst_ip: None,
+        }];
+        assert_eq!(fb.on_inner_recv(&mut bufs, &mut meta, 1, false), 1);
+        assert_eq!(meta[0].addr, A);
+        assert_eq!(&bufs[0][..meta[0].len], seg_probe.as_slice());
+
+        // Once in `UpgradedDirect`, both authenticated DCIDs rewrite to
+        // IPv4-mapped `RELAY_PEER` on a dual-stack socket, while winning AND
+        // losing dual-dial probe CIDs (and spoofed DCIDs) stay untouched and
+        // do not refresh `heard`.
+        assert!(fb.finish_direct_upgrade(A));
+        let mut pkt_main_1 = short_packet(main_dcid, 40, 0x71);
+        let mut pkt_main_2 = short_packet(prev_main_dcid, 40, 0x72);
+        let mut pkt_loser_probe = short_packet(losing_probe_dcid, 40, 0x73);
+        let mut pkt_spoof = short_packet([0xFD; QUIC_CID_LEN], 40, 0x74);
+        let mut bufs = [
+            IoSliceMut::new(&mut pkt_main_1),
+            IoSliceMut::new(&mut pkt_main_2),
+            IoSliceMut::new(&mut pkt_loser_probe),
+            IoSliceMut::new(&mut pkt_spoof),
+        ];
+        let mut meta = [
+            RecvMeta {
+                addr: in_family(A, true),
+                len: 40,
+                stride: 40,
+                ecn: None,
+                dst_ip: None,
+            },
+            RecvMeta {
+                addr: in_family(A, true),
+                len: 40,
+                stride: 40,
+                ecn: None,
+                dst_ip: None,
+            },
+            RecvMeta {
+                addr: in_family(A, true),
+                len: 40,
+                stride: 40,
+                ecn: None,
+                dst_ip: None,
+            },
+            RecvMeta {
+                addr: in_family(A, true),
+                len: 40,
+                stride: 40,
+                ecn: None,
+                dst_ip: None,
+            },
+        ];
+        assert_eq!(fb.on_inner_recv(&mut bufs, &mut meta, 4, true), 4);
+        assert_eq!(meta[0].addr, in_family(RELAY_PEER, true));
+        assert_eq!(meta[1].addr, in_family(RELAY_PEER, true));
+        assert_eq!(meta[2].addr, in_family(A, true));
+        assert_eq!(meta[3].addr, in_family(A, true));
+
+        // Spoofed/loser packets alone do NOT refresh `heard`.
+        fb.0.heard.store(0, Ordering::Release);
+        let mut only_spoof = short_packet([0xFC; QUIC_CID_LEN], 40, 0x75);
+        let mut bufs = [IoSliceMut::new(&mut only_spoof)];
+        let mut meta = [RecvMeta {
+            addr: in_family(A, true),
+            len: 40,
+            stride: 40,
+            ecn: None,
+            dst_ip: None,
+        }];
+        assert_eq!(fb.on_inner_recv(&mut bufs, &mut meta, 1, true), 1);
+        assert_eq!(fb.0.heard.load(Ordering::Acquire), 0);
+    }
+
+    /// #32 + #512: after migrating a relayed connection onto a direct address,
+    /// `close_stopped` still saves `CONNECTION_CLOSE` addressed to
+    /// `RELAY_PEER` and replays it directly over UDP (zero bytes to the relay).
+    #[tokio::test]
+    async fn post_drain_close_replay_works_after_relay_upgrade() {
+        use quinn::crypto::HmacKey;
+
+        let peer = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        peer.set_read_timeout(Some(Duration::from_millis(300)))
+            .unwrap();
+        let peer_addr = peer.local_addr().unwrap();
+        let own = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let inner = quinn::default_runtime()
+            .unwrap()
+            .wrap_udp_socket(own)
+            .unwrap();
+        let tokens = ResetTokens::new().unwrap();
+        let (socket, mut pipes, fb) = PathSocket::with_reset_tokens(inner, tokens.clone());
+        let mut poller = socket.clone().create_io_poller();
+        std::future::poll_fn(|cx| poller.as_mut().poll_writable(cx))
+            .await
+            .unwrap();
+
+        fb.start_relay();
+        assert!(
+            fb.accept_direct_upgrade(peer_addr, MainDcids::from_slice(&[[0x12; QUIC_CID_LEN]]))
+        );
+        assert!(fb.finish_direct_upgrade(peer_addr));
+        fb.watch_closing(RELAY_PEER);
+        fb.finish_closing(true, RELAY_PEER);
+
+        let close_pkt = short_packet([0x12; QUIC_CID_LEN], 64, 0x99);
+        socket
+            .try_send(&Transmit {
+                destination: RELAY_PEER,
+                ecn: None,
+                contents: &close_pkt,
+                segment_size: None,
+                src_ip: None,
+            })
+            .unwrap();
+
+        let mut buf = [0u8; 128];
+        let n = peer.recv(&mut buf).unwrap();
+        assert_eq!(&buf[..n], close_pkt.as_slice());
+        assert!(
+            pipes.outgoing.try_recv().is_err(),
+            "upgraded close went to the relay"
+        );
+
+        let mut sig = [0u8; 32];
+        tokens.sign(b"cid-upgraded", &mut sig);
+        let mut reset = [0x40u8; MIN_RESET_LEN];
+        reset[5..MIN_RESET_LEN].copy_from_slice(&sig[..16]);
+        socket
+            .try_send(&Transmit {
+                destination: RELAY_PEER,
+                ecn: None,
+                contents: &reset,
+                segment_size: None,
+                src_ip: None,
+            })
+            .unwrap();
+
+        let n = peer.recv(&mut buf).unwrap();
+        assert_eq!(&buf[..n], close_pkt.as_slice());
+        assert!(
+            pipes.outgoing.try_recv().is_err(),
+            "post-drain close replay went to the relay"
+        );
+        fb.answered().await;
+    }
+
+    /// #32 + T6: `PathState::RelayOnly` forwards only `RELAY_PEER` traffic and
+    /// drops all direct UDP sends and receives silently.
+    #[test]
+    fn relay_only_state_drops_all_direct_udp_sends_and_receives() {
+        let (tx, _rx) = mpsc::channel(4);
+        let fb = Fallback::new(tx);
+        fb.set_relay_only();
+        assert_eq!(fb.state(), PathState::RelayOnly);
+        assert!(fb.moved());
+        assert_eq!(fb.direct(), None);
+        assert_eq!(fb.relay_source(), RELAY_PEER);
+        assert_eq!(fb.route_send(RELAY_PEER, false), SendRoute::Relay);
+        assert_eq!(
+            fb.route_send(in_family(RELAY_PEER, true), true),
+            SendRoute::Relay
+        );
+        assert_eq!(fb.route_send(A, false), SendRoute::Drop);
+        assert_eq!(fb.route_send(in_family(A, true), true), SendRoute::Drop);
+        assert!(!fb.accept_direct_upgrade(A, MainDcids::from_slice(&[[0x11; QUIC_CID_LEN]])));
+        let mut pkt = [0x40u8; 40];
+        let mut bufs = [IoSliceMut::new(&mut pkt)];
+        let mut meta = [RecvMeta {
+            addr: A,
+            len: 40,
+            stride: 40,
+            ecn: None,
+            dst_ip: None,
+        }];
+        assert_eq!(fb.on_inner_recv(&mut bufs, &mut meta, 1, false), 0);
+    }
+
+    /// #32 + T6 (P3-B3): under a continuous direct UDP flood in `RelayOnly`
+    /// mode, `PathSocket::poll_recv` yields `Poll::Pending` after a bounded
+    /// number of discarded batches and wakes the task's waker so Quinn's
+    /// `EndpointDriver` can release `EndpointInner::state` and service relay
+    /// traffic without starving.
+    #[test]
+    fn relay_only_poll_recv_bounds_udp_flood_and_wakes_driver() {
+        use std::sync::atomic::AtomicUsize;
+        use std::task::{Wake, Waker};
+
+        #[derive(Debug)]
+        struct AlwaysReadyUdp {
+            polls: Arc<AtomicUsize>,
+        }
+
+        #[derive(Debug)]
+        struct ReadyPoller;
+        impl UdpPoller for ReadyPoller {
+            fn poll_writable(self: Pin<&mut Self>, _cx: &mut Context) -> Poll<io::Result<()>> {
+                Poll::Ready(Ok(()))
+            }
+        }
+
+        impl AsyncUdpSocket for AlwaysReadyUdp {
+            fn create_io_poller(self: Arc<Self>) -> Pin<Box<dyn UdpPoller>> {
+                Box::pin(ReadyPoller)
+            }
+            fn try_send(&self, _transmit: &Transmit) -> io::Result<()> {
+                Ok(())
+            }
+            fn poll_recv(
+                &self,
+                _cx: &mut Context,
+                bufs: &mut [IoSliceMut<'_>],
+                meta: &mut [RecvMeta],
+            ) -> Poll<io::Result<usize>> {
+                self.polls.fetch_add(1, Ordering::SeqCst);
+                if let (Some(buf), Some(m)) = (bufs.first_mut(), meta.first_mut()) {
+                    if let Some(dst) = buf.get_mut(..40) {
+                        dst.fill(0x40);
+                    }
+                    *m = RecvMeta {
+                        addr: A,
+                        len: 40,
+                        stride: 40,
+                        ecn: None,
+                        dst_ip: None,
+                    };
+                    return Poll::Ready(Ok(1));
+                }
+                Poll::Pending
+            }
+            fn local_addr(&self) -> io::Result<SocketAddr> {
+                Ok("127.0.0.1:4433".parse().unwrap())
+            }
+        }
+
+        struct CountingWake(AtomicUsize);
+        impl Wake for CountingWake {
+            fn wake(self: Arc<Self>) {
+                self.0.fetch_add(1, Ordering::SeqCst);
+            }
+            fn wake_by_ref(self: &Arc<Self>) {
+                self.0.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+
+        let polls = Arc::new(AtomicUsize::new(0));
+        let inner = Arc::new(AlwaysReadyUdp {
+            polls: polls.clone(),
+        });
+        let tokens = ResetTokens::new().unwrap();
+        let (socket, _pipes, _fb) = PathSocket::with_options(inner, tokens, true);
+
+        let wakes = Arc::new(CountingWake(AtomicUsize::new(0)));
+        let waker = Waker::from(wakes.clone());
+        let mut cx = Context::from_waker(&waker);
+        let mut buf = [0u8; 64];
+        let mut bufs = [IoSliceMut::new(&mut buf)];
+        let mut meta = [RecvMeta::default()];
+
+        let result = socket.poll_recv(&mut cx, &mut bufs, &mut meta);
+        assert!(matches!(result, Poll::Pending));
+        assert_eq!(polls.load(Ordering::SeqCst), 8);
+        assert_eq!(wakes.0.load(Ordering::SeqCst), 1);
     }
 }
