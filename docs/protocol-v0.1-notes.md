@@ -289,17 +289,28 @@ treated as final.
 16. **Entries.** A directory has size 0 and no hash, and a file must have a
     hash. The total size in the offer must equal the sum of all entries.
 17. **Data stream header.** A CBOR map: key 1 is the transfer ID, key 2 the
-    entry index, key 3 the first chunk.
-18. **Placement.**
+    entry index, key 3 the first chunk (`first_chunk`). When resuming
+    (decision 0020, #31), a sender sets `first_chunk` to the first clear bit
+    of the receiver's `accept` bitmap for that entry and sends every chunk
+    from there to the end; a bitmap longer than `ceil(chunks / 8)`, with a
+    bit set at or past the last chunk, or with every chunk already set is a
+    protocol error. An older sender that ignores bitmaps starts at chunk 0,
+    and the receiver truncates the held partial file and takes the whole
+    file again.
+18. **Placement and resuming interrupted transfers (decision 0020, #31).**
     - Before accepting, the receiver checks free space on the destination
-      filesystem; if it reports fewer free bytes than the offer's total
-      size, the receiver sends `reject` (reason `no_space`) and stops with
-      a disk-full error, whereas if free space cannot be read it proceeds
-      (#455).
-    - The receiver never merges into or overwrites anything already on disk.
-    - If a top-level item already exists, it is saved as `name (2)`,
-      `name (3)` and so on. The same applies to a file that appears at its
-      final path during the transfer.
+      filesystem; if it reports fewer free bytes than the offer's remaining
+      bytes (total size minus bytes already verified and held on disk when
+      resuming), the receiver sends `reject` (reason `no_space`) and stops
+      with a disk-full error, whereas if free space cannot be read it
+      proceeds (#455).
+    - The receiver never merges into or overwrites anything already on disk,
+      except that when continuing an interrupted transfer (same manifest
+      entries and same canonical destination) it may reuse top-level folders
+      created by that interrupted attempt.
+    - If a top-level item already exists (and is not a folder being resumed),
+      it is saved as `name (2)`, `name (3)` and so on. The same applies to a
+      file that appears at its final path during the transfer.
     - Verified files move into place from a temporary file in the same
       folder, through a hard link that fails if the name exists. On a
       filesystem without hard links, a checked rename is used instead.
@@ -313,6 +324,22 @@ treated as final.
       removes its partial files and the empty folders this transfer created;
       files already placed stay. A receiver whose sender cancels does the
       same; files it verified before it handled the cancel stay too.
+    - When the connection is lost (`Error::Connect` or `Error::PeerLeft`,
+      never on stop, cancel, decline, or hash mismatch) and a state folder is
+      configured (the CLI uses `$XDG_STATE_HOME/totaldrop/resume` or local
+      data dir), the receiver keeps verified whole chunks in their
+      `.totaldrop-*.part` files and writes a bounded CBOR `ResumeRecord`
+      named after a keyed BLAKE3 hash of the manifest entries and canonical
+      destination (no keys, codes, or addresses). A repeated offer with
+      identical entries to the same destination consumes the record once:
+      files already placed and matching their size and BLAKE3 hash are
+      omitted from `accept`, partial files beneath the canonical destination
+      (through no symbolic links) are requested with a prefix bitmap of held
+      chunks, and the receiver reads held chunks back into the file's BLAKE3
+      hash before writing new chunks. Each transfer still generates a fresh
+      content key, so no chunk nonce is ever reused. Unclaimed records and
+      their partial files expire after 24 hours and are swept on the next
+      receive.
     - A sender that stops first resets every data stream still open with
       error code 1 (`RESET_STREAM`), then sends `cancel`. Data not yet sent,
       or not yet read by the receiver when the reset arrives, is dropped. A
