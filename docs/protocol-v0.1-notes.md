@@ -308,8 +308,10 @@ treated as final.
     - A side that stops sends `cancel` (reason `stopped`) on the control
       stream, best effort within 2 seconds (a sender first waits up to 2
       seconds more for its data streams to reset), then closes the
-      connection. The
-      other side reports that the other device stopped. A stopped receiver
+      connection. The other side reports that the other device stopped; if a
+      sender stops right after the secure handshake finishes, it sends
+      `cancel` (reason `stopped`) in place of `offer`, and the receiver maps
+      that pre-offer `cancel` to `Cancelled` (#92). A stopped receiver
       removes its partial files and the empty folders this transfer created;
       files already placed stay. A receiver whose sender cancels does the
       same; files it verified before it handled the cancel stay too.
