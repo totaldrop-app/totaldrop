@@ -1249,7 +1249,16 @@ mod tests {
                     started_tx.notify_one();
                 }
             });
-            let r = accept(&receiver, rchan, offer, &dest, on_progress, &recv_stop).await;
+            let r = accept(
+                &receiver,
+                rchan,
+                offer,
+                &dest,
+                on_progress,
+                &recv_stop,
+                None,
+            )
+            .await;
             receiver.close(0u32.into(), b"done");
             r
         };
