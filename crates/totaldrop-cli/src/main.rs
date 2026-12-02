@@ -82,6 +82,20 @@ struct Cli {
         requires_all = ["relay_directory", "relay_directory_key", "community_relay"]
     )]
     relay_directory_min_sequence: Option<u64>,
+    /// SOCKS5 proxy (socks5h:// or socks5://) as host:port, for example Tor.
+    /// Host names are resolved by the proxy. Implies --relay-only. An empty
+    /// value turns it off.
+    #[arg(long, global = true, env = "TOTALDROP_PROXY")]
+    proxy: Option<String>,
+    /// Pad the offer to a multiple of 4 KiB and, when both devices support it,
+    /// the last chunk of each file or text to power-of-two buckets (64 KiB..1 MiB).
+    /// Slower, but hides exact sizes.
+    #[arg(long, global = true)]
+    pad: bool,
+    /// Full privacy mode: implies --relay-only and --pad. Combine with --proxy
+    /// (for example Tor) to hide your IP address from the servers too.
+    #[arg(long, global = true)]
+    full_privacy: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -165,7 +179,7 @@ fn printer(s: Arc<Strings>) -> Events {
 
 /// Help text keys of the arguments, by command (`""` for the top level) and
 /// argument id.
-const ARG_HELP: [(&str, &str, &str); 15] = [
+const ARG_HELP: [(&str, &str, &str); 18] = [
     ("", "server", "cliHelpServer"),
     ("", "relay", "cliHelpRelay"),
     ("", "stun", "cliHelpStun"),
@@ -178,6 +192,9 @@ const ARG_HELP: [(&str, &str, &str); 15] = [
         "relay_directory_min_sequence",
         "cliHelpRelayDirectoryMinSequence",
     ),
+    ("", "proxy", "cliHelpProxy"),
+    ("", "pad", "cliHelpPad"),
+    ("", "full_privacy", "cliHelpFullPrivacy"),
     ("send", "paths", "cliHelpSendPaths"),
     ("send", "strong", "cliHelpSendStrong"),
     ("send", "text", "cliHelpSendText"),
@@ -276,13 +293,42 @@ fn server(cli: Option<String>) -> String {
     cli.unwrap_or_else(|| totaldrop_core::rendezvous::DEFAULT_SERVER.to_owned())
 }
 
-fn paths(relay: Option<String>, stun: Option<String>, relay_only: bool) -> PathOptions {
-    PathOptions {
-        relay: relay.unwrap_or_else(|| totaldrop_core::relay::DEFAULT_RELAY.to_owned()),
-        stun: stun.unwrap_or_else(|| totaldrop_core::relay::DEFAULT_STUN.to_owned()),
-        relay_only,
-        gateway: totaldrop_core::portmap::Gateway::Auto,
+fn paths(
+    relay: Option<String>,
+    stun: Option<String>,
+    relay_only: bool,
+    proxy: Option<String>,
+    pad: bool,
+    full_privacy: bool,
+) -> Result<PathOptions, (&'static str, Option<String>)> {
+    let parsed_proxy = match proxy.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(raw) => match totaldrop_core::proxy::ProxyConfig::parse(raw) {
+            Ok(cfg) => Some(cfg),
+            Err(e) => return Err(("cliInvalidProxy", Some(e.to_string()))),
+        },
+        None => None,
+    };
+    let effective_relay_only = relay_only || full_privacy || parsed_proxy.is_some();
+    let pad_sizes = pad || full_privacy;
+    let relay = relay.unwrap_or_else(|| totaldrop_core::relay::DEFAULT_RELAY.to_owned());
+    if effective_relay_only && relay.is_empty() {
+        let key = if relay_only {
+            "cliRelayOnlyNeedsRelay"
+        } else if parsed_proxy.is_some() {
+            "cliProxyNeedsRelay"
+        } else {
+            "cliFullPrivacyNeedsRelay"
+        };
+        return Err((key, None));
     }
+    Ok(PathOptions {
+        relay,
+        stun: stun.unwrap_or_else(|| totaldrop_core::relay::DEFAULT_STUN.to_owned()),
+        relay_only: effective_relay_only,
+        gateway: totaldrop_core::portmap::Gateway::Auto,
+        proxy: parsed_proxy,
+        pad_sizes,
+    })
 }
 
 /// Resolve an explicitly opted-in community relay from a signed CBOR directory,
@@ -863,11 +909,23 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let route = paths(cli.relay, cli.stun, cli.relay_only);
-    if route.relay_only && route.relay.is_empty() {
-        eprintln!("totaldrop: {}", strings.get("cliRelayOnlyNeedsRelay", &[]));
-        return ExitCode::from(2);
-    }
+    let route = match paths(
+        cli.relay,
+        cli.stun,
+        cli.relay_only,
+        cli.proxy,
+        cli.pad,
+        cli.full_privacy,
+    ) {
+        Ok(route) => route,
+        Err((key, detail)) => {
+            eprintln!("totaldrop: {}", strings.get(key, &[]));
+            if let Some(detail) = detail {
+                eprintln!("  ({})", visible(&detail));
+            }
+            return ExitCode::from(2);
+        }
+    };
     let strings_for_exit = Arc::clone(&strings);
     let sending = matches!(cli.command, Command::Send { .. });
     let result = match cli.command {
@@ -1826,5 +1884,77 @@ mod tests {
                 assert_eq!(reveal_text(&rendered), rendered, "{tag} {sub}");
             }
         }
+    }
+
+    #[test]
+    fn proxy_pad_and_full_privacy_route_validation() {
+        use super::paths;
+        // Empty or whitespace-only proxy turns it off.
+        let off = paths(
+            Some(String::new()),
+            None,
+            false,
+            Some("   ".into()),
+            false,
+            false,
+        )
+        .unwrap();
+        assert!(off.proxy.is_none());
+        assert!(!off.relay_only);
+        assert!(!off.pad_sizes);
+
+        // --pad alone enables padding without forcing relay_only.
+        let pad_only = paths(Some(String::new()), None, false, None, true, false).unwrap();
+        assert!(!pad_only.relay_only);
+        assert!(pad_only.pad_sizes);
+
+        // --proxy implies relay_only and rejects empty relay.
+        let proxied = paths(
+            None,
+            None,
+            false,
+            Some("socks5h://127.0.0.1:9050".into()),
+            false,
+            false,
+        )
+        .unwrap();
+        assert!(proxied.relay_only);
+        assert!(proxied.proxy.is_some());
+        assert!(!proxied.pad_sizes);
+
+        let err = paths(
+            Some(String::new()),
+            None,
+            false,
+            Some("socks5h://127.0.0.1:9050".into()),
+            false,
+            false,
+        )
+        .unwrap_err();
+        assert_eq!(err, ("cliProxyNeedsRelay", None));
+
+        // --full-privacy implies relay_only + pad_sizes and rejects empty relay.
+        let fp = paths(None, None, false, None, false, true).unwrap();
+        assert!(fp.relay_only);
+        assert!(fp.pad_sizes);
+        let err = paths(Some(String::new()), None, false, None, false, true).unwrap_err();
+        assert_eq!(err, ("cliFullPrivacyNeedsRelay", None));
+
+        // Explicit --relay-only keeps its own error key even if combined.
+        let err = paths(Some(String::new()), None, true, None, false, true).unwrap_err();
+        assert_eq!(err, ("cliRelayOnlyNeedsRelay", None));
+
+        // Invalid proxy URL returns cliInvalidProxy with detail.
+        let (key, detail) = paths(
+            None,
+            None,
+            false,
+            Some("http://127.0.0.1:9050".into()),
+            false,
+            false,
+        )
+        .unwrap_err();
+        assert_eq!(key, "cliInvalidProxy");
+        assert!(detail.is_some());
     }
 }

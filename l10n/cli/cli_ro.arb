@@ -76,5 +76,11 @@
   "cliHelpRelayDirectory": "Calea către un director CBOR semnat de servere releu comunitare (dezactivat implicit).",
   "cliHelpRelayDirectoryKey": "Cheie publică Ed25519 de încredere de 32 de octeți în hexazecimal (64 de caractere; repetabilă pentru rotația cheilor).",
   "cliHelpCommunityRelay": "Alege explicit un ID de server releu din directorul comunitar verificat.",
-  "cliHelpRelayDirectoryMinSequence": "Numărul minim de secvență acceptat al directorului împotriva revenirii la o versiune veche (implicit: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Numărul minim de secvență acceptat al directorului împotriva revenirii la o versiune veche (implicit: 0).",
+  "cliHelpProxy": "Proxy SOCKS5 (socks5h:// sau socks5://) ca host:port, de exemplu Tor. Numele de gazdă sunt rezolvate de proxy. Implică --relay-only. O valoare goală îl dezactivează.",
+  "cliHelpPad": "Completează oferta până la un multiplu de 4 KiB și, când ambele dispozitive o acceptă, ultimul bloc al fiecărui fișier sau text până la 1 MiB. Mai lent, dar ascunde dimensiunile exacte.",
+  "cliHelpFullPrivacy": "Mod de confidențialitate completă: implică --relay-only și --pad. Combină cu --proxy (de exemplu Tor) pentru a-ți ascunde adresa IP și față de servere.",
+  "cliProxyNeedsRelay": "--proxy necesită un releu",
+  "cliFullPrivacyNeedsRelay": "--full-privacy necesită un releu",
+  "cliInvalidProxy": "Adresa proxy nu este validă. Folosește socks5h:// sau socks5:// cu gazdă și port."
 }

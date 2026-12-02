@@ -2001,6 +2001,7 @@ mod tests {
             stun: String::new(),
             relay_only: false,
             gateway: gw,
+            ..crate::PathOptions::default()
         };
         let (h, mapping) = crate::own_hints(&socket, &key, &paths).await.unwrap();
         let external = SocketAddr::from((PUBLIC, OPENED));
@@ -2038,6 +2039,7 @@ mod tests {
             stun: String::new(),
             relay_only: false,
             gateway: gw,
+            ..crate::PathOptions::default()
         };
         let started = std::time::Instant::now();
         let (_, mapping) = crate::own_hints(&socket, &key, &paths).await.unwrap();

@@ -76,5 +76,11 @@
   "cliHelpRelayDirectory": "서명된 CBOR 커뮤니티 릴레이 디렉터리 경로(기본값: 꺼짐).",
   "cliHelpRelayDirectoryKey": "16진수로 표기된 신뢰할 수 있는 32바이트 Ed25519 공개 키(64자; 키 교체를 위해 반복 지정 가능).",
   "cliHelpCommunityRelay": "검증된 커뮤니티 릴레이 디렉터리에서 릴레이 ID를 명시적으로 선택합니다.",
-  "cliHelpRelayDirectoryMinSequence": "롤백 방지를 위해 허용되는 최소 디렉터리 시퀀스 번호(기본값: 0)."
+  "cliHelpRelayDirectoryMinSequence": "롤백 방지를 위해 허용되는 최소 디렉터리 시퀀스 번호(기본값: 0).",
+  "cliHelpProxy": "Tor 같은 SOCKS5 프록시 (socks5h:// 또는 socks5:// )를 host:port 형식으로 지정합니다. 호스트 이름은 프록시가 확인합니다. --relay-only 를 포함합니다. 빈 값은 끕니다.",
+  "cliHelpPad": "제안을 4 KiB 의 배수로, 두 기기가 모두 지원하면 각 파일이나 텍스트의 마지막 청크를 1 MiB 로 패딩합니다. 느리지만 정확한 크기를 숨깁니다.",
+  "cliHelpFullPrivacy": "전체 개인정보 보호 모드: --relay-only 와 --pad 를 포함합니다. 서버에도 IP 주소를 숨기려면 --proxy (예: Tor)와 함께 사용하세요.",
+  "cliProxyNeedsRelay": "--proxy 에는 릴레이가 필요합니다",
+  "cliFullPrivacyNeedsRelay": "--full-privacy 에는 릴레이가 필요합니다",
+  "cliInvalidProxy": "프록시 주소가 올바르지 않습니다. 호스트와 포트를 포함해 socks5h:// 또는 socks5:// 를 사용하세요."
 }

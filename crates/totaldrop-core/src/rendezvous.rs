@@ -14,16 +14,19 @@ use totaldrop_proto::wire::{ClientMessage, MAX_MAILBOX_BODY, Mood, ServerMessage
 use zeroize::Zeroize;
 
 use crate::error::{Error, Result};
+use crate::proxy::ProxyConfig;
 
 /// The project's rendezvous server.
 pub const DEFAULT_SERVER: &str = "wss://rendezvous.totaldrop.app";
 
 /// What the check below says about a server address it refuses.
-pub(crate) const BAD_ADDRESS: [&str; 4] = [
+pub(crate) const BAD_ADDRESS: [&str; 6] = [
     "invalid server address",
     "the server address must not contain a user name",
     "unencrypted ws:// is only allowed for a server on this machine",
     "the server address must start with wss://",
+    "an .onion server address requires a SOCKS5h proxy",
+    "invalid v3 .onion server address",
 ];
 
 /// What a rendezvous server answers when the code's number is not (or no
@@ -35,9 +38,17 @@ pub(crate) const CODE_NOT_IN_USE: [&str; 3] =
 /// connections in a short time (#394).
 pub(crate) const RATE_LIMITED: &str = "too many requests";
 
-/// Unencrypted `ws://` is accepted only for a server on this machine, for
-/// development and tests. Everything else must be `wss://` (TLS 1.3).
-pub fn check_url(url: &str) -> Result<()> {
+/// Parse and validate a WebSocket server URL against TotalDrop's transport
+/// policy, returning `(is_wss, host, port)` without performing any DNS lookup.
+///
+/// - Without a proxy (`has_proxy = false`): only `wss://` (non-`.onion`) and
+///   loopback `ws://` are allowed. Any `.onion` host (even `wss://`) is
+///   rejected fail-closed so OS DNS can never leak `.onion` lookups.
+/// - With a SOCKS5h proxy (`has_proxy = true`): `.onion` hosts must be valid
+///   canonical Tor v3 addresses (allowed over `ws://` or `wss://`). Clearnet
+///   hosts still require `wss://`; plain `ws://` is allowed only for loopback
+///   or validated v3 `.onion`.
+fn parse_ws_target(url: &str, has_proxy: bool) -> Result<(bool, String, u16)> {
     // Parse exactly as the WebSocket client will, so a URL such as
     // `ws://localhost@evil.example` cannot pass for a local one.
     let uri: tokio_tungstenite::tungstenite::http::Uri = url
@@ -49,22 +60,63 @@ pub fn check_url(url: &str) -> Result<()> {
             "the server address must not contain a user name".into(),
         ));
     }
-    match uri.scheme_str() {
-        Some("wss") => Ok(()),
-        Some("ws") => {
-            let host = uri.host().unwrap_or("");
-            if matches!(host, "localhost" | "127.0.0.1" | "[::1]" | "::1") {
-                Ok(())
-            } else {
-                Err(Error::Rendezvous(
-                    "unencrypted ws:// is only allowed for a server on this machine".into(),
-                ))
-            }
+    let is_wss = match uri.scheme_str() {
+        Some("wss") => true,
+        Some("ws") => false,
+        _ => {
+            return Err(Error::Rendezvous(
+                "the server address must start with wss://".into(),
+            ));
         }
-        _ => Err(Error::Rendezvous(
-            "the server address must start with wss://".into(),
-        )),
+    };
+    let Some(authority) = uri.authority() else {
+        return Err(Error::Rendezvous("invalid server address".into()));
+    };
+    let Some(host) = uri.host().filter(|h| !h.is_empty()) else {
+        return Err(Error::Rendezvous("invalid server address".into()));
+    };
+    let host_port = authority.as_str();
+    let written_port = host_port
+        .rsplit(']')
+        .next()
+        .is_some_and(|tail| tail.contains(':'));
+    let port = match uri.port_u16() {
+        Some(0) => return Err(Error::Rendezvous("invalid server address".into())),
+        Some(p) => p,
+        None if written_port => return Err(Error::Rendezvous("invalid server address".into())),
+        None if is_wss => 443,
+        None => 80,
+    };
+
+    if crate::proxy::is_onion_host(host) {
+        if !has_proxy {
+            return Err(Error::Rendezvous(
+                "an .onion server address requires a SOCKS5h proxy".into(),
+            ));
+        }
+        crate::proxy::validate_onion_v3(host)
+            .map_err(|_| Error::Rendezvous("invalid v3 .onion server address".into()))?;
+        return Ok((is_wss, host.to_owned(), port));
     }
+
+    if !is_wss && !matches!(host, "localhost" | "127.0.0.1" | "[::1]" | "::1") {
+        return Err(Error::Rendezvous(
+            "unencrypted ws:// is only allowed for a server on this machine".into(),
+        ));
+    }
+    Ok((is_wss, host.to_owned(), port))
+}
+
+/// Unencrypted `ws://` is accepted only for a server on this machine, for
+/// development and tests. Everything else must be `wss://` (TLS 1.3).
+pub fn check_url(url: &str) -> Result<()> {
+    check_url_with_proxy(url, false)
+}
+
+/// Like [`check_url`], additionally allowing validated Tor v3 `.onion`
+/// addresses (over `ws://` or `wss://`) when `has_proxy` is true.
+pub(crate) fn check_url_with_proxy(url: &str, has_proxy: bool) -> Result<()> {
+    parse_ws_target(url, has_proxy).map(|_| ())
 }
 
 fn tls_config() -> Result<Arc<rustls::ClientConfig>> {
@@ -109,29 +161,60 @@ fn join(server: &str, path: &str) -> String {
     format!("{}{path}", server.trim_end_matches('/'))
 }
 
-async fn open(url: &str) -> Result<Ws> {
-    open_ws(url, MAX_MAILBOX_BODY.saturating_add(1024)).await
+async fn open_via(url: &str, proxy: Option<&ProxyConfig>) -> Result<Ws> {
+    open_ws_via(url, MAX_MAILBOX_BODY.saturating_add(1024), proxy).await
 }
 
 /// Open a WebSocket to `url`, which must pass [`check_url`], accepting
 /// messages up to `max` bytes.
+#[allow(dead_code)]
 pub(crate) async fn open_ws(url: &str, max: usize) -> Result<Ws> {
-    check_url(url)?;
+    open_ws_via(url, max, None).await
+}
+
+/// Open a WebSocket to `url`, optionally tunnelled through a SOCKS5h `proxy`
+/// (`ATYP = 0x03`, zero local DNS lookup, zero direct fallback on error).
+pub(crate) async fn open_ws_via(url: &str, max: usize, proxy: Option<&ProxyConfig>) -> Result<Ws> {
+    let (is_wss, host, port) = parse_ws_target(url, proxy.is_some())?;
     let mut config = WebSocketConfig::default();
     config.max_message_size = Some(max);
     config.max_frame_size = Some(max);
-    let connector = if url.starts_with("wss://") {
+    let connector = if is_wss {
         Connector::Rustls(tls_config()?)
     } else {
         Connector::Plain
     };
-    let (ws, _) = tokio::time::timeout(
-        CONNECT_WAIT,
-        tokio_tungstenite::connect_async_tls_with_config(url, Some(config), true, Some(connector)),
-    )
-    .await
-    .map_err(|_| Error::Rendezvous("connection timed out".into()))?
-    .map_err(|e| Error::Rendezvous(e.to_string()))?;
+    let (ws, _) = match proxy {
+        Some(proxy_cfg) => {
+            let stream = crate::proxy::connect_tcp(proxy_cfg, &host, port)
+                .await
+                .map_err(|e| Error::Rendezvous(format!("proxy: {e}")))?;
+            tokio::time::timeout(
+                CONNECT_WAIT,
+                tokio_tungstenite::client_async_tls_with_config(
+                    url,
+                    stream,
+                    Some(config),
+                    Some(connector),
+                ),
+            )
+            .await
+            .map_err(|_| Error::Rendezvous("connection timed out".into()))?
+            .map_err(|e| Error::Rendezvous(e.to_string()))?
+        }
+        None => tokio::time::timeout(
+            CONNECT_WAIT,
+            tokio_tungstenite::connect_async_tls_with_config(
+                url,
+                Some(config),
+                true,
+                Some(connector),
+            ),
+        )
+        .await
+        .map_err(|_| Error::Rendezvous("connection timed out".into()))?
+        .map_err(|e| Error::Rendezvous(e.to_string()))?,
+    };
     Ok(ws)
 }
 
@@ -210,7 +293,12 @@ impl core::fmt::Debug for Allocation {
 
 /// `ALLOCATE`: reserve a nameplate on `server`.
 pub async fn allocate(server: &str) -> Result<Allocation> {
-    let mut ws = open(&join(server, ALLOCATE_PATH)).await?;
+    allocate_via(server, None).await
+}
+
+/// `ALLOCATE`: reserve a nameplate on `server`, optionally via SOCKS5h `proxy`.
+pub async fn allocate_via(server: &str, proxy: Option<&ProxyConfig>) -> Result<Allocation> {
+    let mut ws = open_via(&join(server, ALLOCATE_PATH), proxy).await?;
     send(&mut ws, ClientMessage::Allocate).await?;
     let reply = tokio::time::timeout(RPC_WAIT, recv(&mut ws))
         .await
@@ -239,7 +327,17 @@ impl Mailbox {
     /// Claim `nameplate` on `server`. The allocator passes its token; the
     /// other side passes `None`.
     pub async fn claim(server: &str, nameplate: u32, token: Option<&Allocation>) -> Result<Self> {
-        let mut ws = open(&join(server, &mailbox_path(nameplate))).await?;
+        Self::claim_via(server, nameplate, token, None).await
+    }
+
+    /// Claim `nameplate` on `server`, optionally via SOCKS5h `proxy`.
+    pub async fn claim_via(
+        server: &str,
+        nameplate: u32,
+        token: Option<&Allocation>,
+        proxy: Option<&ProxyConfig>,
+    ) -> Result<Self> {
+        let mut ws = open_via(&join(server, &mailbox_path(nameplate)), proxy).await?;
         send(
             &mut ws,
             ClientMessage::Claim {
@@ -412,6 +510,174 @@ mod tests {
         assert!(check_url("http://127.0.0.1").is_err());
         assert!(check_url("ws://localhost:4000@evil.com/").is_err());
         assert!(check_url("ws://127.0.0.1@evil.com").is_err());
+        assert!(check_url("wss:///v0").is_err());
+        assert!(check_url("wss://example.com:0/v0").is_err());
+        assert!(check_url("wss://example.com:65536/v0").is_err());
+        assert!(check_url("wss://example.com:/v0").is_err());
+
+        let valid_v3 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaam2dqd.onion";
+        // Without a proxy, EVERY .onion URL is rejected (including wss:// and uppercase/trailing dot).
+        for url in [
+            format!("ws://{valid_v3}"),
+            format!("wss://{valid_v3}"),
+            format!("wss://{valid_v3}."),
+            "wss://FACEBOOKCOREWWWI.ONION".into(),
+        ] {
+            let err = check_url_with_proxy(&url, false).unwrap_err();
+            assert!(err.is_bad_server_address(), "{url}: {err}");
+        }
+        // With a proxy: valid v3 .onion allowed over ws:// and wss:// (with or without explicit port).
+        assert!(check_url_with_proxy(&format!("ws://{valid_v3}"), true).is_ok());
+        assert!(check_url_with_proxy(&format!("ws://{valid_v3}:4000/v0"), true).is_ok());
+        assert!(check_url_with_proxy(&format!("wss://{valid_v3}/v0"), true).is_ok());
+        // With a proxy: clearnet ws:// is STILL forbidden; invalid .onion rejected with BAD_ADDRESS.
+        assert!(
+            check_url_with_proxy("ws://example.com", true)
+                .unwrap_err()
+                .is_bad_server_address()
+        );
+        for bad_onion in [
+            "ws://facebookcorewwwi.onion",
+            "ws://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaam2eqd.onion",
+            "ws://sub.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaam2dqd.onion",
+            "ws://AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM2DQD.ONION",
+            "ws://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaam2dqd.onion.",
+        ] {
+            let err = check_url_with_proxy(bad_onion, true).unwrap_err();
+            assert!(err.is_bad_server_address(), "{bad_onion}: {err}");
+        }
+    }
+
+    #[tokio::test]
+    async fn allocate_and_claim_via_socks5h_onion_uses_atyp03_without_dns() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let onion = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaam2dqd.onion";
+        // Local mock rendezvous backend answering 1 allocate + 1 claim.
+        let backend = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let backend_addr = backend.local_addr().unwrap();
+        let backend_task = tokio::spawn(async move {
+            // Connection 1: ALLOCATE
+            let (s1, _) = backend.accept().await.unwrap();
+            let mut ws1 = tokio_tungstenite::accept_async(MaybeTlsStream::Plain(s1))
+                .await
+                .unwrap();
+            assert!(matches!(
+                next_client(&mut ws1).await,
+                Some(ClientMessage::Allocate)
+            ));
+            ws1.send(Message::Binary(
+                ServerMessage::Allocated {
+                    nameplate: 42,
+                    token: [3; 16],
+                }
+                .encode()
+                .into(),
+            ))
+            .await
+            .unwrap();
+            let _ = ws1.close(None).await;
+
+            // Connection 2: CLAIM
+            let (s2, _) = backend.accept().await.unwrap();
+            let mut ws2 = tokio_tungstenite::accept_async(MaybeTlsStream::Plain(s2))
+                .await
+                .unwrap();
+            assert!(matches!(
+                next_client(&mut ws2).await,
+                Some(ClientMessage::Claim { nameplate: 42, .. })
+            ));
+            ws2.send(Message::Binary(
+                ServerMessage::Claimed { mailbox: [9; 16] }.encode().into(),
+            ))
+            .await
+            .unwrap();
+            assert!(matches!(
+                next_client(&mut ws2).await,
+                Some(ClientMessage::Close { .. })
+            ));
+            let _ = ws2.close(None).await;
+        });
+
+        // Loopback mock SOCKS5h proxy routing ATYP=0x03 `onion:80` -> `backend_addr`.
+        let proxy_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy_addr = proxy_listener.local_addr().unwrap();
+        let seen_hosts = Arc::new(std::sync::Mutex::new(Vec::<(u8, String, u16)>::new()));
+        let seen_clone = Arc::clone(&seen_hosts);
+        let proxy_task = tokio::spawn(async move {
+            for _ in 0..2 {
+                let (mut client, _) = proxy_listener.accept().await.unwrap();
+                let seen = Arc::clone(&seen_clone);
+                tokio::spawn(async move {
+                    let mut g = [0u8; 3];
+                    client.read_exact(&mut g).await.unwrap();
+                    assert_eq!(g, [0x05, 0x01, 0x00]);
+                    client.write_all(&[0x05, 0x00]).await.unwrap();
+                    let mut hdr = [0u8; 4];
+                    client.read_exact(&mut hdr).await.unwrap();
+                    assert_eq!(hdr, [0x05, 0x01, 0x00, 0x03]);
+                    let mut dlen = [0u8; 1];
+                    client.read_exact(&mut dlen).await.unwrap();
+                    let mut dom = vec![0u8; usize::from(dlen[0])];
+                    client.read_exact(&mut dom).await.unwrap();
+                    let mut pb = [0u8; 2];
+                    client.read_exact(&mut pb).await.unwrap();
+                    let host = String::from_utf8(dom).unwrap();
+                    let port = u16::from_be_bytes(pb);
+                    seen.lock().unwrap().push((hdr[3], host, port));
+                    let mut upstream = TcpStream::connect(backend_addr).await.unwrap();
+                    client
+                        .write_all(&[0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1, 0, 80])
+                        .await
+                        .unwrap();
+                    let _ = tokio::io::copy_bidirectional(&mut client, &mut upstream).await;
+                });
+            }
+        });
+
+        let proxy_cfg = ProxyConfig::parse(&format!("socks5h://{proxy_addr}")).unwrap();
+        let server_url = format!("ws://{onion}");
+        let alloc = allocate_via(&server_url, Some(&proxy_cfg)).await.unwrap();
+        assert_eq!(alloc.nameplate, 42);
+        let mb = Mailbox::claim_via(&server_url, alloc.nameplate, Some(&alloc), Some(&proxy_cfg))
+            .await
+            .unwrap();
+        assert_eq!(mb.id, [9; 16]);
+        mb.close(Mood::Happy).await;
+
+        proxy_task.await.unwrap();
+        backend_task.await.unwrap();
+        {
+            let recorded = seen_hosts.lock().unwrap();
+            assert_eq!(recorded.len(), 2);
+            for entry in recorded.iter() {
+                assert_eq!(entry, &(0x03, onion.to_owned(), 80));
+            }
+        }
+
+        // Unreachable proxy MUST fail closed without ever contacting a direct loopback server.
+        let direct_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let direct_addr = direct_listener.local_addr().unwrap();
+        let dead_proxy = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let dead_addr = dead_proxy.local_addr().unwrap();
+        drop(dead_proxy);
+        let dead_cfg = ProxyConfig::parse(&format!("socks5h://{dead_addr}")).unwrap();
+        let err = allocate_via(&format!("ws://{direct_addr}"), Some(&dead_cfg))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, Error::Rendezvous(ref m) if m.starts_with("proxy:")),
+            "{err:?}"
+        );
+        assert!(
+            tokio::time::timeout(
+                std::time::Duration::from_millis(50),
+                direct_listener.accept()
+            )
+            .await
+            .is_err(),
+            "proxy failure fell back to a direct TCP connection!"
+        );
     }
 
     #[tokio::test]

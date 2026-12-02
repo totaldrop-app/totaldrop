@@ -76,5 +76,11 @@
   "cliHelpRelayDirectory": "Jalur ke direktori server relai komunitas CBOR bertanda tangan (mati secara baku).",
   "cliHelpRelayDirectoryKey": "Kunci publik Ed25519 32-byte tepercaya dalam heksadesimal (64 karakter; dapat diulang untuk rotasi kunci).",
   "cliHelpCommunityRelay": "Pilih ID server relai secara eksplisit dari direktori komunitas yang telah diverifikasi.",
-  "cliHelpRelayDirectoryMinSequence": "Nomor urut direktori minimum yang diterima untuk mencegah penurunan versi (baku: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Nomor urut direktori minimum yang diterima untuk mencegah penurunan versi (baku: 0).",
+  "cliHelpProxy": "Proksi SOCKS5 (socks5h:// atau socks5://) sebagai host:port, misalnya Tor. Nama host diselesaikan oleh proksi. Mengaktifkan --relay-only. Nilai kosong mematikannya.",
+  "cliHelpPad": "Isi penawaran hingga kelipatan 4 KiB dan, jika kedua perangkat mendukungnya, potongan terakhir setiap berkas atau teks hingga 1 MiB. Lebih lambat, tetapi menyembunyikan ukuran pasti.",
+  "cliHelpFullPrivacy": "Mode privasi penuh: mengaktifkan --relay-only dan --pad. Gabungkan dengan --proxy (misalnya Tor) untuk menyembunyikan alamat IP Anda dari server juga.",
+  "cliProxyNeedsRelay": "--proxy memerlukan relay",
+  "cliFullPrivacyNeedsRelay": "--full-privacy memerlukan relay",
+  "cliInvalidProxy": "Alamat proksi tidak valid. Gunakan socks5h:// atau socks5:// dengan host dan port."
 }
