@@ -39,7 +39,7 @@ same time. Each platform is released at its own pace.
 | `fuzz/` | Fuzz targets for the parsers | `fuzz.yml` (weekly) |
 | `formal/` | Tamarin model of the account design and mutant checks (#251) | `formal.yml` |
 | `docs/` | Design rules, versions, protocol notes, this document | |
-| `tools/` | Repository tools: changelog, component versions, crate layer check ([ARCHITECTURE.md](ARCHITECTURE.md#1-katmanlar-ve-bağımlılık-yönü)), checking that `deny.toml` and `osv-scanner.toml` ignore the same advisories | `ci.yml` |
+| `tools/` | Repository tools: changelog, component versions, crate layer check ([ARCHITECTURE.md](ARCHITECTURE.md#1-layers-and-dependency-direction)), checking that `deny.toml` and `osv-scanner.toml` ignore the same advisories | `ci.yml` |
 | `.github/` | Workflows; also OpenSSF Scorecard on `main` and weekly, and CodeQL code scanning on every PR and on `main` (GitHub default setup, in repository settings) | `ci.yml`, `scorecard.yml` |
 
 At the root, `deny.toml` (cargo-deny) and `osv-scanner.toml` (OSV-Scanner,

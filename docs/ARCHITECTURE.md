@@ -1,66 +1,68 @@
-# Mimari haritası (kod düzeyi)
+# Architecture map (code level)
 
-Bu belge [mimari.md](mimari.md)'nin kod düzeyindeki karşılığıdır.
-`mimari.md` parçaları ve bir aktarımı kavram olarak anlatır; burası aynı
-şeyi **hangi dosyada, hangi fonksiyonda** sorusuyla izler. Neden böyle
-olduğu [kararlar/](kararlar/README.md), protokolün kendisi
-[protocol-v0.1-notes.md](protocol-v0.1-notes.md), güven sınırları
-[tehdit-modeli.md](tehdit-modeli.md) içindedir; burada tekrar edilmez.
+This document is the code-level counterpart to [mimari.md](mimari.md).
+`mimari.md` explains the parts and a transfer conceptually; this document
+traces the same structure by asking **which file, which function**. The
+reasons behind decisions live in [kararlar/](kararlar/README.md), the
+protocol itself in [protocol-v0.1-notes.md](protocol-v0.1-notes.md), and
+trust boundaries in [tehdit-modeli.md](tehdit-modeli.md); they are not
+repeated here.
 
-- Durum: `main` `e767b5b` (14 Kasım 2026). İlk sürüm `18ba4df`'e karşı
-  yazıldı; 11 Kasım'da UPnP, denetim düzeltmeleri (#424–#427) ve aktarma
-  Worker'ının birim testleri için güncellendi; 12 Kasım'da yalnız kayan
-  satırlar izlendi; 13 Kasım'da Worker'ların `Origin` reddi (#450), 14
-  Kasım'da site ve Android bağlantı denetimleri (#445, #509) eklendi.
-  5.2'deki kapsam sayıları ve 6. bölümün sayımları `18ba4df` dönemine aittir.
-- Koda `yol:satır` ile bağlanır, yol hep depo kökünden yazılır.
-  Kopuk başvuruları CI yakalar: `tools/check-doc-refs.mjs` her başvurunun
-  gösterdiği satırın metnini `docs/ARCHITECTURE.refs.json`'daki kayıtla
-  karşılaştırır. Kod yalnızca yer değiştirdiyse CI uyarı verir (ilgisiz
-  PR'ların harita üzerinde çakışmaması için) ve
-  `node tools/check-doc-refs.mjs --fix` numaraları düzeltir (`--strict`
-  kayan satırda da hata verir); satırın kendisi değiştiyse CI kırılır,
-  iddia koda karşı yeniden okunur, düzeltilir ve `--accept` ile kaydedilir.
-- "**Emin değilim**" yazan yerler koddan doğrulanmamış, ölçülmemiş ya da
-  eski bir ölçüme dayanır.
-- Güvenlik bulguları [10 Kasım denetimi](#ek-10-kasım-denetimiyle-ilişki)
-  issue'larında (#424–#428) izlenir; burada yalnızca mimariye dokunanlar
-  anılır.
+- Status: `main` `e767b5b` (14 November 2026). The first version was
+  written against `18ba4df`; updated on 11 November for UPnP, audit fixes
+  (#424–#427), and relay Worker unit tests; on 12 November for moved lines
+  only; on 13 November for Workers rejecting `Origin` (#450); and on 14
+  November for site and Android link checks (#445, #509). The coverage
+  figures in 5.2 and the counts in section 6 are from `18ba4df`.
+- Code is cited as `path:line`, with paths always from the repository
+  root. CI catches broken references: `tools/check-doc-refs.mjs` compares
+  the text of each cited line against the snapshot in
+  `docs/ARCHITECTURE.refs.json`. If the code only moved, CI emits a
+  warning (so unrelated PRs do not conflict on this map) and
+  `node tools/check-doc-refs.mjs --fix` updates the numbers (`--strict`
+  also fails on moved lines); if the line itself changed, CI fails so the
+  claim is re-read against the code, corrected, and recorded with
+  `--accept`.
+- Places marked "**Not sure**" have not been verified against the code,
+  have not been measured, or rely on an older measurement.
+- Security findings are tracked in the
+  [10 November audit](#appendix-relation-to-the-10-november-audit) issues
+  (#424–#428); only those touching the architecture are noted here.
 
-## İçindekiler
+## Contents
 
-1. [Katmanlar ve bağımlılık yönü](#1-katmanlar-ve-bağımlılık-yönü)
-2. [Akış takibi](#2-akış-takibi)
-3. [Veri modeli ve durum](#3-veri-modeli-ve-durum)
-4. [Yapılandırma](#4-yapılandırma)
-5. [Test, derleme ve kapsam](#5-test-derleme-ve-kapsam)
-6. [Tarihçe: sıcak noktalar](#6-tarihçe-sıcak-noktalar)
-7. [Mimari gözlemler](#7-mimari-gözlemler)
+1. [Layers and dependency direction](#1-layers-and-dependency-direction)
+2. [Flow traces](#2-flow-traces)
+3. [Data model and state](#3-data-model-and-state)
+4. [Configuration](#4-configuration)
+5. [Tests, builds, and coverage](#5-tests-builds-and-coverage)
+6. [History: hot spots](#6-history-hot-spots)
+7. [Architectural observations](#7-architectural-observations)
 
-## 1. Katmanlar ve bağımlılık yönü
+## 1. Layers and dependency direction
 
-Oklar "kullanır" demektir (Cargo bağımlılığı) ve hep aşağı doğrudur;
-kesikli oklar yalnızca testlerde kullanılan bağımlılıktır. Ağ üzerinden
-kimin kiminle konuştuğu bir sonraki diyagramdadır.
+Arrows mean "uses" (Cargo dependency) and always point downward; dotted
+arrows are dependencies used only in tests. Who talks to whom over the
+network is shown in the next diagram.
 
 ```mermaid
 %% layers
 flowchart TB
-  subgraph UI["Uygulamalar (GPL-3.0; arayüz, kriptografi yapmaz)"]
+  subgraph UI["Apps (GPL-3.0; interface, no cryptography)"]
     direction LR
-    DART["Flutter arayüzü<br/>app/lib (Dart)"]
+    DART["Flutter interface<br/>app/lib (Dart)"]
     AND["rust_lib_totaldrop<br/>app/rust"]
     LNX["totaldrop-linux<br/>linux/ (Qt 6, QML, CXX-Qt)"]
     CLI["totaldrop-cli<br/>crates/totaldrop-cli"]
   end
-  CORE["totaldrop-core (istemci motoru, MIT OR Apache-2.0)<br/>rendezvous, pairing, transport, path,<br/>relay, portmap, secure, transfer"]
-  subgraph BASE["Temel kütüphaneler (MIT OR Apache-2.0)"]
+  CORE["totaldrop-core (client engine, MIT OR Apache-2.0)<br/>rendezvous, pairing, transport, path,<br/>relay, portmap, secure, transfer"]
+  subgraph BASE["Core libraries (MIT OR Apache-2.0)"]
     direction LR
-    L10N["totaldrop-l10n<br/>35 dil metni"]
+    L10N["totaldrop-l10n<br/>35 languages"]
     CRYPTO["totaldrop-crypto<br/>CPace, ML-KEM, STREAM"]
-    PROTO["totaldrop-proto<br/>kod, sınırlar, yol güvenliği,<br/>CBOR kablo biçimi"]
+    PROTO["totaldrop-proto<br/>code, limits, path safety,<br/>CBOR wire format"]
   end
-  subgraph SRV["Rust sunucuları (AGPL-3.0)"]
+  subgraph SRV["Rust servers (AGPL-3.0)"]
     direction LR
     RZR["totaldrop-rendezvous"]
     RLR["totaldrop-relay"]
@@ -85,86 +87,86 @@ flowchart TB
   L10N -. "test" .-> PROTO
 ```
 
-Çalışma anında (ağ):
+At run time (network):
 
 ```mermaid
 flowchart LR
-  A["Gönderen<br/>uygulama + core"]
-  B["Alan<br/>uygulama + core"]
+  A["Sender<br/>app + core"]
+  B["Receiver<br/>app + core"]
   RZ["rendezvous-worker<br/>Directory + Mailbox<br/>(Durable Objects, SQLite)"]
   RL["relay-worker<br/>Pair (Durable Object)"]
-  STUN["STUN: stun.cloudflare.com<br/>(projenin değil) ya da kendi<br/>aktarma sunucusunun UDP keşif portu"]
-  GW["Her tarafın kendi yönlendiricisi<br/>PCP / NAT-PMP / UPnP IGD"]
-  A -- "wss /v0/allocate, /v0/mailbox/n<br/>(şifreli kutu iletileri)" --> RZ
+  STUN["STUN: stun.cloudflare.com<br/>(not project-run) or own<br/>relay server's UDP discovery port"]
+  GW["Each side's own router<br/>PCP / NAT-PMP / UPnP IGD"]
+  A -- "wss /v0/allocate, /v0/mailbox/n<br/>(encrypted mailbox messages)" --> RZ
   B -- "wss /v0/mailbox/n" --> RZ
   A -. "UDP" .-> STUN
   B -. "UDP" .-> STUN
-  A -. "UDP, port isteği" .-> GW
-  B -. "UDP, port isteği" .-> GW
-  A == "QUIC + Noise XXpsk3 + ML-KEM-768<br/>(doğrudan)" ==> B
-  A -- "wss /v0/relay/A-B<br/>(doğrudan yol yoksa)" --> RL
+  A -. "UDP, port request" .-> GW
+  B -. "UDP, port request" .-> GW
+  A == "QUIC + Noise XXpsk3 + ML-KEM-768<br/>(direct)" ==> B
+  A -- "wss /v0/relay/A-B<br/>(when no direct path)" --> RL
   B -- "wss /v0/relay/A-B" --> RL
 ```
 
-Kendi sunucusunu kuranlar Worker'lar yerine aynı protokolü konuşan Rust
-sunucularını (`server/totaldrop-rendezvous`, `server/totaldrop-relay`)
-çalıştırır.
+Self-hosters run the Rust servers that speak the same protocol
+(`server/totaldrop-rendezvous`, `server/totaldrop-relay`) instead of the
+Workers.
 
-Kurallar ve kanıtları:
+Rules and their evidence:
 
-| Kural | Kanıt |
+| Rule | Evidence |
 | --- | --- |
-| `proto` ve `crypto` hiçbir iç crate'e bağlı değildir | `crates/totaldrop-proto/Cargo.toml`, `crates/totaldrop-crypto/Cargo.toml` (`[dependencies]` içinde `totaldrop-*` yok) |
-| `l10n` hiçbir iç crate'e bağlı değildir; `proto`'yu yalnızca testinde kullanır (her dilin paylaşım metni kodu geri vermeli, #148) | `crates/totaldrop-l10n/Cargo.toml:21-23` |
-| `core` yalnızca `crypto` ve `proto`'ya bağlıdır; arayüz metni bilmez | `crates/totaldrop-core/Cargo.toml:24-25` |
-| Sunucular yalnızca `proto`'yu bağlar: kriptografi ve istemci motoru sunucuya hiç girmez | `server/totaldrop-rendezvous/Cargo.toml:20`, `server/totaldrop-relay/Cargo.toml:18` |
-| Uygulamalar `core`, `proto`, `l10n` kullanır; hiçbir şey bir uygulamaya bağlı değildir | `crates/totaldrop-cli/Cargo.toml:20-22`, `linux/Cargo.toml:22-24`, `app/rust/Cargo.toml:19-21` |
-| CLI, uçtan uca testler için iki Rust sunucusunu yalnızca test bağımlılığı olarak kullanır | `crates/totaldrop-cli/Cargo.toml:28-29` |
-| `core` ile sunucular arasında kod bağı yoktur; yalnızca ağ protokolü ortaktır (`proto`) | tablo `tools/check-layers.mjs` `ALLOWED` |
+| `proto` and `crypto` depend on no internal crate | `crates/totaldrop-proto/Cargo.toml`, `crates/totaldrop-crypto/Cargo.toml` (no `totaldrop-*` under `[dependencies]`) |
+| `l10n` depends on no internal crate; it uses `proto` only in its tests (every language's share text must round-trip its code, #148) | `crates/totaldrop-l10n/Cargo.toml:21-23` |
+| `core` depends only on `crypto` and `proto`; it knows no interface strings | `crates/totaldrop-core/Cargo.toml:24-25` |
+| Servers link only `proto`: cryptography and the client engine never enter a server | `server/totaldrop-rendezvous/Cargo.toml:20`, `server/totaldrop-relay/Cargo.toml:18` |
+| Apps use `core`, `proto`, `l10n`; nothing depends on an app | `crates/totaldrop-cli/Cargo.toml:20-22`, `linux/Cargo.toml:22-24`, `app/rust/Cargo.toml:19-21` |
+| The CLI uses both Rust servers only as dev-dependencies for end-to-end tests | `crates/totaldrop-cli/Cargo.toml:28-29` |
+| `core` and the servers share no code dependency; only the wire protocol is shared (`proto`) | `tools/check-layers.mjs` `ALLOWED` table |
 
-Kod, bu tablo ve yukarıdaki katman diyagramı CI'da birbirine eşit
-tutulur (`.github/workflows/ci.yml`, `Crate layers` işi):
-`tools/check-layers.mjs` çalışma alanını Cargo'ya sordurur
-(`cargo metadata --no-deps`; derleme yapmaz) ve izin tablosuyla
-(`ALLOWED`, `ALLOWED_DEV`) karşılaştırır; tablonun izin vermediği bir iç
-bağımlılık, tabloda olup kodda artık olmayan bir bağımlılık ya da tabloda
-olmayan yeni bir crate işi kırmızı yapar. Aynı betik bu belgedeki
-`%% layers` ile başlayan Mermaid bloğunu okur (düz ok normal, kesikli ok
-test bağımlılığı) ve oklar tabloyla birebir aynı değilse yine kırmızı olur.
-Manifestleri Cargo okuduğu için bağımlılığın yazılış biçimi
-(`[dependencies.x]` tablosu, noktalı anahtar, hedefe özgü tablo, yeniden
-adlandırma) sonucu değiştirmez. Denetimin kendisi
-`tools/test-check-layers.mjs` ile sınanır: bu biçimler geçici bir çalışma
-alanında denenir, diyagramdan bir ok silinince, fazladan bir ok eklenince
-ya da kesikli ok düz çizilince hata verdiği doğrulanır. Elle de denendi:
-`server/totaldrop-relay/Cargo.toml`'a geçici olarak
-`[dependencies.totaldrop-core]` eklenince betik
-`totaldrop-relay -> totaldrop-core: not allowed` deyip 1 ile çıktı
-(**geçti**), değişiklik geri alındı.
+The code, this table, and the layer diagram above are kept equal in CI
+(`.github/workflows/ci.yml`, `Crate layers` job): `tools/check-layers.mjs`
+asks Cargo for the workspace (`cargo metadata --no-deps`; builds nothing)
+and compares it against the allowlist (`ALLOWED`, `ALLOWED_DEV`); an
+unlisted internal dependency, an allowed dependency no longer in the code,
+or a new crate missing from the table turns the job red. The same script
+parses the Mermaid block starting with `%% layers` in this document (solid
+arrows for normal dependencies, dotted arrows for test dependencies) and
+fails if the arrows do not match the table one for one. Because Cargo
+reads the manifests, how a dependency is written (`[dependencies.x]` table,
+dotted key, target-specific table, renaming) does not affect the result.
+The check itself is tested by `tools/test-check-layers.mjs`: those forms
+are tested in a temporary workspace, and removing an arrow, adding an
+extra arrow, or drawing a dotted arrow as solid are all verified to fail.
+It was also verified manually: temporarily adding
+`[dependencies.totaldrop-core]` to `server/totaldrop-relay/Cargo.toml`
+made the script print `totaldrop-relay -> totaldrop-core: not allowed` and
+exit 1 (**passed**); the change was reverted.
 
-Sınırlar:
+Limits:
 
-- Denetim yalnızca Rust crate'leri arasıdır. Dart (`app/lib`) ve
-  TypeScript (`server/*-worker`) tarafı ayrı derleme birimleridir; Worker'lar
-  Rust kodu kullanmaz, kablo biçimini kendileri yeniden yazar
-  (`server/rendezvous-worker/src/cbor.ts`, `server/relay-worker/src/pair.ts`).
-  İki uygulamanın uyumunu ortak uçtan uca test takımı korur
-  ([5. bölüm](#5-test-derleme-ve-kapsam)).
-- `fuzz/` çalışma alanı dışındadır (`Cargo.toml:4`), denetlenmez; yalnızca
-  `proto` ve `l10n`'u kullanır (`fuzz/Cargo.toml:13-14`).
+- The check covers only dependencies between Rust crates. Dart (`app/lib`)
+  and TypeScript (`server/*-worker`) are separate build units; the Workers
+  do not use Rust code and reimplement the wire format themselves
+  (`server/rendezvous-worker/src/cbor.ts`,
+  `server/relay-worker/src/pair.ts`). Parity between the two
+  implementations is guarded by the shared end-to-end test suite
+  ([section 5](#5-tests-builds-and-coverage)).
+- `fuzz/` is outside the workspace (`Cargo.toml:4`) and is not checked; it
+  uses only `proto` and `l10n` (`fuzz/Cargo.toml:13-14`).
 
-Lisanslar katmanlarla tam örtüşmez: temel kütüphaneler ve `totaldrop-core`
-MIT OR Apache-2.0 (`crates/totaldrop-core/Cargo.toml:4`), sunucular
-AGPL-3.0, uygulamalar (CLI dahil) GPL-3.0 (`REUSE.toml`,
-[LICENSING.md](../LICENSING.md)).
+Licences do not align strictly with the layers: the core libraries and
+`totaldrop-core` are MIT OR Apache-2.0 (`crates/totaldrop-core/Cargo.toml:4`),
+the servers are AGPL-3.0, and the apps (including the CLI) are GPL-3.0
+(`REUSE.toml`, [LICENSING.md](../LICENSING.md)).
 
-## 2. Akış takibi
+## 2. Flow traces
 
-### 2.1 `totaldrop send dosya.txt`
+### 2.1 `totaldrop send file.txt`
 
-Gönderme iki adımdır: hazırlık (kod üretilir, kutu tutulur) ve çalıştırma
-(eşleşme, bağlantı, aktarım). Uygulamalar da aynı iki çağrıyı yapar
-([2.3](#23-aynı-akış-uygulamalarda)).
+Sending has two stages: preparation (generate the code, claim the mailbox)
+and execution (pairing, connection, transfer). The apps make the same two
+calls ([2.3](#23-the-same-flow-in-the-apps)).
 
 ```mermaid
 sequenceDiagram
@@ -172,341 +174,366 @@ sequenceDiagram
   participant CLI as cli main.rs
   participant LIB as core lib.rs
   participant RZ as rendezvous (Worker)
-  participant PEER as Alan cihaz
+  participant PEER as Receiving device
   CLI->>LIB: PreparedSend::new
   LIB->>LIB: transfer::scan
   LIB->>RZ: rendezvous::allocate
-  RZ-->>LIB: nameplate + jeton
+  RZ-->>LIB: nameplate + token
   LIB->>RZ: Mailbox::claim
-  Note over CLI: kod ekrana yazılır
+  Note over CLI: code printed on screen
   CLI->>LIB: run_with
-  LIB->>LIB: bind_socket, own_hints (STUN + port açma)
+  LIB->>LIB: bind_socket, own_hints (STUN + port mapping)
   LIB->>RZ: pairing::exchange: pake, confirm, hints
-  RZ-->>PEER: posta kutusu iletileri (şifreli)
-  LIB->>PEER: transport::sender_connection (QUIC, doğrudan ya da aktarma)
+  RZ-->>PEER: mailbox messages (encrypted)
+  LIB->>PEER: transport::sender_connection (QUIC, direct or relay)
   LIB->>PEER: secure::handshake_on (Noise XXpsk3 + ML-KEM-768)
-  LIB->>PEER: transfer::send_files (manifest, 1 MiB parçalar)
-  PEER-->>LIB: kabul / ilerleme / bitti
+  LIB->>PEER: transfer::send_files (manifest, 1 MiB chunks)
+  PEER-->>LIB: accept / progress / done
   LIB-->>CLI: SendReport
 ```
 
-Şemada satır numarası yok; denetlenen başvurular (`tools/check-doc-refs.mjs`)
-aşağıdaki adımlardadır.
+There are no line numbers in the diagram; the checked references
+(`tools/check-doc-refs.mjs`) are in the steps below.
 
-Adım adım:
+Step by step:
 
-1. `main` argümanları okur, Tokio çalışma zamanını kurar, yolu seçer
-   (`crates/totaldrop-cli/src/main.rs:643`, `crates/totaldrop-cli/src/main.rs:659` → `crates/totaldrop-cli/src/main.rs:232` `paths()`), `Send`
-   dalına girer (`crates/totaldrop-cli/src/main.rs:680`) ve `send()`'i çağırır (`crates/totaldrop-cli/src/main.rs:385`).
-2. `PreparedSend::new` dosyaları ayrı bir iş parçacığında tarar
+1. `main` parses arguments, sets up the Tokio runtime, chooses the path
+   (`crates/totaldrop-cli/src/main.rs:643`, `crates/totaldrop-cli/src/main.rs:659` → `crates/totaldrop-cli/src/main.rs:232` `paths()`),
+   enters the `Send` branch (`crates/totaldrop-cli/src/main.rs:680`), and
+   calls `send()` (`crates/totaldrop-cli/src/main.rs:385`).
+2. `PreparedSend::new` scans files on a separate thread
    (`crates/totaldrop-core/src/lib.rs:434`,
-   `crates/totaldrop-core/src/transfer.rs:519` `scan`). Metin gönderiminde
-   `PreparedSend::text` (`crates/totaldrop-core/src/lib.rs:445`, `crates/totaldrop-core/src/transfer.rs:408` `text_entry`).
-3. `ready` cihaz anahtarlarını üretir, rendezvous'tan numara ayırır, kodu
-   cihazda üretir ve kutuyu tutar (`crates/totaldrop-core/src/lib.rs:450-461`;
-   `crates/totaldrop-core/src/rendezvous.rs:175` `allocate`, `crates/totaldrop-core/src/rendezvous.rs:202`
+   `crates/totaldrop-core/src/transfer.rs:569` `scan`). For sending text,
+   `PreparedSend::text` (`crates/totaldrop-core/src/lib.rs:445`, `crates/totaldrop-core/src/transfer.rs:458` `text_entry`).
+3. `ready` generates device keys, allocates a nameplate from rendezvous,
+   generates the code on the device, and claims the mailbox
+   (`crates/totaldrop-core/src/lib.rs:450-461`;
+   `crates/totaldrop-core/src/rendezvous.rs:179` `allocate`, `crates/totaldrop-core/src/rendezvous.rs:206`
    `Mailbox::claim`; `crates/totaldrop-proto/src/lib.rs:183`
    `TransferCode`).
 4. `run_with` (`crates/totaldrop-core/src/lib.rs:501`):
-   - UDP soketi (`crates/totaldrop-core/src/transport.rs:306`
-     `bind_socket`) ve tek kullanımlık uç nokta anahtarı (`crates/totaldrop-core/src/transport.rs:73`).
-   - `own_hints` (`crates/totaldrop-core/src/lib.rs:101`): yerel adresler, STUN
-     (`crates/totaldrop-core/src/relay.rs:112` `discover`) ve aynı anda
-     yönlendiriciden port isteği: PCP ve NAT-PMP yarışır, ikisi de
-     susarsa UPnP IGD denenir (`crates/totaldrop-core/src/portmap.rs:448`
-     `start`). Bekleme en çok `MAPPING_GRACE` = 300 ms'dir
-     (`crates/totaldrop-core/src/lib.rs:95`); ağ geçidi UPnP ile yanıt
-     verdiyse deneme bitene kadar sürer (`crates/totaldrop-core/src/portmap.rs:506`
-     `Asking::wait`).
+   - UDP socket (`crates/totaldrop-core/src/transport.rs:306`
+     `bind_socket`) and single-use endpoint key (`crates/totaldrop-core/src/transport.rs:73`).
+   - `own_hints` (`crates/totaldrop-core/src/lib.rs:101`): local
+     addresses, STUN (`crates/totaldrop-core/src/relay.rs:112` `discover`),
+     and in parallel a router port request: PCP and NAT-PMP race, and if
+     both stay silent UPnP IGD is tried
+     (`crates/totaldrop-core/src/portmap.rs:455` `start`). The wait is at
+     most `MAPPING_GRACE` = 300 ms (`crates/totaldrop-core/src/lib.rs:95`);
+     if the gateway answered over UPnP, it waits until the attempt finishes
+     (`crates/totaldrop-core/src/portmap.rs:513` `Asking::wait`).
    - `pairing::exchange` (`crates/totaldrop-core/src/pairing.rs:73`):
-     kutuda `pake` (CPace, `crates/totaldrop-core/src/pairing.rs:107-110`), `confirm` (sertifika,
-     `crates/totaldrop-core/src/pairing.rs:119-129`), `hints` (`crates/totaldrop-core/src/pairing.rs:135-139`; adresler şifreli).
-   - `transport::endpoint` (`crates/totaldrop-core/src/transport.rs:438`) ve yollar (`crates/totaldrop-core/src/lib.rs:287`
-     `paths_to`): aktarma bağlantısı (`crates/totaldrop-core/src/relay.rs:385` `spawn`) ve doğrudan
-     adayların hepsi birlikte denenir; `sender_connection`
-     (`crates/totaldrop-core/src/transport.rs:588`) → `connect_any` (`crates/totaldrop-core/src/transport.rs:694`). Ters yön
-     400 ms, aktarma 1200 ms gecikmeyle başlar (`crates/totaldrop-core/src/transport.rs:528`, `crates/totaldrop-core/src/transport.rs:532`).
-   - Doğrudan yol seçildiyse aktarma bağlantısı park edilir ve
-     `path::Fallback` (`crates/totaldrop-core/src/path.rs:115`) yolu izler;
-     8 sn sessizlikte aktarmaya geçer (`crates/totaldrop-core/src/path.rs:86` `FALLBACK_SILENCE`).
-     Durum adlandırılmış bir türdür: `Keep` (`crates/totaldrop-core/src/lib.rs:338`).
-   - `secure::handshake_on` (`crates/totaldrop-core/src/secure.rs:112`):
-     Noise XXpsk3 (`crates/totaldrop-core/src/secure.rs:16`), ardından ML-KEM-768 ve dört doğrulama
-     kelimesi (`crates/totaldrop-crypto/src/channel.rs:114` `session_keys`,
+     in the mailbox, `pake` (CPace, `crates/totaldrop-core/src/pairing.rs:107-110`),
+     `confirm` (certificate, `crates/totaldrop-core/src/pairing.rs:119-129`),
+     and `hints` (`crates/totaldrop-core/src/pairing.rs:135-139`; addresses
+     are encrypted).
+   - `transport::endpoint` (`crates/totaldrop-core/src/transport.rs:438`)
+     and paths (`crates/totaldrop-core/src/lib.rs:287` `paths_to`): the
+     relay connection (`crates/totaldrop-core/src/relay.rs:385` `spawn`)
+     and all direct candidates are tried together; `sender_connection`
+     (`crates/totaldrop-core/src/transport.rs:604`) → `connect_any`
+     (`crates/totaldrop-core/src/transport.rs:710`). The reverse direction
+     starts after 400 ms and the relay after 1200 ms
+     (`crates/totaldrop-core/src/transport.rs:544`, `crates/totaldrop-core/src/transport.rs:548`).
+   - If a direct path wins, the relay connection is parked and
+     `path::Fallback` (`crates/totaldrop-core/src/path.rs:115`) watches
+     the path, switching to the relay after 8 s of silence
+     (`crates/totaldrop-core/src/path.rs:86` `FALLBACK_SILENCE`). The state
+     is a named type: `Keep` (`crates/totaldrop-core/src/lib.rs:338`).
+   - `secure::handshake_on` (`crates/totaldrop-core/src/secure.rs:120`):
+     Noise XXpsk3 (`crates/totaldrop-core/src/secure.rs:16`), followed by
+     ML-KEM-768 and four verification words
+     (`crates/totaldrop-crypto/src/channel.rs:114` `session_keys`,
      `crates/totaldrop-crypto/src/channel.rs:129` `verification_indices`).
-   - `transfer::send_files` (`crates/totaldrop-core/src/transfer.rs:703`): manifest, 4 paralel akış
-     (`crates/totaldrop-core/src/transfer.rs:372`), parçalar STREAM ile şifreli
-     (`crates/totaldrop-crypto/src/lib.rs:148` `EntryCipher`).
-5. Çıkış: `main` sonucu çıkış koduna çevirir (`crates/totaldrop-cli/src/main.rs:719-741`): başarı 0,
-   durdurma 130, hata 1, kullanım hatası 2 (geçersiz kod, aktarmasız
-   gizlilik modu `crates/totaldrop-cli/src/main.rs:660-663`, clap'in kendi hataları) ve kişinin dilinde bir cümle + İngilizce ayrıntı
-   (`crates/totaldrop-cli/src/main.rs:755` `error_key`, `crates/totaldrop-cli/src/main.rs:747` `detail_line`).
+   - `transfer::send_files` (`crates/totaldrop-core/src/transfer.rs:753`):
+     manifest, 4 parallel streams
+     (`crates/totaldrop-core/src/transfer.rs:422`), chunks encrypted with
+     STREAM (`crates/totaldrop-crypto/src/lib.rs:148` `EntryCipher`).
+5. Exit: `main` maps the result to an exit code
+   (`crates/totaldrop-cli/src/main.rs:719-741`): 0 on success, 130 on
+   cancellation, 1 on error, 2 on usage error (invalid code, privacy mode
+   without a relay `crates/totaldrop-cli/src/main.rs:660-663`, clap's own
+   errors), plus a sentence in the user's language and an English detail
+   line (`crates/totaldrop-cli/src/main.rs:755` `error_key`,
+   `crates/totaldrop-cli/src/main.rs:747` `detail_line`).
 
-### 2.2 `totaldrop receive <kod>`
+### 2.2 `totaldrop receive <code>`
 
 1. `crates/totaldrop-cli/src/main.rs:701` → `receive()` (`crates/totaldrop-cli/src/main.rs:459`) → `IncomingOffer::connect_with`
-   (`crates/totaldrop-cli/src/main.rs:526` → `crates/totaldrop-core/src/lib.rs:639`).
-2. `IncomingOffer::connect` (`crates/totaldrop-core/src/lib.rs:662`): kodu ayrıştırır
-   (`TransferCode::parse`), kutuyu jetonsuz tutar (`crates/totaldrop-core/src/lib.rs:665`), aynı
-   `own_hints` ve `pairing::exchange` adımlarını yanıtlayan rolünde yapar.
-3. Aktarma yalnızca gönderenin önerdiği aktarma **kendi ayarıyla aynıysa**
-   kullanılır (`crates/totaldrop-core/src/lib.rs:231` `receiver_relay`; #68: gönderen alıcının
-   adresini kendi sunucusuyla öğrenemesin).
-4. `transport::receiver_connection` (`crates/totaldrop-core/src/transport.rs:556`),
-   `secure::handshake` (`crates/totaldrop-core/src/secure.rs:98`), `transfer::receive_offer`
-   (`crates/totaldrop-core/src/transfer.rs:971`): manifest doğrulanır, diske hiçbir şey yazılmaz.
-5. Kişi kabul ederse `accept_with` (`crates/totaldrop-cli/src/main.rs:596` → `crates/totaldrop-core/src/lib.rs:731`) →
-   `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:1482`). Yazma yolu: `check_beneath`
-   (`crates/totaldrop-core/src/transfer.rs:1104`), sembolik bağlantı izlemeyen `make_dir`
-   (`crates/totaldrop-core/src/transfer.rs:1121`), üzerine yazmayan `place_no_clobber`
-   (`crates/totaldrop-core/src/transfer.rs:1072`). Metin için `accept_text` (`crates/totaldrop-core/src/transfer.rs:1355`),
-   ret için `decline` (`crates/totaldrop-core/src/transfer.rs:1031`).
+   (`crates/totaldrop-cli/src/main.rs:526` → `crates/totaldrop-core/src/lib.rs:679`).
+2. `IncomingOffer::connect` (`crates/totaldrop-core/src/lib.rs:715`):
+   parses the code (`TransferCode::parse`), claims the mailbox without a
+   token (`crates/totaldrop-core/src/lib.rs:718`), and runs the same
+   `own_hints` and `pairing::exchange` steps in the responder role.
+3. The relay is used only if the relay proposed by the sender **matches
+   the receiver's own setting** (`crates/totaldrop-core/src/lib.rs:231`
+   `receiver_relay`; #68: so a sender cannot learn the receiver's address
+   using their own server).
+4. `transport::receiver_connection` (`crates/totaldrop-core/src/transport.rs:572`),
+   `secure::handshake` (`crates/totaldrop-core/src/secure.rs:106`), `transfer::receive_offer`
+   (`crates/totaldrop-core/src/transfer.rs:1053`): the manifest is
+   validated and nothing is written to disk.
+5. Once the user accepts, `accept_with` (`crates/totaldrop-cli/src/main.rs:596` → `crates/totaldrop-core/src/lib.rs:786`) →
+   `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:1593`).
+   Write path: `check_beneath` (`crates/totaldrop-core/src/transfer.rs:1186`),
+   `make_dir` which does not follow symlinks (`crates/totaldrop-core/src/transfer.rs:1203`),
+   and `place_no_clobber` which refuses to overwrite (`crates/totaldrop-core/src/transfer.rs:1154`).
+   For text, `accept_text` (`crates/totaldrop-core/src/transfer.rs:1449`);
+   for declining, `decline` (`crates/totaldrop-core/src/transfer.rs:1113`).
 
-### 2.3 Aynı akış uygulamalarda
+### 2.3 The same flow in the apps
 
-| Giriş | Gönderme | Alma |
+| Entry point | Sending | Receiving |
 | --- | --- | --- |
 | CLI | `crates/totaldrop-cli/src/main.rs:403`, `crates/totaldrop-cli/src/main.rs:432` | `crates/totaldrop-cli/src/main.rs:526`, `crates/totaldrop-cli/src/main.rs:596` |
-| Linux (QML → CXX-Qt) | `linux/src/bridge/transfer.rs:628` `start_send` → `linux/src/bridge/transfer.rs:645`, `linux/src/bridge/transfer.rs:681` | `linux/src/bridge/transfer.rs:699` `receive` → `linux/src/bridge/transfer.rs:710`, `linux/src/bridge/transfer.rs:782` |
-| Android (Dart → flutter_rust_bridge) | `app/rust/src/api/transfer.rs:343` `prepare_send` → `app/rust/src/api/transfer.rs:362`; `app/rust/src/api/transfer.rs:416` `run_send` → `app/rust/src/api/transfer.rs:426` | `app/rust/src/api/transfer.rs:494` `connect_receive` |
+| Linux (QML → CXX-Qt) | `linux/src/bridge/transfer.rs:649` `start_send` → `linux/src/bridge/transfer.rs:666`, `linux/src/bridge/transfer.rs:702` | `linux/src/bridge/transfer.rs:720` `receive` → `linux/src/bridge/transfer.rs:731`, `linux/src/bridge/transfer.rs:807` |
+| Android (Dart → flutter_rust_bridge) | `app/rust/src/api/transfer.rs:347` `prepare_send` → `app/rust/src/api/transfer.rs:366`; `app/rust/src/api/transfer.rs:420` `run_send` → `app/rust/src/api/transfer.rs:430` | `app/rust/src/api/transfer.rs:498` `connect_receive` |
 
-Uygulamalar olayları (`Event`, `crates/totaldrop-core/src/lib.rs:50`) kendi
-arayüz durumuna çevirir: Linux'ta Qt özellikleri
-(`linux/src/bridge/transfer.rs:54-65`), Android'de bir `StreamSink`
-(`app/rust/src/api/transfer.rs:416`).
+The apps translate events (`Event`, `crates/totaldrop-core/src/lib.rs:50`)
+into their own UI state: Qt properties on Linux
+(`linux/src/bridge/transfer.rs:54-65`), and a `StreamSink` on Android
+(`app/rust/src/api/transfer.rs:420`).
 
-### 2.4 Bir sunucu isteği: `wss://rendezvous.totaldrop.app/v0/mailbox/<n>`
+### 2.4 A server request: `wss://rendezvous.totaldrop.app/v0/mailbox/<n>`
 
-1. Worker girişi: `server/rendezvous-worker/src/index.ts:138` `fetch`.
-   Yalnızca WebSocket yükseltmesi kabul edilir (`server/rendezvous-worker/src/index.ts:145`, değilse 426).
-   Hemen ardından `Origin` başlığı taşıyan yükseltme 403 ile reddedilir
-   (`server/rendezvous-worker/src/index.ts:149`, #450): bir web sayfasının
-   WebSocket'i bu başlığı hep taşır, uygulamalar ve komut satırı hiç
-   göndermez; böylece bir sayfa ziyaretçilerinin istemci başına sınırını
-   harcayamaz. İstemci kimliği `CF-Connecting-IP`'den yalnızca hız sınırı için türetilir
-   (`server/rendezvous-worker/src/index.ts:152`).
-2. Yönlendirme: `/v0/allocate` → `allocate()` (`server/rendezvous-worker/src/index.ts:153`, `server/rendezvous-worker/src/index.ts:88`);
-   `/v0/mailbox/<n>` → `mailbox()` (`server/rendezvous-worker/src/index.ts:154`, `server/rendezvous-worker/src/index.ts:105`); geri kalan 404
-   (`server/rendezvous-worker/src/index.ts:160`).
-3. `mailbox()` tek dizin nesnesine sorar:
-   `DIRECTORY.getByName("directory").lookup` (`server/rendezvous-worker/src/index.ts:108`,
-   `server/rendezvous-worker/src/directory.ts:215`). İstemcinin hiçbir
-   başlığı iletilmez; yalnızca Worker'ın kurduğu `x-td-*` başlıkları
-   (`server/rendezvous-worker/src/index.ts:117-122`).
-4. Kutu nesnesi: `MAILBOX.getByName(record.mailbox).fetch`
-   (`server/rendezvous-worker/src/index.ts:130`) → `Mailbox.fetch` (`server/rendezvous-worker/src/mailbox.ts:115`)
-   → iletiler `webSocketMessage` (`server/rendezvous-worker/src/mailbox.ts:200`), kapanış ve süre
-   `webSocketClose` (`server/rendezvous-worker/src/mailbox.ts:365`), `alarm` (`server/rendezvous-worker/src/mailbox.ts:375`). Platformun ara sıra verdiği
-   "internal error" için yeniden deneme `withRetry`
+1. Worker entry: `server/rendezvous-worker/src/index.ts:157` `fetch`.
+   Only WebSocket upgrades are accepted
+   (`server/rendezvous-worker/src/index.ts:164`, otherwise 426).
+   Immediately after, any upgrade carrying an `Origin` header is rejected
+   with 403 (`server/rendezvous-worker/src/index.ts:168`, #450): a web
+   page's WebSocket always sends that header while the apps and CLI never
+   do, so a web page cannot exhaust its visitors' per-client limit. The
+   client key is derived from `CF-Connecting-IP` solely for rate limiting
+   (`server/rendezvous-worker/src/index.ts:171`).
+2. Routing: `/v0/allocate` → `allocate()` (`server/rendezvous-worker/src/index.ts:172`, `server/rendezvous-worker/src/index.ts:88`);
+   `/v0/mailbox/<n>` → `mailbox()` (`server/rendezvous-worker/src/index.ts:173`, `server/rendezvous-worker/src/index.ts:124`);
+   everything else returns 404 (`server/rendezvous-worker/src/index.ts:179`).
+3. `mailbox()` queries the single directory object:
+   `DIRECTORY.getByName("directory").lookup` (`server/rendezvous-worker/src/index.ts:127`,
+   `server/rendezvous-worker/src/directory.ts:223`). None of the client's
+   headers are forwarded; only the `x-td-*` headers constructed by the
+   Worker (`server/rendezvous-worker/src/index.ts:136-141`).
+4. Mailbox object: `MAILBOX.getByName(record.mailbox).fetch`
+   (`server/rendezvous-worker/src/index.ts:149`) → `Mailbox.fetch`
+   (`server/rendezvous-worker/src/mailbox.ts:116`) → messages in
+   `webSocketMessage` (`server/rendezvous-worker/src/mailbox.ts:201`),
+   closing and expiry in `webSocketClose` (`server/rendezvous-worker/src/mailbox.ts:366`)
+   and `alarm` (`server/rendezvous-worker/src/mailbox.ts:376`). Retries
+   for occasional platform "internal error" responses live in `withRetry`
    (`server/rendezvous-worker/src/retry.ts`, #119).
-5. Aktarma Worker'ı aynı kalıptadır: `server/relay-worker/src/index.ts:27`.
-   `Origin` başlıklı yükseltme burada da 403 alır
-   (`server/relay-worker/src/index.ts:33-35`), `PREFIX` yol denetiminden
-   (`server/relay-worker/src/index.ts:36`) önce. Sonra
-   → `PAIR.getByName(name).fetch` (`server/relay-worker/src/index.ts:41`) → `Pair.fetch`
-   (`server/relay-worker/src/pair.ts:173`), `webSocketMessage` (`server/relay-worker/src/pair.ts:194`),
+5. The relay Worker follows the same pattern:
+   `server/relay-worker/src/index.ts:27`. Upgrades with an `Origin` header
+   get 403 here too (`server/relay-worker/src/index.ts:33-35`), before the
+   `PREFIX` path check (`server/relay-worker/src/index.ts:36`). Then
+   → `PAIR.getByName(name).fetch` (`server/relay-worker/src/index.ts:41`)
+   → `Pair.fetch` (`server/relay-worker/src/pair.ts:173`),
+   `webSocketMessage` (`server/relay-worker/src/pair.ts:194`),
    `alarm` (`server/relay-worker/src/pair.ts:397`).
 
-Rust sunucuları aynı protokolün ikinci uygulamasıdır:
+The Rust servers are the second implementation of the same protocol:
 `server/totaldrop-rendezvous/src/lib.rs:343` `serve`,
 `server/totaldrop-relay/src/lib.rs:144` `serve`.
 
-## 3. Veri modeli ve durum
+## 3. Data model and state
 
-### 3.1 Ana veri yapıları
+### 3.1 Main data structures
 
-| Yapı | Yer | Ne taşır |
+| Structure | Location | What it holds |
 | --- | --- | --- |
-| `TransferCode` | `crates/totaldrop-proto/src/lib.rs:183` | Numara + kelimeler; ayrıştırma ve kanonik biçim |
-| `limits` | `crates/totaldrop-proto/src/lib.rs:13-29` | 100 000 girdi, 16 MiB manifest, 64 derinlik, 1 MiB parça |
-| `SafePath` | `crates/totaldrop-proto/src/lib.rs:66`, `crates/totaldrop-proto/src/lib.rs:101` `validate_path` | Doğrulanmış göreli yol |
-| `ClientMessage` / `ServerMessage` | `crates/totaldrop-proto/src/wire.rs:236`, `crates/totaldrop-proto/src/wire.rs:323` | Rendezvous kablo iletileri (CBOR) |
-| `Certificate`, `Hints` | `crates/totaldrop-proto/src/wire.rs:422`, `crates/totaldrop-proto/src/wire.rs:533` | Cihaz sertifikası; adresler, uç nokta anahtarı, aktarma URL'si |
-| `Manifest`, `Entry`, `Control`, `DataHeader` | `crates/totaldrop-proto/src/wire.rs:727`, `crates/totaldrop-proto/src/wire.rs:614`, `crates/totaldrop-proto/src/wire.rs:760`, `crates/totaldrop-proto/src/wire.rs:1000` | Teklif, girdiler, kontrol iletileri, veri akışı başlığı |
-| `Batch` | `crates/totaldrop-proto/src/relay.rs:157` | Aktarma çerçeveleri (kendi ikili biçimi) |
-| `DeviceKeys` | `crates/totaldrop-crypto/src/identity.rs:30` | Her aktarımda yeniden üretilen Ed25519 + X25519 + ML-KEM anahtarları |
-| `Cpace`, `MailboxCipher`, `Sealer`/`Opener`, `EntryCipher` | `crates/totaldrop-crypto/src/cpace.rs:138`, `crates/totaldrop-crypto/src/channel.rs:33`, `crates/totaldrop-crypto/src/channel.rs:164`/`crates/totaldrop-crypto/src/channel.rs:170`, `crates/totaldrop-crypto/src/lib.rs:148` | Anahtar anlaşması ve şifreleme durumları |
-| `SendOptions`, `ReceiveOptions`, `PathOptions` | `crates/totaldrop-core/src/lib.rs:395`, `crates/totaldrop-core/src/lib.rs:597`, `crates/totaldrop-core/src/lib.rs:154` | İstemci motorunun girdileri |
-| `PreparedSend`, `IncomingOffer` | `crates/totaldrop-core/src/lib.rs:415`, `crates/totaldrop-core/src/lib.rs:616` | Kamuya açık API'nin iki durumlu nesneleri |
-| `Event` | `crates/totaldrop-core/src/lib.rs:50` | Arayüze giden olaylar (`Waiting`, `Connected`, `Progress`, …) |
+| `TransferCode` | `crates/totaldrop-proto/src/lib.rs:183` | Nameplate + words; parsing and canonical form |
+| `limits` | `crates/totaldrop-proto/src/lib.rs:13-29` | 100,000 entries, 16 MiB manifest, depth 64, 1 MiB chunk |
+| `SafePath` | `crates/totaldrop-proto/src/lib.rs:66`, `crates/totaldrop-proto/src/lib.rs:101` `validate_path` | Validated relative path |
+| `ClientMessage` / `ServerMessage` | `crates/totaldrop-proto/src/wire.rs:236`, `crates/totaldrop-proto/src/wire.rs:323` | Rendezvous wire messages (CBOR) |
+| `Certificate`, `Hints` | `crates/totaldrop-proto/src/wire.rs:422`, `crates/totaldrop-proto/src/wire.rs:533` | Device certificate; addresses, endpoint key, relay URL |
+| `Manifest`, `Entry`, `Control`, `DataHeader` | `crates/totaldrop-proto/src/wire.rs:727`, `crates/totaldrop-proto/src/wire.rs:614`, `crates/totaldrop-proto/src/wire.rs:760`, `crates/totaldrop-proto/src/wire.rs:1000` | Offer, entries, control messages, data stream header |
+| `Batch` | `crates/totaldrop-proto/src/relay.rs:157` | Relay frames (custom binary format) |
+| `DeviceKeys` | `crates/totaldrop-crypto/src/identity.rs:30` | Ed25519 + X25519 + ML-KEM keys regenerated for every transfer |
+| `Cpace`, `MailboxCipher`, `Sealer`/`Opener`, `EntryCipher` | `crates/totaldrop-crypto/src/cpace.rs:140`, `crates/totaldrop-crypto/src/channel.rs:33`, `crates/totaldrop-crypto/src/channel.rs:164`/`crates/totaldrop-crypto/src/channel.rs:170`, `crates/totaldrop-crypto/src/lib.rs:148` | Key agreement and encryption states |
+| `SendOptions`, `ReceiveOptions`, `PathOptions` | `crates/totaldrop-core/src/lib.rs:395`, `crates/totaldrop-core/src/lib.rs:636`, `crates/totaldrop-core/src/lib.rs:154` | Inputs to the client engine |
+| `PreparedSend`, `IncomingOffer` | `crates/totaldrop-core/src/lib.rs:415`, `crates/totaldrop-core/src/lib.rs:655` | Two-stage objects of the public API |
+| `Event` | `crates/totaldrop-core/src/lib.rs:50` | Events sent to the UI (`Waiting`, `Connected`, `Progress`, …) |
 
-### 3.2 Veritabanı şemaları
+### 3.2 Database schemas
 
-Projenin kalıcı veritabanı yalnızca Cloudflare Durable Object'lerinin
-SQLite deposudur (`wrangler.jsonc` içinde `new_sqlite_classes`). İstemcide
-veritabanı yoktur.
+The project's only persistent databases are the SQLite stores of the
+Cloudflare Durable Objects (`new_sqlite_classes` in `wrangler.jsonc`).
+There is no database on the client.
 
-**`Directory`** (rendezvous; tek örnek, adı `"directory"`):
+**`Directory`** (rendezvous; single instance named `"directory"`):
 `server/rendezvous-worker/src/directory.ts:59-100`
 
-| Tablo | Sütunlar | Amaç |
+| Table | Columns | Purpose |
 | --- | --- | --- |
-| `active` | `n` PK, `mailbox`, `token`, `created`, `full` | Kullanımdaki numaralar; dizin `(full, created)` |
-| `resting` | `n` PK, `until`, `retired` | Bırakılan numaraların bekleme süresi: 10 dk soğuma, yanlış kodla kapanmışsa 24 saat emeklilik (`server/rendezvous-worker/src/directory.ts:19-22`); dizinler `until`, `(retired, n)` |
-| `scary` | `t` | Yanlış kod kapanışları (10 dk pencere, `server/rendezvous-worker/src/directory.ts:26`); dizin `t` |
-| `pool` | `n` PK | Yeniden verilebilecek numaralar, küçükten büyüğe |
-| `state` | `id = 0`, `high`, `active` | En yüksek numara ve etkin sayısı (tek satır) |
+| `active` | `n` PK, `mailbox`, `token`, `created`, `full` | Nameplates in use; index `(full, created)` |
+| `resting` | `n` PK, `until`, `retired` | Cooldown for released nameplates: 10 min rest, or 24 h retirement when closed on a wrong code (`server/rendezvous-worker/src/directory.ts:19-22`); indexes `until`, `(retired, n)` |
+| `scary` | `t` | Wrong-code closures (10 min window, `server/rendezvous-worker/src/directory.ts:26`); index `t` |
+| `pool` | `n` PK | Nameplates available for reuse, lowest first |
+| `state` | `id = 0`, `high`, `active` | Highest nameplate and active count (single row) |
 
-**`Mailbox`** (rendezvous; kod başına bir örnek):
-`server/rendezvous-worker/src/mailbox.ts:60-81`
+**`Mailbox`** (rendezvous; one instance per code):
+`server/rendezvous-worker/src/mailbox.ts:61-82`
 
-| Tablo | Sütunlar | Amaç |
+| Table | Columns | Purpose |
 | --- | --- | --- |
-| `meta` | `id = 0`, `nameplate`, `mailbox`, `token`, `created`, `released` | Kutunun kendisi |
-| `sides` | `side` PK, `conn`, `posted`, `closed` | İki tarafın bağlantısı |
-| `pending` | `id`, `from_side`, `phase`, `body` | Karşı taraf gelene kadar bekleyen **şifreli** iletiler |
+| `meta` | `id = 0`, `nameplate`, `mailbox`, `token`, `created`, `released` | The mailbox itself |
+| `sides` | `side` PK, `conn`, `posted`, `closed` | Connections of the two sides |
+| `pending` | `id`, `from_side`, `phase`, `body` | **Encrypted** messages waiting until the peer arrives |
 
-Süreler: tutulmamış kutu 15 dk, kutu en çok 60 dk
-(`server/rendezvous-worker/src/directory.ts:16`, `server/rendezvous-worker/src/directory.ts:18`). `pending` iki taraf da kapanınca ya da yanlış
-kodda silinir (`server/rendezvous-worker/src/mailbox.ts:335`).
+Lifetimes: unclaimed mailbox 15 min, mailbox at most 60 min
+(`server/rendezvous-worker/src/directory.ts:16`,
+`server/rendezvous-worker/src/directory.ts:18`). `pending` is deleted once
+both sides close or on a wrong code
+(`server/rendezvous-worker/src/mailbox.ts:336`).
 
-**`Pair`** (aktarma; anahtar çifti başına bir örnek): SQL tablosu yoktur.
-Soket başına durum WebSocket eki olarak tutulur (`Attachment`,
-`server/relay-worker/src/pair.ts:62-82`: meydan okuma, anahtar, sayaçlar,
-yanıtsız yoklamalar); depoda yalnızca alarm vardır (`server/relay-worker/src/pair.ts:392-411`).
-Doğrulama: `pair.ts` içinde `sql.exec` geçmez (grep ile bakıldı).
+**`Pair`** (relay; one instance per key pair): no SQL tables. Per-socket
+state is kept as a WebSocket attachment (`Attachment`,
+`server/relay-worker/src/pair.ts:62-82`: challenge, key, counters,
+unanswered pings); storage holds only the alarm
+(`server/relay-worker/src/pair.ts:392-411`). Verification: `sql.exec` does
+not appear in `pair.ts` (checked with grep).
 
-### 3.3 Durum nerede tutulur
+### 3.3 Where state lives
 
-| Yer | Durum | Ömür |
+| Place | State | Lifetime |
 | --- | --- | --- |
-| İstemci motoru | Bellekte, aktarım boyunca: anahtarlar (`zeroize`), bağlantı, `Fallback`, port eşlemesi | Aktarım bitince düşer; kalıcı anahtar yok |
-| Linux | `~/.config/totaldrop/settings.toml`: sunucu ve gizlilik modu (`linux/src/settings.rs:4`, `linux/src/settings.rs:12-17`); arayüz aşaması `Stage`/`Role` türleri (`linux/src/bridge/stage.rs:18`, `linux/src/bridge/stage.rs:101`) | Ayar kalıcı, aşama bellekte |
-| Android | `SharedPreferencesWithCache`: `rendezvous_server`, `privacy_mode`, arka plan izni işaretleri (`app/lib/data/settings_repository.dart:13-17`); aşamalar `SendStage`, `ReceiveStage` (`app/lib/ui/send/send_view_model.dart:20`, `app/lib/ui/receive/receive_view_model.dart:27`) | Ayar kalıcı, aşama bellekte |
-| Rendezvous Worker | Yukarıdaki SQLite tabloları; hız sınırı sayaçları bellekte (`server/rendezvous-worker/src/limit.ts:98` `RateLimiter`) | Kutu en çok 60 dk; sayaçlar nesne uyuyunca düşer |
-| Aktarma Worker | WebSocket ekleri + alarm | Bağlantı süresince |
-| Rust sunucuları | Yalnızca bellekte: `HashMap` (`server/totaldrop-rendezvous/src/lib.rs:236-239`, `server/totaldrop-relay/src/lib.rs:88`) | Süreç yeniden başlayınca düşer |
+| Client engine | In memory for the transfer: keys (`zeroize`), connection, `Fallback`, port mapping | Dropped when the transfer ends; no persistent keys |
+| Linux | `~/.config/totaldrop/settings.toml`: server and privacy mode (`linux/src/settings.rs:4`, `linux/src/settings.rs:12-17`); UI stage in `Stage`/`Role` types (`linux/src/bridge/stage.rs:18`, `linux/src/bridge/stage.rs:101`) | Settings persistent, stage in memory |
+| Android | `SharedPreferencesWithCache`: `rendezvous_server`, `privacy_mode`, background-permission flags (`app/lib/data/settings_repository.dart:13-17`); stages `SendStage`, `ReceiveStage` (`app/lib/ui/send/send_view_model.dart:20`, `app/lib/ui/receive/receive_view_model.dart:27`) | Settings persistent, stage in memory |
+| Rendezvous Worker | The SQLite tables above; rate-limit counters in memory (`server/rendezvous-worker/src/limit.ts:98` `RateLimiter`) | Mailbox at most 60 min; counters drop when the object sleeps |
+| Relay Worker | WebSocket attachments + alarm | Lifetime of the connection |
+| Rust servers | In memory only: `HashMap` (`server/totaldrop-rendezvous/src/lib.rs:236-239`, `server/totaldrop-relay/src/lib.rs:88`) | Dropped on process restart |
 
-## 4. Yapılandırma
+## 4. Configuration
 
-### 4.1 Ortam değişkenleri
+### 4.1 Environment variables
 
-Projenin kendi kodunun okuduğu değişkenler. Üçüncü taraf derleme araçları
-(`app/rust_builder/cargokit`, Gradle, Cargo) ve CI'ın kendi değişkenleri
-sayılmadı.
+Variables read by the project's own code. Third-party build tools
+(`app/rust_builder/cargokit`, Gradle, Cargo) and CI's own variables are
+not counted.
 
-| Değişken | Kim okur | Ne yapar |
+| Variable | Read by | What it does |
 | --- | --- | --- |
-| `TOTALDROP_SERVER`, `TOTALDROP_RELAY`, `TOTALDROP_STUN` | CLI (`crates/totaldrop-cli/src/main.rs:33`, `crates/totaldrop-cli/src/main.rs:38`, `crates/totaldrop-cli/src/main.rs:42`) | `--server`, `--relay`, `--stun` bayraklarının ortam karşılığı |
-| `TOTALDROP_THEME` | Linux (`linux/src/theme/mod.rs:67`) | Algılanan temayı geçersiz kılar |
-| `XDG_CURRENT_DESKTOP`, `QT_QPA_PLATFORMTHEME`, `HYPRLAND_INSTANCE_SIGNATURE`, `HOST_XDG_CONFIG_HOME`, `HOST_XDG_DATA_HOME` | Linux tema algılama (`linux/src/theme/mod.rs:70-72`, `linux/src/theme/hyprland.rs:17`, `linux/src/theme/host.rs:28`, `linux/src/theme/host.rs:39`) | Masaüstüne uyum; `HOST_*` Flatpak içinden ana makinenin temasını bulur |
-| `XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID` | Linux tek pencere (`linux/src/instance.rs:528`, `linux/src/instance.rs:532`) | İkinci açılışta var olan pencereyi öne getirir |
-| `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LC_NUMERIC`, `LANG` | `totaldrop-l10n` (`crates/totaldrop-l10n/src/locale.rs:91-109`) | Arayüz dili ve sayı biçimi (gettext sırası) |
-| `TOTALDROP_TEST_SERVER`, `TOTALDROP_TEST_SERVER_LIMITED`, `TOTALDROP_TEST_RELAY` | Uçtan uca testler (`crates/totaldrop-cli/tests/end_to_end.rs:28`, `crates/totaldrop-cli/tests/end_to_end.rs:49`, `crates/totaldrop-cli/tests/end_to_end.rs:79`) | Testi Rust sunucusu yerine Worker'a (`wrangler dev`) karşı çalıştırır (`.github/workflows/server.yml:103-105`) |
-| `TOTALDROP_REQUIRE_IPV6` | Çekirdek testleri (`crates/totaldrop-core/src/transport.rs:866`) | IPv6 olmayan makinede testi geçmek yerine kırar |
-| `CI` | Linux testleri (`linux/src/instance.rs:644`, `linux/src/sleep.rs:203`) | Masaüstü oturumu gerektiren denemeleri CI'da ayarlar |
-| `ANDROID_UPLOAD_STORE_FILE`, `ANDROID_UPLOAD_PASSWORD`, `ANDROID_UPLOAD_ALIAS`, `TOTALDROP_REQUIRE_RELEASE_KEY` | Android derlemesi (`app/android/app/build.gradle.kts:22-61`) | Yükleme anahtarı yalnızca CI ortam sırrından; `REQUIRE` varken anahtarsız derleme başarısız olur |
-| `CLOUDFLARE_API_TOKEN` | Yalnızca dağıtım adımı (`.github/workflows/deploy.yml:139`) | `cloudflare` ortamı onayıyla |
-| `RATE_BURST`, `RATE_INTERVAL_MS` | Rendezvous Worker değişkeni (`server/rendezvous-worker/src/directory.ts:50`) | İstemci başına oran sınırı; üretimde tanımlı değil, varsayılanlar `limit.ts` içinde; CI `--var` ile düşük değerler verir (`.github/workflows/server.yml:82`, `.github/workflows/server.yml:86`) |
-| `WAYLAND_DISPLAY`, `DISPLAY`, `QT_QPA_PLATFORMTHEME`, `QT_QUICK_CONTROLS_STYLE` | Linux açılışı (`linux/src/main.rs:56-59`, `linux/src/main.rs:81`) | Ekran varsa ve tema eklentisi seçilmemişse `QT_QPA_PLATFORMTHEME=gtk3` **atanır**; denetim stili yoksa atanır |
-| `XDG_RUNTIME_DIR` | Linux Hyprland algılama (`linux/src/theme/hyprland.rs:18`) | Hyprland soketini bulur |
-| `TOTALDROP_VERSION` | Dart derleme tanımı (`app/lib/main.dart:28-29`) | Ayarlar'da gösterilen sürüm |
-| `GITHUB_TOKEN` | Site aracı (`site/tools/team.mjs:208`) | `--fetch` için daha yüksek API sınırı; yazdırılmaz |
+| `TOTALDROP_SERVER`, `TOTALDROP_RELAY`, `TOTALDROP_STUN` | CLI (`crates/totaldrop-cli/src/main.rs:33`, `crates/totaldrop-cli/src/main.rs:38`, `crates/totaldrop-cli/src/main.rs:42`) | Environment equivalents of `--server`, `--relay`, `--stun` |
+| `TOTALDROP_THEME` | Linux (`linux/src/theme/mod.rs:67`) | Overrides the detected theme |
+| `XDG_CURRENT_DESKTOP`, `QT_QPA_PLATFORMTHEME`, `HYPRLAND_INSTANCE_SIGNATURE`, `HOST_XDG_CONFIG_HOME`, `HOST_XDG_DATA_HOME` | Linux theme detection (`linux/src/theme/mod.rs:70-72`, `linux/src/theme/hyprland.rs:17`, `linux/src/theme/host.rs:28`, `linux/src/theme/host.rs:39`) | Desktop integration; `HOST_*` locates the host's theme from inside Flatpak |
+| `XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID` | Linux single window (`linux/src/instance.rs:528`, `linux/src/instance.rs:532`) | Brings the existing window to the front on a second launch |
+| `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LC_NUMERIC`, `LANG` | `totaldrop-l10n` (`crates/totaldrop-l10n/src/locale.rs:91-109`) | Interface language and number formatting (gettext order) |
+| `TOTALDROP_TEST_SERVER`, `TOTALDROP_TEST_SERVER_LIMITED`, `TOTALDROP_TEST_RELAY` | End-to-end tests (`crates/totaldrop-cli/tests/end_to_end.rs:28`, `crates/totaldrop-cli/tests/end_to_end.rs:49`, `crates/totaldrop-cli/tests/end_to_end.rs:79`) | Runs tests against Workers (`wrangler dev`) instead of the Rust servers (`.github/workflows/server.yml:105-107`) |
+| `TOTALDROP_REQUIRE_IPV6` | Core tests (`crates/totaldrop-core/src/transport.rs:1134`) | Fails the test instead of skipping on machines without IPv6 |
+| `CI` | Linux tests (`linux/src/instance.rs:644`, `linux/src/sleep.rs:203`) | Adjusts checks that require a desktop session in CI |
+| `ANDROID_UPLOAD_STORE_FILE`, `ANDROID_UPLOAD_PASSWORD`, `ANDROID_UPLOAD_ALIAS`, `TOTALDROP_REQUIRE_RELEASE_KEY` | Android build (`app/android/app/build.gradle.kts:22-61`) | Upload key from CI environment secrets only; with `REQUIRE` set, an unsigned build fails |
+| `CLOUDFLARE_API_TOKEN` | Deploy step only (`.github/workflows/deploy.yml:143`) | Guarded by the `cloudflare` environment approval |
+| `RATE_BURST`, `RATE_INTERVAL_MS` | Rendezvous Worker vars (`server/rendezvous-worker/src/directory.ts:50`) | Per-client rate limit; unset in production, defaults live in `limit.ts`; CI passes low values via `--var` (`.github/workflows/server.yml:84`, `.github/workflows/server.yml:88`) |
+| `WAYLAND_DISPLAY`, `DISPLAY`, `QT_QPA_PLATFORMTHEME`, `QT_QUICK_CONTROLS_STYLE` | Linux startup (`linux/src/main.rs:56-59`, `linux/src/main.rs:81`) | If a display is present and no theme plugin is set, **sets** `QT_QPA_PLATFORMTHEME=gtk3`; sets the controls style if unset |
+| `XDG_RUNTIME_DIR` | Linux Hyprland detection (`linux/src/theme/hyprland.rs:18`) | Locates the Hyprland socket |
+| `TOTALDROP_VERSION` | Dart compile-time define (`app/lib/main.dart:29-30`) | Version shown in Settings |
+| `GITHUB_TOKEN` | Site tool (`site/tools/team.mjs:208`) | Higher API rate limit for `--fetch`; never printed |
 
-### 4.2 Ayar ve yapılandırma dosyaları
+### 4.2 Settings and configuration files
 
-| Dosya | Ne yapılandırır |
+| File | What it configures |
 | --- | --- |
-| `Cargo.toml` (kök) | Çalışma alanı, ortak lint'ler (`unsafe_code = "forbid"`, `unwrap_used` vb.), sürüm profili |
-| `rust-toolchain.toml` | Sabitlenmiş Rust sürümü |
-| `deny.toml`, `osv-scanner.toml` | Bağımlılık lisans ve danışma denetimleri |
-| `server/*-worker/wrangler.jsonc` | Worker adları, özel alan adları, Durable Object bağları, SQLite göçleri, `"observability": { "enabled": false }` (günlük yok). `vars` yok; oran sınırı değişkenleri varsayılanlarıyla çalışır (4.1) |
-| `site/wrangler.toml` | Pages çıktı klasörü |
-| `app/pubspec.yaml`, `app/l10n.yaml`, `app/flutter_rust_bridge.yaml` | Flutter bağımlılıkları, çeviri üretimi, köprü üretimi |
-| `packaging/` | Linux paket tarifleri (deb, rpm, Arch, Flatpak) |
-| `REUSE.toml` | Dosya başına lisans |
-| `~/.config/totaldrop/settings.toml` (kullanıcı) | Linux uygulama ayarları |
+| `Cargo.toml` (root) | Workspace, shared lints (`unsafe_code = "forbid"`, `unwrap_used`, etc.), release profile |
+| `rust-toolchain.toml` | Pinned Rust version |
+| `deny.toml`, `osv-scanner.toml` | Dependency licence and advisory checks |
+| `server/*-worker/wrangler.jsonc` | Worker names, custom domains, Durable Object bindings, SQLite migrations, `"observability": { "enabled": false }` (no logs). No `vars`; rate-limit variables use their defaults (4.1) |
+| `site/wrangler.toml` | Pages output directory |
+| `app/pubspec.yaml`, `app/l10n.yaml`, `app/flutter_rust_bridge.yaml` | Flutter dependencies, translation codegen, bridge codegen |
+| `packaging/` | Linux package recipes (deb, rpm, Arch, Flatpak) |
+| `REUSE.toml` | Per-file licensing |
+| `~/.config/totaldrop/settings.toml` (user) | Linux app settings |
 
-Rust sunucuları yapılandırmayı yalnızca konum argümanlarıyla alır.
-Buluşma sunucusu tek argüman alır, dinleme adresi (varsayılan
-`127.0.0.1:4000`, `server/totaldrop-rendezvous/src/main.rs:12-15`).
-Aktarma sunucusu iki argüman alır: WebSocket adresi ve UDP keşif adresi
-(ikisinin de varsayılanı `127.0.0.1:4100`, biri TCP biri UDP;
-`server/totaldrop-relay/src/main.rs:20-24`). Süre ve sınırlar koddaki
-`Config` yapısının varsayılanlarıyla gelir (`Config::default()`,
-`server/totaldrop-rendezvous/src/main.rs:20`; yapılar
+The Rust servers take configuration only as positional arguments. The
+rendezvous server takes one argument, the listen address (default
+`127.0.0.1:4000`, `server/totaldrop-rendezvous/src/main.rs:12-15`). The
+relay server takes two arguments: the WebSocket address and the UDP
+discovery address (both default to `127.0.0.1:4100`, one TCP and one UDP;
+`server/totaldrop-relay/src/main.rs:20-24`). Timeouts and limits come from
+the in-code defaults of `Config` (`Config::default()`,
+`server/totaldrop-rendezvous/src/main.rs:20`; structs at
 `server/totaldrop-rendezvous/src/lib.rs:47`,
-`server/totaldrop-relay/src/lib.rs:40`); dosya ya da ortam değişkeni
-okunmaz.
+`server/totaldrop-relay/src/lib.rs:40`); no config file or environment
+variable is read.
 
-### 4.3 Özellik bayrakları
+### 4.3 Feature flags
 
-Derleme zamanı özellik bayrağı **yoktur**: hiçbir `Cargo.toml`'da
-`[features]` tablosu, Android'de ürün çeşidi (flavor) bulunmadı (grep ile
-bakıldı). Dart'taki tek derleme tanımı `TOTALDROP_VERSION`'dır
-(`app/lib/main.dart:28-29`); yalnızca Ayarlar'da gösterilen sürüm, davranışı
-değiştirmez. Davranışı değiştiren seçenekler
-çalışma zamanındadır:
+There are **no** compile-time feature flags: no `Cargo.toml` defines a
+`[features]` table, and Android has no product flavors (checked with
+grep). The only compile-time define in Dart is `TOTALDROP_VERSION`
+(`app/lib/main.dart:29-30`); it is only the version shown in Settings and
+does not change behaviour. Options that change behaviour are all at run
+time:
 
-- **Gizlilik modu** (`PathOptions.relay_only`, `crates/totaldrop-core/src/lib.rs:164`):
-  adres duyurulmaz, doğrudan bağlantı ve port açma yapılmaz.
-- **Port açma ağ geçidi** `portmap::Gateway` (`crates/totaldrop-core/src/portmap.rs:72`):
-  `Auto` (varsayılan yolun ağ geçidi, bugün yalnızca Linux), `Off`, ya da
-  `At(adres)` (testler; ileride Android) (`crates/totaldrop-core/src/portmap.rs:72-81`).
-- **Kod gücü** `--strong` (2 yerine 3 kelime, `crates/totaldrop-cli/src/main.rs:395`).
+- **Privacy mode** (`PathOptions.relay_only`, `crates/totaldrop-core/src/lib.rs:164`):
+  no addresses are advertised, and no direct connection or port mapping is
+  attempted.
+- **Port-mapping gateway** `portmap::Gateway` (`crates/totaldrop-core/src/portmap.rs:72`):
+  `Auto` (default route's gateway, Linux only today), `Off`, or
+  `At(address)` (tests; Android later) (`crates/totaldrop-core/src/portmap.rs:72-81`).
+- **Code strength** `--strong` (3 words instead of 2, `crates/totaldrop-cli/src/main.rs:395`).
 
-## 5. Test, derleme ve kapsam
+## 5. Tests, builds, and coverage
 
-### 5.1 Nasıl çalıştırılır
+### 5.1 How to run
 
-Zorunlu denetim CI'dır; yerel kopyası `.pre-commit-config-extra.yaml`
+CI is the binding check; the local mirror is `.pre-commit-config-extra.yaml`
 ([gelistirme.md](gelistirme.md#local-checks)).
 
-| Alan | Komut | CI işi |
+| Area | Command | CI job |
 | --- | --- | --- |
-| Rust (Linux ve köprü hariç) | `cargo fmt --check -p` (7 crate, yalnız Linux makinesinde); `cargo clippy --workspace --exclude totaldrop-linux --exclude rust_lib_totaldrop --all-targets -- -D warnings`; `cargo test` aynı dışlamalarla | `.github/workflows/core.yml:39-50` |
-| Rust kapsamı | `cargo llvm-cov --fail-under-lines 90 -p …` (7 crate) | `.github/workflows/core.yml:72` |
+| Rust (excluding Linux and bridge) | `cargo fmt --check -p` (7 crates, on Linux only); `cargo clippy --workspace --exclude totaldrop-linux --exclude rust_lib_totaldrop --all-targets -- -D warnings`; `cargo test` with the same exclusions | `.github/workflows/core.yml:39-50` |
+| Rust coverage | `cargo llvm-cov --fail-under-lines 90 -p …` (7 crates) | `.github/workflows/core.yml:72` |
 | Linux | `cargo test -p totaldrop-linux`; QML: `linux/tests/qml/run.sh` (qmltestrunner) | `.github/workflows/linux.yml:40-45` |
-| Android | `flutter analyze`, `flutter test` (`app/test/`, 20 dosya) | `.github/workflows/android.yml:38`, `.github/workflows/android.yml:48` |
-| Worker'lar | `npm run check` (`tsc`), `npm run --if-present test` | `.github/workflows/server.yml:38-40` |
-| İki sunucu uygulaması, aynı test | `cargo test -p totaldrop-cli --test end_to_end` önce Rust sunucularına, sonra `wrangler dev` altındaki Worker'lara | `.github/workflows/server.yml:44-106` |
-| Fuzz | `cargo fuzz run <hedef>` (6 hedef: `code`, `message`, `path`, `portmap`, `relay`, `wire`) | `.github/workflows/fuzz.yml` (zamanlı) |
-| Biçimsel model | Tamarin (#251) | `.github/workflows/formal.yml` |
-| Site | `site/tools/*.mjs` denetimleri ve sayfa üretimi (`build.mjs`) | `.github/workflows/site.yml:27-51` |
-| Katmanlar | `node --test tools/test-check-layers.mjs && node tools/check-layers.mjs` | `.github/workflows/ci.yml` `Crate layers` |
+| Android | `flutter analyze`, `flutter test` (`app/test/`, 20 files) | `.github/workflows/android.yml:38`, `.github/workflows/android.yml:48` |
+| Workers | `npm run check` (`tsc`), `npm run --if-present test` | `.github/workflows/server.yml:40-42` |
+| Both server implementations, same tests | `cargo test -p totaldrop-cli --test end_to_end` first against the Rust servers, then against the Workers under `wrangler dev` | `.github/workflows/server.yml:46-108` |
+| Fuzz | `cargo fuzz run <target>` (6 targets: `code`, `message`, `path`, `portmap`, `relay`, `wire`) | `.github/workflows/fuzz.yml` (scheduled) |
+| Formal model | Tamarin (#251) | `.github/workflows/formal.yml` |
+| Site | `site/tools/*.mjs` checks and page generation (`build.mjs`) | `.github/workflows/site.yml:27-51` |
+| Layers | `node --test tools/test-check-layers.mjs && node tools/check-layers.mjs` | `.github/workflows/ci.yml` `Crate layers` |
 
-### 5.2 Kapsamın zayıf olduğu yerler
+### 5.2 Where coverage is weak
 
-Rust için CI satır kapsamını en az %90'da tutar
-(`.github/workflows/core.yml:72`, `cargo llvm-cov --summary-only`). Aşağıdaki
-sayılar bu işin 10 Kasım 2026 14:23 UTC çalışmasından alındı
+For Rust, CI holds line coverage at 90% or higher
+(`.github/workflows/core.yml:72`, `cargo llvm-cov --summary-only`). The
+numbers below come from the 10 November 2026 14:23 UTC run of that job
 ([run 42832925629](https://github.com/totaldrop-app/totaldrop/actions/runs/42832925629/job/129887743611),
-"Coverage" işinin dosya bazındaki özeti). Toplam satır kapsamı **%93,3**
-(12 152 satırdan 813'ü çalışmadı). Güncel sayılar her çalışmanın aynı
-işinde görülür; burada yalnızca göreli olarak zayıf yerler yazılı.
+per-file summary of the "Coverage" job). Overall line coverage was
+**93.3%** (813 of 12,152 lines uncovered). Current numbers appear in the
+same job on every run; only the relatively weaker spots are listed here.
 
-| Yer | Satır kapsamı | Not |
+| Location | Line coverage | Notes |
 | --- | --- | --- |
-| `server/totaldrop-*/src/main.rs` | %0 | Yalnızca argüman ayrıştırma; kütüphaneler %93,6 ve %93,7 |
-| `crates/totaldrop-core/src/rendezvous.rs` | %83,3 | En zayıf kütüphane dosyası; WebSocket hata ve kapanış yolları |
-| `crates/totaldrop-cli/src/main.rs` | %86,8 | Etkileşimli sorular ve hata yolları süreç dışından sınanır (`crates/totaldrop-cli/tests/program.rs`, `crates/totaldrop-cli/tests/end_to_end.rs`); llvm-cov bu süreçleri de ölçer |
-| `crates/totaldrop-core/src/error.rs` | %88,1 | |
-| `crates/totaldrop-core/src/transfer.rs` | %90,8 | En büyük dosya (1 494 ölçülen satır); çalışmayan 137 satırın çoğu hata yolu (emin değilim, satır satır bakılmadı) |
-| `crates/totaldrop-core/src/pairing.rs` | %91,5 | |
+| `server/totaldrop-*/src/main.rs` | 0% | Argument parsing only; the libraries are at 93.6% and 93.7% |
+| `crates/totaldrop-core/src/rendezvous.rs` | 83.3% | Lowest-coverage library file; WebSocket error and close paths |
+| `crates/totaldrop-cli/src/main.rs` | 86.8% | Interactive prompts and error paths are tested out-of-process (`crates/totaldrop-cli/tests/program.rs`, `crates/totaldrop-cli/tests/end_to_end.rs`); llvm-cov measures those processes too |
+| `crates/totaldrop-core/src/error.rs` | 88.1% | |
+| `crates/totaldrop-core/src/transfer.rs` | 90.8% | Largest file (1,494 measured lines); most of the 137 uncovered lines are error paths (not sure; not inspected line by line) |
+| `crates/totaldrop-core/src/pairing.rs` | 91.5% | |
 
-Hiç ölçülmeyenler (CI'da kapsam yok):
+Not measured at all (no coverage in CI):
 
-- **Worker'lar**: TypeScript için kapsam ölçülmez. Testler
-  `.github/workflows/server.yml:40` adımında çalışır: rendezvous Worker'ın
-  `server/rendezvous-worker/test/` altında 4 dosyası, aktarma Worker'ının
-  yalnızca sayım mantığı için bir dosyası var
-  (`server/relay-worker/test/count.test.ts`, #426 ile geldi). `Pair`'in
-  geri kalanını yalnızca uçtan uca test sınar.
-- **`linux/` ve `app/rust`**: `cargo test` çalışır ama llvm-cov
-  ölçümüne dahil değil (`.github/workflows/core.yml:20` `EXCLUDE`).
-- **Dart**: `flutter test` kapsam raporu üretmiyor.
-- **QML**: tek bileşen testi var (`linux/tests/qml/tst_actioncard.qml`).
+- **Workers**: TypeScript coverage is not measured. Tests run at
+  `.github/workflows/server.yml:42`: the rendezvous Worker has 4 files
+  under `server/rendezvous-worker/test/`, and the relay Worker has one
+  file for its counting logic only
+  (`server/relay-worker/test/count.test.ts`, added in #426). The rest of
+  `Pair` is covered only by the end-to-end tests.
+- **`linux/` and `app/rust`**: `cargo test` runs, but neither is included
+  in llvm-cov (`.github/workflows/core.yml:20` `EXCLUDE`).
+- **Dart**: `flutter test` does not produce a coverage report.
+- **QML**: there is a single component test (`linux/tests/qml/tst_actioncard.qml`).
 
-## 6. Tarihçe: sıcak noktalar
+## 6. History: hot spots
 
-Depo 27 Ekim 2026'da başladı, 539 commit (`18ba4df`'e kadar). Sayılar
-`git log --name-only` ile çıkarıldı.
+The repository started on 27 October 2026 and had 539 commits up to
+`18ba4df`. Counts were extracted with `git log --name-only`.
 
-En çok değişen kod dosyaları (commit sayısı; yalnızca `.rs`, `.ts`,
-`.dart`, `.qml`, `.kt`, `.js`, `.mjs` ve iş akışı `.yml` dosyaları;
-çeviriler ve üretilmiş dosyalar hariç):
+Most frequently changed code files (commit count; `.rs`, `.ts`, `.dart`,
+`.qml`, `.kt`, `.js`, `.mjs`, and workflow `.yml` files only; translations
+and generated files excluded):
 
-| Dosya | Commit |
+| File | Commits |
 | --- | --- |
 | `crates/totaldrop-cli/src/main.rs` | 32 |
 | `crates/totaldrop-cli/tests/end_to_end.rs` | 29 |
@@ -519,81 +546,89 @@ En çok değişen kod dosyaları (commit sayısı; yalnızca `.rs`, `.ts`,
 | `app/lib/ui/send/send_view_model.dart` | 21 |
 | `.github/workflows/linux.yml` | 20 |
 
-Kod dışındaki sıcak dosyalar: `site/public/download/index.html` (44),
+Hot non-code files: `site/public/download/index.html` (44),
 `site/public/styles.css` (26), `packaging/rpm/totaldrop.spec` (24),
-`packaging/linux/app.totaldrop.TotalDrop.metainfo.xml` (23); her sürümde
-indirme bağlantıları ve paket bilgisi değişiyor. Çeviri dosyaları
-(`site/public/i18n/*.json`, 36–52) ve `CHANGELOG.md` (97) sayılmadı.
+`packaging/linux/app.totaldrop.TotalDrop.metainfo.xml` (23); download
+links and package metadata change on every release. Translation files
+(`site/public/i18n/*.json`, 36–52) and `CHANGELOG.md` (97) were excluded.
 
-Belgelerde en sıcak olanlar `docs/tehdit-modeli.md` (50) ve
-`docs/protocol-v0.1-notes.md` (42): protokol ve tehdit modeli kodla
-birlikte değişiyor, kural da bunu istiyor.
+The hottest documents are `docs/tehdit-modeli.md` (50) and
+`docs/protocol-v0.1-notes.md` (42): the protocol and threat model evolve
+alongside the code, as the process requires.
 
-Yorum: sıcaklık en çok CLI'da ve çekirdeğin giriş noktası `lib.rs`'tedir;
-CLI aynı zamanda kapsamı en düşük Rust dosyasıdır. Bu ikisinin üst üste
-binmesi, CLI'da yapılacak değişikliklerin inceleme ve test için en riskli
-yer olduğunu gösterir (yorum, ölçüm değil).
+Note: churn is highest in the CLI and the core entry point `lib.rs`; the
+CLI is also the lowest-coverage Rust file. That overlap makes changes to
+the CLI the riskiest area for review and testing (interpretation, not a
+measurement).
 
-Büyük değişiklikler ve yeniden düzenlemeler:
+Major changes and refactorings:
 
-| Commit | Tarih | Ne |
+| Commit | Date | What |
 | --- | --- | --- |
-| `b85d053` | 27 Eki | İlk iskelet: parça şifrelemesi, kodlar, yol güvenliği, CLI, CI |
-| `1431d0b` | 27 Eki | Uçtan uca ilk kod aktarımı |
-| `5d59c9a` | 27 Eki | Rendezvous Cloudflare Workers'a; ayırma kutulardan ayrıldı (`Directory` / `Mailbox`) |
-| `9c4d434` | 28 Eki | Aktarma Workers'a (`Pair`) |
-| `f301191` | 28 Eki | Arayüz metinleri tek kaynakta (`totaldrop-l10n`), CLI yerelleşti |
-| `7e0e06e` | 30 Eki | Changelog `changelog.d/` dosyalarına taşındı |
-| `6736c4a` | 4 Kas | Hatalar kişinin dilinde (`Error::cause()`, #212) |
-| `54b4b08` | 4 Kas | Sessizleşen doğrudan bağlantı aktarmaya taşınıyor (`path::Fallback`) |
-| `dd6ae98`, `c237f25`, `6eaa1bf` | 7 Kas | Örtük durumlar adlandırılmış türlere (`Keep`; Linux `Stage`/`Role`), Sadık'ın incelemesi |
-| `0e1827e` | 10 Kas | Çift yığın QUIC soketi, IPv6 yolları (#403) |
-| `35f01c8` | 10 Kas | PCP / NAT-PMP ile port açma (#406) |
+| `b85d053` | 27 Oct | Initial skeleton: chunk encryption, codes, path safety, CLI, CI |
+| `1431d0b` | 27 Oct | First end-to-end transfer by code |
+| `5d59c9a` | 27 Oct | Rendezvous on Cloudflare Workers; allocation separated from mailboxes (`Directory` / `Mailbox`) |
+| `9c4d434` | 28 Oct | Relay on Workers (`Pair`) |
+| `f301191` | 28 Oct | Single source for interface strings (`totaldrop-l10n`), CLI localised |
+| `7e0e06e` | 30 Oct | Changelog moved to `changelog.d/` fragments |
+| `6736c4a` | 4 Nov | Errors in the user's language (`Error::cause()`, #212) |
+| `54b4b08` | 4 Nov | Silent direct connection falls back to the relay (`path::Fallback`) |
+| `dd6ae98`, `c237f25`, `6eaa1bf` | 7 Nov | Implicit states turned into named types (`Keep`; Linux `Stage`/`Role`), Sadık's review |
+| `0e1827e` | 10 Nov | Dual-stack QUIC socket, IPv6 paths (#403) |
+| `35f01c8` | 10 Nov | Port mapping with PCP / NAT-PMP (#406) |
 
-## 7. Mimari gözlemler
+## 7. Architectural observations
 
-Bunlar bulgu değil, kodu okurken görülen yapısal noktalardır. Her biri
-için öneri değil, yalnızca durum yazılıdır; iş gerekirse issue açılır.
+These are not findings, only structural points noticed while reading the
+code. No recommendation is given for any of them, only the state of
+affairs; if work is needed, an issue is opened.
 
-1. **Tek dizin nesnesi.** Bütün numara ayırma ve kutu aramaları tek bir
-   Durable Object'ten geçer (`getByName("directory")`,
-   `server/rendezvous-worker/src/index.ts:80`, `server/rendezvous-worker/src/index.ts:108`). Tasarım gereği
-   tutarlıdır (numaralar tek yerde), ama bir nesnenin saniyede
-   karşılayabildiği istek sayısı rendezvous'un üst sınırıdır. **Emin
-   değilim:** Cloudflare'in nesne başına sınırını bu iş yüküyle ölçmedik.
-2. **Kablo biçimi iki dilde.** CBOR iletileri Rust'ta
-   (`crates/totaldrop-proto/src/wire.rs`) ve TypeScript'te
-   (`server/rendezvous-worker/src/cbor.ts`,
-   `server/rendezvous-worker/src/messages.ts`) ayrı yazılmıştır.
-   Uyum ortak uçtan uca testle korunur; Worker tarafında fuzz hedefi yoktur.
-3. **Sunucular istemci kriptografisine bağlanmaz.** Sunucu crate'leri
-   yalnızca `proto`'yu bağlar; aktarma sunucusu meydan okuma imzasını
-   `ring` ile (`server/totaldrop-relay/src/lib.rs:212-213`), Worker Web
-   Crypto ile (`server/relay-worker/src/pair.ts:113-116`) kendisi denetler.
-   "Sunucu içeriği çözemez" sözünü bu kural sağlamaz: o, anahtarların
-   sunucuya hiç gitmemesinden gelir (CPace ve Noise anahtarları iki cihazda
-   kalır, [tehdit-modeli.md](tehdit-modeli.md)). Buradaki kural daha dardır:
-   sunucu kodu istemci kriptografisine ve motoruna bağlanamaz, bu yüzden
-   oturum anahtarına dokunan bir kod yolu sunucuya kazara giremez;
-   `tools/check-layers.mjs` bunu korur.
-4. **Çekirdeğin kamuya açık yüzü küçük.** Uygulamalar yalnızca
-   `PreparedSend` ve `IncomingOffer` ile konuşur (`crates/totaldrop-core/src/lib.rs:415`, `crates/totaldrop-core/src/lib.rs:616`);
-   bu yüzden üç uygulamanın akışı aynıdır ([2.3](#23-aynı-akış-uygulamalarda)).
-   `crates/totaldrop-core/src/lib.rs` buna karşın yaklaşık 1 050 satırla yol seçimi ve aktarma kararlarını da
-   taşır; en çok değişen çekirdek dosyası olması bununla tutarlıdır.
-5. **İki kripto yığını.** `snow 0.10` eski `chacha20poly1305` ve
-   `curve25519-dalek` sürümlerini çeker (denetim B3, #428); `crypto` crate'i
-   yenilerini kullanır (`crates/totaldrop-crypto/Cargo.toml`).
+1. **Single directory object.** All nameplate allocations and mailbox
+   lookups pass through one Durable Object (`getByName("directory")`,
+   `server/rendezvous-worker/src/index.ts:80`,
+   `server/rendezvous-worker/src/index.ts:127`). By design this keeps
+   numbering consistent (nameplates live in one place), but the request
+   rate a single object can handle is the upper bound for rendezvous.
+   **Not sure:** we have not measured Cloudflare's per-object limit under
+   this workload.
+2. **Wire format in two languages.** CBOR messages are implemented
+   separately in Rust (`crates/totaldrop-proto/src/wire.rs`) and in
+   TypeScript (`server/rendezvous-worker/src/cbor.ts`,
+   `server/rendezvous-worker/src/messages.ts`). Compatibility is guarded
+   by the shared end-to-end test suite; there is no fuzz target on the
+   Worker side.
+3. **Servers do not link client cryptography.** Server crates link only
+   `proto`; the relay server checks the challenge signature itself with
+   `ring` (`server/totaldrop-relay/src/lib.rs:212-213`), and the Worker
+   with Web Crypto (`server/relay-worker/src/pair.ts:113-116`). That rule
+   is not what guarantees "the server cannot decrypt contents": that
+   guarantee comes from keys never leaving the two devices (CPace and
+   Noise keys stay on the endpoints, [tehdit-modeli.md](tehdit-modeli.md)).
+   The rule here is narrower: server code cannot depend on client
+   cryptography or the client engine, so a code path touching session keys
+   cannot enter a server by accident; `tools/check-layers.mjs` enforces
+   this.
+4. **Small public surface in core.** The apps talk only to `PreparedSend`
+   and `IncomingOffer` (`crates/totaldrop-core/src/lib.rs:415`,
+   `crates/totaldrop-core/src/lib.rs:655`), which is why all three apps
+   follow the same flow ([2.3](#23-the-same-flow-in-the-apps)).
+   `crates/totaldrop-core/src/lib.rs`, however, also carries path
+   selection and relay decisions across roughly 1,050 lines, consistent
+   with its being the most frequently modified core file.
+5. **Two crypto stacks.** `snow 0.10` pulls in older versions of
+   `chacha20poly1305` and `curve25519-dalek` (audit B3, #428), whereas the
+   `crypto` crate uses the newer versions (`crates/totaldrop-crypto/Cargo.toml`).
 
-## Ek: 10 Kasım denetimiyle ilişki
+## Appendix: relation to the 10 November audit
 
-Depo geneli güvenlik incelemesinin (10 Kasım 2026, `18ba4df`) mimariye
-dokunan bulguları ve bu belgedeki yerleri:
+Findings from the repository-wide security review (10 November 2026,
+`18ba4df`) that touch the architecture, and where they appear in this
+document:
 
-| Issue | Yer | Bu belgede |
+| Issue | Status / location | In this document |
 | --- | --- | --- |
-| #424 | Düzeltildi: ping süre sınırlı (`crates/totaldrop-core/src/relay.rs:521` `ping_within`) | 2.1 (aktarma yedeği) |
-| #425 | Düzeltildi: yarışı kaybeden eşleme de kapatılır (`crates/totaldrop-core/src/portmap.rs:319`) | 2.1 (`own_hints`) |
-| #426 | Düzeltildi: sayım `server/relay-worker/src/count.ts:36` `noteGiven` | 3.2 (`Pair`), 5.2 |
-| #427 | Düzeltildi: klasör URL ile açılır (`linux/qml/ResultPanel.qml:135`) | — (arayüz) |
-| #428 | Düzeltildi: STUN hata döngüsü (`crates/totaldrop-core/src/relay.rs:238` `collect_stun_replies`), Rust rendezvous jetonu (`server/totaldrop-rendezvous/src/lib.rs:128` `token_matches`); açık: `snow` | 2.1, 2.4, 7.5 |
+| #424 | Fixed: ping has a timeout (`crates/totaldrop-core/src/relay.rs:521` `ping_within`) | 2.1 (relay fallback) |
+| #425 | Fixed: the losing mapping in the race is also closed (`crates/totaldrop-core/src/portmap.rs:326`) | 2.1 (`own_hints`) |
+| #426 | Fixed: counting in `server/relay-worker/src/count.ts:36` `noteGiven` | 3.2 (`Pair`), 5.2 |
+| #427 | Fixed: folder is opened via URL (`linux/qml/ResultPanel.qml:135`) | — (interface) |
+| #428 | Fixed: STUN error loop (`crates/totaldrop-core/src/relay.rs:238` `collect_stun_replies`), Rust rendezvous token (`server/totaldrop-rendezvous/src/lib.rs:128` `token_matches`); open: `snow` | 2.1, 2.4, 7.5 |
