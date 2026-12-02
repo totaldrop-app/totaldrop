@@ -149,6 +149,10 @@
     because KConfig renames the file when it saves; verified in step 1, and
     to be dealt with together with the system GTK themes in
     [#299](https://github.com/totaldrop-app/totaldrop/issues/299).
+    *(Update, 2026-12: #299 dropped `--filesystem=xdg-config/kdeglobals:ro`
+    and moved KDE colour/animation reading to `org.freedesktop.portal.Settings`
+    under `org.kde.kdeglobals.*`, while searching `XDG_DATA_DIRS` for
+    `org.gtk.Gtk3theme.*` runtime themes.)*
   - Asking for permanent access to the Steam folders or to `/run/media`
     (`--filesystem=home`, `--filesystem=/run/media`) would be convenient,
     but needs a justification in the Flathub review and goes against the
