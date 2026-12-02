@@ -910,6 +910,69 @@ impl PartialEq<[u8; 32]> for WireKey {
     }
 }
 
+/// Granularity for privacy-mode `offer` padding (4 KiB, spec section 6, #39).
+pub const MANIFEST_PAD_BYTES: usize = 4096;
+
+/// Minimum bucket size for opt-in chunk padding (64 KiB, ADR 0027 / #39).
+/// Padded final chunks round `want` up to the next power of two in
+/// `[MIN_PADDED_CHUNK, CHUNK_SIZE]` (`64 KiB`, `128 KiB`, `256 KiB`, `512 KiB`,
+/// `1 MiB`), preventing 10x amplification on folders of small files while hiding
+/// exact file lengths.
+pub const MIN_PADDED_CHUNK: usize = 64 * 1024;
+
+/// Deterministic padded wire length for a chunk whose plaintext length is
+/// `want` bytes (`0..=CHUNK_SIZE`). Both sender and receiver know `want` from
+/// the encrypted manifest, so no extra wire field is required.
+#[must_use]
+pub fn padded_chunk_len(want: u64) -> usize {
+    let max_chunk = usize::try_from(crate::limits::CHUNK_SIZE).unwrap_or(1 << 20);
+    let w = usize::try_from(want).unwrap_or(max_chunk).min(max_chunk);
+    if w <= MIN_PADDED_CHUNK {
+        MIN_PADDED_CHUNK
+    } else {
+        w.next_power_of_two().min(max_chunk)
+    }
+}
+
+/// Compute the zero-padding byte count for Offer field 9 so that an unpadded
+/// `Offer` of `unpadded` bytes encodes to a multiple of [`MANIFEST_PAD_BYTES`]
+/// without exceeding [`crate::limits::MAX_MANIFEST_BYTES`].
+///
+/// With key 9 omitted when empty, adding key 9 (`0x09`) plus a CBOR byte
+/// string of `P` bytes increases the encoded map length by `P + 2`
+/// (`P in 1..=23`), `P + 3` (`P in 24..=255`), or `P + 4` (`P in 256..=65535`).
+/// The four unrepresentable gaps (`1`, `2`, `26`, `259`) step up by one
+/// [`MANIFEST_PAD_BYTES`] block; if that would exceed `MAX_MANIFEST_BYTES`,
+/// this fails closed with `WireError::Limit("manifest size")`.
+pub fn offer_padding_len(unpadded: usize) -> Result<usize, WireError> {
+    if unpadded > crate::limits::MAX_MANIFEST_BYTES {
+        return Err(WireError::Limit("manifest size"));
+    }
+    let rem = unpadded.checked_rem(MANIFEST_PAD_BYTES).unwrap_or(0);
+    if rem == 0 {
+        return Ok(0);
+    }
+    let need = MANIFEST_PAD_BYTES.saturating_sub(rem);
+    let (added, pad_len) = match need {
+        3..=25 => (need, need.saturating_sub(2)),
+        27..=258 => (need, need.saturating_sub(3)),
+        260..=4095 => (need, need.saturating_sub(4)),
+        _ => {
+            let added = need
+                .checked_add(MANIFEST_PAD_BYTES)
+                .ok_or(WireError::Limit("manifest size"))?;
+            (added, added.saturating_sub(4))
+        }
+    };
+    let total = unpadded
+        .checked_add(added)
+        .ok_or(WireError::Limit("manifest size"))?;
+    if total > crate::limits::MAX_MANIFEST_BYTES {
+        return Err(WireError::Limit("manifest size"));
+    }
+    Ok(pad_len)
+}
+
 /// A message on the control stream (spec section 8), plus the key
 /// confirmation message of section 6.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -932,6 +995,14 @@ pub enum Control {
         /// only says how to show what the signed manifest holds. Absent
         /// means false; a receiver that does not know it saves the file.
         text: bool,
+        /// Field 9: zero-filled padding bytes rounding the encoded `offer` up
+        /// to a multiple of [`MANIFEST_PAD_BYTES`] (spec section 6, #39).
+        /// Outside the signature; omitted when empty.
+        padding: Vec<u8>,
+        /// Field 10: the sender can zero-pad the final chunk of every entry to
+        /// [`padded_chunk_len`] (`64 KiB..1 MiB`, spec section 6, #39). Outside
+        /// the signature; absent means false.
+        padded_chunks: bool,
     },
     /// `accept`, receiver to sender.
     Accept {
@@ -943,6 +1014,10 @@ pub enum Control {
         /// Field 3: this receiver sends `received` reports. Absent means
         /// false.
         progress: bool,
+        /// Field 4: this receiver expects [`padded_chunk_len`] zero-padded
+        /// final chunks when the sender offered them (spec section 6, #39).
+        /// Absent means false.
+        padded_chunks: bool,
     },
     /// `reject`, receiver to sender.
     Reject {
@@ -978,6 +1053,26 @@ pub enum Control {
 }
 
 impl Control {
+    /// Pad an `Offer` with zero bytes in field 9 so its encoded CBOR length is
+    /// a multiple of [`MANIFEST_PAD_BYTES`] (4 KiB) without exceeding
+    /// [`crate::limits::MAX_MANIFEST_BYTES`].
+    ///
+    /// Clears any existing padding first so repeated calls are idempotent.
+    /// Does nothing on non-`Offer` control messages.
+    pub fn pad_offer(&mut self) -> Result<(), WireError> {
+        let Control::Offer { padding, .. } = self else {
+            return Ok(());
+        };
+        padding.clear();
+        let unpadded = self.encode().len();
+        let pad_len = offer_padding_len(unpadded)?;
+        let Control::Offer { padding, .. } = self else {
+            return Ok(());
+        };
+        *padding = vec![0u8; pad_len];
+        Ok(())
+    }
+
     /// Deterministic CBOR encoding.
     pub fn encode(&self) -> Vec<u8> {
         match self {
@@ -994,12 +1089,20 @@ impl Control {
                 signature,
                 progress,
                 text: is_text,
+                padding,
+                padded_chunks,
             } => {
                 let fields = 7usize
                     .saturating_add(usize::from(*progress))
-                    .saturating_add(usize::from(*is_text));
-                let mut enc =
-                    Encoder::with_capacity(manifest.estimated_bytes().saturating_add(120));
+                    .saturating_add(usize::from(*is_text))
+                    .saturating_add(usize::from(!padding.is_empty()))
+                    .saturating_add(usize::from(*padded_chunks));
+                let mut enc = Encoder::with_capacity(
+                    manifest
+                        .estimated_bytes()
+                        .saturating_add(padding.len())
+                        .saturating_add(130),
+                );
                 enc.write_map_len(fields);
                 enc.write_uint(0);
                 enc.write_text("offer");
@@ -1016,20 +1119,32 @@ impl Control {
                     enc.write_uint(8);
                     enc.write_bool(true);
                 }
+                if !padding.is_empty() {
+                    enc.write_uint(9);
+                    enc.write_bytes(padding);
+                }
+                if *padded_chunks {
+                    enc.write_uint(10);
+                    enc.write_bool(true);
+                }
                 enc.into_vec()
             }
             Control::Accept {
                 transfer_id,
                 wanted,
                 progress,
+                padded_chunks,
             } => {
                 let cap = wanted
                     .len()
                     .saturating_mul(8)
-                    .saturating_add(40)
+                    .saturating_add(44)
                     .min(crate::limits::MAX_MANIFEST_BYTES);
+                let fields = 3usize
+                    .saturating_add(usize::from(*progress))
+                    .saturating_add(usize::from(*padded_chunks));
                 let mut enc = Encoder::with_capacity(cap);
-                enc.write_map_len(if *progress { 4 } else { 3 });
+                enc.write_map_len(fields);
                 enc.write_uint(0);
                 enc.write_text("accept");
                 enc.write_uint(1);
@@ -1043,6 +1158,10 @@ impl Control {
                 }
                 if *progress {
                     enc.write_uint(3);
+                    enc.write_bool(true);
+                }
+                if *padded_chunks {
+                    enc.write_uint(4);
                     enc.write_bool(true);
                 }
                 enc.into_vec()
@@ -1156,6 +1275,8 @@ impl Control {
                 if sum != total_size {
                     return Err(WireError::Field(3));
                 }
+                let padding = f.opt_zero_bytes(9)?;
+                let padded_chunks = f.opt_bool(10)?;
                 Ok(Control::Offer {
                     manifest: Manifest {
                         transfer_id: f.array(1)?,
@@ -1167,6 +1288,8 @@ impl Control {
                     signature: f.array(6)?,
                     progress: f.opt_bool(7)?,
                     text: f.opt_bool(8)?,
+                    padding,
+                    padded_chunks,
                 })
             }
             "accept" => {
@@ -1197,6 +1320,7 @@ impl Control {
                     transfer_id: f.array(1)?,
                     wanted,
                     progress: f.opt_bool(3)?,
+                    padded_chunks: f.opt_bool(4)?,
                 })
             }
             "reject" => Ok(Control::Reject {
@@ -1493,6 +1617,8 @@ mod tests {
             signature: [9; 64],
             progress: true,
             text: false,
+            padding: Vec::new(),
+            padded_chunks: false,
         }
     }
 
@@ -1505,11 +1631,13 @@ mod tests {
                 transfer_id: [1; 16],
                 wanted: vec![(0, vec![]), (1, vec![0b101])],
                 progress: true,
+                padded_chunks: true,
             },
             Control::Accept {
                 transfer_id: [1; 16],
                 wanted: vec![],
                 progress: false,
+                padded_chunks: false,
             },
             Control::Received {
                 transfer_id: [1; 16],
@@ -1553,6 +1681,8 @@ mod tests {
             signature,
             progress: false,
             text: false,
+            padding: Vec::new(),
+            padded_chunks: false,
         };
         assert_eq!(
             Control::decode(&bad.encode()).unwrap_err(),
@@ -1567,6 +1697,8 @@ mod tests {
             signature,
             progress: false,
             text: false,
+            padding: Vec::new(),
+            padded_chunks: false,
         };
         assert_eq!(
             Control::decode(&bad.encode()).unwrap_err(),
@@ -1581,6 +1713,8 @@ mod tests {
             signature,
             progress: false,
             text: false,
+            padding: Vec::new(),
+            padded_chunks: false,
         };
         assert_eq!(
             Control::decode(&bad.encode()).unwrap_err(),
@@ -1608,6 +1742,8 @@ mod tests {
             signature,
             progress: false,
             text: false,
+            padding: Vec::new(),
+            padded_chunks: false,
         };
         let bytes_old = old.encode();
         assert!(!bytes_old.windows(2).any(|w| w == [0x07, 0xf5]));
@@ -1637,6 +1773,7 @@ mod tests {
                 transfer_id: [1; 16],
                 wanted: vec![],
                 progress: false,
+                padded_chunks: false,
             }
         );
         let bad = encode_map(vec![
@@ -1684,6 +1821,8 @@ mod tests {
             signature,
             progress: true,
             text: false,
+            padding: Vec::new(),
+            padded_chunks: false,
         };
         let marked = Control::Offer {
             manifest: manifest.clone(),
@@ -1691,6 +1830,8 @@ mod tests {
             signature,
             progress: true,
             text: true,
+            padding: Vec::new(),
+            padded_chunks: false,
         };
         assert!(!file.encode().windows(2).any(|w| w == [0x08, 0xf5]));
         assert!(marked.encode().windows(2).any(|w| w == [0x08, 0xf5]));
@@ -1709,6 +1850,239 @@ mod tests {
         assert_eq!(
             Control::decode(&encode_map(fields)).unwrap_err(),
             WireError::Field(8)
+        );
+    }
+
+    #[test]
+    fn offer_padding_len_covers_all_residues_gaps_and_max_boundaries() {
+        let added_for = |pad_len: usize| -> usize {
+            match pad_len {
+                0 => 0,
+                1..=23 => pad_len + 2,
+                24..=255 => pad_len + 3,
+                256..=65535 => pad_len + 4,
+                _ => unreachable!(),
+            }
+        };
+
+        for unpadded in 0..=8200 {
+            let pad_len = offer_padding_len(unpadded).unwrap();
+            let total = unpadded + added_for(pad_len);
+            assert_eq!(total % MANIFEST_PAD_BYTES, 0, "unpadded={unpadded}");
+            assert!(total <= crate::limits::MAX_MANIFEST_BYTES);
+        }
+
+        // Verify the exact 4 CBOR bstr gap boundaries around 4096.
+        assert_eq!(offer_padding_len(3836), Ok(256));
+        assert_eq!(offer_padding_len(3837), Ok(4351));
+        assert_eq!(offer_padding_len(3838), Ok(255));
+        assert_eq!(offer_padding_len(4069), Ok(24));
+        assert_eq!(offer_padding_len(4070), Ok(4118));
+        assert_eq!(offer_padding_len(4071), Ok(23));
+        assert_eq!(offer_padding_len(4093), Ok(1));
+        assert_eq!(offer_padding_len(4094), Ok(4094));
+        assert_eq!(offer_padding_len(4095), Ok(4093));
+        assert_eq!(offer_padding_len(4096), Ok(0));
+
+        // Exhaustive check near MAX_MANIFEST_BYTES (16_777_216 = 4096 * 4096).
+        let max = crate::limits::MAX_MANIFEST_BYTES;
+        let overflow_gaps = [max - 259, max - 26, max - 2, max - 1];
+        for unpadded in (max - MANIFEST_PAD_BYTES)..=(max + 4) {
+            let res = offer_padding_len(unpadded);
+            if unpadded > max || overflow_gaps.contains(&unpadded) {
+                assert_eq!(res, Err(WireError::Limit("manifest size")), "u={unpadded}");
+            } else {
+                let pad_len = res.unwrap();
+                let total = unpadded + added_for(pad_len);
+                let expected = if unpadded == max - MANIFEST_PAD_BYTES {
+                    unpadded
+                } else {
+                    max
+                };
+                assert_eq!(total, expected, "u={unpadded}");
+            }
+        }
+    }
+
+    #[test]
+    fn pad_offer_hits_exact_4kib_across_all_4096_residue_classes() {
+        let mut seen_residues = vec![false; MANIFEST_PAD_BYTES];
+        // Start with 20 entries whose names are 24 bytes each (2-byte CBOR tstr
+        // header) and grow one byte at a time up to 255 bytes per entry: every
+        // step increases encoded Offer length by exactly 1 byte, exercising all
+        // 4096 residue classes mod 4096 without skipping a single value.
+        let mut lengths = [24usize; 20];
+        let mut active = 0usize;
+        for _ in 0..=4200 {
+            let entries: Vec<Entry> = lengths
+                .iter()
+                .enumerate()
+                .map(|(i, &len)| Entry {
+                    path: vec![format!("f{i:02}_{}", "x".repeat(len - 4))],
+                    kind: EntryKind::Dir,
+                    size: 0,
+                    hash: None,
+                    mtime: None,
+                })
+                .collect();
+            let manifest = Manifest {
+                transfer_id: [4; 16],
+                entries,
+                total_size: 0,
+                chunk_size: 1 << 20,
+            };
+            let signed_before = manifest.signed_bytes();
+            let mut offer = Control::Offer {
+                manifest,
+                content_key: [8; 32].into(),
+                signature: [9; 64],
+                progress: true,
+                text: false,
+                padding: Vec::new(),
+                padded_chunks: true,
+            };
+            let unpadded = offer.encode().len();
+            seen_residues[unpadded % MANIFEST_PAD_BYTES] = true;
+
+            offer.pad_offer().unwrap();
+            let enc = offer.encode();
+            assert_eq!(
+                enc.len() % MANIFEST_PAD_BYTES,
+                0,
+                "unpadded={unpadded} enc={}",
+                enc.len()
+            );
+            assert!(enc.len() <= crate::limits::MAX_MANIFEST_BYTES);
+            let decoded = Control::decode(&enc).unwrap();
+            assert_eq!(decoded, offer);
+
+            // Idempotency: padding a second time yields identical bytes.
+            let enc_first = enc.clone();
+            offer.pad_offer().unwrap();
+            assert_eq!(offer.encode(), enc_first);
+
+            // Signed bytes are completely unaffected by padding or padded_chunks.
+            let Control::Offer { manifest: m, .. } = decoded else {
+                unreachable!()
+            };
+            assert_eq!(m.signed_bytes(), signed_before);
+
+            if lengths[active] == 255 {
+                active += 1;
+            }
+            if active < lengths.len() {
+                lengths[active] += 1;
+            }
+        }
+
+        // Also explicitly check a non-Offer message is a no-op.
+        let mut confirm = Control::Confirm;
+        assert_eq!(confirm.pad_offer(), Ok(()));
+        assert_eq!(confirm, Control::Confirm);
+
+        // Every single residue class 0..4096 (including all 4 CBOR bstr gaps) was tested.
+        assert!(
+            seen_residues.iter().all(|&hit| hit),
+            "missed residue classes"
+        );
+    }
+
+    #[test]
+    fn padding_and_padded_chunks_fields_validate_strictly_and_stay_backwards_compatible() {
+        let Control::Offer {
+            manifest,
+            content_key,
+            signature,
+            ..
+        } = sample_offer()
+        else {
+            unreachable!()
+        };
+
+        let make_raw_offer = |extra: Vec<(u64, Value)>| {
+            let mut fields = manifest.fields();
+            fields.push((0, text("offer")));
+            fields.push((5, bytes(content_key.as_ref())));
+            fields.push((6, bytes(&signature)));
+            fields.extend(extra);
+            encode_map(fields)
+        };
+
+        // Non-bytes key 9 -> WireError::Field(9).
+        assert_eq!(
+            Control::decode(&make_raw_offer(vec![(9, text("zero"))])).unwrap_err(),
+            WireError::Field(9)
+        );
+        // Non-zero padding byte at start, middle, and end -> WireError::Field(9).
+        for bad_pad in [vec![1, 0, 0, 0], vec![0, 0, 0xff, 0], vec![0, 0, 0, 1]] {
+            assert_eq!(
+                Control::decode(&make_raw_offer(vec![(9, bytes(&bad_pad))])).unwrap_err(),
+                WireError::Field(9)
+            );
+        }
+        // Empty byte string in key 9 decodes to empty padding and omits key 9 on re-encode.
+        let empty_pad_decoded = Control::decode(&make_raw_offer(vec![(9, bytes(&[]))])).unwrap();
+        let baseline = Control::Offer {
+            manifest: manifest.clone(),
+            content_key: content_key.clone(),
+            signature,
+            progress: false,
+            text: false,
+            padding: Vec::new(),
+            padded_chunks: false,
+        };
+        assert_eq!(empty_pad_decoded, baseline);
+        assert_eq!(empty_pad_decoded.encode(), baseline.encode());
+
+        // Non-bool key 10 -> WireError::Field(10); explicit false omits key 10.
+        assert_eq!(
+            Control::decode(&make_raw_offer(vec![(10, int(1))])).unwrap_err(),
+            WireError::Field(10)
+        );
+        let false_flag = Control::decode(&make_raw_offer(vec![(10, Value::Bool(false))])).unwrap();
+        assert_eq!(false_flag, baseline);
+        assert_eq!(false_flag.encode(), baseline.encode());
+
+        // Accept key 4: absent reads as false (old peer), non-bool rejected with Field(4),
+        // explicit false normalizes to omitted.
+        let accept_bad = encode_map(vec![
+            (0, text("accept")),
+            (1, bytes(&[1; 16])),
+            (2, Value::Array(vec![])),
+            (4, int(1)),
+        ]);
+        assert_eq!(
+            Control::decode(&accept_bad).unwrap_err(),
+            WireError::Field(4)
+        );
+        let accept_false = encode_map(vec![
+            (0, text("accept")),
+            (1, bytes(&[1; 16])),
+            (2, Value::Array(vec![])),
+            (4, Value::Bool(false)),
+        ]);
+        let decoded_accept = Control::decode(&accept_false).unwrap();
+        assert_eq!(
+            decoded_accept,
+            Control::Accept {
+                transfer_id: [1; 16],
+                wanted: vec![],
+                progress: false,
+                padded_chunks: false,
+            }
+        );
+        assert!(
+            !decoded_accept
+                .encode()
+                .windows(2)
+                .any(|w| w == [0x04, 0xf4])
+        );
+
+        // Oversized input (> MAX_MANIFEST_BYTES) rejected before CBOR parse.
+        let huge = vec![0u8; crate::limits::MAX_MANIFEST_BYTES + 1];
+        assert_eq!(
+            Control::decode(&huge).unwrap_err(),
+            WireError::Limit("manifest size")
         );
     }
 

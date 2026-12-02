@@ -76,5 +76,11 @@
   "cliHelpRelayDirectory": "Ścieżka do podpisanego katalogu CBOR społecznościowych serwerów pośredniczących (domyślnie wyłączone).",
   "cliHelpRelayDirectoryKey": "Zaufany 32-bajtowy klucz publiczny Ed25519 w zapisie szesnastkowym (64 znaki; można powtórzyć przy rotacji kluczy).",
   "cliHelpCommunityRelay": "Jawnie wybierz identyfikator serwera pośredniczącego ze zweryfikowanego katalogu społecznościowego.",
-  "cliHelpRelayDirectoryMinSequence": "Minimalny akceptowany numer sekwencji katalogu chroniący przed cofnięciem wersji (domyślnie: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Minimalny akceptowany numer sekwencji katalogu chroniący przed cofnięciem wersji (domyślnie: 0).",
+  "cliHelpProxy": "Serwer proxy SOCKS5 (socks5h:// lub socks5://) jako host:port, na przykład Tor. Nazwy hostów są rozwiązywane przez proxy. Włącza --relay-only. Pusta wartość wyłącza proxy.",
+  "cliHelpPad": "Dopełnij ofertę do wielokrotności 4 KiB oraz, gdy oba urządzenia to obsługują, ostatni blok każdego pliku lub tekstu do 1 MiB. Wolniejsze, ale ukrywa dokładne rozmiary.",
+  "cliHelpFullPrivacy": "Tryb pełnej prywatności: włącza --relay-only i --pad. Połącz z --proxy (na przykład Tor), aby ukryć swój adres IP także przed serwerami.",
+  "cliProxyNeedsRelay": "--proxy wymaga serwera pośredniczącego",
+  "cliFullPrivacyNeedsRelay": "--full-privacy wymaga serwera pośredniczącego",
+  "cliInvalidProxy": "Adres serwera proxy jest nieprawidłowy. Użyj socks5h:// lub socks5:// z hostem i portem."
 }

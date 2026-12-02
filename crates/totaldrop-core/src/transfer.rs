@@ -803,6 +803,31 @@ fn check_entries<'a>(entries: impl Iterator<Item = &'a Entry>) -> Result<Vec<Saf
     Ok(safe)
 }
 
+/// Validate a decrypted chunk's length and, when 1 MiB final-chunk padding
+/// was negotiated (#39), verify all trailing bytes are zero and return the
+/// exact `want`-byte payload slice.
+fn unpad_chunk(plain: &[u8], want: u64, last: bool, pad_chunks: bool) -> Result<&[u8]> {
+    let want_len =
+        usize::try_from(want).map_err(|_| Error::Protocol("chunk has the wrong length"))?;
+    if pad_chunks && last {
+        if plain.len() != CHUNK_SIZE {
+            return Err(Error::Protocol("chunk has the wrong length"));
+        }
+        let (data, pad) = plain
+            .split_at_checked(want_len)
+            .ok_or(Error::Protocol("chunk has the wrong length"))?;
+        if !pad.iter().all(|&b| b == 0) {
+            return Err(Error::Protocol("invalid chunk padding"));
+        }
+        Ok(data)
+    } else {
+        if plain.len() != want_len {
+            return Err(Error::Protocol("chunk has the wrong length"));
+        }
+        Ok(plain)
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn send_entry(
     stream: &mut quinn::SendStream,
@@ -811,6 +836,7 @@ async fn send_entry(
     index: u64,
     ck: ContentKey,
     transfer_id: [u8; 16],
+    pad_chunks: bool,
     done: Arc<AtomicU64>,
 ) -> Result<()> {
     let chunks = chunk_count(entry.size).ok_or(Error::Protocol("file too large"))?;
@@ -848,7 +874,17 @@ async fn send_entry(
         file.read_exact(slot).await?;
         let last = i.saturating_add(1) == chunks;
         let idx = u32::try_from(i).map_err(|_| Error::Protocol("chunk index"))?;
-        let ct = cipher.seal(idx, last, slot)?;
+        let plain: &[u8] = if pad_chunks && last && len < CHUNK_SIZE {
+            // Explicitly wipe the reused buffer tail so bytes from previous
+            // chunks can never leak into final-chunk zero padding (#39).
+            if let Some(tail) = buf.get_mut(len..CHUNK_SIZE) {
+                tail.fill(0);
+            }
+            buf.as_slice()
+        } else {
+            buf.get(..len).ok_or(Error::Protocol("chunk size"))?
+        };
+        let ct = cipher.seal(idx, last, plain)?;
         write_frame(stream, &ct).await?;
         remaining = remaining.saturating_sub(len as u64);
         // Taken by QUIC, not arrived: progress comes from the receiver.
@@ -875,6 +911,7 @@ async fn send_entry_until_stopped(
     index: u64,
     ck: ContentKey,
     transfer_id: [u8; 16],
+    pad_chunks: bool,
     done: Arc<AtomicU64>,
 ) -> Result<()> {
     let permit = tokio::select! {
@@ -890,7 +927,7 @@ async fn send_entry_until_stopped(
     let sent = tokio::select! {
         biased;
         () = stop.stopped() => Err(Error::Stopped),
-        r = send_entry(&mut stream, source, entry, index, ck, transfer_id, done) => r,
+        r = send_entry(&mut stream, source, entry, index, ck, transfer_id, pad_chunks, done) => r,
     };
     if let Err(e) = sent {
         // A dropped stream would end cleanly and read as a short file.
@@ -935,7 +972,7 @@ pub async fn send_files(
     progress: Progress,
     stop: &Stop,
 ) -> Result<SendReport> {
-    send_files_on(conn, chan, keys, entries, text, progress, stop, None).await
+    send_files_on(conn, chan, keys, entries, text, false, progress, stop, None).await
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -945,6 +982,7 @@ pub(crate) async fn send_files_on(
     keys: &DeviceKeys,
     entries: Vec<SourceEntry>,
     text: bool,
+    pad_sizes: bool,
     progress: Progress,
     stop: &Stop,
     fallback: Option<&crate::path::Fallback>,
@@ -969,13 +1007,20 @@ pub(crate) async fn send_files_on(
         chunk_size: limits::CHUNK_SIZE,
     };
     let signature = keys.sign(&manifest.signed_bytes());
-    let offer = Control::Offer {
+    let mut offer = Control::Offer {
         manifest,
         content_key: (*ck.as_bytes()).into(),
         signature,
         progress: true,
         text,
+        padding: Vec::new(),
+        padded_chunks: pad_sizes,
     };
+    if pad_sizes {
+        offer
+            .pad_offer()
+            .map_err(|_| Error::InvalidOffer("manifest exceeds maximum size".into()))?;
+    }
     send_control(&mut chan.sealer, &mut chan.send, &offer).await?;
 
     let SecureChannel {
@@ -1001,16 +1046,18 @@ pub(crate) async fn send_files_on(
             return Err(Error::Connect(crate::error::msg::RECEIVER_DID_NOT_ANSWER.into()));
         }
     };
-    let (wanted, reports) = match decision {
+    let (wanted, reports, accept_padded) = match decision {
         Control::Accept {
             transfer_id: t,
             wanted,
             progress,
-        } if t == transfer_id => (wanted, progress),
+            padded_chunks,
+        } if t == transfer_id => (wanted, progress, padded_chunks),
         Control::Reject { reason, .. } => return Err(Error::Rejected(reason)),
         Control::Cancel { reason, .. } => return Err(Error::Cancelled(reason)),
         _ => return Err(Error::Protocol("expected accept")),
     };
+    let pad_chunks = pad_sizes && accept_padded;
 
     // Only files carry data; the receiver may not ask for anything else.
     let mut queue = VecDeque::new();
@@ -1048,6 +1095,7 @@ pub(crate) async fn send_files_on(
                 index,
                 ck.clone(),
                 transfer_id,
+                pad_chunks,
                 done.clone(),
             ));
         }
@@ -1255,6 +1303,8 @@ pub struct VerifiedOffer {
     paths: Vec<SafePath>,
     /// The sender wants `received` reports (offer field 7).
     reports: bool,
+    /// The sender offered 1 MiB final-chunk zero padding (offer field 10, #39).
+    padded_chunks: bool,
     /// What to show the person.
     pub summary: OfferSummary,
 }
@@ -1303,14 +1353,23 @@ async fn receive_offer_with_timeout(
     let msg = tokio::time::timeout(limit, recv_control(&mut chan.opener, &mut chan.recv))
         .await
         .map_err(|_| Error::Connect("timed out".into()))??;
-    let (manifest, content_key, signature, reports, text) = match msg {
+    let (manifest, content_key, signature, reports, text, padded_chunks) = match msg {
         Control::Offer {
             manifest,
             content_key,
             signature,
             progress,
             text,
-        } => (manifest, content_key, signature, progress, text),
+            padding: _,
+            padded_chunks,
+        } => (
+            manifest,
+            content_key,
+            signature,
+            progress,
+            text,
+            padded_chunks,
+        ),
         Control::Cancel { reason, .. } => return Err(Error::Cancelled(reason)),
         _ => return Err(Error::Protocol("expected offer")),
     };
@@ -1356,6 +1415,7 @@ async fn receive_offer_with_timeout(
         content_key: ContentKey::from_bytes(*content_key),
         paths,
         reports,
+        padded_chunks,
         summary,
     })
 }
@@ -1531,6 +1591,7 @@ async fn receive_stream(
     claimed: Arc<std::sync::Mutex<HashSet<u64>>>,
     ck: ContentKey,
     transfer_id: [u8; 16],
+    pad_chunks: bool,
     done: Arc<AtomicU64>,
     total: u64,
     progress: Progress,
@@ -1621,14 +1682,12 @@ async fn receive_stream(
             let idx = u32::try_from(i).map_err(|_| Error::Protocol("chunk index"))?;
             let plain = cipher.open(idx, last, &ct)?;
             let want = remaining.min(limits::CHUNK_SIZE);
-            if plain.len() as u64 != want {
-                return Err(Error::Protocol("chunk has the wrong length"));
-            }
-            hasher.update(&plain);
+            let data = unpad_chunk(&plain, want, last, pad_chunks)?;
+            hasher.update(data);
             if gate.is_halted() || state.is_abandoned() {
                 std::future::pending::<()>().await;
             }
-            file.write_all(&plain).await?;
+            file.write_all(data).await?;
             remaining = remaining.saturating_sub(want);
             let now = done.fetch_add(want, Ordering::Relaxed).saturating_add(want);
             progress(now, total);
@@ -1776,6 +1835,7 @@ pub(crate) async fn accept_text_on(
         )
         .await);
     }
+    let pad_chunks = offer.padded_chunks;
     // One chunk at most: no progress reports are needed.
     send_control(
         &mut chan.sealer,
@@ -1784,6 +1844,7 @@ pub(crate) async fn accept_text_on(
             transfer_id,
             wanted: vec![(0, Vec::new())],
             progress: false,
+            padded_chunks: pad_chunks,
         },
     )
     .await?;
@@ -1798,7 +1859,7 @@ pub(crate) async fn accept_text_on(
     let ck = offer.content_key.clone();
     let read = async {
         let mut stream = conn.accept_uni().await?;
-        read_text(&mut stream, &entry, &ck, transfer_id).await
+        read_text(&mut stream, &entry, &ck, transfer_id, pad_chunks).await
     };
     let got = tokio::select! {
         biased;
@@ -1852,6 +1913,7 @@ async fn read_text(
     entry: &Entry,
     ck: &ContentKey,
     transfer_id: [u8; 16],
+    pad_chunks: bool,
 ) -> Result<Option<Vec<u8>>> {
     let header = DataHeader::decode(&expect_frame(stream, 1024).await?)?;
     if header.transfer_id != transfer_id || header.entry != 0 || header.first_chunk != 0 {
@@ -1875,10 +1937,8 @@ async fn read_text(
         let idx = u32::try_from(i).map_err(|_| Error::Protocol("chunk index"))?;
         let plain = cipher.open(idx, last, &ct)?;
         let want = remaining.min(limits::CHUNK_SIZE);
-        if plain.len() as u64 != want {
-            return Err(Error::Protocol("chunk has the wrong length"));
-        }
-        out.extend_from_slice(&plain);
+        let data = unpad_chunk(&plain, want, last, pad_chunks)?;
+        out.extend_from_slice(data);
         remaining = remaining.saturating_sub(want);
     }
     if read_frame(stream, MAX_FRAME).await?.is_some() {
@@ -2213,6 +2273,7 @@ where
     };
     let dest = dest_owned.as_path();
 
+    let pad_chunks = offer.padded_chunks;
     if let Err(e) = send_control(
         &mut chan.sealer,
         &mut chan.send,
@@ -2220,6 +2281,7 @@ where
             transfer_id,
             wanted: wanted.clone(),
             progress: offer.reports,
+            padded_chunks: pad_chunks,
         },
     )
     .await
@@ -2359,7 +2421,7 @@ where
                     streams.spawn(async move {
                         let r = match permits.acquire_owned().await {
                             Ok(_permit) => {
-                                receive_stream(stream, targets, claimed, ck, transfer_id, done, total, progress, stop_stream, gate, state).await
+                                receive_stream(stream, targets, claimed, ck, transfer_id, pad_chunks, done, total, progress, stop_stream, gate, state).await
                             }
                             Err(_) => Err(Error::Protocol("semaphore closed")),
                         };
@@ -2611,6 +2673,7 @@ mod tests {
             0,
             ContentKey::generate().unwrap(),
             [1; 16],
+            false,
             done.clone(),
         ));
         let mut stream = receiver.accept_uni().await.unwrap();
@@ -2900,6 +2963,7 @@ mod tests {
                     &skeys,
                     entries,
                     false,
+                    false,
                     Arc::new(|_, _| {}),
                     &Stop::new(),
                     Some(&sender_fallback),
@@ -2976,6 +3040,7 @@ mod tests {
                     schan,
                     &skeys,
                     entries,
+                    false,
                     false,
                     Arc::new(|_, _| {}),
                     &stop,
@@ -5384,6 +5449,7 @@ mod tests {
                         transfer_id: tid,
                         wanted: vec![(0, Vec::new())],
                         progress: false,
+                        padded_chunks: false,
                     },
                 )
                 .await
@@ -5439,6 +5505,8 @@ mod tests {
                     signature,
                     progress: false,
                     text: false,
+                    padding: Vec::new(),
+                    padded_chunks: false,
                 },
             )
             .await
@@ -5515,6 +5583,8 @@ mod tests {
                     signature,
                     progress: false,
                     text: true,
+                    padding: Vec::new(),
+                    padded_chunks: false,
                 },
             )
             .await
@@ -5674,6 +5744,7 @@ mod tests {
                     transfer_id: tid,
                     wanted: vec![(0, Vec::new())],
                     progress: false,
+                    padded_chunks: false,
                 },
             )
             .await
@@ -5703,6 +5774,7 @@ mod tests {
             &skeys,
             entries,
             false,
+            false,
             Arc::new(|_, _| {}),
             &stop,
             None,
@@ -5714,5 +5786,467 @@ mod tests {
             "stop during premature EntryDone drain must return Err(Stopped), got {send_res:?}"
         );
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn unpad_chunk_validates_lengths_and_zero_padding() {
+        // Unpadded cases.
+        assert_eq!(unpad_chunk(b"hello", 5, true, false).unwrap(), b"hello");
+        assert_eq!(unpad_chunk(b"hello", 5, false, true).unwrap(), b"hello");
+        assert!(matches!(
+            unpad_chunk(b"hi", 5, true, false),
+            Err(Error::Protocol("chunk has the wrong length"))
+        ));
+
+        // Padded last chunk: exact 1 MiB with all-zero tail succeeds.
+        let all_zero = vec![0u8; CHUNK_SIZE];
+        assert_eq!(unpad_chunk(&all_zero, 0, true, true).unwrap(), b"");
+        let mut padded = vec![0u8; CHUNK_SIZE];
+        padded.get_mut(..5).unwrap().copy_from_slice(b"hello");
+        assert_eq!(unpad_chunk(&padded, 5, true, true).unwrap(), b"hello");
+        assert!(matches!(
+            unpad_chunk(&padded, 0, true, true),
+            Err(Error::Protocol("invalid chunk padding"))
+        ));
+        assert_eq!(
+            unpad_chunk(&padded, CHUNK_SIZE as u64, true, true)
+                .unwrap()
+                .len(),
+            CHUNK_SIZE
+        );
+
+        // Non-zero byte at start or end of padding tail fails closed.
+        *padded.get_mut(5).unwrap() = 1;
+        assert!(matches!(
+            unpad_chunk(&padded, 5, true, true),
+            Err(Error::Protocol("invalid chunk padding"))
+        ));
+        *padded.get_mut(5).unwrap() = 0;
+        *padded.last_mut().unwrap() = 0x80;
+        assert!(matches!(
+            unpad_chunk(&padded, 5, true, true),
+            Err(Error::Protocol("invalid chunk padding"))
+        ));
+
+        // Padded last chunk shorter than CHUNK_SIZE fails closed.
+        assert!(matches!(
+            unpad_chunk(b"hello", 5, true, true),
+            Err(Error::Protocol("chunk has the wrong length"))
+        ));
+        // Want larger than CHUNK_SIZE fails closed.
+        assert!(matches!(
+            unpad_chunk(&vec![0u8; CHUNK_SIZE], (CHUNK_SIZE as u64) + 1, true, true),
+            Err(Error::Protocol("chunk has the wrong length"))
+        ));
+    }
+
+    #[tokio::test]
+    async fn padded_files_and_text_pad_wire_offer_and_final_chunks_and_verify_integrity() {
+        let base = temp_test_dir("padded-files");
+        let src = base.join("src");
+        let dest = base.join("dest");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::create_dir_all(&dest).unwrap();
+
+        // Cover every critical boundary: 0B, 5B, exact 1 MiB, 1 MiB + 1B (buffer-reuse leak check!),
+        // and exact 2 MiB.
+        let data_empty: Vec<u8> = Vec::new();
+        let data_small = b"hello".to_vec();
+        let data_exact_1m = vec![0x42u8; CHUNK_SIZE];
+        let mut data_1m_plus_1 = vec![0xABu8; CHUNK_SIZE];
+        data_1m_plus_1.push(0xCD);
+        let data_exact_2m = vec![0x33u8; CHUNK_SIZE * 2];
+
+        std::fs::write(src.join("empty.bin"), &data_empty).unwrap();
+        std::fs::write(src.join("small.bin"), &data_small).unwrap();
+        std::fs::write(src.join("exact1m.bin"), &data_exact_1m).unwrap();
+        std::fs::write(src.join("one_over.bin"), &data_1m_plus_1).unwrap();
+        std::fs::write(src.join("exact2m.bin"), &data_exact_2m).unwrap();
+
+        // 1. Inspect raw wire Offer (4 KiB multiple) and raw wire chunk ciphertexts (1 MiB + TAG_SIZE)
+        //    directly on a padded 1 MiB + 1B file and 0B file.
+        {
+            let (sender, receiver) =
+                crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+            let (schan, mut rchan, skeys, _scert) = secure_pair(&sender, &receiver).await;
+            let (entries, _) = scan(&[src.join("empty.bin"), src.join("one_over.bin")]).unwrap();
+            let send = {
+                let sender = sender.clone();
+                tokio::spawn(async move {
+                    send_files_on(
+                        &sender,
+                        schan,
+                        &skeys,
+                        entries,
+                        false,
+                        true,
+                        Arc::new(|_, _| {}),
+                        &Stop::new(),
+                        None,
+                    )
+                    .await
+                })
+            };
+
+            // Read raw decrypted Offer bytes to verify 4 KiB padding on the wire.
+            let raw_ct = expect_frame(&mut rchan.recv, (16 << 20) + 2048)
+                .await
+                .unwrap();
+            let raw_offer = rchan.opener.open(&raw_ct).unwrap();
+            assert_eq!(
+                raw_offer.len() % totaldrop_proto::wire::MANIFEST_PAD_BYTES,
+                0,
+                "wire offer len {} is not a multiple of 4 KiB",
+                raw_offer.len()
+            );
+            let Control::Offer {
+                manifest,
+                content_key,
+                padded_chunks,
+                ..
+            } = Control::decode(&raw_offer).unwrap()
+            else {
+                unreachable!("expected offer");
+            };
+            assert!(padded_chunks);
+            let tid = manifest.transfer_id;
+            let ck = ContentKey::from_bytes(*content_key);
+
+            send_control(
+                &mut rchan.sealer,
+                &mut rchan.send,
+                &Control::Accept {
+                    transfer_id: tid,
+                    wanted: vec![(0, Vec::new()), (1, Vec::new())],
+                    progress: false,
+                    padded_chunks: true,
+                },
+            )
+            .await
+            .unwrap();
+
+            for _ in 0..2 {
+                let mut uni = receiver.accept_uni().await.unwrap();
+                let hdr = DataHeader::decode(&expect_frame(&mut uni, 1024).await.unwrap()).unwrap();
+                let entry = manifest
+                    .entries
+                    .get(usize::try_from(hdr.entry).unwrap())
+                    .unwrap();
+                let chunks = chunk_count(entry.size).unwrap();
+                let cipher = EntryCipher::new(&ck, &tid, hdr.entry);
+                let mut remaining = entry.size;
+                for i in 0..chunks {
+                    let ct = expect_frame(&mut uni, MAX_FRAME).await.unwrap();
+                    // EVERY chunk (including 0B file and 1-byte final chunk!) MUST be 1 MiB + TAG_SIZE.
+                    assert_eq!(
+                        ct.len(),
+                        CHUNK_SIZE + TAG_SIZE,
+                        "entry {} chunk {i} ciphertext len was {}",
+                        hdr.entry,
+                        ct.len()
+                    );
+                    let last = i + 1 == chunks;
+                    let plain = cipher.open(u32::try_from(i).unwrap(), last, &ct).unwrap();
+                    let want = remaining.min(limits::CHUNK_SIZE);
+                    let data = unpad_chunk(&plain, want, last, true).unwrap();
+                    assert_eq!(data.len() as u64, want);
+                    remaining -= want;
+                }
+                send_control(
+                    &mut rchan.sealer,
+                    &mut rchan.send,
+                    &Control::EntryDone {
+                        transfer_id: tid,
+                        index: hdr.entry,
+                        ok: true,
+                    },
+                )
+                .await
+                .unwrap();
+            }
+            let report = send.await.unwrap().unwrap();
+            assert_eq!(report.files_ok, 2);
+            assert_eq!(report.bytes, data_1m_plus_1.len() as u64);
+        }
+
+        // 2. Full high-level padded transfer of all 5 boundary files via receive_offer + accept.
+        {
+            let (sender, receiver) =
+                crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+            let (schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
+            let (entries, _) = scan(std::slice::from_ref(&src)).unwrap();
+            let send = {
+                let sender = sender.clone();
+                tokio::spawn(async move {
+                    send_files_on(
+                        &sender,
+                        schan,
+                        &skeys,
+                        entries,
+                        false,
+                        true,
+                        Arc::new(|_, _| {}),
+                        &Stop::new(),
+                        None,
+                    )
+                    .await
+                })
+            };
+            let offer = receive_offer(&mut rchan, &scert).await.unwrap();
+            assert!(offer.padded_chunks);
+            let rec = accept(
+                &receiver,
+                rchan,
+                offer,
+                &dest,
+                Arc::new(|_, _| {}),
+                &Stop::new(),
+            )
+            .await
+            .unwrap();
+            let sent = send.await.unwrap().unwrap();
+            assert_eq!((sent.files_ok, rec.files_ok), (5, 5));
+            let expected_total = (data_small.len()
+                + data_exact_1m.len()
+                + data_1m_plus_1.len()
+                + data_exact_2m.len()) as u64;
+            assert_eq!(sent.bytes, expected_total);
+            assert_eq!(rec.bytes, expected_total);
+            assert_eq!(
+                std::fs::read(dest.join("src/empty.bin")).unwrap(),
+                data_empty
+            );
+            assert_eq!(
+                std::fs::read(dest.join("src/small.bin")).unwrap(),
+                data_small
+            );
+            assert_eq!(
+                std::fs::read(dest.join("src/exact1m.bin")).unwrap(),
+                data_exact_1m
+            );
+            assert_eq!(
+                std::fs::read(dest.join("src/one_over.bin")).unwrap(),
+                data_1m_plus_1
+            );
+            assert_eq!(
+                std::fs::read(dest.join("src/exact2m.bin")).unwrap(),
+                data_exact_2m
+            );
+        }
+
+        // 3. Padded text transfer (12B short text + exact 1 MiB text).
+        for text_payload in ["hello world!".to_owned(), "T".repeat(CHUNK_SIZE)] {
+            let (sender, receiver) =
+                crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+            let (schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
+            let entry = text_entry(&text_payload, TEXT_FILE).unwrap();
+            let send = {
+                let sender = sender.clone();
+                tokio::spawn(async move {
+                    send_files_on(
+                        &sender,
+                        schan,
+                        &skeys,
+                        vec![entry],
+                        true,
+                        true,
+                        Arc::new(|_, _| {}),
+                        &Stop::new(),
+                        None,
+                    )
+                    .await
+                })
+            };
+            let offer = receive_offer(&mut rchan, &scert).await.unwrap();
+            assert!(offer.summary.text && offer.padded_chunks);
+            let rec = accept_text(&receiver, rchan, offer, &Stop::new())
+                .await
+                .unwrap();
+            let sent = send.await.unwrap().unwrap();
+            assert_eq!((sent.files_ok, rec.files_ok), (1, 1));
+            assert_eq!(rec.text.as_deref(), Some(text_payload.as_str()));
+        }
+
+        // 4. Backward compatibility: padded sender talks to an old receiver that omits Accept key 4.
+        for is_text in [false, true] {
+            let (sender, receiver) =
+                crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+            let (schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
+            let entries = if is_text {
+                vec![text_entry("compat text", TEXT_FILE).unwrap()]
+            } else {
+                scan(&[src.join("small.bin")]).unwrap().0
+            };
+            let send = {
+                let sender = sender.clone();
+                tokio::spawn(async move {
+                    send_files_on(
+                        &sender,
+                        schan,
+                        &skeys,
+                        entries,
+                        is_text,
+                        true,
+                        Arc::new(|_, _| {}),
+                        &Stop::new(),
+                        None,
+                    )
+                    .await
+                })
+            };
+            let mut offer = receive_offer(&mut rchan, &scert).await.unwrap();
+            // Simulate an older receiver that does not know padded_chunks (Accept omits key 4).
+            offer.padded_chunks = false;
+            if is_text {
+                let rec = accept_text(&receiver, rchan, offer, &Stop::new())
+                    .await
+                    .unwrap();
+                assert_eq!(rec.text.as_deref(), Some("compat text"));
+            } else {
+                let compat_dest = base.join("compat-dest");
+                std::fs::create_dir_all(&compat_dest).unwrap();
+                let rec = accept(
+                    &receiver,
+                    rchan,
+                    offer,
+                    &compat_dest,
+                    Arc::new(|_, _| {}),
+                    &Stop::new(),
+                )
+                .await
+                .unwrap();
+                assert_eq!(rec.files_ok, 1);
+                assert_eq!(
+                    std::fs::read(compat_dest.join("small.bin")).unwrap(),
+                    data_small
+                );
+            }
+            let sent = send.await.unwrap().unwrap();
+            assert_eq!(sent.files_ok, 1);
+        }
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[tokio::test]
+    async fn adversarial_bad_chunk_padding_fails_closed_for_files_and_text() {
+        for (is_text, bad_case) in [
+            (false, "short"),
+            (false, "nonzero_start"),
+            (false, "nonzero_end"),
+            (true, "short"),
+            (true, "nonzero_start"),
+            (true, "nonzero_end"),
+        ] {
+            let base = temp_test_dir(&format!("adv-pad-{is_text}-{bad_case}"));
+            let dest = base.join("dest");
+            std::fs::create_dir_all(&dest).unwrap();
+
+            let (sender, receiver) =
+                crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+            let (mut schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
+            let payload = b"secret bytes";
+            let tid = [42u8; 16];
+            let ck = ContentKey::generate().unwrap();
+            let manifest = Manifest {
+                transfer_id: tid,
+                entries: vec![Entry {
+                    path: vec!["item.txt".into()],
+                    kind: EntryKind::File,
+                    size: payload.len() as u64,
+                    hash: Some(*blake3::hash(payload).as_bytes()),
+                    mtime: None,
+                }],
+                total_size: payload.len() as u64,
+                chunk_size: limits::CHUNK_SIZE,
+            };
+            let signature = skeys.sign(&manifest.signed_bytes());
+            send_control(
+                &mut schan.sealer,
+                &mut schan.send,
+                &Control::Offer {
+                    manifest,
+                    content_key: (*ck.as_bytes()).into(),
+                    signature,
+                    progress: false,
+                    text: is_text,
+                    padding: Vec::new(),
+                    padded_chunks: true,
+                },
+            )
+            .await
+            .unwrap();
+
+            let offer = receive_offer(&mut rchan, &scert).await.unwrap();
+            let peer = {
+                let sender = sender.clone();
+                let ck = ck.clone();
+                tokio::spawn(async move {
+                    let msg = recv_control(&mut schan.opener, &mut schan.recv)
+                        .await
+                        .unwrap();
+                    assert!(matches!(
+                        msg,
+                        Control::Accept {
+                            padded_chunks: true,
+                            ..
+                        }
+                    ));
+                    let mut uni = sender.open_uni().await.unwrap();
+                    let hdr = DataHeader {
+                        transfer_id: tid,
+                        entry: 0,
+                        first_chunk: 0,
+                    };
+                    write_frame(&mut uni, &hdr.encode()).await.unwrap();
+                    let cipher = EntryCipher::new(&ck, &tid, 0);
+                    let plain = match bad_case {
+                        "short" => payload.to_vec(),
+                        "nonzero_start" => {
+                            let mut p = vec![0u8; CHUNK_SIZE];
+                            p.get_mut(..payload.len()).unwrap().copy_from_slice(payload);
+                            *p.get_mut(payload.len()).unwrap() = 0x01;
+                            p
+                        }
+                        "nonzero_end" => {
+                            let mut p = vec![0u8; CHUNK_SIZE];
+                            p.get_mut(..payload.len()).unwrap().copy_from_slice(payload);
+                            *p.last_mut().unwrap() = 0xFF;
+                            p
+                        }
+                        _ => unreachable!(),
+                    };
+                    let ct = cipher.seal(0, true, &plain).unwrap();
+                    write_frame(&mut uni, &ct).await.unwrap();
+                    let _ = uni.finish();
+                })
+            };
+
+            let res = if is_text {
+                accept_text(&receiver, rchan, offer, &Stop::new()).await
+            } else {
+                accept(
+                    &receiver,
+                    rchan,
+                    offer,
+                    &dest,
+                    Arc::new(|_, _| {}),
+                    &Stop::new(),
+                )
+                .await
+            };
+            peer.await.unwrap();
+            let expected_msg = if bad_case == "short" {
+                "chunk has the wrong length"
+            } else {
+                "invalid chunk padding"
+            };
+            assert!(
+                matches!(res, Err(Error::Protocol(m)) if m == expected_msg),
+                "is_text={is_text} bad_case={bad_case}: expected {expected_msg:?}, got {res:?}"
+            );
+            assert!(names(&dest).is_empty(), "partial file leaked on {bad_case}");
+            let _ = std::fs::remove_dir_all(&base);
+        }
     }
 }
