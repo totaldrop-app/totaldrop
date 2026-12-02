@@ -1120,10 +1120,10 @@ async fn ask_pmp(
 }
 
 /// Send `msg` up to [`TRIES`] times and return the first datagram `parse`
-/// accepts. Datagrams it refuses (stray or forged answers) are skipped. Once
-/// `won` records that UPnP has already mapped a port, no further packet is
-/// sent; if a packet already went out, we only finish listening up to
-/// [`RESEND`] after `won` for its in-flight answer (#463).
+/// accepts. Datagrams it refuses (stray or forged answers) are skipped. `won`
+/// is checked between attempts: once UPnP has mapped a port, no further
+/// packet is sent, and an in-flight attempt finishes its [`RESEND`] window
+/// (then listens up to [`RESEND`] after `won`) for a late answer (#463).
 async fn exchange<T>(
     socket: &UdpSocket,
     msg: &[u8],
@@ -3173,14 +3173,18 @@ mod tests {
             .wait(LIMIT)
             .await
             .unwrap();
-        // Flush any pre-win loopback datagrams, then release the delayed
-        // `pmp_address` answer and observe across a full retry window.
+        // Fixed bounded window (unavoidable when checking packet absence;
+        // docs/surec.md): let any pre-win loopback datagram already in flight
+        // arrive before asserting that zero post-win packets follow.
         let before_win = seen_until(&mut seen1, Duration::from_millis(30)).await;
         assert!(
             before_win.iter().filter(|m| m.as_slice() == [0, 0]).count() <= 1,
             "at most one pre-win pmp_address expected: {before_win:?}"
         );
         let _ = addr_go_tx.send(());
+        // Fixed bounded window (unavoidable when proving absence;
+        // docs/surec.md): no condition fires when nothing is sent, so observe
+        // across two `RESEND` intervals for spurious retries or `NAT-PMP MAP`.
         let after_win = seen_until(&mut seen1, RESEND.saturating_mul(2)).await;
         assert!(
             after_win.is_empty(),
@@ -3238,7 +3242,10 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        let _pre = seen_until(&mut seen2, Duration::from_millis(20)).await;
+        // Drain already-queued pre-win packets without sleeping so the
+        // delayed NAT-PMP reply is sent immediately and keeps the full
+        // post-win `RESEND` receive window.
+        while seen2.try_recv().is_ok() {}
         let other_port = if m2.external().port() == OPENED {
             OPENED.saturating_add(1)
         } else {
@@ -3251,6 +3258,9 @@ mod tests {
         let mut post = Vec::new();
         let closed = seen_when(&mut seen2, &mut post, LIMIT, |a| releases(a, 0) >= 2).await;
         assert!(closed, "in-flight NAT-PMP loser was not closed: {post:?}");
+        // Fixed bounded window (unavoidable when proving absence;
+        // docs/surec.md): observe one more `RESEND` interval after both
+        // releases to confirm no post-win `MAP` retry was sent.
         post.extend(seen_until(&mut seen2, RESEND).await);
         assert!(
             post.iter()
