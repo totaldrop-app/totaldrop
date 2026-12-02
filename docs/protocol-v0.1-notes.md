@@ -144,20 +144,29 @@ treated as final.
       or IPv4-mapped) and its interface part is not built from the network
       card's hardware address (modified EUI-64), which would stay the same
       on every network. Android, iOS, macOS and Windows already pick a
-      temporary address (RFC 8981) as their default source. Since #405, on
-      Linux (where the kernel picks a temporary address only with
-      `use_tempaddr = 2`), the client reads `/proc/net/if_inet6` and
-      prefers a non-deprecated, non-tentative, non-DAD-failed temporary
+      temporary address (RFC 8981) as their default source (on Android,
+      SELinux also blocks `/proc/net` for apps since API 29 and the kernel
+      defaults to `use_tempaddr = 2`). Since #405, on desktop/server Linux
+      (`target_os = "linux"`, where the kernel picks a temporary address
+      only with `use_tempaddr = 2`), the client reads `/proc/net/if_inet6`
+      and prefers a non-deprecated, non-tentative, non-DAD-failed temporary
       address (`IFA_F_TEMPORARY`) on the same interface, scope, and `/64`
       prefix as the kernel's chosen source, stamping it as the source
       address via `IPV6_PKTINFO` for outbound QUIC datagrams and IPv6 STUN
-      probes. When no usable temporary address exists in that `/64` or
+      probes. Once chosen for a destination, an active temporary address is
+      preserved across the 10-minute cache TTL even if it becomes merely
+      `IFA_F_DEPRECATED` (RFC 8981 section 3.4), avoiding unnecessary
+      mid-transfer QUIC migrations until `DADFAILED`, removal, or a prefix
+      change. When no usable temporary address exists in that `/64` or
       `IPV6_PKTINFO` is rejected with `EADDRNOTAVAIL`/`EINVAL`, the client
       falls back to the kernel's own source only if that default is
       announceable (such as a stable-privacy address, RFC 7217, which stays
       the same on one network); it never falls back to a modified EUI-64
       address, dropping direct IPv6 sends instead so IPv4 or the relay
-      carries the transfer.
+      carries the transfer (a host with only an EUI-64 IPv6 address
+      therefore never uses direct IPv6 and waits for the QUIC path timeout
+      before IPv4 or the relay takes over, until the 10-minute cache TTL
+      re-checks for a temporary address).
       A device dials the other's addresses once each, in canonical form,
       and leaves out unspecified and IPv6 link-local ones and IPv6 targets
       it would reach only from an address it does not announce. A side whose

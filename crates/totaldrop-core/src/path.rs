@@ -1138,6 +1138,9 @@ impl PathSocket {
                                 Err(err) => return Err(err),
                             }
                         }
+                        // Runs inline on quinn's driver task only on a rare
+                        // source-address rejection: `is_unsafe_default_v6` does
+                        // one local UDP bind+connect route lookup (no network I/O).
                         if safe_default && !crate::ipv6::is_unsafe_default_v6(transmit.destination)
                         {
                             self.set_v6_source(dest_v6, V6Source::SystemDefault(None));
@@ -1188,6 +1191,13 @@ impl PathSocket {
         );
     }
 
+    /// Resolve the outbound IPv6 source policy for `dest_v6`.
+    ///
+    /// A cache miss executes synchronously on quinn's driver task inside
+    /// `AsyncUdpSocket::try_send`: one local UDP `bind`+`connect` route lookup
+    /// (`transport::source_for`) plus a local `/proc/net/if_inet6` read on
+    /// Linux, bounded to at most once per destination per `PREFERRED_V6_TTL`
+    /// (10 min).
     fn resolve_v6_source(&self, destination: SocketAddr, dest_v6: Ipv6Addr) -> V6Source {
         self.resolve_v6_source_at(destination, dest_v6, Instant::now())
     }
@@ -2677,13 +2687,15 @@ mod tests {
     }
 
     /// #405: when `PREFERRED_V6_TTL` expires, `PathSocket` keeps the cached
-    /// `Temporary { addr }` while it is still usable even if a newer temporary
+    /// `Temporary { addr }` while it stays valid — including while merely
+    /// `IFA_F_DEPRECATED` (RFC 8981 section 3.4) — even if a newer temporary
     /// address appears first in `/proc/net/if_inet6`, and switches only once
-    /// the cached address becomes deprecated or disappears.
+    /// the cached address fails DAD, is tentative, or disappears.
     #[test]
     #[allow(clippy::unwrap_used)]
     fn dynamic_preferred_v6_keeps_usable_cached_temp_on_ttl_expiry() {
         const IFA_F_TEMPORARY: u32 = 0x01;
+        const IFA_F_DADFAILED: u32 = 0x08;
         const IFA_F_DEPRECATED: u32 = 0x20;
         const IFA_F_STABLE_PRIVACY: u32 = 0x800;
 
@@ -2736,15 +2748,28 @@ mod tests {
         });
         assert_eq!(kept, cached_policy);
 
-        // At the next TTL expiry, `cached_temp` is deprecated -> switch to `new_temp`.
+        // At the next TTL expiry, `cached_temp` is deprecated -> still keep
+        // `cached_temp` for the active session (RFC 8981 §3.4 / RFC 4862 §5.5.4).
         let deprecated = vec![
             make_entry(new_temp, IFA_F_TEMPORARY),
             make_entry(cached_temp, IFA_F_TEMPORARY | IFA_F_DEPRECATED),
             make_entry(stable, IFA_F_STABLE_PRIVACY),
         ];
         let t2 = t1 + PREFERRED_V6_TTL;
-        let switched = socket.resolve_v6_source_with(dest, dest_ip, t2, |_, prev| {
+        let kept_deprecated = socket.resolve_v6_source_with(dest, dest_ip, t2, |_, prev| {
             crate::ipv6::source_policy_with_entries(Some(&deprecated), stable, prev)
+        });
+        assert_eq!(kept_deprecated, cached_policy);
+
+        // Once `cached_temp` fails DAD, switch to the newer usable `new_temp`.
+        let dadfailed = vec![
+            make_entry(new_temp, IFA_F_TEMPORARY),
+            make_entry(cached_temp, IFA_F_TEMPORARY | IFA_F_DADFAILED),
+            make_entry(stable, IFA_F_STABLE_PRIVACY),
+        ];
+        let t3 = t2 + PREFERRED_V6_TTL;
+        let switched = socket.resolve_v6_source_with(dest, dest_ip, t3, |_, prev| {
+            crate::ipv6::source_policy_with_entries(Some(&dadfailed), stable, prev)
         });
         assert_eq!(
             switched,
@@ -2756,8 +2781,8 @@ mod tests {
 
         // At the following TTL expiry, `new_temp` is gone -> fall back to `SystemDefault`.
         let gone = vec![make_entry(stable, IFA_F_STABLE_PRIVACY)];
-        let t3 = t2 + PREFERRED_V6_TTL;
-        let fallback_policy = socket.resolve_v6_source_with(dest, dest_ip, t3, |_, prev| {
+        let t4 = t3 + PREFERRED_V6_TTL;
+        let fallback_policy = socket.resolve_v6_source_with(dest, dest_ip, t4, |_, prev| {
             crate::ipv6::source_policy_with_entries(Some(&gone), stable, prev)
         });
         assert_eq!(fallback_policy, V6Source::SystemDefault(Some(stable)));
