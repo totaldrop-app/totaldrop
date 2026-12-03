@@ -4,5 +4,6 @@
   `AES-128-GCM` and `P-256` from TLS 1.3 negotiation, harden self-hosted
   relay Caddy TLS to TLS 1.3 and P-384 certificates, publish `SHA512SUMS`
   alongside `SHA256SUMS`, add a `tls_hybrid_kx` fuzz target, and add a
-  CI-enforced cryptographic inventory and live TLS auditor aligned with
-  NSA CSA PP-26-4956 (#723).
+  CI-enforced cryptographic inventory and ML-DSA/SLH-DSA-ready live TLS
+  auditor aligned with NSA CSA PP-26-4956 and Cloudflare Project Quantum
+  Leap (#723).
