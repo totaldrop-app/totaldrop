@@ -685,6 +685,68 @@ fn proxy_and_full_privacy_validation_exits_with_2() {
     assert!(stderr(&out).contains("--full-privacy"), "{}", stderr(&out));
 }
 
+#[test]
+fn help_hides_totaldrop_proxy_env_values_and_bidi() {
+    let base_cmd = || {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_totaldrop"));
+        for var in [
+            "TOTALDROP_SERVER",
+            "TOTALDROP_RELAY",
+            "TOTALDROP_STUN",
+            "TOTALDROP_PROXY",
+            "LANGUAGE",
+            "LC_MESSAGES",
+            "LC_NUMERIC",
+        ] {
+            cmd.env_remove(var);
+        }
+        cmd.env("LC_ALL", "en_US.UTF-8").env("LANG", "en_US.UTF-8");
+        cmd
+    };
+
+    let cred_proxy = "socks5h://toruser:SUPERSECRET_PASS_999@127.0.0.1:9050";
+    let bidi_proxy = "socks5h://\u{202E}evil\x1b[31m@127.0.0.1:9050";
+
+    for args in [
+        &["--help"][..],
+        &["send", "--help"][..],
+        &["receive", "--help"][..],
+        &["code", "--help"][..],
+    ] {
+        let out = base_cmd()
+            .env("TOTALDROP_PROXY", cred_proxy)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {}", stderr(&out));
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert!(stdout.contains("--proxy"), "{args:?}: {stdout}");
+        for forbidden in ["toruser", "SUPERSECRET_PASS_999", "127.0.0.1:9050"] {
+            assert!(
+                !stdout.contains(forbidden) && !err.contains(forbidden),
+                "{args:?} leaked {forbidden:?}:\nstdout={stdout}\nstderr={err}"
+            );
+        }
+
+        let out = base_cmd()
+            .env("TOTALDROP_PROXY", bidi_proxy)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {}", stderr(&out));
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert!(stdout.contains("--proxy"), "{args:?}: {stdout}");
+        for forbidden in ["\u{202E}", "\x1b", "evil"] {
+            assert!(
+                !stdout.contains(forbidden) && !err.contains(forbidden),
+                "{args:?} leaked {forbidden:?}:\nstdout={stdout}\nstderr={err}"
+            );
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn full_privacy_cli_transfer_over_socks5h_onion_proxy_succeeds() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
