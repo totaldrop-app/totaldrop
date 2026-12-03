@@ -8,4 +8,5 @@ Rules: [decision 0017](kararlar/0017-bagis-kisisel-sayfa.md).
 
 | Month | In | Out | For |
 | --- | --- | --- | --- |
+| November 2026 | 0 USD | 0 USD | No donations received and no shared infrastructure charges; maintainers personally covered top-tier Google AI Ultra (Gemini) and Claude subscriptions |
 | October 2026 | 0 USD | 39.20 USD | totaldrop.app domain (14.20 USD) and Google Play developer account (25 USD), both paid by the project lead |
