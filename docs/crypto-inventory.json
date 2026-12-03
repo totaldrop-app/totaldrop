@@ -1,0 +1,428 @@
+{
+  "schema_version": "1.0",
+  "last_reviewed": "2026-12-03",
+  "standard_reference": "NSA CSA PP-26-4956 (December 2026 Ver 1.0); CNSS Policy 15 (CNSA 2.0 / CNSA 1.0); IETF RFC 10024",
+  "crates": [
+    {
+      "name": "blake3",
+      "manifest": "crates/totaldrop-crypto/Cargo.toml",
+      "role": "Key derivation (derive_key with fixed domain strings), device IDs, and file integrity verification",
+      "algorithms": ["BLAKE3-256"],
+      "zeroize_enabled": false,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)"
+    },
+    {
+      "name": "chacha20poly1305",
+      "manifest": "crates/totaldrop-crypto/Cargo.toml",
+      "role": "Authenticated encryption for mailbox messages, post-handshake control stream, and STREAM file chunks",
+      "algorithms": ["ChaCha20-Poly1305 (256-bit)"],
+      "zeroize_enabled": true,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)"
+    },
+    {
+      "name": "curve25519-dalek",
+      "manifest": "crates/totaldrop-crypto/Cargo.toml",
+      "role": "Ristretto255 group arithmetic for CPace PAKE and X25519 static public key derivation",
+      "algorithms": ["ristretto255", "X25519"],
+      "zeroize_enabled": true,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)"
+    },
+    {
+      "name": "ed25519-dalek",
+      "manifest": "crates/totaldrop-crypto/Cargo.toml",
+      "role": "Strict RFC 8032 Ed25519 signatures for v0 device certificates and offer manifests",
+      "algorithms": ["Ed25519"],
+      "zeroize_enabled": true,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)"
+    },
+    {
+      "name": "getrandom",
+      "manifest": "crates/totaldrop-crypto/Cargo.toml",
+      "role": "Stateless operating-system CSPRNG wrapper for all keys, nonces, transfer IDs, and ML-KEM encapsulation randomness",
+      "algorithms": ["OS CSPRNG"],
+      "zeroize_enabled": false,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)"
+    },
+    {
+      "name": "ml-kem",
+      "manifest": "crates/totaldrop-crypto/Cargo.toml",
+      "role": "NIST FIPS 203 ML-KEM-768 (TD0 hybrid handshake & X25519MLKEM768) and CNSA 2.0 ML-KEM-1024 (SecP384r1MLKEM1024)",
+      "algorithms": ["ML-KEM-768", "ML-KEM-1024"],
+      "zeroize_enabled": true,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)"
+    },
+    {
+      "name": "sha2",
+      "manifest": "crates/totaldrop-crypto/Cargo.toml",
+      "role": "SHA-512 hash-to-group and transcript hashing in CPace (draft-irtf-cfrg-cpace)",
+      "algorithms": ["SHA-512"],
+      "zeroize_enabled": false,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)"
+    },
+    {
+      "name": "zeroize",
+      "manifest": "crates/totaldrop-crypto/Cargo.toml",
+      "role": "Explicit memory wiping of keys, seeds, PSKs, and shared secrets on drop",
+      "algorithms": ["Memory zeroization"],
+      "zeroize_enabled": true,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)"
+    },
+    {
+      "name": "ring",
+      "manifest": "crates/totaldrop-core/Cargo.toml",
+      "role": "TLS 1.3 symmetric AEAD (AES-256-GCM-SHA384, ChaCha20-Poly1305), classical ECDHE (P-384, X25519), and ephemeral QUIC/relay Ed25519 endpoint keys",
+      "algorithms": ["AES-256-GCM", "ChaCha20-Poly1305", "SHA-384", "SHA-256", "P-384", "X25519", "Ed25519"],
+      "zeroize_enabled": true,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)"
+    },
+    {
+      "name": "rustls",
+      "manifest": "crates/totaldrop-core/Cargo.toml",
+      "role": "TLS 1.3 transport for QUIC (raw public keys, RFC 7250) and wss:// WebSockets with custom RFC 10024 PQ hybrid CryptoProvider",
+      "algorithms": ["TLS 1.3", "SecP384r1MLKEM1024", "X25519MLKEM768", "P-384", "X25519", "TLS13_AES_256_GCM_SHA384", "TLS13_CHACHA20_POLY1305_SHA256"],
+      "zeroize_enabled": true,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)"
+    },
+    {
+      "name": "snow",
+      "manifest": "crates/totaldrop-core/Cargo.toml",
+      "role": "Noise_XXpsk3_25519_ChaChaPoly_BLAKE2b authenticated peer-to-peer handshake (relies on zeroize-enabled curve25519-dalek/chacha20poly1305 and caller wiping)",
+      "algorithms": ["X25519", "ChaCha20-Poly1305", "BLAKE2b"],
+      "zeroize_enabled": false,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)"
+    },
+    {
+      "name": "webpki-roots",
+      "manifest": "crates/totaldrop-core/Cargo.toml",
+      "role": "Mozilla root CA bundle used to verify wss:// rendezvous and relay server certificates",
+      "algorithms": ["X.509 WebPKI roots (ECDSA P-384/P-256, RSA-4096/3072/2048)"],
+      "zeroize_enabled": false,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu) / Upstream Mozilla NSS"
+    }
+  ],
+  "systems": [
+    {
+      "id": "SYS-001",
+      "name": "Transfer Code PAKE (CPace)",
+      "internet_facing": true,
+      "long_term_confidentiality": false,
+      "mission_critical": true,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)",
+      "location": "crates/totaldrop-crypto/src/cpace.rs",
+      "algorithms": {
+        "key_establishment": ["CPace-ristretto255"],
+        "signatures": [],
+        "symmetric": [],
+        "hash_kdf": ["SHA-512", "BLAKE3-derive_key"]
+      },
+      "cnsa_status": "ephemeral_classical",
+      "remediation_status": "poam_tracked"
+    },
+    {
+      "id": "SYS-002",
+      "name": "Rendezvous Mailbox AEAD",
+      "internet_facing": true,
+      "long_term_confidentiality": false,
+      "mission_critical": true,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)",
+      "location": "crates/totaldrop-crypto/src/channel.rs",
+      "algorithms": {
+        "key_establishment": ["Derived from CPace ISK (wrapped inside PQ-hybrid wss:// TLS 1.3)"],
+        "signatures": [],
+        "symmetric": ["ChaCha20-Poly1305 (256-bit)"],
+        "hash_kdf": ["BLAKE3-derive_key"]
+      },
+      "cnsa_status": "ephemeral_classical",
+      "remediation_status": "implemented"
+    },
+    {
+      "id": "SYS-003",
+      "name": "Client WebSocket Transport (wss:// to Rendezvous & Relay)",
+      "internet_facing": true,
+      "long_term_confidentiality": true,
+      "mission_critical": true,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)",
+      "location": "crates/totaldrop-core/src/tls.rs; crates/totaldrop-core/src/rendezvous.rs",
+      "algorithms": {
+        "key_establishment": ["X25519MLKEM768 (RFC 10024)", "SecP384r1MLKEM1024 (RFC 10024)", "P-384 (fallback)", "X25519 (fallback)"],
+        "signatures": ["WebPKI TLS 1.3 server auth"],
+        "symmetric": ["TLS13_AES_256_GCM_SHA384", "TLS13_CHACHA20_POLY1305_SHA256"],
+        "hash_kdf": ["HKDF-SHA-384", "HKDF-SHA-256"]
+      },
+      "cnsa_status": "pq_hybrid",
+      "remediation_status": "implemented"
+    },
+    {
+      "id": "SYS-004",
+      "name": "Peer-to-Peer QUIC / TLS 1.3 Transport",
+      "internet_facing": true,
+      "long_term_confidentiality": true,
+      "mission_critical": true,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)",
+      "location": "crates/totaldrop-core/src/tls.rs; crates/totaldrop-core/src/transport.rs",
+      "algorithms": {
+        "key_establishment": ["SecP384r1MLKEM1024 (RFC 10024)", "X25519MLKEM768 (RFC 10024)", "P-384 (fallback)", "X25519 (fallback)"],
+        "signatures": ["Ed25519 single-use raw public keys (RFC 7250)"],
+        "symmetric": ["TLS13_AES_256_GCM_SHA384", "TLS13_CHACHA20_POLY1305_SHA256"],
+        "hash_kdf": ["HKDF-SHA-384", "HKDF-SHA-256"]
+      },
+      "cnsa_status": "pq_hybrid",
+      "remediation_status": "implemented"
+    },
+    {
+      "id": "SYS-005",
+      "name": "Inner Transfer Handshake (Noise XXpsk3 + ML-KEM-768)",
+      "internet_facing": true,
+      "long_term_confidentiality": true,
+      "mission_critical": true,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)",
+      "location": "crates/totaldrop-core/src/secure.rs; crates/totaldrop-crypto/src/identity.rs",
+      "algorithms": {
+        "key_establishment": ["X25519 (Noise XXpsk3)", "ML-KEM-768 (FIPS 203)"],
+        "signatures": ["Ed25519 (v0); Ed25519 + ML-DSA-65 (v1 PR #721)"],
+        "symmetric": ["ChaCha20-Poly1305 (256-bit)"],
+        "hash_kdf": ["BLAKE2b-512", "BLAKE3-derive_key"]
+      },
+      "cnsa_status": "pq_hybrid",
+      "remediation_status": "in_progress"
+    },
+    {
+      "id": "SYS-006",
+      "name": "File Content Encryption & Integrity (STREAM)",
+      "internet_facing": true,
+      "long_term_confidentiality": true,
+      "mission_critical": true,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)",
+      "location": "crates/totaldrop-crypto/src/lib.rs; crates/totaldrop-core/src/transfer.rs",
+      "algorithms": {
+        "key_establishment": ["256-bit random ContentKey sent inside PQ-protected control channel"],
+        "signatures": ["Ed25519 manifest signature (v0)"],
+        "symmetric": ["ChaCha20-Poly1305 STREAM (256-bit, 1 MiB chunks)"],
+        "hash_kdf": ["BLAKE3-256"]
+      },
+      "cnsa_status": "pq_hybrid",
+      "remediation_status": "poam_tracked"
+    },
+    {
+      "id": "SYS-007",
+      "name": "Relay Endpoint Challenge-Response Authentication",
+      "internet_facing": true,
+      "long_term_confidentiality": false,
+      "mission_critical": true,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)",
+      "location": "crates/totaldrop-core/src/relay.rs; server/totaldrop-relay/src/lib.rs; server/relay-worker/src/pair.ts",
+      "algorithms": {
+        "key_establishment": [],
+        "signatures": ["Ed25519 ephemeral single-use endpoint key"],
+        "symmetric": [],
+        "hash_kdf": []
+      },
+      "cnsa_status": "ephemeral_classical",
+      "remediation_status": "poam_tracked"
+    },
+    {
+      "id": "SYS-008",
+      "name": "Self-Hosted Relay TLS Termination (Caddy)",
+      "internet_facing": true,
+      "long_term_confidentiality": true,
+      "mission_critical": true,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu) / Self-Hosted Operators",
+      "location": "server/totaldrop-relay/deploy/Caddyfile",
+      "algorithms": {
+        "key_establishment": ["X25519MLKEM768 (Caddy >= 2.10)", "P-384", "X25519"],
+        "signatures": ["ECDSA P-384 (ACME leaf certificate)"],
+        "symmetric": ["TLS 1.3 (AES-256-GCM / ChaCha20-Poly1305 / AES-128-GCM per Go defaults)"],
+        "hash_kdf": ["TLS 1.3 HKDF"]
+      },
+      "cnsa_status": "cnsa1_baseline",
+      "remediation_status": "poam_tracked"
+    },
+    {
+      "id": "SYS-009",
+      "name": "Production Edge TLS (Cloudflare Workers & Pages)",
+      "internet_facing": true,
+      "long_term_confidentiality": true,
+      "mission_critical": true,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu) / Cloudflare",
+      "location": "server/tools/probe.mjs; server/tools/tls-audit.mjs; .github/workflows/deploy.yml",
+      "algorithms": {
+        "key_establishment": ["X25519MLKEM768 (Cloudflare edge TLS 1.3)", "X25519", "P-384"],
+        "signatures": ["Cloudflare Universal SSL (ECDSA P-256 / RSA-2048 CA chain)"],
+        "symmetric": ["TLS_AES_256_GCM_SHA384", "TLS_CHACHA20_POLY1305_SHA256"],
+        "hash_kdf": ["HKDF-SHA-384", "HKDF-SHA-256"]
+      },
+      "cnsa_status": "residual_vendor_dependency",
+      "remediation_status": "poam_tracked"
+    },
+    {
+      "id": "SYS-010",
+      "name": "Linux Release Packaging, Checksums & Sigstore Provenance",
+      "internet_facing": true,
+      "long_term_confidentiality": false,
+      "mission_critical": true,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu) / Sigstore / Flathub",
+      "location": ".github/workflows/linux-release.yml; packaging/",
+      "algorithms": {
+        "key_establishment": [],
+        "signatures": ["Sigstore Fulcio keyless ECDSA P-256 OIDC", "Flathub GPG (Flathub builds)"],
+        "symmetric": [],
+        "hash_kdf": ["SHA-512 (SHA512SUMS)", "SHA-256 (SHA256SUMS)"]
+      },
+      "cnsa_status": "residual_vendor_dependency",
+      "remediation_status": "poam_tracked"
+    },
+    {
+      "id": "SYS-011",
+      "name": "Android Release Signing, Checksums & Sigstore Provenance",
+      "internet_facing": true,
+      "long_term_confidentiality": false,
+      "mission_critical": true,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu) / Google Play",
+      "location": ".github/workflows/android-release.yml; app/android/make-upload-key.sh",
+      "algorithms": {
+        "key_establishment": [],
+        "signatures": ["RSA-4096 upload key", "Google Play App Signing (vendor-managed)", "Sigstore Fulcio ECDSA P-256"],
+        "symmetric": [],
+        "hash_kdf": ["SHA-512 (SHA512SUMS)", "SHA-256 (SHA256SUMS)"]
+      },
+      "cnsa_status": "residual_vendor_dependency",
+      "remediation_status": "poam_tracked"
+    },
+    {
+      "id": "SYS-012",
+      "name": "Ghost Ring Optional Account System (Design Only)",
+      "internet_facing": true,
+      "long_term_confidentiality": true,
+      "mission_critical": true,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)",
+      "location": "docs/hesap.md; docs/kararlar/0013-hayalet-halka-hesap.md; formal/",
+      "algorithms": {
+        "key_establishment": ["X-Wing (X25519 + ML-KEM-768)", "HPKE"],
+        "signatures": ["Ed25519 + ML-DSA-65"],
+        "symmetric": ["AEAD (256-bit)"],
+        "hash_kdf": ["HKDF-SHA-256 (planned upgrade to HKDF-SHA-384)"]
+      },
+      "cnsa_status": "design_planned",
+      "remediation_status": "poam_tracked"
+    },
+    {
+      "id": "SYS-013",
+      "name": "Address Discovery & Router Port Mapping (STUN / PCP / NAT-PMP / UPnP)",
+      "internet_facing": true,
+      "long_term_confidentiality": false,
+      "mission_critical": false,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)",
+      "location": "crates/totaldrop-core/src/relay.rs; crates/totaldrop-core/src/portmap.rs",
+      "algorithms": {
+        "key_establishment": [],
+        "signatures": [],
+        "symmetric": [],
+        "hash_kdf": ["Random 96-bit transaction IDs / nonces (OS CSPRNG)"]
+      },
+      "cnsa_status": "ephemeral_classical",
+      "remediation_status": "implemented"
+    }
+  ],
+  "poam": [
+    {
+      "id": "POAM-001",
+      "component": "SYS-005 (Device certificates)",
+      "affected_algorithm": "Ed25519-only v0 device certificates",
+      "mission_criticality": "high",
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)",
+      "status": "in_progress",
+      "mitigation": "PR #721 (#42) adds hybrid Ed25519 + FIPS 204 ML-DSA-65 v1 certificates with anti-downgrade verification; evaluate ML-DSA-87 for TD1 CNSA 2.0 alignment (ADR 0022).",
+      "target_milestone": "1.0"
+    },
+    {
+      "id": "POAM-002",
+      "component": "SYS-005 / SYS-006 (Inner TD0 suite)",
+      "affected_algorithm": "ML-KEM-768, ChaCha20-Poly1305, BLAKE3 vs. CNSA 2.0 ML-KEM-1024 / ML-DSA-87 / AES-256 / SHA-384",
+      "mission_criticality": "high",
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)",
+      "status": "planned",
+      "mitigation": "Outer QUIC/TLS 1.3 now provides ML-KEM-1024 + P-384 + AES-256-GCM-SHA384 defense-in-depth immediately. Define TD1 cryptographic agility (ADR 0022) supporting ML-KEM-1024 and ML-DSA-87 without breaking deployed TD0 clients.",
+      "target_milestone": "1.x"
+    },
+    {
+      "id": "POAM-003",
+      "component": "SYS-012 (Ghost Ring accounts)",
+      "affected_algorithm": "HKDF-SHA-256, ML-KEM-768, ML-DSA-65 in design spec",
+      "mission_criticality": "high",
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)",
+      "status": "planned",
+      "mitigation": "Before writing Ghost Ring implementation code, update docs/hesap.md and formal/ models to use HKDF-SHA-384 (or HKDF-SHA-512) and evaluate ML-KEM-1024 / ML-DSA-87 key sizes.",
+      "target_milestone": "pre-accounts-code"
+    },
+    {
+      "id": "POAM-004",
+      "component": "SYS-003 / SYS-009 (WebPKI roots & Cloudflare edge certificates)",
+      "affected_algorithm": "ECDSA P-256 / RSA-2048 public WebPKI certificates and roots",
+      "mission_criticality": "medium",
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu) / Cloudflare / Public CAs",
+      "status": "monitored",
+      "mitigation": "Servers are untrusted in the TotalDrop threat model (all payloads are E2E encrypted by CPace + Noise + ML-KEM). Enforce TLS 1.3 + X25519MLKEM768 at Cloudflare edge, keep webpki-roots current via Dependabot, and run live TLS auditing in server/tools/probe.mjs on every deploy.",
+      "target_milestone": "continuous"
+    },
+    {
+      "id": "POAM-005",
+      "component": "SYS-008 (Self-hosted relay Caddy on Debian 13)",
+      "affected_algorithm": "Debian 13 stock Caddy 2.6.2 lacks X25519MLKEM768",
+      "mission_criticality": "medium",
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu) / Self-Hosted Operators",
+      "status": "mitigated_interim",
+      "mitigation": "Caddyfile enforces TLS 1.3 only and ECDSA P-384 leaf certificates (CNSA 1.0 baseline) and documents upgrading to Caddy >= 2.10 to enable RFC 10024 X25519MLKEM768 and remove P-256. Operators can verify deployments with server/tools/tls-audit.mjs --strict-pqc --check-tls12.",
+      "target_milestone": "debian-caddy-2.10"
+    },
+    {
+      "id": "POAM-006",
+      "component": "SYS-010 / SYS-011 (Sigstore build provenance)",
+      "affected_algorithm": "Sigstore Fulcio keyless ECDSA P-256 OIDC certificates",
+      "mission_criticality": "medium",
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu) / Sigstore / GitHub",
+      "status": "monitored",
+      "mitigation": "Publish CNSA 2.0 SHA512SUMS alongside SHA256SUMS for Linux and Android releases; adopt PQC attestation signing (ML-DSA / LMS) once supported by GitHub actions/attest-build-provenance and Sigstore.",
+      "target_milestone": "upstream-sigstore-pqc"
+    },
+    {
+      "id": "POAM-007",
+      "component": "SYS-010 / SYS-011 (App Store & Flathub package signing)",
+      "affected_algorithm": "Google Play App Signing and Flathub GPG distribution keys",
+      "mission_criticality": "medium",
+      "owner": "Google Play / Flathub / Core Maintainers (@ozdil, @sadikkuzu)",
+      "status": "monitored",
+      "mitigation": "TotalDrop upload key uses RSA-4096 (exceeds CNSA 1.0 RSA-3072 minimum). Track Google Play and Flathub PQC code-signing transitions and keep reproducible CI builds verified.",
+      "target_milestone": "upstream-store-pqc"
+    },
+    {
+      "id": "POAM-008",
+      "component": "SYS-003 / SYS-004 (Legacy TD0 classical TLS 1.3 fallback)",
+      "affected_algorithm": "SECP384R1 / X25519 fallback for pre-PQC-TLS clients and relays",
+      "mission_criticality": "medium",
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)",
+      "status": "mitigated_interim",
+      "mitigation": "TLS13_AES_128_GCM_SHA256 and SECP256R1 are removed immediately; inner Noise + ML-KEM-768 protects transfers even on classical TLS fallback. TlsPolicy::PostQuantumOnly is implemented for fail-closed enforcement once legacy beta clients retire.",
+      "target_milestone": "1.0"
+    },
+    {
+      "id": "POAM-009",
+      "component": "Community relay directory signatures (#43 / PR #722)",
+      "affected_algorithm": "Ed25519-only relay directory signatures",
+      "mission_criticality": "low",
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)",
+      "status": "planned",
+      "mitigation": "Relay directories are strictly opt-in and off by default. Upgrade directory verification to hybrid Ed25519 + ML-DSA after #42 merges.",
+      "target_milestone": "1.0"
+    },
+    {
+      "id": "POAM-010",
+      "component": "SYS-001 / SYS-007 (CPace PAKE & Relay Endpoint Auth)",
+      "affected_algorithm": "ristretto255 PAKE and ephemeral Ed25519 relay challenge signatures",
+      "mission_criticality": "low",
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)",
+      "status": "monitored",
+      "mitigation": "Both mechanisms are strictly ephemeral and interactive (non-HNDL), and wrapped inside RFC 10024 PQ-hybrid TLS 1.3. Track IETF CFRG post-quantum PAKE standardization for future TD2.",
+      "target_milestone": "ietf-pq-pake"
+    }
+  ]
+}

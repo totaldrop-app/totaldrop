@@ -185,16 +185,26 @@ jobs:
         run: node --test tools/test-scorecard-dismiss.mjs
 
   # cargo-deny and OSV-Scanner (OpenSSF Scorecard) ignore the same
-  # advisories. Cheap, so it runs on every change.
+  # advisories, and the cryptographic inventory / TLS hardening policy stays
+  # in sync with the workspace (#723). Cheap, so it runs on every change.
   advisories:
-    name: Advisory ignores
+    name: Advisory ignores & crypto policy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
       - run: tools/test-advisory-ignores.sh
       - run: tools/check-advisory-ignores.sh
+      - name: Test the cryptographic inventory check
+        run: node --test tools/test-check-crypto-inventory.mjs
+      - name: Cryptographic inventory and TLS 1.3 policy
+        run: node tools/check-crypto-inventory.mjs
 
   # Weak test patterns from docs/surec.md (#316, #395, #399): catch-all error
   # matchers and unallowlisted fixed sleeps before assertions. Cheap, so it

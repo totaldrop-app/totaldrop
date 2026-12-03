@@ -31,6 +31,7 @@ In records written in English the statuses are "Proposed" (Önerilen),
 | [0019](0019-english-by-default.md) | The repository is written in English | Accepted |
 | [0021](0021-site-language-addresses.md) | The site has an address for every page in every language, written by a build step | Accepted |
 | [0022](0022-mineral-web-design-system.md) | Mineral surface and colour system for the website | Accepted |
+| [0022](0022-pqc-tls-and-cnsa2-alignment.md) | Post-quantum TLS 1.3 hardening (RFC 10024), cryptographic inventory, and CNSA 2.0 alignment | Accepted |
 | [0023](0023-android-qr-camera-scanner.md) | On-device QR code display and CameraX + zxing-cpp scanner on Android | Accepted |
 | [0025](0025-modular-repositories.md) | Split the monorepo into modular repositories pinned to versioned `totaldrop-core` releases | Proposed |
 

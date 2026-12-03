@@ -4,8 +4,8 @@
 # move last-reviewed forward when you check it against the repository.
 header:
   schema-version: 2.2.0
-  last-updated: '2026-11-16'
-  last-reviewed: '2026-11-04'
+  last-updated: '2026-12-06'
+  last-reviewed: '2026-12-06'
   url: https://raw.githubusercontent.com/totaldrop-app/totaldrop/main/SECURITY-INSIGHTS.yml
 
 project:
@@ -82,16 +82,16 @@ repository:
           Linux packages and the Android bundle are built only in GitHub Actions, from a tag, and carry signed build provenance. Check a Linux package with "gh attestation verify <file> --repo totaldrop-app/totaldrop", or offline against the attached .sigstore.json with --bundle.
     distribution-points:
       - uri: https://github.com/totaldrop-app/totaldrop/releases
-        comment: Linux packages (.deb, .rpm, Arch, Flatpak), SHA256SUMS and the .sigstore.json build provenance
+        comment: Linux packages (.deb, .rpm, Arch, Flatpak), SHA256SUMS, SHA512SUMS, and the .sigstore.json build provenance
       - uri: https://totaldrop.app/download/
         comment: Download page
   security:
     assessments:
       self:
         evidence: https://github.com/totaldrop-app/totaldrop/blob/main/docs/tehdit-modeli.md
-        date: '2026-11-04'
+        date: '2026-12-03'
         comment: |
-          Threat model. TotalDrop has not had an independent security audit yet; version 1.0 will only be released after one.
+          Threat model and cryptographic inventory (docs/crypto-inventory.md, ADR 0022). TotalDrop has not had an independent security audit yet; version 1.0 will only be released after one.
     tools:
       - name: CodeQL
         type: SAST

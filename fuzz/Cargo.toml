@@ -77,3 +77,10 @@ path = "fuzz_targets/crypto_inputs.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "tls_hybrid_kx"
+path = "fuzz_targets/tls_hybrid_kx.rs"
+test = false
+doc = false
+bench = false
