@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type CborValue, decodeMap, encodeMap, reqBytes, reqU64 } from "../src/cbor.ts";
+import { type CborValue, decodeMap, encodeMap, reqBytes, reqText, reqU64 } from "../src/cbor.ts";
 import { RateLimiter, clientOf } from "../src/limit.ts";
 import { encodeB64Url, hashDeleteToken, verifyPow } from "../src/pow.ts";
 import {
@@ -1047,4 +1047,167 @@ test("HTTP contract parity: query strings, disallowed methods with body, finaliz
   assert.equal(finNonEmpty.status, 400);
   const errBytes = new Uint8Array(await finNonEmpty.arrayBuffer());
   assert.equal(finNonEmpty.headers.get("content-length"), String(errBytes.byteLength));
+});
+
+test("rejects non-OWS Unicode whitespace in Content-Length and Authorization, bare trailing '?', and non-empty DELETE bodies", async () => {
+  const { rt } = makeRuntime({}, 100);
+  const client = clientOf("198.51.100.15");
+  const delTok = new Uint8Array(32).fill(0x76);
+  const delBearer = `Bearer ${encodeB64Url(delTok)}`;
+  const { id, upBearer } = await allocTestContainer(rt, client, 64n, 32n, delTok);
+
+  // 1. Non-OWS Unicode whitespace in Content-Length (U+00A0 NBSP) -> 400 ("malformed content-length").
+  const nbspPutCl = await handleStoreRequest(
+    new Request(`https://store.totaldrop.app/v0/store/${id}/manifest`, {
+      method: "PUT",
+      headers: {
+        authorization: upBearer,
+        "content-length": "\u00A032\u00A0",
+      },
+      body: new Uint8Array(32).fill(0x11),
+    }),
+    client,
+    rt,
+  );
+  assert.equal(nbspPutCl.status, 400);
+  assert.equal(
+    reqText(decodeMap(new Uint8Array(await nbspPutCl.arrayBuffer())), 1),
+    "malformed content-length",
+  );
+
+  // Also reject non-OWS Content-Length on POST /alloc before CBOR decoding.
+  const nbspAllocCl = await handleStoreRequest(
+    new Request("https://store.totaldrop.app/v0/store/alloc", {
+      method: "POST",
+      headers: { "content-length": "\u00A01\u00A0" },
+      body: new Uint8Array([0xff]),
+    }),
+    client,
+    rt,
+  );
+  assert.equal(nbspAllocCl.status, 400);
+  assert.equal(
+    reqText(decodeMap(new Uint8Array(await nbspAllocCl.arrayBuffer())), 1),
+    "malformed content-length",
+  );
+
+  // 2. Non-OWS Unicode whitespace in Authorization (U+00A0 NBSP) -> 403 ("invalid upload token").
+  const nbspAuth = await handleStoreRequest(
+    new Request(`https://store.totaldrop.app/v0/store/${id}/manifest`, {
+      method: "PUT",
+      headers: { authorization: `\u00A0${upBearer}` },
+      body: new Uint8Array(32).fill(0x11),
+    }),
+    client,
+    rt,
+  );
+  assert.equal(nbspAuth.status, 403);
+  assert.equal(
+    reqText(decodeMap(new Uint8Array(await nbspAuth.arrayBuffer())), 1),
+    "invalid upload token",
+  );
+
+  // Valid ASCII OWS (SP / HTAB) on Content-Length & Authorization still succeeds.
+  const asciiOwsPut = await handleStoreRequest(
+    new Request(`https://store.totaldrop.app/v0/store/${id}/manifest`, {
+      method: "PUT",
+      headers: {
+        authorization: `\t${upBearer}\t`,
+        "content-length": " 32 ",
+      },
+      body: new Uint8Array(32).fill(0x22),
+    }),
+    client,
+    rt,
+  );
+  assert.equal(asciiOwsPut.status, 204);
+
+  const finResp = await handleStoreRequest(
+    new Request(`https://store.totaldrop.app/v0/store/${id}/finalize`, {
+      method: "POST",
+      headers: { authorization: upBearer },
+    }),
+    client,
+    rt,
+  );
+  assert.equal(finResp.status, 204);
+
+  // 3. Bare trailing '?' query delimiter returns 404 on /, /v0, and /v0/store/challenge.
+  for (const bareUrl of [
+    "https://store.totaldrop.app/?",
+    "https://store.totaldrop.app/v0?",
+    "https://store.totaldrop.app/v0/store/challenge?",
+  ]) {
+    assert.equal((await handleStoreRequest(new Request(bareUrl), client, rt)).status, 404);
+  }
+
+  // 4. DELETE /v0/store/<id> with non-empty body -> 413 preserving container (matches Rust).
+  const delWithBody = await handleStoreRequest(
+    new Request(`https://store.totaldrop.app/v0/store/${id}`, {
+      method: "DELETE",
+      headers: { authorization: delBearer },
+      body: "x",
+    }),
+    client,
+    rt,
+  );
+  assert.equal(delWithBody.status, 413);
+  assert.equal(
+    reqText(decodeMap(new Uint8Array(await delWithBody.arrayBuffer())), 1),
+    "payload too large",
+  );
+
+  // DELETE /v0/store/<id> with Content-Length > 0 and lazy stream rejects 413 without pulling bytes.
+  let pulledBytes = 0;
+  let emitted = 0;
+  const lazyStream = new ReadableStream<Uint8Array<ArrayBuffer>>(
+    {
+      pull(controller) {
+        if (emitted >= 1) {
+          controller.close();
+          return;
+        }
+        const chunk = new Uint8Array(64);
+        pulledBytes += chunk.byteLength;
+        emitted++;
+        controller.enqueue(chunk);
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  const delLazyReq = new Request(`https://store.totaldrop.app/v0/store/${id}`, {
+    method: "DELETE",
+    headers: {
+      authorization: delBearer,
+      "content-length": "64",
+    },
+    body: lazyStream,
+    duplex: "half",
+  });
+  const delLazyResp = await handleStoreRequest(delLazyReq, client, rt);
+  assert.equal(delLazyResp.status, 413);
+  assert.equal(delLazyReq.bodyUsed, false);
+  assert.equal(pulledBytes, 0);
+  await lazyStream.cancel();
+
+  // Container MUST still be preserved and readable after rejected DELETEs.
+  assert.equal(
+    (await handleStoreRequest(new Request(`https://store.totaldrop.app/v0/store/${id}/manifest`), client, rt)).status,
+    200,
+  );
+
+  // Empty DELETE with valid token still deletes cleanly (204).
+  assert.equal(
+    (
+      await handleStoreRequest(
+        new Request(`https://store.totaldrop.app/v0/store/${id}`, {
+          method: "DELETE",
+          headers: { authorization: delBearer },
+        }),
+        client,
+        rt,
+      )
+    ).status,
+    204,
+  );
 });

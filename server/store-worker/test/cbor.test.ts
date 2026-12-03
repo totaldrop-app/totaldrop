@@ -72,3 +72,13 @@ test("rejects trailing bytes, duplicate keys, oversized messages, and non-map ro
   // Non-integer map key: {"a": 1}
   assert.throws(() => decodeMap(new Uint8Array([0xa1, 0x61, 0x61, 0x01])), /unsigned integer/);
 });
+
+test("preserves leading UTF-8 BOM verbatim on CBOR text decode", () => {
+  const encoded = encodeMap([[1, "\uFEFFabc"]]);
+  const decoded = decodeMap(encoded);
+  assert.equal(reqText(decoded, 1), "\uFEFFabc");
+
+  // Also verify raw wire CBOR bytes: {1: "\uFEFFabc"} = a1 01 66 ef bb bf 61 62 63
+  const raw = new Uint8Array([0xa1, 0x01, 0x66, 0xef, 0xbb, 0xbf, 0x61, 0x62, 0x63]);
+  assert.equal(reqText(decodeMap(raw), 1), "\uFEFFabc");
+});

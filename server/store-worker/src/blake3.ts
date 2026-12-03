@@ -64,7 +64,7 @@ function round(state: Uint32Array, m: Uint32Array): void {
   g(state, 3, 4, 9, 14, m[14] ?? 0, m[15] ?? 0);
 }
 
-function permute(m: Uint32Array): Uint32Array {
+function permute(m: Uint32Array): Uint32Array<ArrayBuffer> {
   const next = new Uint32Array(16);
   for (let i = 0; i < 16; i++) {
     const src = MSG_PERMUTATION[i] ?? 0;

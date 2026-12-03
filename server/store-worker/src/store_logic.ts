@@ -220,7 +220,8 @@ function errResponse(status: number, reason: string): Response {
 
 function parseContentLength(header: string | null): number | null | "invalid" {
   if (header === null) return null;
-  const trimmed = header.trim();
+  // RFC 9110 §5.6.3 / §8.6: strip HTTP OWS (SP / HTAB) only; require 1*DIGIT.
+  const trimmed = header.replace(/^[ \t]+|[ \t]+$/g, "");
   if (!/^[0-9]+$/.test(trimmed)) return "invalid";
   const n = Number(trimmed);
   if (!Number.isSafeInteger(n) || n < 0) return "invalid";
@@ -270,13 +271,17 @@ export async function handleStoreRequest(
     return textResponse(403, ORIGIN_REJECTED);
   }
 
+  if (parseContentLength(request.headers.get("content-length")) === "invalid") {
+    return errResponse(400, "malformed content-length");
+  }
+
   let url: URL;
   try {
     url = new URL(request.url);
   } catch {
     return errResponse(400, "malformed url");
   }
-  if (url.search.length > 0) {
+  if (url.search.length > 0 || request.url.includes("?")) {
     return errResponse(404, "not found");
   }
 
@@ -670,6 +675,13 @@ export async function handleStoreRequest(
 
     case "container": {
       if (method !== "DELETE") return errResponse(405, "method not allowed");
+      const cl = parseContentLength(request.headers.get("content-length"));
+      if (cl === "invalid") return errResponse(400, "malformed content-length");
+      if (cl !== null && cl > 0) return errResponse(413, "payload too large");
+      const body = await readBoundedBody(request, 0);
+      if (body === null || body.byteLength !== 0) {
+        return errResponse(413, "payload too large");
+      }
       const bearer = parseBearer(request.headers.get("authorization"));
       if (!bearer) return errResponse(403, "invalid delete token");
       return withContainerLock(rt, route.id, async () => {

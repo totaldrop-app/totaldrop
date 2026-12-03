@@ -8,7 +8,7 @@
 // enforcement.
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder("utf-8", { fatal: true });
+const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 export const MAX_MAP_KEYS = 64;
 export const MAX_DEPTH = 16;

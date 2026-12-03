@@ -107,7 +107,8 @@ export function parseToken(text: string): Uint8Array | null {
 
 export function parseBearer(header: string | null): Uint8Array | null {
   if (!header) return null;
-  const trimmed = header.trim();
+  // RFC 9110 §5.6.3: strip HTTP OWS (SP / HTAB) only, never Unicode whitespace.
+  const trimmed = header.replace(/^[ \t]+|[ \t]+$/g, "");
   if (!trimmed.startsWith("Bearer ")) return null;
   return parseToken(trimmed.slice(7));
 }

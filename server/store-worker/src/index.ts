@@ -403,6 +403,7 @@ export default {
     if (
       request.method === "GET" &&
       url.search.length === 0 &&
+      !request.url.includes("?") &&
       (url.pathname === "/" || url.pathname === "/v0")
     ) {
       return new Response(BANNER, {

@@ -433,8 +433,10 @@ fn parse_http_headers(buf: &[u8]) -> Result<Option<(ParsedHeaders, usize)>, ()> 
             if content_length.is_some() {
                 duplicate_content_length = true;
             } else {
-                let s = core::str::from_utf8(h.value).map_err(|_| ())?.trim();
-                // RFC 9110 §8.6: Content-Length = 1*DIGIT (reject signs like "+0").
+                // RFC 9110 §5.6.3 / §8.6: strip HTTP OWS (SP / HTAB) only; require 1*DIGIT.
+                let s = core::str::from_utf8(h.value)
+                    .map_err(|_| ())?
+                    .trim_matches([' ', '\t']);
                 if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
                     return Err(());
                 }
@@ -444,7 +446,10 @@ fn parse_http_headers(buf: &[u8]) -> Result<Option<(ParsedHeaders, usize)>, ()> 
         } else if h.name.eq_ignore_ascii_case("authorization")
             && let Ok(v) = core::str::from_utf8(h.value)
         {
-            auth_bearer = v.trim().strip_prefix("Bearer ").map(str::to_owned);
+            auth_bearer = v
+                .trim_matches([' ', '\t'])
+                .strip_prefix("Bearer ")
+                .map(str::to_owned);
         }
     }
 
@@ -1891,11 +1896,22 @@ mod tests {
             .await
             .unwrap();
 
-        // 1. RFC 9110 §8.6: signed Content-Length (+0, +1) rejected as 400 malformed http request.
+        // 1. RFC 9110 §5.6.3 / §8.6: signed Content-Length (+0, +1) and non-OWS Unicode
+        //    whitespace (U+0085, U+00A0, U+2000, U+3000) rejected as 400 malformed http request.
         for raw in [
             b"GET /v0/store/challenge HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: +0\r\n\r\n"
                 .as_slice(),
             b"POST /v0/store/alloc HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: +1\r\n\r\n\xff"
+                .as_slice(),
+            b"GET /v0/store/challenge HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: \xC2\x850\r\n\r\n"
+                .as_slice(),
+            b"GET /v0/store/challenge HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: \xC2\xA00\r\n\r\n"
+                .as_slice(),
+            b"POST /v0/store/alloc HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 1\xC2\xA0\r\n\r\n\xff"
+                .as_slice(),
+            b"GET /v0/store/challenge HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: \xE2\x80\x800\r\n\r\n"
+                .as_slice(),
+            b"GET /v0/store/challenge HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: \xE3\x80\x800\r\n\r\n"
                 .as_slice(),
         ] {
             let (st, _, body) = raw_http(addr, raw).await;
@@ -1905,6 +1921,30 @@ mod tests {
                 "malformed http request"
             );
         }
+
+        // Valid ASCII OWS (SP / HTAB) on Content-Length is still accepted per RFC 9110 §5.6.3.
+        for raw in [
+            b"GET /v0/store/challenge HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length:  0 \r\n\r\n"
+                .as_slice(),
+            b"GET /v0/store/challenge HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: \t0\t\r\n\r\n"
+                .as_slice(),
+        ] {
+            let (st, _, _) = raw_http(addr, raw).await;
+            assert_eq!(st, 200);
+        }
+
+        // Non-OWS Unicode whitespace before "Bearer " in Authorization is rejected as 403.
+        let nbsp_auth_req = format!(
+            "DELETE {} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: \u{00A0}Bearer {}\r\n\r\n",
+            container_path(ContainerId::from_bytes([0x00; 16])),
+            encode_token_b64url(&[0x44; 32])
+        );
+        let (st, _, body) = raw_http(addr, nbsp_auth_req.as_bytes()).await;
+        assert_eq!(st, 403);
+        assert_eq!(
+            StoreErrorBody::decode(&body).unwrap().reason,
+            "invalid delete token"
+        );
 
         // 2. Dual-server HTTP contract parity: query strings (404), disallowed methods with body (405).
         assert_eq!(send_req(addr, "GET", "/?foo=bar", &[], b"").await.0, 404);
