@@ -83,7 +83,7 @@ jobs:
       - name: Signed with the upload key
         env:
           # SHA-256 of the upload certificate registered with Google Play.
-          EXPECTED: "42:65:75:4D:25:74:3A:5A:EA:AC:CA:92:4F:03:6A:DB:F3:77:9E:95:FB:6A:B9:87:17:50:59:3C:9C:7F:B0:FB"
+          EXPECTED: "2C:65:4C:5A:FB:D0:E9:DC:83:05:FA:A8:37:80:A7:C7:48:B7:E3:C7:F0:CE:3D:A6:5B:64:7D:00:F5:A1:22:29"
         run: |
           got=$(keytool -printcert -jarfile build/app/outputs/bundle/release/app-release.aab | sed -n 's/^\s*SHA256: //p' | head -1)
           [ "$got" = "$EXPECTED" ] || { echo "signed with $got"; exit 1; }
