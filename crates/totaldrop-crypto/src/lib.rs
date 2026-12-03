@@ -11,6 +11,7 @@
 pub mod channel;
 pub mod cpace;
 pub mod identity;
+pub mod kem;
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
