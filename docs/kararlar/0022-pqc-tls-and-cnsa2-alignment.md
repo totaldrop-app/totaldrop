@@ -1,0 +1,109 @@
+# 0022: Post-quantum TLS 1.3 hardening and CNSA 2.0 alignment
+
+- **Status:** Accepted, 3 December 2026 (#723)
+- **References:** NSA Cybersecurity Advisory PP-26-4956 (December 2026 Ver 1.0),
+  *Immediate Actions to Push Toward Post-Quantum*; CNSS Policy 15 (CNSA 2.0 /
+  CNSA 1.0); IETF RFC 10024 (*Post-Quantum Traditional (PQ/T) Hybrid Key
+  Agreement Mechanisms for TLS 1.3*); [ADR 0002](0002-protokol-v0.md);
+  [ADR 0013](0013-hayalet-halka-hesap.md);
+  [Cryptographic Inventory](../crypto-inventory.md).
+
+## Context
+
+TotalDrop's `TD0` inner session protocol already protects file transfers against
+Harvest-Now-Decrypt-Later (HNDL) adversaries through `Noise_XXpsk3` combined
+with FIPS 203 `ML-KEM-768` and 256-bit `ChaCha20-Poly1305` (with hybrid
+`Ed25519 + ML-DSA-65` device certificates in progress under #42). However,
+reviewing TotalDrop against all six actions in NSA PP-26-4956 (December 2026)
+identified four concrete gaps:
+
+1. **Outer TLS 1.3 key exchange and cipher suite defaults:** Both `wss://`
+   connections to rendezvous/relay servers (`rendezvous.rs`) and peer-to-peer
+   QUIC/TLS 1.3 (`transport.rs`) relied on `rustls::crypto::ring::default_provider()`,
+   which lacked RFC 10024 post-quantum hybrid key exchange and still advertised
+   `TLS13_AES_128_GCM_SHA256` and `SECP256R1` (P-256).
+2. **Self-hosted relay TLS defaults:** `server/totaldrop-relay/deploy/Caddyfile`
+   left Caddy's default TLS 1.2 support and ECDSA P-256 certificates enabled.
+3. **No machine-verified cryptographic inventory (CBOM) or live weak-crypto
+   detection:** Algorithm choices and vendor dependencies (Cloudflare edge
+   certificates, WebPKI roots, Sigstore Fulcio, Google Play App Signing,
+   Flathub GPG) were scattered across documents without an automated CI guard
+   or post-deploy TLS auditor.
+4. **CNSA 2.0 parameter-set alignment for future protocol versions (`TD1` and
+   Ghost Ring accounts):** CNSA 2.0 specifies `ML-KEM-1024`, `ML-DSA-87`,
+   `AES-256`, and `SHA-384`/`SHA-512`, whereas `TD0` uses `ML-KEM-768` and the
+   Ghost Ring design (`docs/hesap.md`) currently specifies `HKDF-SHA-256`.
+
+## Decision
+
+1. **RFC 10024 PQ/T hybrid TLS 1.3 with zero new dependencies:**
+   - Implement `X25519MLKEM768` (`0x11EC`) and `SecP384r1MLKEM1024` (`0x11ED`)
+     as `rustls::crypto::SupportedKxGroup` providers in `crates/totaldrop-core/src/tls.rs`,
+     composing the workspace's existing `rustls::crypto::ring` classical ECDHE
+     with ephemeral `ML-KEM-768` and `ML-KEM-1024` wrappers in
+     `crates/totaldrop-crypto/src/kem.rs` (backed by FIPS 203 `ml-kem 0.3`).
+   - Do **not** switch the workspace to `aws-lc-rs`: composing `ring` +
+     pure-Rust `ml-kem` preserves `unsafe_code = "forbid"` in all workspace
+     crates, adds zero external crates to `Cargo.lock`, and avoids C/CMake/bindgen
+     cross-compilation failures across Android NDK, Windows ARM64, and offline
+     Flatpak builds.
+   - Remove `TLS13_AES_128_GCM_SHA256` and `SECP256R1` from TotalDrop's TLS 1.3
+     profile. Prefer `TLS13_AES_256_GCM_SHA384` first (with
+     `TLS13_CHACHA20_POLY1305_SHA256` second). Supply the RFC 9001 section 5.2
+     QUIC Initial packet obfuscation suite separately via Quinn's
+     `with_initial` API so `AES-128-GCM` is never negotiated for encrypted
+     traffic.
+   - Prefer `X25519MLKEM768` first on `wss://` (1-RTT with Cloudflare and
+     Caddy >= 2.10) and `SecP384r1MLKEM1024` first on peer-to-peer QUIC/TLS 1.3
+     (immediate CNSA 2.0 ML-KEM-1024 + P-384 defense-in-depth between updated
+     peers, with 1-RTT `SECP384R1` interoperability for legacy `TD0` clients).
+   - Provide `TlsPolicy::PostQuantumOnly` for fail-closed PQC-only enforcement
+     once legacy beta clients retire, and `NegotiatedTls` introspection to
+     detect residual classical-only transport connections.
+   - Disable TLS session resumption explicitly on `wss://` clients and QUIC
+     servers as well as QUIC clients.
+2. **Self-hosted relay TLS 1.3 & P-384 baseline:**
+   - Pin `protocols tls1.3` and `key_type p384` in
+     `server/totaldrop-relay/deploy/Caddyfile`, keeping compatibility with
+     Debian 13's stock Caddy 2.6.2 while documenting the Caddy >= 2.10
+     `curves x25519mlkem768 secp384r1 x25519` upgrade step.
+3. **Live residual weak-crypto detection & machine-verified CBOM:**
+   - Maintain `docs/crypto-inventory.json` and `docs/crypto-inventory.md` as
+     the single cryptographic inventory and POA&M, enforced on every PR by
+     `tools/check-crypto-inventory.mjs`.
+   - Run `server/tools/tls-audit.mjs` automatically inside
+     `server/tools/probe.mjs` on every Cloudflare deployment and make it
+     available to self-hosted relay operators.
+4. **Release digests & protocol agility (`TD1` and Ghost Ring):**
+   - Publish `SHA512SUMS` alongside `SHA256SUMS` for Linux and Android
+     releases (CNSA 2.0 SHA-512 alignment).
+   - Keep `TD0` wire compatibility frozen (`VERSIONS = [0]`). Before writing
+     Ghost Ring implementation code, upgrade `docs/hesap.md` from `HKDF-SHA-256`
+     to `HKDF-SHA-384` (or `HKDF-SHA-512`) and evaluate CNSA 2.0 parameter sets
+     (`ML-KEM-1024`, `ML-DSA-87`) for both Ghost Ring and the `TD1` transfer
+     suite.
+
+## Consequences
+
+- Every `wss://` connection to Cloudflare (`rendezvous.totaldrop.app`,
+  `relay.totaldrop.app`) and every peer-to-peer QUIC transfer between updated
+  TotalDrop clients gains RFC 10024 post-quantum hybrid TLS 1.3 confidentiality
+  immediately, without breaking compatibility with deployed `TD0` beta clients.
+- Regressions to TLS 1.2, `AES-128-GCM`, `SECP256R1`, raw
+  `ring::default_provider()`, or dropped `zeroize` features fail CI
+  automatically.
+- Non-upgradable third-party dependencies (public WebPKI CA roots, Cloudflare
+  Universal SSL certs, Sigstore Fulcio P-256 attestations, Google Play App
+  Signing, Flathub GPG) are explicitly tracked in the POA&M with concrete
+  mitigations and re-evaluation triggers.
+
+## Review conditions
+
+Re-evaluate this decision if:
+- `rustls` ships a pure-Rust FIPS-validated or native RFC 10024 provider that
+  replaces our `tls.rs` `SupportedKxGroup` wrapper with equivalent cross-platform
+  build guarantees;
+- Sigstore / GitHub build provenance attestations adopt FIPS 204 ML-DSA or
+  NIST SP 800-208 LMS/XMSS signing;
+- All deployed `TD0` beta clients prior to this release are retired, allowing
+  `TlsPolicy::PostQuantumOnly` to become the default on peer-to-peer QUIC.
