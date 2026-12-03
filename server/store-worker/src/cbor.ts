@@ -81,7 +81,9 @@ function encodeValue(out: number[], v: CborValue, depth: number): void {
 }
 
 /** Deterministically encode an integer-keyed CBOR map. */
-export function encodeMap(entries: ReadonlyArray<readonly [number, CborValue]>): Uint8Array {
+export function encodeMap(
+  entries: ReadonlyArray<readonly [number, CborValue]>,
+): Uint8Array<ArrayBuffer> {
   const map = new Map<number, CborValue>();
   for (const [k, v] of entries) {
     map.set(k, v);

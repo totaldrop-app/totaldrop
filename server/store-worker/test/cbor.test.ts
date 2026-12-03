@@ -6,11 +6,20 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decodeMap, encodeMap, optText, reqBytes, reqMap, reqText, reqU64 } from "../src/cbor.ts";
+import {
+  type CborValue,
+  decodeMap,
+  encodeMap,
+  optText,
+  reqBytes,
+  reqMap,
+  reqText,
+  reqU64,
+} from "../src/cbor.ts";
 import { hex } from "../src/pow.ts";
 
 test("encodes deterministically in ascending key order including u64 timestamps", () => {
-  const nested = new Map<number, bigint | Uint8Array>([
+  const nested = new Map<number, CborValue>([
     [5, 0x00000001_0000002an],
     [1, new Uint8Array([0xde, 0xad])],
   ]);

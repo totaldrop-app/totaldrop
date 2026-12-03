@@ -1,4 +1,4 @@
-<!-- Translated from en.html 55f8f3ed4a11. -->
+<!-- Translated from en.html 260132011fb8. -->
 <p class="eyebrow">Chính sách quyền riêng tư · phiên bản 9 · 2 tháng 12, 2026</p>
 <h1>Chúng tôi gần như không thu thập gì về bạn.</h1>
 <p class="lead">TotalDrop không có tài khoản, không phân tích hay mã theo dõi, không quảng cáo và không báo cáo sự cố. Trang này giải thích chính xác máy chủ của chúng tôi, và Cloudflare, nơi vận hành chúng, có thể thấy gì khi bạn truyền tệp, và những thứ đó biến mất nhanh như thế nào.</p>
@@ -20,7 +20,7 @@
   <li>thời điểm bạn kết nối và kích thước các tin nhắn ngắn mà hai thiết bị trao đổi. Sau hai tin đầu tiên, các tin nhắn này được mã hóa để chỉ thiết bị kia đọc được.</li>
 </ul>
 <p>Máy chủ không ghi bất kỳ điều gì trong số này vào nhật ký. Một hộp thư và mọi thứ trong đó bị xóa ngay khi cả hai thiết bị rời đi, và chậm nhất sau một giờ. Sau mỗi lần truyền, con số của mã được nghỉ 10 phút trước khi được cấp lại; sau một lần nhập mã thất bại, 24 giờ. Để hạn chế lạm dụng, máy chủ cũng đếm số kết nối mà mỗi địa chỉ IP mở (với IPv6 là 64 bit đầu của địa chỉ). Máy chủ chỉ giữ các bộ đếm này trong bộ nhớ, dưới một mã được tạo từ địa chỉ bằng một khóa ngẫu nhiên chứ không phải dưới chính địa chỉ, quên mỗi bộ đếm chậm nhất khoảng hai phút sau kết nối cuối cùng và không bao giờ ghi chúng ra đĩa hay vào nhật ký.</p>
-<p>Cloudflare, với tư cách nhà cung cấp hạ tầng của chúng tôi, xử lý địa chỉ IP để cung cấp và bảo vệ dịch vụ theo <a href="https://www.cloudflare.com/privacypolicy/">chính sách quyền riêng tư</a> của riêng họ. Điều tương tự áp dụng cho máy chủ chuyển tiếp. Chúng tôi đã tắt nhật ký yêu cầu và ghi nhật ký Workers cho cả hai máy chủ. Những gì Cloudflare vẫn lưu giữ được mô tả bên dưới, trong mục "Cloudflare lưu giữ gì".</p>
+<p>Cloudflare, với tư cách nhà cung cấp hạ tầng của chúng tôi, xử lý địa chỉ IP để cung cấp và bảo vệ dịch vụ theo <a href="https://www.cloudflare.com/privacypolicy/">chính sách quyền riêng tư</a> của riêng họ. Điều tương tự áp dụng cho máy chủ chuyển tiếp và máy chủ lưu trữ. Chúng tôi đã tắt nhật ký yêu cầu và ghi nhật ký Workers cho cả ba máy chủ. Những gì Cloudflare vẫn lưu giữ được mô tả bên dưới, trong mục "Cloudflare lưu giữ gì".</p>
 
 <h2>Tìm đường đi trực tiếp</h2>
 <p>Để kết nối qua internet, trước tiên mỗi thiết bị hỏi một máy chủ STUN xem nó hiện ra với địa chỉ IP công khai và cổng nào. Mặc định, đó là dịch vụ STUN miễn phí của Cloudflare tại <code>stun.cloudflare.com</code>. Nó thấy địa chỉ IP của bạn, như mọi máy chủ internet, và không thấy gì khác. Ở chế độ riêng tư (bên dưới), thiết bị không hỏi nó.</p>
@@ -45,7 +45,7 @@
 </ul>
 <p>Máy chủ lưu trữ không ghi nhật ký yêu cầu và áp dụng giới hạn tốc độ trong bộ nhớ theo từng IP (64 bit đầu cho IPv6) cùng thử thách bằng chứng công việc dùng một lần. Các bộ chứa hết hạn hoặc đã xóa lập tức trả về không tìm thấy và bị xóa vĩnh viễn khỏi siêu dữ liệu lẫn bộ nhớ R2.</p>
 <h2>Cloudflare lưu giữ gì</h2>
-<p>Cloudflare vận hành trang web này và cả hai máy chủ. Ngay cả khi đã tắt ghi nhật ký, Cloudflare vẫn lưu giữ một mẫu các yêu cầu gửi tới <code>totaldrop.app</code> và các tên miền con của nó, gồm trang web này, máy chủ gặp gỡ và máy chủ chuyển tiếp, và hiển thị mẫu đó cho chúng tôi trong bảng điều khiển của họ. Với mỗi yêu cầu trong mẫu, Cloudflare ghi lại:</p>
+<p>Cloudflare vận hành trang web này và cả ba máy chủ. Ngay cả khi đã tắt ghi nhật ký, Cloudflare vẫn lưu giữ một mẫu các yêu cầu gửi tới <code>totaldrop.app</code> và các tên miền con của nó, gồm trang web này, máy chủ gặp gỡ, máy chủ chuyển tiếp và máy chủ lưu trữ, và hiển thị mẫu đó cho chúng tôi trong bảng điều khiển của họ. Với mỗi yêu cầu trong mẫu, Cloudflare ghi lại:</p>
 <ul>
   <li>địa chỉ IP, cùng quốc gia và mạng mà nó đến từ;</li>
   <li>thời gian, URL được yêu cầu và lượng dữ liệu được gửi lại. Trên máy chủ gặp gỡ, URL đó chứa con số của mã, còn trên máy chủ chuyển tiếp là hai khóa của lần truyền, nên mẫu có thể cho thấy hai địa chỉ IP đã tham gia cùng một lần truyền;</li>

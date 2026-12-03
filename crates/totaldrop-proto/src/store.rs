@@ -414,8 +414,8 @@ impl OfflineLink {
     /// malformed, `http://`, carrying `?`, or oversized), so callers can route
     /// it to [`OfflineLink::parse`] rather than a live transfer-code parser.
     pub fn looks_like_link(text: &str) -> bool {
-        let prefix_slice = if text.len() > 128 {
-            let mut end = 128;
+        let prefix_slice = if text.len() > crate::MAX_LINK_BYTES {
+            let mut end = crate::MAX_LINK_BYTES;
             while end > 0 && !text.is_char_boundary(end) {
                 end = end.saturating_sub(1);
             }
@@ -1330,6 +1330,35 @@ mod tests {
         // Invisible format marks & surrounding spaces stripped.
         let wrapped = format!(" \u{2068}{https}\u{2069}\u{200B}\n");
         assert_eq!(OfflineLink::parse(&wrapped).unwrap(), link);
+
+        // Regression: leading whitespace or invisible format chars > 128 bytes
+        // (still <= MAX_LINK_BYTES) must satisfy both parse() and looks_like_link().
+        let space_padded_https = format!("{}{https}", " ".repeat(120));
+        assert_eq!(OfflineLink::parse(&space_padded_https).unwrap(), link);
+        assert!(OfflineLink::looks_like_link(&space_padded_https));
+
+        let space_padded_scheme = format!("{}{scheme}", " ".repeat(120));
+        assert_eq!(OfflineLink::parse(&space_padded_scheme).unwrap(), link);
+        assert!(OfflineLink::looks_like_link(&space_padded_scheme));
+
+        let zwsp_padded_https = format!("{}{https}", "\u{200B}".repeat(45));
+        assert_eq!(OfflineLink::parse(&zwsp_padded_https).unwrap(), link);
+        assert!(OfflineLink::looks_like_link(&zwsp_padded_https));
+
+        let zwsp_padded_scheme = format!("{}{scheme}", "\u{200B}".repeat(45));
+        assert_eq!(OfflineLink::parse(&zwsp_padded_scheme).unwrap(), link);
+        assert!(OfflineLink::looks_like_link(&zwsp_padded_scheme));
+
+        let exact_max_padded =
+            format!("{}{https}", " ".repeat(crate::MAX_LINK_BYTES - https.len()));
+        assert_eq!(exact_max_padded.len(), crate::MAX_LINK_BYTES);
+        assert_eq!(OfflineLink::parse(&exact_max_padded).unwrap(), link);
+        assert!(OfflineLink::looks_like_link(&exact_max_padded));
+
+        // Multi-byte UTF-8 boundary right across MAX_LINK_BYTES does not panic.
+        let oversized_utf8 = format!("{https}{}", "\u{200B}".repeat(400));
+        assert_eq!(OfflineLink::parse(&oversized_utf8), Err(LinkError::TooLong));
+        assert!(OfflineLink::looks_like_link(&oversized_utf8));
 
         // Debug redacts key.
         let dbg = format!("{link:?}");

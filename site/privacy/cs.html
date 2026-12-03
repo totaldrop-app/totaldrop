@@ -1,4 +1,4 @@
-<!-- Translated from en.html 55f8f3ed4a11. -->
+<!-- Translated from en.html 260132011fb8. -->
 <p class="eyebrow">Zásady ochrany soukromí · verze 9 · 2. prosince 2026</p>
 <h1>Neshromažďujeme o vás téměř nic.</h1>
 <p class="lead">TotalDrop nemá účty, analytiku ani sledovací kód, reklamy ani hlášení pádů. Tato stránka přesně vysvětluje, co mohou naše servery a Cloudflare, který je provozuje, vidět, zatímco přenášíte soubory, a jak rychle to zmizí.</p>
@@ -20,7 +20,7 @@
   <li>kdy se připojíte a velikost krátkých zpráv, které si zařízení vymění. Po prvních dvou jsou tyto zprávy šifrované tak, aby je mohlo přečíst jen druhé zařízení.</li>
 </ul>
 <p>Server nic z toho nezapisuje do protokolu. Schránka i vše v ní se smaže, jakmile ji obě zařízení opustí, nejpozději po jedné hodině. Po každém přenosu číslo kódu 10 minut odpočívá, než je znovu přiděleno; po neúspěšném pokusu o kód 24 hodin. Aby omezil zneužívání, server také počítá, kolik spojení otevírá každá IP adresa (u IPv6 prvních 64 bitů adresy). Tyto počty uchovává jen v paměti, pod kódem odvozeným z adresy náhodným klíčem, a ne pod adresou samotnou, každý zapomene nejpozději zhruba dvě minuty po posledním spojení a nikdy je nezapisuje na disk ani do protokolu.</p>
-<p>Cloudflare jako náš poskytovatel infrastruktury zpracovává IP adresy, aby službu doručil a ochránil, podle svých vlastních <a href="https://www.cloudflare.com/privacypolicy/">zásad ochrany soukromí</a>. Totéž platí pro přenosový server. Pro oba servery jsme vypnuli protokoly požadavků a protokolování Workers. Co Cloudflare přesto uchovává, popisuje níže oddíl „Co uchovává Cloudflare“.</p>
+<p>Cloudflare jako náš poskytovatel infrastruktury zpracovává IP adresy, aby službu doručil a ochránil, podle svých vlastních <a href="https://www.cloudflare.com/privacypolicy/">zásad ochrany soukromí</a>. Totéž platí pro přenosový server a úložný server. Pro všechny tři servery jsme vypnuli protokoly požadavků a protokolování Workers. Co Cloudflare přesto uchovává, popisuje níže oddíl „Co uchovává Cloudflare“.</p>
 
 <h2>Hledání přímé cesty</h2>
 <p>Aby se zařízení mohlo připojit přes internet, nejprve se zeptá serveru STUN, pod jakou veřejnou IP adresou a portem je vidět. Ve výchozím nastavení je to bezplatná služba STUN od Cloudflare na <code>stun.cloudflare.com</code>. Vidí vaši IP adresu, jako každý server na internetu, a nic jiného. V režimu soukromí (viz níže) se jí zařízení neptá.</p>
@@ -45,7 +45,7 @@
 </ul>
 <p>Úložný server neuchovává záznamy požadavků a uplatňuje omezení rychlosti v paměti podle IP (prvních 64 bitů pro IPv6) a jednorázové výzvy proof-of-work. Vypršelé nebo smazané kontejnery okamžitě vrací nenalezeno a jsou trvale smazány z metadat i úložiště R2.</p>
 <h2>Co uchovává Cloudflare</h2>
-<p>Cloudflare provozuje tento web i oba servery. I s vypnutými protokoly uchovává vzorek požadavků na <code>totaldrop.app</code> a jeho subdomény, včetně tohoto webu, zprostředkujícího serveru a přenosového serveru, a tento vzorek nám ukazuje ve svém ovládacím panelu. U každého požadavku ve vzorku zaznamenává:</p>
+<p>Cloudflare provozuje tento web i všechny tři servery. I s vypnutými protokoly uchovává vzorek požadavků na <code>totaldrop.app</code> a jeho subdomény, včetně tohoto webu, zprostředkujícího serveru, přenosového serveru a úložného serveru, a tento vzorek nám ukazuje ve svém ovládacím panelu. U každého požadavku ve vzorku zaznamenává:</p>
 <ul>
   <li>IP adresu a zemi a síť, ze které pochází;</li>
   <li>čas, požadovanou URL a kolik dat bylo odesláno zpět. U zprostředkujícího serveru tato URL obsahuje číslo kódu, u přenosového serveru oba klíče přenosu, takže vzorek může ukázat, že se dvě IP adresy účastnily stejného přenosu;</li>

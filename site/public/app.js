@@ -306,7 +306,7 @@
   if (PAGE === "link") {
     window.addEventListener("hashchange", () => location.reload());
     const raw = location.hash.slice(1).trim();
-    const ok = /^[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/.test(raw);
+    const ok = /^[A-Za-z0-9_-]{21}[AQgw]\.[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(raw);
     document.getElementById(ok ? "l-has-link" : "l-no-link").hidden = false;
     if (ok) {
       const full = "https://totaldrop.app/l#" + raw;

@@ -92,6 +92,8 @@ export interface StoreIndexBackend {
   containerCount(): number;
   totalReservedBytes(): number;
   sweepExpired(nowSec: number): string[];
+  listExpiredContainers?(nowSec: number): string[];
+  sweepUsedNonces?(nowSec: number): void;
   nextExpirySec(): number | null;
 }
 
@@ -107,7 +109,69 @@ export interface StoreRuntime {
   blobs: BlobStore;
   limiter: RateLimiter;
   nowMs: () => number;
+  containerLocks?: Map<string, Promise<void>>;
   onStateMutated?: () => Promise<void>;
+}
+
+const fallbackContainerLocks = new WeakMap<StoreIndexBackend, Map<string, Promise<void>>>();
+
+function containerLockMap(rt: StoreRuntime): Map<string, Promise<void>> {
+  if (rt.containerLocks) return rt.containerLocks;
+  let map = fallbackContainerLocks.get(rt.index);
+  if (!map) {
+    map = new Map<string, Promise<void>>();
+    fallbackContainerLocks.set(rt.index, map);
+  }
+  return map;
+}
+
+/**
+ * Serialize all mutating operations for a given `container_id` inside the
+ * Durable Object so external R2 `await`s cannot interleave quota accounting,
+ * deletion, expiry sweeps, or finalization.
+ */
+async function withContainerLock<T>(
+  rt: StoreRuntime,
+  id: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const locks = containerLockMap(rt);
+  const prev = locks.get(id) ?? Promise.resolve();
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tail = prev.then(() => gate);
+  locks.set(id, tail);
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (locks.get(id) === tail) {
+      locks.delete(id);
+    }
+  }
+}
+
+async function deleteBlobsBatched(blobs: BlobStore, keys: string[]): Promise<void> {
+  for (let i = 0; i < keys.length; i += 1000) {
+    await blobs.deleteMany(keys.slice(i, i + 1000));
+  }
+}
+
+async function deleteIfExpiredLocked(
+  rt: StoreRuntime,
+  id: string,
+): Promise<boolean> {
+  return withContainerLock(rt, id, async () => {
+    const meta = rt.index.getContainer(id);
+    const nowSec = Math.floor(rt.nowMs() / 1000);
+    if (!meta || nowSec < meta.expiresAt) return false;
+    const keys = rt.index.deleteContainer(id);
+    await deleteBlobsBatched(rt.blobs, keys);
+    return true;
+  });
 }
 
 export function manifestBlobKey(id: string): string {
@@ -121,21 +185,32 @@ export function chunkBlobKey(id: string, entry: number, index: number): string {
 function textResponse(status: number, body: string): Response {
   return new Response(body, {
     status,
-    headers: { "content-type": TEXT_MIME },
+    headers: {
+      "content-type": TEXT_MIME,
+      "content-length": String(utf8.encode(body).byteLength),
+    },
   });
 }
 
 function cborResponse(status: number, body: Uint8Array): Response {
-  return new Response(body.slice(), {
+  const copy = body.slice();
+  return new Response(copy, {
     status,
-    headers: { "content-type": CBOR_MIME },
+    headers: {
+      "content-type": CBOR_MIME,
+      "content-length": String(copy.byteLength),
+    },
   });
 }
 
 function octetResponse(status: number, body: Uint8Array): Response {
-  return new Response(body.slice(), {
+  const copy = body.slice();
+  return new Response(copy, {
     status,
-    headers: { "content-type": OCTET_MIME },
+    headers: {
+      "content-type": OCTET_MIME,
+      "content-length": String(copy.byteLength),
+    },
   });
 }
 
@@ -143,11 +218,22 @@ function errResponse(status: number, reason: string): Response {
   return cborResponse(status, encodeMap([[1, reason]]));
 }
 
-async function readBoundedBody(request: Request, maxBytes: number): Promise<Uint8Array | null> {
-  const cl = request.headers.get("content-length");
-  if (cl !== null) {
-    const n = Number(cl);
-    if (!Number.isSafeInteger(n) || n < 0 || n > maxBytes) return null;
+function parseContentLength(header: string | null): number | null | "invalid" {
+  if (header === null) return null;
+  const trimmed = header.trim();
+  if (!/^[0-9]+$/.test(trimmed)) return "invalid";
+  const n = Number(trimmed);
+  if (!Number.isSafeInteger(n) || n < 0) return "invalid";
+  return n;
+}
+
+async function readBoundedBody(
+  request: Request,
+  maxBytes: number,
+): Promise<Uint8Array<ArrayBuffer> | null> {
+  const cl = parseContentLength(request.headers.get("content-length"));
+  if (cl === "invalid" || (cl !== null && cl > maxBytes)) {
+    return null;
   }
   const reader = request.body?.getReader();
   if (!reader) return new Uint8Array(0);
@@ -348,26 +434,91 @@ export async function handleStoreRequest(
 
     case "manifest": {
       if (method === "PUT") {
-        const body = await readBoundedBody(request, MAX_ENCRYPTED_MANIFEST_BYTES);
-        if (body === null) return errResponse(413, "payload too large");
-        const meta = rt.index.getContainer(route.id);
-        if (!meta) return errResponse(404, "not found");
-        if (nowSec >= meta.expiresAt) {
-          const keys = rt.index.deleteContainer(route.id);
-          if (keys.length > 0) await rt.blobs.deleteMany(keys);
+        // Pre-body-read checks: reject nonexistent, expired, finalized,
+        // unauthenticated, or wrong-length uploads BEFORE buffering body bytes.
+        const preMeta = rt.index.getContainer(route.id);
+        if (!preMeta) return errResponse(404, "not found");
+        if (nowSec >= preMeta.expiresAt) {
+          await deleteIfExpiredLocked(rt, route.id);
           return errResponse(404, "expired");
         }
-        if (meta.finalized) return errResponse(409, "already finalized");
+        if (preMeta.finalized) return errResponse(409, "already finalized");
         const bearer = parseBearer(request.headers.get("authorization"));
-        if (!bearer || !meta.uploadToken || !sameBytes(bearer, meta.uploadToken)) {
+        if (!bearer || !preMeta.uploadToken || !sameBytes(bearer, preMeta.uploadToken)) {
           return errResponse(403, "invalid upload token");
         }
-        if (body.byteLength !== meta.manifestBytes || body.byteLength < MIN_ENCRYPTED_BLOB_BYTES) {
+        const cl = parseContentLength(request.headers.get("content-length"));
+        if (cl === "invalid") return errResponse(400, "malformed content-length");
+        if (cl !== null) {
+          if (cl > MAX_ENCRYPTED_MANIFEST_BYTES) {
+            return errResponse(413, "payload too large");
+          }
+          if (cl !== preMeta.manifestBytes || cl < MIN_ENCRYPTED_BLOB_BYTES) {
+            return errResponse(400, "manifest length mismatch");
+          }
+        }
+
+        const maxRead = Math.min(MAX_ENCRYPTED_MANIFEST_BYTES, preMeta.manifestBytes);
+        const body = await readBoundedBody(request, maxRead);
+        if (body === null) {
+          return maxRead >= MAX_ENCRYPTED_MANIFEST_BYTES
+            ? errResponse(413, "payload too large")
+            : errResponse(400, "manifest length mismatch");
+        }
+        if (body.byteLength !== preMeta.manifestBytes || body.byteLength < MIN_ENCRYPTED_BLOB_BYTES) {
           return errResponse(400, "manifest length mismatch");
         }
-        await rt.blobs.put(manifestBlobKey(route.id), body);
-        rt.index.setManifestUploaded(route.id);
-        return new Response(null, { status: 204 });
+
+        return withContainerLock(rt, route.id, async () => {
+          const lockedNowSec = Math.floor(rt.nowMs() / 1000);
+          const meta = rt.index.getContainer(route.id);
+          if (!meta) return errResponse(404, "not found");
+          if (lockedNowSec >= meta.expiresAt) {
+            const keys = rt.index.deleteContainer(route.id);
+            await deleteBlobsBatched(rt.blobs, keys);
+            return errResponse(404, "expired");
+          }
+          if (meta.finalized) return errResponse(409, "already finalized");
+          if (!meta.uploadToken || !sameBytes(bearer, meta.uploadToken)) {
+            return errResponse(403, "invalid upload token");
+          }
+          if (body.byteLength !== meta.manifestBytes || body.byteLength < MIN_ENCRYPTED_BLOB_BYTES) {
+            return errResponse(400, "manifest length mismatch");
+          }
+
+          const blobKey = manifestBlobKey(route.id);
+          try {
+            await rt.blobs.put(blobKey, body);
+          } catch {
+            try {
+              await rt.blobs.deleteMany([blobKey]);
+            } catch {
+              // Ignore best-effort cleanup failure.
+            }
+            return errResponse(503, "storage error");
+          }
+
+          // Defense-in-depth: synchronously re-verify container state after R2 I/O.
+          const postNowSec = Math.floor(rt.nowMs() / 1000);
+          const fresh = rt.index.getContainer(route.id);
+          if (!fresh) {
+            await rt.blobs.deleteMany([blobKey]);
+            return errResponse(404, "not found");
+          }
+          if (postNowSec >= fresh.expiresAt) {
+            const keys = rt.index.deleteContainer(route.id);
+            if (!keys.includes(blobKey)) keys.push(blobKey);
+            await deleteBlobsBatched(rt.blobs, keys);
+            return errResponse(404, "expired");
+          }
+          if (fresh.finalized) {
+            await rt.blobs.deleteMany([blobKey]);
+            return errResponse(409, "already finalized");
+          }
+
+          rt.index.setManifestUploaded(route.id);
+          return new Response(null, { status: 204 });
+        });
       }
       if (method === "GET") {
         const meta = rt.index.getContainer(route.id);
@@ -383,31 +534,98 @@ export async function handleStoreRequest(
 
     case "chunk": {
       if (method === "PUT") {
+        // Pre-body-read checks: reject nonexistent, expired, finalized,
+        // unauthenticated, invalid-size, or over-quota uploads BEFORE buffering.
+        const preMeta = rt.index.getContainer(route.id);
+        if (!preMeta) return errResponse(404, "not found");
+        if (nowSec >= preMeta.expiresAt) {
+          await deleteIfExpiredLocked(rt, route.id);
+          return errResponse(404, "expired");
+        }
+        if (preMeta.finalized) return errResponse(409, "already finalized");
+        const bearer = parseBearer(request.headers.get("authorization"));
+        if (!bearer || !preMeta.uploadToken || !sameBytes(bearer, preMeta.uploadToken)) {
+          return errResponse(403, "invalid upload token");
+        }
+        const cl = parseContentLength(request.headers.get("content-length"));
+        if (cl === "invalid") return errResponse(400, "malformed content-length");
+        if (cl !== null) {
+          if (cl > MAX_ENCRYPTED_CHUNK_BYTES) {
+            return errResponse(413, "payload too large");
+          }
+          if (cl < MIN_ENCRYPTED_BLOB_BYTES) {
+            return errResponse(400, "invalid chunk size");
+          }
+          const prePrev = rt.index.getChunkSize(route.id, route.entry, route.index) ?? 0;
+          if (preMeta.uploadedChunkBytes - prePrev + cl > preMeta.declaredBytes) {
+            return errResponse(413, "container too large");
+          }
+        }
+
         const body = await readBoundedBody(request, MAX_ENCRYPTED_CHUNK_BYTES);
         if (body === null) return errResponse(413, "payload too large");
         if (body.byteLength < MIN_ENCRYPTED_BLOB_BYTES) {
           return errResponse(400, "invalid chunk size");
         }
-        const meta = rt.index.getContainer(route.id);
-        if (!meta) return errResponse(404, "not found");
-        if (nowSec >= meta.expiresAt) {
-          const keys = rt.index.deleteContainer(route.id);
-          if (keys.length > 0) await rt.blobs.deleteMany(keys);
-          return errResponse(404, "expired");
-        }
-        if (meta.finalized) return errResponse(409, "already finalized");
-        const bearer = parseBearer(request.headers.get("authorization"));
-        if (!bearer || !meta.uploadToken || !sameBytes(bearer, meta.uploadToken)) {
-          return errResponse(403, "invalid upload token");
-        }
-        const prev = rt.index.getChunkSize(route.id, route.entry, route.index) ?? 0;
-        const nextTotal = meta.uploadedChunkBytes - prev + body.byteLength;
-        if (nextTotal > meta.declaredBytes) {
-          return errResponse(413, "container too large");
-        }
-        await rt.blobs.put(chunkBlobKey(route.id, route.entry, route.index), body);
-        rt.index.upsertChunk(route.id, route.entry, route.index, body.byteLength, nextTotal);
-        return new Response(null, { status: 204 });
+
+        return withContainerLock(rt, route.id, async () => {
+          const lockedNowSec = Math.floor(rt.nowMs() / 1000);
+          const meta = rt.index.getContainer(route.id);
+          if (!meta) return errResponse(404, "not found");
+          if (lockedNowSec >= meta.expiresAt) {
+            const keys = rt.index.deleteContainer(route.id);
+            await deleteBlobsBatched(rt.blobs, keys);
+            return errResponse(404, "expired");
+          }
+          if (meta.finalized) return errResponse(409, "already finalized");
+          if (!meta.uploadToken || !sameBytes(bearer, meta.uploadToken)) {
+            return errResponse(403, "invalid upload token");
+          }
+          const prev = rt.index.getChunkSize(route.id, route.entry, route.index) ?? 0;
+          const nextTotal = meta.uploadedChunkBytes - prev + body.byteLength;
+          if (nextTotal > meta.declaredBytes) {
+            return errResponse(413, "container too large");
+          }
+
+          const blobKey = chunkBlobKey(route.id, route.entry, route.index);
+          try {
+            await rt.blobs.put(blobKey, body);
+          } catch {
+            try {
+              await rt.blobs.deleteMany([blobKey]);
+            } catch {
+              // Ignore best-effort cleanup failure.
+            }
+            return errResponse(503, "storage error");
+          }
+
+          // Defense-in-depth: synchronously re-verify container state & quota after R2 I/O.
+          const postNowSec = Math.floor(rt.nowMs() / 1000);
+          const fresh = rt.index.getContainer(route.id);
+          if (!fresh) {
+            await rt.blobs.deleteMany([blobKey]);
+            return errResponse(404, "not found");
+          }
+          if (postNowSec >= fresh.expiresAt) {
+            const keys = rt.index.deleteContainer(route.id);
+            if (!keys.includes(blobKey)) keys.push(blobKey);
+            await deleteBlobsBatched(rt.blobs, keys);
+            return errResponse(404, "expired");
+          }
+          if (fresh.finalized) {
+            await rt.blobs.deleteMany([blobKey]);
+            return errResponse(409, "already finalized");
+          }
+          const freshPrev = rt.index.getChunkSize(route.id, route.entry, route.index) ?? 0;
+          const freshNextTotal = fresh.uploadedChunkBytes - freshPrev + body.byteLength;
+          if (freshNextTotal > fresh.declaredBytes) {
+            await rt.blobs.deleteMany([blobKey]);
+            return errResponse(413, "container too large");
+          }
+
+          rt.index.upsertChunk(route.id, route.entry, route.index, body.byteLength, freshNextTotal);
+          return new Response(null, { status: 204 });
+        });
       }
       if (method === "GET") {
         const meta = rt.index.getContainer(route.id);
@@ -430,40 +648,46 @@ export async function handleStoreRequest(
       if (body === null || body.byteLength !== 0) {
         return errResponse(400, "finalize body must be empty");
       }
-      const meta = rt.index.getContainer(route.id);
-      if (!meta) return errResponse(404, "not found");
-      if (nowSec >= meta.expiresAt) {
-        const keys = rt.index.deleteContainer(route.id);
-        if (keys.length > 0) await rt.blobs.deleteMany(keys);
-        return errResponse(404, "expired");
-      }
-      if (meta.finalized) return errResponse(409, "already finalized");
-      const bearer = parseBearer(request.headers.get("authorization"));
-      if (!bearer || !meta.uploadToken || !sameBytes(bearer, meta.uploadToken)) {
-        return errResponse(403, "invalid upload token");
-      }
-      if (!meta.hasManifest) return errResponse(409, "manifest missing");
-      rt.index.finalizeContainer(route.id);
-      return new Response(null, { status: 204 });
+      return withContainerLock(rt, route.id, async () => {
+        const lockedNowSec = Math.floor(rt.nowMs() / 1000);
+        const meta = rt.index.getContainer(route.id);
+        if (!meta) return errResponse(404, "not found");
+        if (lockedNowSec >= meta.expiresAt) {
+          const keys = rt.index.deleteContainer(route.id);
+          await deleteBlobsBatched(rt.blobs, keys);
+          return errResponse(404, "expired");
+        }
+        if (meta.finalized) return errResponse(409, "already finalized");
+        const bearer = parseBearer(request.headers.get("authorization"));
+        if (!bearer || !meta.uploadToken || !sameBytes(bearer, meta.uploadToken)) {
+          return errResponse(403, "invalid upload token");
+        }
+        if (!meta.hasManifest) return errResponse(409, "manifest missing");
+        rt.index.finalizeContainer(route.id);
+        return new Response(null, { status: 204 });
+      });
     }
 
     case "container": {
       if (method !== "DELETE") return errResponse(405, "method not allowed");
       const bearer = parseBearer(request.headers.get("authorization"));
       if (!bearer) return errResponse(403, "invalid delete token");
-      const meta = rt.index.getContainer(route.id);
-      if (!meta) return errResponse(404, "not found");
-      if (nowSec >= meta.expiresAt) {
+      return withContainerLock(rt, route.id, async () => {
+        const lockedNowSec = Math.floor(rt.nowMs() / 1000);
+        const meta = rt.index.getContainer(route.id);
+        if (!meta) return errResponse(404, "not found");
+        if (lockedNowSec >= meta.expiresAt) {
+          const keys = rt.index.deleteContainer(route.id);
+          await deleteBlobsBatched(rt.blobs, keys);
+          return errResponse(404, "expired");
+        }
+        if (!verifyDeleteToken(bearer, meta.deleteTokenHash)) {
+          return errResponse(403, "invalid delete token");
+        }
         const keys = rt.index.deleteContainer(route.id);
-        if (keys.length > 0) await rt.blobs.deleteMany(keys);
-        return errResponse(404, "expired");
-      }
-      if (!verifyDeleteToken(bearer, meta.deleteTokenHash)) {
-        return errResponse(403, "invalid delete token");
-      }
-      const keys = rt.index.deleteContainer(route.id);
-      if (keys.length > 0) await rt.blobs.deleteMany(keys);
-      return new Response(null, { status: 204 });
+        await deleteBlobsBatched(rt.blobs, keys);
+        return new Response(null, { status: 204 });
+      });
     }
 
     case "report": {
@@ -487,19 +711,22 @@ export async function handleStoreRequest(
       } catch {
         return errResponse(400, "invalid abuse report");
       }
-      const meta = rt.index.getContainer(route.id);
-      if (!meta) return errResponse(404, "not found");
-      if (nowSec >= meta.expiresAt) {
-        const keys = rt.index.deleteContainer(route.id);
-        if (keys.length > 0) await rt.blobs.deleteMany(keys);
-        return errResponse(404, "expired");
-      }
-      const count = rt.index.recordReport(route.id, category);
-      if (rt.config.autoTakedownReports > 0 && count >= rt.config.autoTakedownReports) {
-        const keys = rt.index.deleteContainer(route.id);
-        if (keys.length > 0) await rt.blobs.deleteMany(keys);
-      }
-      return new Response(null, { status: 202 });
+      return withContainerLock(rt, route.id, async () => {
+        const lockedNowSec = Math.floor(rt.nowMs() / 1000);
+        const meta = rt.index.getContainer(route.id);
+        if (!meta) return errResponse(404, "not found");
+        if (lockedNowSec >= meta.expiresAt) {
+          const keys = rt.index.deleteContainer(route.id);
+          await deleteBlobsBatched(rt.blobs, keys);
+          return errResponse(404, "expired");
+        }
+        const count = rt.index.recordReport(route.id, category);
+        if (rt.config.autoTakedownReports > 0 && count >= rt.config.autoTakedownReports) {
+          const keys = rt.index.deleteContainer(route.id);
+          await deleteBlobsBatched(rt.blobs, keys);
+        }
+        return new Response(null, { status: 202, headers: { "content-length": "0" } });
+      });
     }
   }
 }
@@ -509,9 +736,27 @@ export async function runSweep(rt: StoreRuntime): Promise<number> {
   const nowMs = rt.nowMs();
   const nowSec = Math.floor(nowMs / 1000);
   rt.limiter.sweep(nowMs);
-  const keys = rt.index.sweepExpired(nowSec);
-  for (let i = 0; i < keys.length; i += 1000) {
-    await rt.blobs.deleteMany(keys.slice(i, i + 1000));
+  if (rt.index.listExpiredContainers) {
+    const expiredIds = rt.index.listExpiredContainers(nowSec);
+    const keys: string[] = [];
+    for (const id of expiredIds) {
+      const containerKeys = await withContainerLock(rt, id, async () => {
+        const meta = rt.index.getContainer(id);
+        const lockedNowSec = Math.floor(rt.nowMs() / 1000);
+        if (!meta || lockedNowSec < meta.expiresAt) return [] as string[];
+        return rt.index.deleteContainer(id);
+      });
+      keys.push(...containerKeys);
+    }
+    if (rt.index.sweepUsedNonces) {
+      rt.index.sweepUsedNonces(nowSec);
+    } else {
+      keys.push(...rt.index.sweepExpired(nowSec));
+    }
+    await deleteBlobsBatched(rt.blobs, keys);
+    return keys.length;
   }
+  const keys = rt.index.sweepExpired(nowSec);
+  await deleteBlobsBatched(rt.blobs, keys);
   return keys.length;
 }

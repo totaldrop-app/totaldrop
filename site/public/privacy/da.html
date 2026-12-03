@@ -96,7 +96,7 @@
         <li>hvornår du opretter forbindelse, og størrelsen af de korte beskeder, de to enheder udveksler. Efter de to første er beskederne krypteret, så kun den anden enhed kan læse dem.</li>
       </ul>
       <p>Serveren skriver intet af dette i en log. En postkasse og alt i den slettes, så snart begge enheder forlader den, og senest efter en time. Efter hver overførsel hviler kodens tal i 10 minutter, før det bliver givet ud igen; efter et mislykket kodeforsøg i 24 timer. For at begrænse misbrug tæller serveren også, hvor mange forbindelser hver IP-adresse åbner (for IPv6 de første 64 bit af adressen). Den gemmer kun disse tællinger i hukommelsen, under en kode afledt af adressen med en tilfældig nøgle i stedet for under selve adressen, glemmer hver tælling senest cirka to minutter efter den sidste forbindelse og skriver dem aldrig til disk eller i en log.</p>
-      <p>Cloudflare behandler som vores infrastrukturudbyder IP-adresser for at levere og beskytte tjenesten under sin egen <a href="https://www.cloudflare.com/privacypolicy/">privatlivspolitik</a>. Det samme gælder relæet. Vi har slået anmodningslogge og Workers-logning fra for begge servere. Hvad Cloudflare alligevel gemmer, er beskrevet nedenfor under "Hvad Cloudflare gemmer".</p>
+      <p>Cloudflare behandler som vores infrastrukturudbyder IP-adresser for at levere og beskytte tjenesten under sin egen <a href="https://www.cloudflare.com/privacypolicy/">privatlivspolitik</a>. Det samme gælder relæet og lagerserveren. Vi har slået anmodningslogge og Workers-logning fra for alle tre servere. Hvad Cloudflare alligevel gemmer, er beskrevet nedenfor under "Hvad Cloudflare gemmer".</p>
 
       <h2>At finde en direkte vej</h2>
       <p>For at oprette forbindelse over internettet spørger hver enhed først en STUN-server, hvilken offentlig IP-adresse og port den ser ud til at have. Som standard er det Cloudflares gratis STUN-tjeneste på <code>stun.cloudflare.com</code>. Den ser din IP-adresse, som enhver server på internettet gør, og intet andet. I privatlivstilstand (se nedenfor) spørger enheden den ikke.</p>
@@ -121,7 +121,7 @@
       </ul>
       <p>Lagerserveren fører ingen forespørgselslogfiler og håndhæver hastighedsgrænser i hukommelsen pr. IP (de første 64 bit for IPv6) og engangs-proof-of-work-udfordringer. Udløbne eller slettede beholdere returnerer straks ikke fundet og slettes permanent fra metadata og R2-lagring.</p>
       <h2>Hvad Cloudflare gemmer</h2>
-      <p>Cloudflare driver dette websted og begge servere. Selv med logning slået fra gemmer det et udsnit af anmodningerne til <code>totaldrop.app</code> og dets underdomæner, herunder dette websted, mødeserveren og relæet, og viser os det udsnit i sit kontrolpanel. For hver anmodning i udsnittet registrerer det:</p>
+      <p>Cloudflare driver dette websted og alle tre servere. Selv med logning slået fra gemmer det et udsnit af anmodningerne til <code>totaldrop.app</code> og dets underdomæner, herunder dette websted, mødeserveren, relæet og lagerserveren, og viser os det udsnit i sit kontrolpanel. For hver anmodning i udsnittet registrerer det:</p>
       <ul>
         <li>IP-adressen og det land og netværk, den kommer fra;</li>
         <li>tidspunktet, den anmodede URL og hvor mange data der blev sendt tilbage. På mødeserveren indeholder den URL tallet i koden, og på relæet overførslens to nøgler, så udsnittet kan vise, at to IP-adresser deltog i den samme overførsel;</li>

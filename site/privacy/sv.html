@@ -1,4 +1,4 @@
-<!-- Translated from en.html 55f8f3ed4a11. -->
+<!-- Translated from en.html 260132011fb8. -->
 <p class="eyebrow">Integritetspolicy · version 9 · 2 december 2026</p>
 <h1>Vi samlar in nästan ingenting om dig.</h1>
 <p class="lead">TotalDrop har inga konton, ingen analys eller spårningskod, ingen reklam och ingen kraschrapportering. Den här sidan förklarar exakt vad våra servrar och Cloudflare, som driver dem, kan se medan du överför filer, och hur snabbt det försvinner.</p>
@@ -20,7 +20,7 @@
   <li>när du ansluter och storleken på de korta meddelanden som de två enheterna utbyter. Efter de två första är meddelandena krypterade så att bara den andra enheten kan läsa dem.</li>
 </ul>
 <p>Servern skriver inget av detta till någon logg. En brevlåda och allt i den raderas så snart båda enheterna lämnar den, och senast efter en timme. Efter varje överföring vilar kodens siffra i 10 minuter innan den delas ut igen; efter ett misslyckat kodförsök i 24 timmar. För att begränsa missbruk räknar servern också hur många anslutningar varje IP-adress öppnar (för IPv6 de första 64 bitarna av adressen). Den håller räkningarna enbart i minnet, under en kod som härletts ur adressen med en slumpmässig nyckel i stället för under själva adressen, glömmer varje räkning senast ungefär två minuter efter den senaste anslutningen och skriver dem aldrig till disk eller till en logg.</p>
-<p>Cloudflare behandlar som vår infrastrukturleverantör IP-adresser för att leverera och skydda tjänsten enligt sin egen <a href="https://www.cloudflare.com/privacypolicy/">integritetspolicy</a>. Detsamma gäller reläet. Vi har stängt av förfrågningsloggar och Workers-loggning för båda servrarna. Vad Cloudflare ändå sparar beskrivs längre ner, under ”Vad Cloudflare sparar”.</p>
+<p>Cloudflare behandlar som vår infrastrukturleverantör IP-adresser för att leverera och skydda tjänsten enligt sin egen <a href="https://www.cloudflare.com/privacypolicy/">integritetspolicy</a>. Detsamma gäller reläet och lagringsservern. Vi har stängt av förfrågningsloggar och Workers-loggning för alla tre servrarna. Vad Cloudflare ändå sparar beskrivs längre ner, under ”Vad Cloudflare sparar”.</p>
 
 <h2>Att hitta en direkt väg</h2>
 <p>För att ansluta över internet frågar varje enhet först en STUN-server vilken offentlig IP-adress och port den verkar ha. Som standard är det Cloudflares kostnadsfria STUN-tjänst på <code>stun.cloudflare.com</code>. Den ser din IP-adress, som alla servrar på internet gör, och inget annat. I integritetsläget (se nedan) frågar enheten den inte.</p>
@@ -45,7 +45,7 @@
 </ul>
 <p>Lagringsservern sparar inga förfrågningsloggar och tillämpar hastighetsgränser i minnet per IP (de första 64 bitarna för IPv6) samt engångsutmaningar med proof-of-work. Utgångna eller borttagna behållare svarar direkt med hittades inte och raderas permanent från metadata och R2-lagring.</p>
 <h2>Vad Cloudflare sparar</h2>
-<p>Cloudflare driver den här webbplatsen och båda servrarna. Även med loggning avstängd sparar det ett urval av förfrågningarna till <code>totaldrop.app</code> och dess underdomäner, bland annat den här webbplatsen, mötesservern och reläet, och visar oss urvalet i sin kontrollpanel. För varje förfrågan i urvalet registrerar det:</p>
+<p>Cloudflare driver den här webbplatsen och alla tre servrarna. Även med loggning avstängd sparar det ett urval av förfrågningarna till <code>totaldrop.app</code> och dess underdomäner, bland annat den här webbplatsen, mötesservern, reläet och lagringsservern, och visar oss urvalet i sin kontrollpanel. För varje förfrågan i urvalet registrerar det:</p>
 <ul>
   <li>IP-adressen och landet och nätverket den kommer från;</li>
   <li>tiden, den begärda URL:en och hur mycket data som skickades tillbaka. På mötesservern innehåller den URL:en siffran i koden, och på reläet överföringens två nycklar, så urvalet kan visa att två IP-adresser deltog i samma överföring;</li>

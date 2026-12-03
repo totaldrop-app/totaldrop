@@ -95,7 +95,7 @@
         <li>when you connect and the size of the short messages the two devices exchange. After the first two, these messages are encrypted so that only the other device can read them.</li>
       </ul>
       <p>The server writes none of this to a log. A mailbox and everything in it is deleted as soon as both devices leave, and after one hour at the latest. After every transfer the code's number rests for 10 minutes before it is given out again; after a failed code attempt, for 24 hours. To limit abuse, the server also counts how many connections each IP address opens (for IPv6, the first 64 bits of the address). It keeps these counts only in memory, under a code derived from the address with a random key rather than under the address itself, forgets each one within about two minutes of its last connection, and never writes them to disk or to a log.</p>
-      <p>Cloudflare, as our infrastructure provider, processes IP addresses to deliver and protect the service under its own <a href="https://www.cloudflare.com/privacypolicy/">privacy policy</a>. The same applies to the relay. We have turned off request logs and Workers logging for both servers. What Cloudflare still keeps is described below, under "What Cloudflare keeps".</p>
+      <p>Cloudflare, as our infrastructure provider, processes IP addresses to deliver and protect the service under its own <a href="https://www.cloudflare.com/privacypolicy/">privacy policy</a>. The same applies to the relay and the store server. We have turned off request logs and Workers logging for all three servers. What Cloudflare still keeps is described below, under "What Cloudflare keeps".</p>
 
       <h2>Finding a direct path</h2>
       <p>To connect across the internet, each device first asks a STUN server which public IP address and port it appears to have. By default this is Cloudflare's free STUN service at <code>stun.cloudflare.com</code>. It sees your IP address, as any internet server does, and nothing else. In privacy mode (below) the device does not ask it.</p>
@@ -120,7 +120,7 @@
       </ul>
       <p>The store server keeps no request logs and enforces in-memory per-IP rate limits (using the first 64 bits for IPv6) and single-use proof-of-work challenges. Expired or deleted containers immediately return not found and are hard-deleted from metadata and R2 storage.</p>
       <h2>What Cloudflare keeps</h2>
-      <p>Cloudflare runs this website and both servers. Even with logging turned off, it keeps a sample of the requests to <code>totaldrop.app</code> and its subdomains, including this website, the rendezvous server and the relay, and shows that sample to us in its dashboard. For each request in the sample it records:</p>
+      <p>Cloudflare runs this website and all three servers. Even with logging turned off, it keeps a sample of the requests to <code>totaldrop.app</code> and its subdomains, including this website, the rendezvous server, the relay and the store server, and shows that sample to us in its dashboard. For each request in the sample it records:</p>
       <ul>
         <li>the IP address, and the country and network it comes from;</li>
         <li>the time, the URL requested and how much data was sent back. On the rendezvous server that URL includes the code's number, and on the relay the two keys of the transfer, so the sample can show that two IP addresses took part in the same transfer;</li>

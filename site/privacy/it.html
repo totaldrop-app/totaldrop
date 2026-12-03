@@ -1,4 +1,4 @@
-<!-- Translated from en.html 55f8f3ed4a11. -->
+<!-- Translated from en.html 260132011fb8. -->
 <p class="eyebrow">Informativa sulla privacy · versione 9 · 2 dicembre 2026</p>
 <h1>Non raccogliamo quasi nulla su di te.</h1>
 <p class="lead">TotalDrop non ha account, analisi o codice di tracciamento, pubblicità né segnalazioni di arresti anomali. Questa pagina spiega esattamente che cosa possono vedere i nostri server, e Cloudflare che li gestisce, mentre trasferisci file e quanto in fretta sparisce.</p>
@@ -20,7 +20,7 @@
   <li>quando ti colleghi e la dimensione dei brevi messaggi che i due dispositivi si scambiano. Dopo i primi due, questi messaggi sono cifrati in modo che solo l'altro dispositivo possa leggerli.</li>
 </ul>
 <p>Il server non registra niente di tutto questo. Una casella e tutto ciò che contiene vengono eliminati non appena entrambi i dispositivi se ne vanno, e al più tardi dopo un'ora. Dopo ogni trasferimento il numero del codice resta fermo per 10 minuti prima di essere assegnato di nuovo; dopo un tentativo di codice fallito, per 24 ore. Per limitare gli abusi, il server conta anche quante connessioni apre ciascun indirizzo IP (in IPv6, i primi 64 bit dell'indirizzo). Conserva questi conteggi solo in memoria, sotto un codice derivato dall'indirizzo con una chiave casuale anziché sotto l'indirizzo stesso, dimentica ciascuno al massimo circa due minuti dopo la sua ultima connessione e non li scrive mai su disco né in un registro.</p>
-<p>Cloudflare, in qualità di nostro fornitore di infrastruttura, tratta gli indirizzi IP per erogare e proteggere il servizio secondo la propria <a href="https://www.cloudflare.com/privacypolicy/">informativa sulla privacy</a>. Lo stesso vale per il relay. Abbiamo disattivato i log delle richieste e i log di Workers per entrambi i server. Ciò che Cloudflare conserva comunque è descritto più sotto, in «Che cosa conserva Cloudflare».</p>
+<p>Cloudflare, in qualità di nostro fornitore di infrastruttura, tratta gli indirizzi IP per erogare e proteggere il servizio secondo la propria <a href="https://www.cloudflare.com/privacypolicy/">informativa sulla privacy</a>. Lo stesso vale per il relay e il server di archiviazione. Abbiamo disattivato i log delle richieste e i log di Workers per tutti e tre i server. Ciò che Cloudflare conserva comunque è descritto più sotto, in «Che cosa conserva Cloudflare».</p>
 
 <h2>Trovare un percorso diretto</h2>
 <p>Per collegarsi attraverso internet, ogni dispositivo chiede prima a un server STUN con quale indirizzo IP pubblico e quale porta appare. Per impostazione predefinita è il servizio STUN gratuito di Cloudflare, <code>stun.cloudflare.com</code>. Vede il tuo indirizzo IP, come qualsiasi server su internet, e nient'altro. In modalità privacy (vedi sotto) il dispositivo non lo interroga.</p>
@@ -45,7 +45,7 @@
 </ul>
 <p>Il server di archiviazione non conserva log delle richieste e applica limiti di frequenza in memoria per IP (primi 64 bit per IPv6) e sfide proof-of-work monouso. I contenitori scaduti o eliminati restituiscono subito non trovato e vengono cancellati definitivamente dai metadati e dallo spazio R2.</p>
 <h2>Che cosa conserva Cloudflare</h2>
-<p>Cloudflare gestisce questo sito web ed entrambi i server. Anche con i log disattivati, conserva un campione delle richieste a <code>totaldrop.app</code> e ai suoi sottodomini, tra cui questo sito web, il server di incontro e il relay, e ci mostra quel campione nella sua dashboard. Per ogni richiesta del campione registra:</p>
+<p>Cloudflare gestisce questo sito web e tutti e tre i server. Anche con i log disattivati, conserva un campione delle richieste a <code>totaldrop.app</code> e ai suoi sottodomini, tra cui questo sito web, il server di incontro, il relay e il server di archiviazione, e ci mostra quel campione nella sua dashboard. Per ogni richiesta del campione registra:</p>
 <ul>
   <li>l'indirizzo IP, e il paese e la rete da cui proviene;</li>
   <li>l'ora, l'URL richiesto e quanti dati sono stati inviati in risposta. Sul server di incontro quell'URL contiene il numero del codice, e sul relay le due chiavi del trasferimento, quindi il campione può mostrare che due indirizzi IP hanno partecipato allo stesso trasferimento;</li>

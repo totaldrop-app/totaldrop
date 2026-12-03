@@ -30,6 +30,7 @@ use totaldrop_proto::store::{
     StoreErrorBody, StoreRoute, challenge_mac_input, delete_token_input, leading_zero_bits,
     parse_route, parse_token_b64url, pow_input,
 };
+use totaldrop_proto::wire::WireError;
 
 /// Plain-text landing banner returned on `GET /` and `GET /v0`.
 pub const BANNER: &str = "TotalDrop store server. https://totaldrop.app\n";
@@ -42,6 +43,7 @@ pub const TOO_MANY: &str = "too many requests";
 
 const MAX_HEADER_BYTES: usize = 8192;
 const MAX_HEADERS: usize = 32;
+const INITIAL_BODY_CAP: usize = 64 * 1024;
 const MAX_REPORTS_PER_CONTAINER: usize = 64;
 const CBOR_MIME: &str = "application/cbor";
 const OCTET_MIME: &str = "application/octet-stream";
@@ -432,6 +434,10 @@ fn parse_http_headers(buf: &[u8]) -> Result<Option<(ParsedHeaders, usize)>, ()> 
                 duplicate_content_length = true;
             } else {
                 let s = core::str::from_utf8(h.value).map_err(|_| ())?.trim();
+                // RFC 9110 §8.6: Content-Length = 1*DIGIT (reject signs like "+0").
+                if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+                    return Err(());
+                }
                 let n = s.parse::<usize>().map_err(|_| ())?;
                 content_length = Some(n);
             }
@@ -456,12 +462,138 @@ fn parse_http_headers(buf: &[u8]) -> Result<Option<(ParsedHeaders, usize)>, ()> 
     )))
 }
 
-fn max_body_for(method: &str, route: Option<StoreRoute>) -> usize {
+fn is_method_allowed(method: &str, route: StoreRoute) -> bool {
+    matches!(
+        (method, route),
+        ("GET", StoreRoute::Health | StoreRoute::Challenge)
+            | (
+                "POST",
+                StoreRoute::Alloc | StoreRoute::Finalize(_) | StoreRoute::Report(_)
+            )
+            | (
+                "PUT" | "GET",
+                StoreRoute::Manifest(_) | StoreRoute::Chunk { .. }
+            )
+            | ("DELETE", StoreRoute::Container(_))
+    )
+}
+
+fn max_body_for(method: &str, route: StoreRoute) -> usize {
     match (method, route) {
-        ("POST", Some(StoreRoute::Alloc | StoreRoute::Report(_))) => MAX_STORE_CONTROL_BYTES,
-        ("PUT", Some(StoreRoute::Manifest(_))) => MAX_ENCRYPTED_MANIFEST_BYTES,
-        ("PUT", Some(StoreRoute::Chunk { .. })) => MAX_ENCRYPTED_CHUNK_BYTES,
+        ("POST", StoreRoute::Alloc | StoreRoute::Report(_)) => MAX_STORE_CONTROL_BYTES,
+        ("PUT", StoreRoute::Manifest(_)) => MAX_ENCRYPTED_MANIFEST_BYTES,
+        ("PUT", StoreRoute::Chunk { .. }) => MAX_ENCRYPTED_CHUNK_BYTES,
         _ => 0,
+    }
+}
+
+/// Pre-body-read validation for authenticated `PUT /manifest` and `PUT /chunks`
+/// uploads so unauthenticated, unknown-container, expired, finalized, or
+/// out-of-bounds uploads are rejected immediately without allocating or reading
+/// request body bytes.
+fn precheck_put(
+    shared: &Shared,
+    route: StoreRoute,
+    bearer: Option<&str>,
+    content_length: usize,
+) -> Option<HttpResponse> {
+    let now_unix = shared.now_unix();
+    match route {
+        StoreRoute::Manifest(id) => {
+            let Ok(mut st) = shared.state.lock() else {
+                return Some(HttpResponse::err(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "internal lock",
+                ));
+            };
+            let Some(rec) = st.containers.get(&id) else {
+                return Some(HttpResponse::err(StatusCode::NOT_FOUND, "not found"));
+            };
+            if now_unix >= rec.expires_at {
+                st.remove_container(id);
+                return Some(HttpResponse::err(StatusCode::NOT_FOUND, "expired"));
+            }
+            if rec.finalized {
+                return Some(HttpResponse::err(StatusCode::CONFLICT, "already finalized"));
+            }
+            if !check_upload_token(rec, bearer) {
+                return Some(HttpResponse::err(
+                    StatusCode::FORBIDDEN,
+                    "invalid upload token",
+                ));
+            }
+            if content_length > MAX_ENCRYPTED_MANIFEST_BYTES {
+                return Some(HttpResponse::err(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    "payload too large",
+                ));
+            }
+            let len = u64::try_from(content_length).unwrap_or(u64::MAX);
+            if len != rec.manifest_bytes || content_length < MIN_ENCRYPTED_BLOB_BYTES {
+                return Some(HttpResponse::err(
+                    StatusCode::BAD_REQUEST,
+                    "manifest length mismatch",
+                ));
+            }
+            None
+        }
+        StoreRoute::Chunk {
+            container_id,
+            entry,
+            index,
+        } => {
+            let Ok(mut st) = shared.state.lock() else {
+                return Some(HttpResponse::err(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "internal lock",
+                ));
+            };
+            let Some(rec) = st.containers.get(&container_id) else {
+                return Some(HttpResponse::err(StatusCode::NOT_FOUND, "not found"));
+            };
+            if now_unix >= rec.expires_at {
+                st.remove_container(container_id);
+                return Some(HttpResponse::err(StatusCode::NOT_FOUND, "expired"));
+            }
+            if rec.finalized {
+                return Some(HttpResponse::err(StatusCode::CONFLICT, "already finalized"));
+            }
+            if !check_upload_token(rec, bearer) {
+                return Some(HttpResponse::err(
+                    StatusCode::FORBIDDEN,
+                    "invalid upload token",
+                ));
+            }
+            if content_length > MAX_ENCRYPTED_CHUNK_BYTES {
+                return Some(HttpResponse::err(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    "payload too large",
+                ));
+            }
+            if content_length < MIN_ENCRYPTED_BLOB_BYTES {
+                return Some(HttpResponse::err(
+                    StatusCode::BAD_REQUEST,
+                    "invalid chunk size",
+                ));
+            }
+            let prev_len = rec
+                .chunks
+                .get(&(entry, index))
+                .map_or(0u64, |b| u64::try_from(b.len()).unwrap_or(0));
+            let new_len = u64::try_from(content_length).unwrap_or(u64::MAX);
+            let next_total = rec
+                .uploaded_chunk_bytes
+                .saturating_sub(prev_len)
+                .saturating_add(new_len);
+            if next_total > rec.declared_bytes {
+                return Some(HttpResponse::err(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    "container too large",
+                ));
+            }
+            None
+        }
+        _ => None,
     }
 }
 
@@ -542,33 +674,16 @@ async fn handle_connection(mut stream: TcpStream, peer_ip: IpAddr, shared: Arc<S
 
     let route = parse_route(&parsed.path);
 
-    // 4. Health banner does not consume rate-limit tokens.
+    // 4. Health banner (GET / and GET /v0 with empty query) does not consume rate-limit tokens.
     if parsed.method == "GET" && matches!(route, Some(StoreRoute::Health)) {
         let resp = HttpResponse::text(StatusCode::OK, BANNER);
         let _ = tokio::time::timeout(io_timeout, write_response(&mut stream, &resp)).await;
         return;
     }
 
-    // 5. Enforce per-endpoint body size limit BEFORE buffering payload.
-    let content_length = parsed.content_length.unwrap_or(0);
-    let max_body = max_body_for(&parsed.method, route);
-    if content_length > max_body {
-        let status = if max_body == 0 && route.is_none() {
-            StatusCode::NOT_FOUND
-        } else {
-            StatusCode::PAYLOAD_TOO_LARGE
-        };
-        let reason = if status == StatusCode::NOT_FOUND {
-            "not found"
-        } else {
-            "payload too large"
-        };
-        let resp = HttpResponse::err(status, reason);
-        let _ = tokio::time::timeout(io_timeout, write_response(&mut stream, &resp)).await;
-        return;
-    }
-
-    // 6. Rate-limit check (after Origin 403 gate, before PoW/storage work).
+    // 5. Rate-limit check BEFORE route/method/body checks so disallowed bodies
+    //    or unauthenticated floods cannot bypass rate limiting (Origin 403 and
+    //    GET health banner remain exempt above).
     let admitted = {
         let now = Instant::now();
         shared
@@ -583,8 +698,53 @@ async fn handle_connection(mut stream: TcpStream, peer_ip: IpAddr, shared: Arc<S
         return;
     }
 
-    // 7. Read exact Content-Length bytes.
-    let mut body = Vec::with_capacity(content_length);
+    // 6. Validate route (404 on unknown or query-bearing path) and allowed method (405).
+    let Some(route) = route else {
+        let resp = HttpResponse::err(StatusCode::NOT_FOUND, "not found");
+        let _ = tokio::time::timeout(io_timeout, write_response(&mut stream, &resp)).await;
+        return;
+    };
+    if !is_method_allowed(&parsed.method, route) {
+        let resp = HttpResponse::err(StatusCode::METHOD_NOT_ALLOWED, "method not allowed");
+        let _ = tokio::time::timeout(io_timeout, write_response(&mut stream, &resp)).await;
+        return;
+    }
+
+    let content_length = parsed.content_length.unwrap_or(0);
+
+    // 7. Reject non-empty POST /finalize BEFORE reading body bytes.
+    if parsed.method == "POST" && matches!(route, StoreRoute::Finalize(_)) && content_length > 0 {
+        let resp = HttpResponse::err(StatusCode::BAD_REQUEST, "finalize body must be empty");
+        let _ = tokio::time::timeout(io_timeout, write_response(&mut stream, &resp)).await;
+        return;
+    }
+
+    // 8. Pre-validate PUT /manifest and PUT /chunks (existence, expiry, !finalized,
+    //    constant-time upload token, and Content-Length bounds) BEFORE allocating
+    //    or reading body bytes.
+    if parsed.method == "PUT"
+        && let Some(resp) = precheck_put(
+            &shared,
+            route,
+            parsed.auth_bearer.as_deref(),
+            content_length,
+        )
+    {
+        let _ = tokio::time::timeout(io_timeout, write_response(&mut stream, &resp)).await;
+        return;
+    }
+
+    // 9. Enforce per-endpoint body size limit for remaining endpoints BEFORE buffering payload.
+    let max_body = max_body_for(&parsed.method, route);
+    if content_length > max_body {
+        let resp = HttpResponse::err(StatusCode::PAYLOAD_TOO_LARGE, "payload too large");
+        let _ = tokio::time::timeout(io_timeout, write_response(&mut stream, &resp)).await;
+        return;
+    }
+
+    // 10. Read exact Content-Length bytes with capped initial allocation so a
+    //     declared header cannot pre-allocate multi-MiB buffers before bytes arrive.
+    let mut body = Vec::with_capacity(content_length.min(INITIAL_BODY_CAP));
     if let Some(already) = buf.get(header_len..) {
         let take = already.len().min(content_length);
         if let Some(prefix) = already.get(..take) {
@@ -606,7 +766,7 @@ async fn handle_connection(mut stream: TcpStream, peer_ip: IpAddr, shared: Arc<S
         }
     }
 
-    // 8. Dispatch route.
+    // 11. Dispatch route.
     let resp = dispatch(
         &shared,
         &parsed.method,
@@ -620,14 +780,11 @@ async fn handle_connection(mut stream: TcpStream, peer_ip: IpAddr, shared: Arc<S
 fn dispatch(
     shared: &Shared,
     method: &str,
-    route: Option<StoreRoute>,
+    route: StoreRoute,
     bearer: Option<&str>,
     body: Bytes,
 ) -> HttpResponse {
     let now_unix = shared.now_unix();
-    let Some(route) = route else {
-        return HttpResponse::err(StatusCode::NOT_FOUND, "not found");
-    };
 
     match (method, route) {
         ("GET", StoreRoute::Health) => HttpResponse::text(StatusCode::OK, BANNER),
@@ -644,7 +801,7 @@ fn dispatch(
                 index,
             },
         ) => handle_put_chunk(shared, now_unix, container_id, entry, index, bearer, body),
-        ("POST", StoreRoute::Finalize(id)) => handle_finalize(shared, now_unix, id, bearer, &body),
+        ("POST", StoreRoute::Finalize(id)) => handle_finalize(shared, now_unix, id, bearer),
         ("GET", StoreRoute::Manifest(id)) => handle_get_manifest(shared, now_unix, id),
         (
             "GET",
@@ -681,6 +838,12 @@ fn handle_challenge(shared: &Shared, now_unix: u64) -> HttpResponse {
 fn handle_alloc(shared: &Shared, now_unix: u64, body: &[u8]) -> HttpResponse {
     let req = match StoreAllocRequest::decode(body) {
         Ok(r) => r,
+        Err(WireError::Limit("container size")) => {
+            return HttpResponse::err(StatusCode::PAYLOAD_TOO_LARGE, "container too large");
+        }
+        Err(WireError::Limit("manifest size")) => {
+            return HttpResponse::err(StatusCode::PAYLOAD_TOO_LARGE, "manifest too large");
+        }
         Err(_) => return HttpResponse::err(StatusCode::BAD_REQUEST, "invalid alloc request"),
     };
     let min_ttl = shared.config.min_ttl.as_secs().max(MIN_TTL_SECS);
@@ -815,9 +978,6 @@ fn handle_put_chunk(
     bearer: Option<&str>,
     body: Bytes,
 ) -> HttpResponse {
-    if body.len() < MIN_ENCRYPTED_BLOB_BYTES || body.len() > MAX_ENCRYPTED_CHUNK_BYTES {
-        return HttpResponse::err(StatusCode::BAD_REQUEST, "invalid chunk size");
-    }
     let Ok(mut st) = shared.state.lock() else {
         return HttpResponse::err(StatusCode::INTERNAL_SERVER_ERROR, "internal lock");
     };
@@ -833,6 +993,9 @@ fn handle_put_chunk(
     }
     if !check_upload_token(rec, bearer) {
         return HttpResponse::err(StatusCode::FORBIDDEN, "invalid upload token");
+    }
+    if body.len() < MIN_ENCRYPTED_BLOB_BYTES || body.len() > MAX_ENCRYPTED_CHUNK_BYTES {
+        return HttpResponse::err(StatusCode::BAD_REQUEST, "invalid chunk size");
     }
     let prev_len = rec
         .chunks
@@ -856,11 +1019,7 @@ fn handle_finalize(
     now_unix: u64,
     id: ContainerId,
     bearer: Option<&str>,
-    body: &[u8],
 ) -> HttpResponse {
-    if !body.is_empty() {
-        return HttpResponse::err(StatusCode::BAD_REQUEST, "finalize body must be empty");
-    }
     let Ok(mut st) = shared.state.lock() else {
         return HttpResponse::err(StatusCode::INTERNAL_SERVER_ERROR, "internal lock");
     };
@@ -1608,7 +1767,7 @@ mod tests {
             503
         );
 
-        // Invalid manifest length (400), short chunk (400), non-empty finalize body (413/400).
+        // Invalid manifest length (400), short chunk (400), non-empty finalize body (400).
         assert_eq!(
             send_req(
                 addr,
@@ -1633,17 +1792,18 @@ mod tests {
             .0,
             400
         );
+        let (st, fin_err) = send_req(
+            addr,
+            "POST",
+            &finalize_path(a1.container_id),
+            &[("Authorization", &up1)],
+            b"x",
+        )
+        .await;
+        assert_eq!(st, 400);
         assert_eq!(
-            send_req(
-                addr,
-                "POST",
-                &finalize_path(a1.container_id),
-                &[("Authorization", &up1)],
-                b"x"
-            )
-            .await
-            .0,
-            413
+            StoreErrorBody::decode(&fin_err).unwrap().reason,
+            "finalize body must be empty"
         );
 
         // Finalize cleanly, then test missing chunk 404, invalid report 400, unknown ID 404,
@@ -1715,6 +1875,155 @@ mod tests {
             .0,
             404
         );
+
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn rejects_signed_content_length_and_preauth_huge_put_and_matches_worker_parity() {
+        let cfg = Config {
+            pow_difficulty: 4,
+            rate_burst: 50,
+            io_timeout: Duration::from_secs(5),
+            ..test_config()
+        };
+        let (addr, _server, task) = spawn(SocketAddr::from(([127, 0, 0, 1], 0)), cfg)
+            .await
+            .unwrap();
+
+        // 1. RFC 9110 §8.6: signed Content-Length (+0, +1) rejected as 400 malformed http request.
+        for raw in [
+            b"GET /v0/store/challenge HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: +0\r\n\r\n"
+                .as_slice(),
+            b"POST /v0/store/alloc HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: +1\r\n\r\n\xff"
+                .as_slice(),
+        ] {
+            let (st, _, body) = raw_http(addr, raw).await;
+            assert_eq!(st, 400);
+            assert_eq!(
+                StoreErrorBody::decode(&body).unwrap().reason,
+                "malformed http request"
+            );
+        }
+
+        // 2. Dual-server HTTP contract parity: query strings (404), disallowed methods with body (405).
+        assert_eq!(send_req(addr, "GET", "/?foo=bar", &[], b"").await.0, 404);
+        assert_eq!(send_req(addr, "GET", "/v0?foo=bar", &[], b"").await.0, 404);
+        assert_eq!(send_req(addr, "POST", "/", &[], b"x").await.0, 405);
+        assert_eq!(
+            send_req(addr, "DELETE", CHALLENGE_PATH, &[], b"x").await.0,
+            405
+        );
+
+        // 3. Oversized declared_bytes (> 1 GiB) and manifest_bytes (> MAX_ENCRYPTED_MANIFEST_BYTES) -> 413.
+        let (_, chal_b) = send_req(addr, "GET", CHALLENGE_PATH, &[], b"").await;
+        let sol = solve_test_pow(&PowChallenge::decode(&chal_b).unwrap());
+        let del_hash = *blake3::hash(&delete_token_input(&[0x55; 32])).as_bytes();
+
+        let over_1gib = StoreAllocRequest {
+            pow: sol.clone(),
+            ttl_secs: MIN_TTL_SECS,
+            delete_token_hash: del_hash,
+            declared_bytes: MAX_CONTAINER_BYTES + 1,
+            manifest_bytes: 32,
+        };
+        let (st, err_b) = send_req(addr, "POST", ALLOC_PATH, &[], &over_1gib.encode()).await;
+        assert_eq!(st, 413);
+        assert_eq!(
+            StoreErrorBody::decode(&err_b).unwrap().reason,
+            "container too large"
+        );
+
+        let over_man = StoreAllocRequest {
+            pow: sol.clone(),
+            ttl_secs: MIN_TTL_SECS,
+            delete_token_hash: del_hash,
+            declared_bytes: 32,
+            manifest_bytes: (MAX_ENCRYPTED_MANIFEST_BYTES as u64) + 1,
+        };
+        let (st, err_b) = send_req(addr, "POST", ALLOC_PATH, &[], &over_man.encode()).await;
+        assert_eq!(st, 413);
+        assert_eq!(
+            StoreErrorBody::decode(&err_b).unwrap().reason,
+            "manifest too large"
+        );
+
+        // 4. Unauthenticated PUT /manifest with huge Content-Length and ZERO body bytes sent
+        //    must return 404 (nonexistent) or 403 (existing, bad auth) immediately without reading
+        //    body bytes or waiting for io_timeout!
+        let missing_id = ContainerId::from_bytes([0xAB; 16]);
+        let huge_missing_hdr = format!(
+            "PUT {} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {MAX_ENCRYPTED_MANIFEST_BYTES}\r\n\r\n",
+            manifest_path(missing_id)
+        );
+        let (st, _, _) = tokio::time::timeout(
+            Duration::from_secs(1),
+            raw_http(addr, huge_missing_hdr.as_bytes()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(st, 404);
+
+        // Allocate a real container and send unauthenticated huge PUT /manifest with 0 body bytes.
+        let ok_req = StoreAllocRequest {
+            pow: sol,
+            ttl_secs: MIN_TTL_SECS,
+            delete_token_hash: del_hash,
+            declared_bytes: 64,
+            manifest_bytes: 32,
+        };
+        let (st, resp_b) = send_req(addr, "POST", ALLOC_PATH, &[], &ok_req.encode()).await;
+        assert_eq!(st, 201);
+        let alloc = StoreAllocResponse::decode(&resp_b).unwrap();
+        let huge_unauth_hdr = format!(
+            "PUT {} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {MAX_ENCRYPTED_MANIFEST_BYTES}\r\n\r\n",
+            manifest_path(alloc.container_id)
+        );
+        let (st, _, _) = tokio::time::timeout(
+            Duration::from_secs(1),
+            raw_http(addr, huge_unauth_hdr.as_bytes()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(st, 403);
+
+        // Authenticated PUT /chunks with huge Content-Length and 0 body bytes also rejects 413 immediately.
+        let up_auth = format!("Bearer {}", encode_token_b64url(&alloc.upload_token));
+        let huge_chunk_hdr = format!(
+            "PUT {} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: {up_auth}\r\nContent-Length: {MAX_ENCRYPTED_CHUNK_BYTES}\r\n\r\n",
+            chunk_path(alloc.container_id, 0, 0)
+        );
+        let (st, _, _) = tokio::time::timeout(
+            Duration::from_secs(1),
+            raw_http(addr, huge_chunk_hdr.as_bytes()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(st, 413);
+
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn rate_limiter_applies_before_body_limits_and_disallowed_methods() {
+        let cfg = Config {
+            rate_burst: 2,
+            rate_interval: Duration::from_secs(60),
+            ..test_config()
+        };
+        let (addr, _server, task) = spawn(SocketAddr::from(([127, 0, 0, 1], 0)), cfg)
+            .await
+            .unwrap();
+
+        // Two disallowed requests consume the full burst of 2 (cannot bypass rate limit).
+        assert_eq!(send_req(addr, "POST", "/", &[], b"x").await.0, 405);
+        assert_eq!(
+            send_req(addr, "DELETE", CHALLENGE_PATH, &[], b"x").await.0,
+            405
+        );
+        // Third request is rate-limited (429), while GET / health banner stays exempt (200).
+        assert_eq!(send_req(addr, "POST", "/", &[], b"x").await.0, 429);
+        assert_eq!(send_req(addr, "GET", "/", &[], b"").await.0, 200);
 
         task.abort();
     }

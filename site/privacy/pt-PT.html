@@ -1,4 +1,4 @@
-<!-- Translated from en.html 55f8f3ed4a11. -->
+<!-- Translated from en.html 260132011fb8. -->
 <p class="eyebrow">Política de privacidade · versão 9 · 2 de dezembro de 2026</p>
 <h1>Não recolhemos quase nada sobre si.</h1>
 <p class="lead">O TotalDrop não tem contas, análises nem código de rastreio, publicidade nem relatórios de falhas. Esta página explica exatamente o que os nossos servidores, e a Cloudflare, que os opera, conseguem ver enquanto transfere ficheiros e com que rapidez isso desaparece.</p>
@@ -20,7 +20,7 @@
   <li>quando se liga e o tamanho das mensagens curtas que os dois dispositivos trocam. Depois das duas primeiras, estas mensagens são cifradas de forma que só o outro dispositivo as consiga ler.</li>
 </ul>
 <p>O servidor não regista nada disto. Uma caixa de correio e tudo o que contém são apagados assim que ambos os dispositivos saem e, no máximo, ao fim de uma hora. Depois de cada transferência, o número do código descansa 10 minutos antes de voltar a ser atribuído; depois de uma tentativa de código falhada, 24 horas. Para limitar abusos, o servidor também conta quantas ligações cada endereço IP abre (no IPv6, os primeiros 64 bits do endereço). Guarda essas contagens apenas em memória, sob um código derivado do endereço com uma chave aleatória, e não sob o próprio endereço, esquece cada uma no máximo cerca de dois minutos após a última ligação e nunca as escreve em disco nem num registo.</p>
-<p>A Cloudflare, enquanto nossa fornecedora de infraestrutura, trata endereços IP para prestar e proteger o serviço, ao abrigo da sua própria <a href="https://www.cloudflare.com/privacypolicy/">política de privacidade</a>. O mesmo se aplica ao relay. Desativámos os registos de pedidos e os registos do Workers em ambos os servidores. O que a Cloudflare ainda guarda está descrito abaixo, em "O que a Cloudflare guarda".</p>
+<p>A Cloudflare, enquanto nossa fornecedora de infraestrutura, trata endereços IP para prestar e proteger o serviço, ao abrigo da sua própria <a href="https://www.cloudflare.com/privacypolicy/">política de privacidade</a>. O mesmo se aplica ao relay e ao servidor de armazenamento. Desativámos os registos de pedidos e os registos do Workers nos três servidores. O que a Cloudflare ainda guarda está descrito abaixo, em "O que a Cloudflare guarda".</p>
 
 <h2>Encontrar um caminho direto</h2>
 <p>Para se ligar através da Internet, cada dispositivo pergunta primeiro a um servidor STUN com que endereço IP público e porta aparece. Por predefinição, é o serviço STUN gratuito da Cloudflare, <code>stun.cloudflare.com</code>. Vê o seu endereço IP, como qualquer servidor da Internet, e mais nada. No modo de privacidade (abaixo), o dispositivo não lhe pergunta.</p>
@@ -45,7 +45,7 @@
 </ul>
 <p>O servidor de armazenamento não guarda registos de pedidos e aplica limites em memória por IP (os primeiros 64 bits em IPv6) e desafios proof-of-work de utilização única. Contentores expirados ou eliminados devolvem de imediato não encontrado e são apagados definitivamente dos metadados e do armazenamento R2.</p>
 <h2>O que a Cloudflare guarda</h2>
-<p>A Cloudflare opera este site e ambos os servidores. Mesmo com os registos desativados, guarda uma amostra dos pedidos feitos a <code>totaldrop.app</code> e aos seus subdomínios, incluindo este site, o servidor de encontro e o relay, e mostra-nos essa amostra no seu painel. Para cada pedido da amostra, regista:</p>
+<p>A Cloudflare opera este site e os três servidores. Mesmo com os registos desativados, guarda uma amostra dos pedidos feitos a <code>totaldrop.app</code> e aos seus subdomínios, incluindo este site, o servidor de encontro, o relay e o servidor de armazenamento, e mostra-nos essa amostra no seu painel. Para cada pedido da amostra, regista:</p>
 <ul>
   <li>o endereço IP, e o país e a rede de onde provém;</li>
   <li>a hora, o URL pedido e a quantidade de dados enviados de volta. No servidor de encontro, esse URL inclui o número do código, e no relay as duas chaves da transferência, pelo que a amostra pode mostrar que dois endereços IP participaram na mesma transferência;</li>

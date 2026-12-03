@@ -11,6 +11,7 @@ import { RateLimiter, clientOf, rateConfig } from "./limit.ts";
 import { MAX_POW_DIFFICULTY } from "./pow.ts";
 import {
   BANNER,
+  MAX_REPORTS_PER_CONTAINER,
   ORIGIN_REJECTED,
   STORE_DEFAULTS,
   type BlobStore,
@@ -33,6 +34,9 @@ export interface Env {
 }
 
 const ALARM_RATE_INTERVAL_MS = 60_000;
+const utf8 = new TextEncoder();
+const ORIGIN_REJECTED_LENGTH = String(utf8.encode(ORIGIN_REJECTED).byteLength);
+const BANNER_LENGTH = String(utf8.encode(BANNER).byteLength);
 
 function parseUintEnv(raw: unknown, fallback: number, min: number, max: number): number {
   if (typeof raw !== "string" || !/^(0|[1-9][0-9]{0,8})$/.test(raw)) return fallback;
@@ -54,7 +58,7 @@ function storeConfig(env: Env): StoreConfig {
       env.AUTO_TAKEDOWN_REPORTS,
       STORE_DEFAULTS.autoTakedownReports,
       0,
-      100,
+      MAX_REPORTS_PER_CONTAINER,
     ),
   };
 }
@@ -184,10 +188,12 @@ class SqliteStoreIndex implements StoreIndexBackend {
   }
 
   setManifestUploaded(id: string): void {
+    if (!this.getContainer(id)) return;
     this.sql.exec("UPDATE containers SET has_manifest = 1 WHERE id = ?", id);
   }
 
   upsertChunk(id: string, entry: number, index: number, size: number, nextTotal: number): void {
+    if (!this.getContainer(id)) return;
     this.sql.exec(
       "INSERT OR REPLACE INTO chunks (container_id, entry_idx, chunk_idx, size) VALUES (?, ?, ?, ?)",
       id,
@@ -242,11 +248,12 @@ class SqliteStoreIndex implements StoreIndexBackend {
   }
 
   recordReport(id: string, category: string): number {
+    if (!this.getContainer(id)) return 0;
     const countRows = this.sql
       .exec<{ c: number }>("SELECT COUNT(*) AS c FROM reports WHERE container_id = ?", id)
       .toArray();
     const existing = countRows[0]?.c ?? 0;
-    if (existing < 64) {
+    if (existing < MAX_REPORTS_PER_CONTAINER) {
       this.sql.exec("INSERT INTO reports (container_id, category) VALUES (?, ?)", id, category);
       return existing + 1;
     }
@@ -267,15 +274,23 @@ class SqliteStoreIndex implements StoreIndexBackend {
     return rows[0]?.s ?? 0;
   }
 
-  sweepExpired(nowSec: number): string[] {
+  listExpiredContainers(nowSec: number): string[] {
     const expired = this.sql
       .exec<{ id: string }>("SELECT id FROM containers WHERE expires_at <= ?", nowSec)
       .toArray();
-    const keys: string[] = [];
-    for (const row of expired) {
-      keys.push(...this.deleteContainer(row.id));
-    }
+    return expired.map((row) => row.id);
+  }
+
+  sweepUsedNonces(nowSec: number): void {
     this.sql.exec("DELETE FROM used_nonces WHERE expires_at <= ?", nowSec);
+  }
+
+  sweepExpired(nowSec: number): string[] {
+    const keys: string[] = [];
+    for (const id of this.listExpiredContainers(nowSec)) {
+      keys.push(...this.deleteContainer(id));
+    }
+    this.sweepUsedNonces(nowSec);
     return keys;
   }
 
@@ -296,7 +311,7 @@ class R2BlobStore implements BlobStore {
   }
 
   async put(key: string, data: Uint8Array): Promise<void> {
-    await this.bucket.put(key, data);
+    await this.bucket.put(key, data.slice());
   }
 
   async get(key: string): Promise<Uint8Array | null> {
@@ -318,6 +333,7 @@ export class StoreIndex extends DurableObject<Env> {
   private readonly blobs: R2BlobStore;
   private readonly limiter: RateLimiter;
   private readonly config: StoreConfig;
+  private readonly containerLocks = new Map<string, Promise<void>>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -353,6 +369,7 @@ export class StoreIndex extends DurableObject<Env> {
       blobs: this.blobs,
       limiter: this.limiter,
       nowMs: () => Date.now(),
+      containerLocks: this.containerLocks,
       onStateMutated: () => this.ensureAlarm(),
     });
   }
@@ -364,6 +381,7 @@ export class StoreIndex extends DurableObject<Env> {
       blobs: this.blobs,
       limiter: this.limiter,
       nowMs: () => Date.now(),
+      containerLocks: this.containerLocks,
     });
     await this.ensureAlarm();
   }
@@ -375,14 +393,24 @@ export default {
     if (request.headers.has("origin")) {
       return new Response(ORIGIN_REJECTED, {
         status: 403,
-        headers: { "content-type": "text/plain; charset=utf-8" },
+        headers: {
+          "content-type": "text/plain; charset=utf-8",
+          "content-length": ORIGIN_REJECTED_LENGTH,
+        },
       });
     }
     const url = new URL(request.url);
-    if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/v0")) {
+    if (
+      request.method === "GET" &&
+      url.search.length === 0 &&
+      (url.pathname === "/" || url.pathname === "/v0")
+    ) {
       return new Response(BANNER, {
         status: 200,
-        headers: { "content-type": "text/plain; charset=utf-8" },
+        headers: {
+          "content-type": "text/plain; charset=utf-8",
+          "content-length": BANNER_LENGTH,
+        },
       });
     }
 

@@ -1,4 +1,4 @@
-<!-- Translated from en.html 55f8f3ed4a11. -->
+<!-- Translated from en.html 260132011fb8. -->
 <p class="eyebrow">Datenschutzerklärung · Version 9 · 2. Dezember 2026</p>
 <h1>Wir erheben fast nichts über Sie.</h1>
 <p class="lead">TotalDrop hat keine Konten, keine Analyse und keinen Tracking-Code, keine Werbung und keine Absturzberichte. Diese Seite erklärt genau, was unsere Server und Cloudflare, das sie betreibt, sehen können, während Sie Dateien übertragen, und wie schnell es wieder gelöscht ist.</p>
@@ -20,7 +20,7 @@
   <li>wann Sie sich verbinden und wie groß die kurzen Nachrichten sind, die die beiden Geräte austauschen. Nach den ersten beiden sind diese Nachrichten so verschlüsselt, dass nur das andere Gerät sie lesen kann.</li>
 </ul>
 <p>Der Server protokolliert nichts davon. Ein Postfach und alles darin wird gelöscht, sobald beide Geräte es verlassen, spätestens nach einer Stunde. Nach jeder Übertragung ruht die Zahl des Codes 10 Minuten, bevor sie wieder vergeben wird; nach einem fehlgeschlagenen Codeversuch 24 Stunden. Um Missbrauch zu begrenzen, zählt der Server außerdem, wie viele Verbindungen jede IP-Adresse öffnet (bei IPv6 die ersten 64 Bit der Adresse). Er hält diese Zählungen nur im Arbeitsspeicher, unter einem mit einem zufälligen Schlüssel aus der Adresse abgeleiteten Code statt unter der Adresse selbst, vergisst jede spätestens etwa zwei Minuten nach ihrer letzten Verbindung und schreibt sie nie auf die Festplatte oder in ein Protokoll.</p>
-<p>Cloudflare verarbeitet als unser Infrastrukturanbieter IP-Adressen, um den Dienst bereitzustellen und zu schützen, und zwar nach seiner eigenen <a href="https://www.cloudflare.com/privacypolicy/">Datenschutzerklärung</a>. Dasselbe gilt für den Relay-Server. Für beide Server haben wir Anfrageprotokolle und das Workers-Logging abgeschaltet. Was Cloudflare trotzdem speichert, steht weiter unten unter „Was Cloudflare speichert“.</p>
+<p>Cloudflare verarbeitet als unser Infrastrukturanbieter IP-Adressen, um den Dienst bereitzustellen und zu schützen, und zwar nach seiner eigenen <a href="https://www.cloudflare.com/privacypolicy/">Datenschutzerklärung</a>. Dasselbe gilt für den Relay-Server und den Speicherserver. Für alle drei Server haben wir Anfrageprotokolle und das Workers-Logging abgeschaltet. Was Cloudflare trotzdem speichert, steht weiter unten unter „Was Cloudflare speichert“.</p>
 
 <h2>Einen direkten Weg finden</h2>
 <p>Um sich über das Internet zu verbinden, fragt jedes Gerät zuerst einen STUN-Server, mit welcher öffentlichen IP-Adresse und welchem Port es erscheint. Standardmäßig ist das der kostenlose STUN-Dienst von Cloudflare unter <code>stun.cloudflare.com</code>. Er sieht Ihre IP-Adresse, wie jeder Server im Internet, und sonst nichts. Im Privatsphäre-Modus (siehe unten) fragt das Gerät ihn nicht.</p>
@@ -45,7 +45,7 @@
 </ul>
 <p>Der Speicherserver führt keine Anfragelogs und setzt arbeitsspeicherbasierte Ratenbegrenzungen pro IP (erste 64 Bit bei IPv6) sowie einmalige Proof-of-Work-Aufgaben durch. Abgelaufene oder gelöschte Container liefern sofort nicht gefunden zurück und werden endgültig aus Metadaten und R2-Speicher gelöscht.</p>
 <h2>Was Cloudflare speichert</h2>
-<p>Cloudflare betreibt diese Website und beide Server. Auch bei abgeschalteten Protokollen speichert es eine Stichprobe der Anfragen an <code>totaldrop.app</code> und seine Subdomains, darunter diese Website, den Vermittlungsserver und den Relay-Server, und zeigt uns diese Stichprobe in seinem Dashboard. Zu jeder Anfrage in der Stichprobe erfasst es:</p>
+<p>Cloudflare betreibt diese Website und alle drei Server. Auch bei abgeschalteten Protokollen speichert es eine Stichprobe der Anfragen an <code>totaldrop.app</code> und seine Subdomains, darunter diese Website, den Vermittlungsserver, den Relay-Server und den Speicherserver, und zeigt uns diese Stichprobe in seinem Dashboard. Zu jeder Anfrage in der Stichprobe erfasst es:</p>
 <ul>
   <li>die IP-Adresse sowie das Land und das Netz, aus dem sie kommt;</li>
   <li>die Uhrzeit, die angefragte URL und wie viele Daten zurückgesendet wurden. Beim Vermittlungsserver enthält diese URL die Zahl des Codes, beim Relay-Server die beiden Schlüssel der Übertragung; die Stichprobe kann also zeigen, dass zwei IP-Adressen an derselben Übertragung beteiligt waren;</li>

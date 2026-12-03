@@ -71,6 +71,33 @@ async fn store_under_test() -> (
     (url, Some((server, task)))
 }
 
+fn decode_chunked_body(mut raw: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    loop {
+        let crlf = raw
+            .windows(2)
+            .position(|w| w == b"\r\n")
+            .expect("chunk size line terminated by CRLF");
+        let size_line = std::str::from_utf8(&raw[..crlf]).expect("ASCII chunk size line");
+        let size_hex = size_line.split(';').next().unwrap().trim();
+        let chunk_len = usize::from_str_radix(size_hex, 16).expect("valid hex chunk size");
+        raw = &raw[crlf + 2..];
+        if chunk_len == 0 {
+            break;
+        }
+        assert!(
+            raw.len() >= chunk_len + 2,
+            "truncated chunked body: need {} bytes, have {}",
+            chunk_len + 2,
+            raw.len()
+        );
+        out.extend_from_slice(&raw[..chunk_len]);
+        assert_eq!(&raw[chunk_len..chunk_len + 2], b"\r\n");
+        raw = &raw[chunk_len + 2..];
+    }
+    out
+}
+
 async fn raw_http_request(
     url_base: &str,
     method: &str,
@@ -80,10 +107,11 @@ async fn raw_http_request(
 ) -> (u16, Vec<u8>) {
     let host_port = url_base.strip_prefix("http://").expect("loopback http URL");
     let mut stream = TcpStream::connect(host_port).await.unwrap();
-    let mut req = format!(
-        "{method} {path} HTTP/1.1\r\nHost: {host_port}\r\nContent-Length: {}\r\nConnection: close\r\n",
-        body.len()
-    );
+    let mut req = format!("{method} {path} HTTP/1.1\r\nHost: {host_port}\r\n");
+    if !body.is_empty() || !matches!(method, "GET" | "DELETE") {
+        req.push_str(&format!("Content-Length: {}\r\n", body.len()));
+    }
+    req.push_str("Connection: close\r\n");
     for (k, v) in headers {
         req.push_str(&format!("{k}: {v}\r\n"));
     }
@@ -105,7 +133,29 @@ async fn raw_http_request(
         .unwrap()
         .parse()
         .unwrap();
-    (status, out[pos + 4..].to_vec())
+    let is_chunked = head.lines().skip(1).any(|line| {
+        line.split_once(':').is_some_and(|(k, v)| {
+            k.trim().eq_ignore_ascii_case("transfer-encoding")
+                && v.split(',')
+                    .any(|part| part.trim().eq_ignore_ascii_case("chunked"))
+        })
+    });
+    let raw_body = &out[pos + 4..];
+    let resp_body = if is_chunked {
+        decode_chunked_body(raw_body)
+    } else {
+        raw_body.to_vec()
+    };
+    (status, resp_body)
+}
+
+#[test]
+fn decode_chunked_body_decodes_multi_chunk_extensions_and_empty() {
+    assert_eq!(decode_chunked_body(b"0\r\n\r\n"), b"");
+    assert_eq!(
+        decode_chunked_body(b"5;ext=1\r\nhello\r\n1\r\n \r\nA\r\nworld12345\r\n0\r\n\r\n"),
+        b"hello world12345"
+    );
 }
 
 #[tokio::test]

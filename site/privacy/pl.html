@@ -1,4 +1,4 @@
-<!-- Translated from en.html 55f8f3ed4a11. -->
+<!-- Translated from en.html 260132011fb8. -->
 <p class="eyebrow">Polityka prywatności · wersja 9 · 2 grudnia 2026</p>
 <h1>Nie zbieramy o Tobie prawie niczego.</h1>
 <p class="lead">TotalDrop nie ma kont, analityki ani kodu śledzącego, reklam ani raportowania awarii. Ta strona dokładnie wyjaśnia, co widzą nasze serwery i obsługujący je Cloudflare, gdy przesyłasz pliki, i jak szybko to znika.</p>
@@ -20,7 +20,7 @@
   <li>kiedy się łączysz i rozmiar krótkich wiadomości, którymi wymieniają się oba urządzenia. Po pierwszych dwóch wiadomości te są zaszyfrowane tak, że może je odczytać tylko drugie urządzenie.</li>
 </ul>
 <p>Serwer nie zapisuje niczego z tego w dzienniku. Skrzynka i wszystko, co w niej jest, zostaje usunięte, gdy tylko oba urządzenia ją opuszczą, a najpóźniej po godzinie. Po każdym przesłaniu liczba kodu odpoczywa 10 minut, zanim zostanie przydzielona ponownie; po nieudanej próbie kodu — 24 godziny. Aby ograniczyć nadużycia, serwer liczy też, ile połączeń otwiera każdy adres IP (w IPv6 pierwsze 64 bity adresu). Przechowuje te liczniki wyłącznie w pamięci, pod kodem wyprowadzonym z adresu za pomocą losowego klucza, a nie pod samym adresem, zapomina każdy z nich najpóźniej mniej więcej dwie minuty po ostatnim połączeniu i nigdy nie zapisuje ich na dysku ani w dzienniku.</p>
-<p>Cloudflare, jako nasz dostawca infrastruktury, przetwarza adresy IP, aby świadczyć i chronić usługę, zgodnie z własną <a href="https://www.cloudflare.com/privacypolicy/">polityką prywatności</a>. To samo dotyczy przekaźnika. Wyłączyliśmy dzienniki żądań i logowanie Workers na obu serwerach. To, co Cloudflare mimo to przechowuje, opisano niżej, w części „Co przechowuje Cloudflare”.</p>
+<p>Cloudflare, jako nasz dostawca infrastruktury, przetwarza adresy IP, aby świadczyć i chronić usługę, zgodnie z własną <a href="https://www.cloudflare.com/privacypolicy/">polityką prywatności</a>. To samo dotyczy przekaźnika i serwera magazynu. Wyłączyliśmy dzienniki żądań i logowanie Workers na wszystkich trzech serwerach. To, co Cloudflare mimo to przechowuje, opisano niżej, w części „Co przechowuje Cloudflare”.</p>
 
 <h2>Znajdowanie bezpośredniej drogi</h2>
 <p>Aby połączyć się przez internet, każde urządzenie najpierw pyta serwer STUN, pod jakim publicznym adresem IP i portem jest widoczne. Domyślnie jest to bezpłatna usługa STUN Cloudflare pod adresem <code>stun.cloudflare.com</code>. Widzi ona Twój adres IP, jak każdy serwer w internecie, i nic więcej. W trybie prywatności (poniżej) urządzenie jej nie pyta.</p>
@@ -45,7 +45,7 @@
 </ul>
 <p>Serwer magazynu nie prowadzi logów żądań i stosuje w pamięci limity szybkości na IP (pierwsze 64 bity dla IPv6) oraz jednorazowe zadania proof-of-work. Wygasłe lub usunięte kontenery natychmiast zwracają brak znalezienia i są trwale usuwane z metadanych oraz magazynu R2.</p>
 <h2>Co przechowuje Cloudflare</h2>
-<p>Cloudflare obsługuje tę witrynę i oba serwery. Nawet przy wyłączonym logowaniu przechowuje próbkę żądań do <code>totaldrop.app</code> i jego subdomen, w tym do tej witryny, serwera spotkań i przekaźnika, i pokazuje nam tę próbkę w swoim panelu. Dla każdego żądania w próbce zapisuje:</p>
+<p>Cloudflare obsługuje tę witrynę i wszystkie trzy serwery. Nawet przy wyłączonym logowaniu przechowuje próbkę żądań do <code>totaldrop.app</code> i jego subdomen, w tym do tej witryny, serwera spotkań, przekaźnika i serwera magazynu, i pokazuje nam tę próbkę w swoim panelu. Dla każdego żądania w próbce zapisuje:</p>
 <ul>
   <li>adres IP oraz kraj i sieć, z których pochodzi;</li>
   <li>czas, żądany adres URL i ilość danych odesłanych w odpowiedzi. Na serwerze spotkań ten adres URL zawiera liczbę z kodu, a na przekaźniku dwa klucze przesyłania, więc próbka może pokazać, że dwa adresy IP brały udział w tym samym przesyłaniu;</li>
