@@ -210,8 +210,254 @@ pub async fn handshake_on(
     })
 }
 
+const NOISE_KK: &str = "Noise_KK_25519_ChaChaPoly_BLAKE2b";
+
+/// Pinned cryptographic inputs for a saved-contact `Noise_KK` + `ML-KEM-768`
+/// handshake (`#38`).
+pub struct ContactHandshakeInput<'a> {
+    /// This device's long-term keys (X25519 static secret + ML-KEM-768 key).
+    pub keys: &'a DeviceKeys,
+    /// The peer's pinned contact identity from the encrypted local store.
+    pub peer: &'a totaldrop_proto::contact::ContactIdentity,
+    /// Single-use 32-byte nonce from the `"meet"` envelope, bound into the
+    /// Noise prologue.
+    pub session_nonce: [u8; 32],
+}
+
+fn contact_prologue(session_nonce: &[u8; 32]) -> Vec<u8> {
+    let mut p = b"totaldrop/0/contact".to_vec();
+    p.extend_from_slice(session_nonce);
+    p
+}
+
+fn contact_noise_err(_: snow::Error) -> Error {
+    Error::ContactAuth
+}
+
+async fn write_contact_noise(
+    state: &mut snow::HandshakeState,
+    send: &mut quinn::SendStream,
+) -> Result<()> {
+    let mut buf = vec![0u8; NOISE_MAX];
+    let n = state
+        .write_message(&[], &mut buf)
+        .map_err(contact_noise_err)?;
+    buf.truncate(n);
+    write_frame(send, &buf).await
+}
+
+async fn read_contact_noise(
+    state: &mut snow::HandshakeState,
+    recv: &mut quinn::RecvStream,
+) -> Result<()> {
+    let msg = expect_frame(recv, NOISE_MAX).await?;
+    let mut buf = vec![0u8; NOISE_MAX];
+    let n = state
+        .read_message(&msg, &mut buf)
+        .map_err(contact_noise_err)?;
+    if n != 0 {
+        return Err(Error::Protocol("unexpected handshake payload"));
+    }
+    Ok(())
+}
+
+/// Run the saved-contact `Noise_KK` + `ML-KEM-768` hybrid handshake as
+/// initiator (sender opening the control stream).
+pub async fn handshake_contact_send(
+    conn: &quinn::Connection,
+    input: ContactHandshakeInput<'_>,
+) -> Result<SecureChannel> {
+    handshake_contact(conn, input, true).await
+}
+
+/// Run the saved-contact `Noise_KK` + `ML-KEM-768` hybrid handshake as
+/// responder (receiver accepting the control stream).
+pub async fn handshake_contact_receive(
+    conn: &quinn::Connection,
+    input: ContactHandshakeInput<'_>,
+) -> Result<SecureChannel> {
+    handshake_contact(conn, input, false).await
+}
+
+/// Run the saved-contact `Noise_KK_25519_ChaChaPoly_BLAKE2b` + `ML-KEM-768`
+/// hybrid handshake on a QUIC connection.
+pub async fn handshake_contact(
+    conn: &quinn::Connection,
+    input: ContactHandshakeInput<'_>,
+    initiator: bool,
+) -> Result<SecureChannel> {
+    let (send, recv) = if initiator {
+        conn.open_bi().await?
+    } else {
+        conn.accept_bi().await?
+    };
+    handshake_contact_on(send, recv, input, initiator).await
+}
+
+/// Run the saved-contact `Noise_KK_25519_ChaChaPoly_BLAKE2b` + `ML-KEM-768`
+/// hybrid handshake on a control stream already opened or accepted.
+///
+/// Both peers supply their own static X25519 private key and the peer's pinned
+/// static X25519 + ML-KEM-768 public keys. Because `Noise_KK`'s handshake hash
+/// `h` is public, both sides exchange fresh 32-byte random secrets inside
+/// Noise KK's authenticated transport (`ee, es, se, ss`) alongside the
+/// ML-KEM-768 ciphertext so the resulting session keys (`k_i2r`, `k_r2i`) and
+/// 4-word SAS depend on **both** Noise KK classical forward secrecy and
+/// ML-KEM-768 post-quantum secrecy.
+pub async fn handshake_contact_on(
+    mut send: quinn::SendStream,
+    mut recv: quinn::RecvStream,
+    input: ContactHandshakeInput<'_>,
+    initiator: bool,
+) -> Result<SecureChannel> {
+    if input.peer.ml_kem_ek().len() != totaldrop_crypto::identity::KEM_PUBLIC_SIZE {
+        return Err(Error::ContactAuth);
+    }
+    let params: snow::params::NoiseParams = NOISE_KK
+        .parse()
+        .map_err(|_| Error::Protocol("noise parameters"))?;
+    let prologue = contact_prologue(&input.session_nonce);
+    let builder = snow::Builder::new(params)
+        .local_private_key(input.keys.static_secret())
+        .map_err(contact_noise_err)?
+        .remote_public_key(input.peer.static_x25519())
+        .map_err(contact_noise_err)?
+        .prologue(&prologue)
+        .map_err(contact_noise_err)?;
+    let mut state = if initiator {
+        builder.build_initiator()
+    } else {
+        builder.build_responder()
+    }
+    .map_err(contact_noise_err)?;
+
+    // KK: -> e, es, ss ; <- e, ee, se
+    if initiator {
+        write_contact_noise(&mut state, &mut send).await?;
+        read_contact_noise(&mut state, &mut recv).await?;
+    } else {
+        read_contact_noise(&mut state, &mut recv).await?;
+        write_contact_noise(&mut state, &mut send).await?;
+    }
+
+    if state.get_remote_static() != Some(&input.peer.static_x25519()[..]) {
+        return Err(Error::ContactAuth);
+    }
+    let h = Zeroizing::new(state.get_handshake_hash().to_vec());
+    let mut transport = state.into_transport_mode().map_err(contact_noise_err)?;
+
+    // Hybrid step inside Noise KK's authenticated transport:
+    //   I -> R: transport.write(ml_kem_ct (1088 B) || noise_secret_i (32 B))
+    //   R -> I: transport.write(noise_secret_r (32 B))
+    let (ss, noise_secret_i, noise_secret_r) = if initiator {
+        let (ct, ss_raw) =
+            kem_encapsulate(input.peer.ml_kem_ek()).map_err(|_| Error::ContactAuth)?;
+        let ss = Zeroizing::new(ss_raw);
+        let mut secret_i = Zeroizing::new([0u8; 32]);
+        getrandom::fill(&mut *secret_i).map_err(|_| Error::Random)?;
+
+        let mut payload = Zeroizing::new(Vec::with_capacity(
+            totaldrop_crypto::identity::KEM_CIPHERTEXT_SIZE.saturating_add(32),
+        ));
+        payload.extend_from_slice(&ct);
+        payload.extend_from_slice(&*secret_i);
+
+        let mut buf = vec![0u8; NOISE_MAX];
+        let n = transport
+            .write_message(&payload, &mut buf)
+            .map_err(contact_noise_err)?;
+        drop(payload);
+        buf.truncate(n);
+        write_frame(&mut send, &buf).await?;
+
+        let msg = expect_frame(&mut recv, NOISE_MAX).await?;
+        let mut rbuf = Zeroizing::new(vec![0u8; NOISE_MAX]);
+        let rn = transport
+            .read_message(&msg, &mut rbuf)
+            .map_err(contact_noise_err)?;
+        if rn != 32 {
+            return Err(Error::ContactAuth);
+        }
+        let mut secret_r = Zeroizing::new([0u8; 32]);
+        if let Some(slice) = rbuf.get(..32) {
+            secret_r.copy_from_slice(slice);
+        } else {
+            return Err(Error::ContactAuth);
+        }
+        (ss, secret_i, secret_r)
+    } else {
+        let msg = expect_frame(&mut recv, NOISE_MAX).await?;
+        let mut rbuf = Zeroizing::new(vec![0u8; NOISE_MAX]);
+        let rn = transport
+            .read_message(&msg, &mut rbuf)
+            .map_err(contact_noise_err)?;
+        let expected_len = totaldrop_crypto::identity::KEM_CIPHERTEXT_SIZE.saturating_add(32);
+        if rn != expected_len {
+            return Err(Error::ContactAuth);
+        }
+        let Some(ct) = rbuf.get(..totaldrop_crypto::identity::KEM_CIPHERTEXT_SIZE) else {
+            return Err(Error::ContactAuth);
+        };
+        let Some(si_slice) =
+            rbuf.get(totaldrop_crypto::identity::KEM_CIPHERTEXT_SIZE..expected_len)
+        else {
+            return Err(Error::ContactAuth);
+        };
+        let mut secret_i = Zeroizing::new([0u8; 32]);
+        secret_i.copy_from_slice(si_slice);
+        let ss = Zeroizing::new(input.keys.decapsulate(ct).map_err(|_| Error::ContactAuth)?);
+
+        let mut secret_r = Zeroizing::new([0u8; 32]);
+        getrandom::fill(&mut *secret_r).map_err(|_| Error::Random)?;
+        let mut buf = vec![0u8; NOISE_MAX];
+        let n = transport
+            .write_message(&*secret_r, &mut buf)
+            .map_err(contact_noise_err)?;
+        buf.truncate(n);
+        write_frame(&mut send, &buf).await?;
+        (ss, secret_i, secret_r)
+    };
+
+    let mut hybrid_input = Zeroizing::new(Vec::with_capacity(h.len().saturating_add(64)));
+    hybrid_input.extend_from_slice(&h);
+    hybrid_input.extend_from_slice(&*noise_secret_i);
+    hybrid_input.extend_from_slice(&*noise_secret_r);
+
+    let (k_i2r, k_r2i) = session_keys(&hybrid_input, &ss);
+    let (k_i2r, k_r2i) = (Zeroizing::new(k_i2r), Zeroizing::new(k_r2i));
+    let verification = totaldrop_crypto::channel::verification_indices(&hybrid_input, &ss);
+    drop(hybrid_input);
+    drop(noise_secret_i);
+    drop(noise_secret_r);
+    drop(ss);
+    drop(h);
+    drop(transport);
+
+    let (mut sealer, mut opener) = session(*k_i2r, *k_r2i, initiator);
+    drop(k_i2r);
+    drop(k_r2i);
+
+    // Explicit key confirmation under the hybrid session keys.
+    send_control(&mut sealer, &mut send, &Control::Confirm).await?;
+    let confirm = expect_frame(&mut recv, MAX_FRAME).await?;
+    let plain = Zeroizing::new(opener.open(&confirm).map_err(|_| Error::ContactAuth)?);
+    if Control::decode(&plain)? != Control::Confirm {
+        return Err(Error::ContactAuth);
+    }
+
+    let _ = send.set_priority(1);
+
+    Ok(SecureChannel {
+        sealer,
+        opener,
+        send,
+        recv,
+        verification,
+    })
+}
+
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use std::net::{SocketAddr, UdpSocket};
 
@@ -371,5 +617,337 @@ mod tests {
             ),
             "responder: {rb:?}"
         );
+    }
+
+    fn identity_of(keys: &DeviceKeys) -> totaldrop_proto::contact::ContactIdentity {
+        totaldrop_proto::contact::ContactIdentity::Device {
+            static_x25519: keys.static_public(),
+            verifying_key: keys.signing_public(),
+            ml_kem_ek: keys.kem_public(),
+        }
+    }
+
+    #[tokio::test]
+    async fn contact_handshake_succeeds_and_matches_verification_words() {
+        let (_ea, _eb, ca, cb) = quic_pair().await;
+        let ka = DeviceKeys::generate().unwrap();
+        let kb = DeviceKeys::generate().unwrap();
+        let id_a = identity_of(&ka);
+        let id_b = identity_of(&kb);
+        let nonce = [0x5Au8; 32];
+
+        let (ra, rb) = tokio::join!(
+            handshake_contact_send(
+                &ca,
+                ContactHandshakeInput {
+                    keys: &ka,
+                    peer: &id_b,
+                    session_nonce: nonce,
+                },
+            ),
+            handshake_contact_receive(
+                &cb,
+                ContactHandshakeInput {
+                    keys: &kb,
+                    peer: &id_a,
+                    session_nonce: nonce,
+                },
+            ),
+        );
+        let (mut ch_a, mut ch_b) = (ra.unwrap(), rb.unwrap());
+        assert_eq!(ch_a.verification, ch_b.verification);
+
+        // Bidirectional AEAD control messages under derived Sealer/Opener.
+        send_control(&mut ch_a.sealer, &mut ch_a.send, &Control::Confirm)
+            .await
+            .unwrap();
+        assert_eq!(
+            recv_control(&mut ch_b.opener, &mut ch_b.recv)
+                .await
+                .unwrap(),
+            Control::Confirm
+        );
+        send_control(
+            &mut ch_b.sealer,
+            &mut ch_b.send,
+            &Control::Cancel {
+                transfer_id: [0u8; 16],
+                reason: "done".into(),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            recv_control(&mut ch_a.opener, &mut ch_a.recv)
+                .await
+                .unwrap(),
+            Control::Cancel {
+                transfer_id: [0u8; 16],
+                reason: "done".into()
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn contact_handshake_rejects_wrong_remote_static_key() {
+        let (_ea, _eb, ca, cb) = quic_pair().await;
+        let ka = DeviceKeys::generate().unwrap();
+        let kb = DeviceKeys::generate().unwrap();
+        let attacker = DeviceKeys::generate().unwrap();
+        let id_a = identity_of(&ka);
+        let wrong_id_b = totaldrop_proto::contact::ContactIdentity::Device {
+            static_x25519: attacker.static_public(),
+            verifying_key: kb.signing_public(),
+            ml_kem_ek: kb.kem_public(),
+        };
+        let nonce = [0x6Bu8; 32];
+
+        let (ra, rb) = tokio::join!(
+            handshake_contact_send(
+                &ca,
+                ContactHandshakeInput {
+                    keys: &ka,
+                    peer: &wrong_id_b,
+                    session_nonce: nonce,
+                },
+            ),
+            handshake_contact_receive(
+                &cb,
+                ContactHandshakeInput {
+                    keys: &kb,
+                    peer: &id_a,
+                    session_nonce: nonce,
+                },
+            ),
+        );
+        assert!(matches!(rb, Err(Error::ContactAuth)), "responder: {rb:?}");
+        assert!(
+            matches!(
+                ra,
+                Err(Error::ContactAuth | Error::Protocol("stream ended early"))
+            ),
+            "initiator: {ra:?}"
+        );
+
+        // Also test responder holding the wrong pinned static key for initiator.
+        let (_ea2, _eb2, ca2, cb2) = quic_pair().await;
+        let wrong_id_a = totaldrop_proto::contact::ContactIdentity::Device {
+            static_x25519: attacker.static_public(),
+            verifying_key: ka.signing_public(),
+            ml_kem_ek: ka.kem_public(),
+        };
+        let id_b = identity_of(&kb);
+        let (ra2, rb2) = tokio::join!(
+            handshake_contact_send(
+                &ca2,
+                ContactHandshakeInput {
+                    keys: &ka,
+                    peer: &id_b,
+                    session_nonce: nonce,
+                },
+            ),
+            handshake_contact_receive(
+                &cb2,
+                ContactHandshakeInput {
+                    keys: &kb,
+                    peer: &wrong_id_a,
+                    session_nonce: nonce,
+                },
+            ),
+        );
+        assert!(
+            matches!(rb2, Err(Error::ContactAuth)),
+            "responder2: {rb2:?}"
+        );
+        assert!(
+            matches!(
+                ra2,
+                Err(Error::ContactAuth | Error::Protocol("stream ended early"))
+            ),
+            "initiator2: {ra2:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn contact_handshake_rejects_wrong_session_nonce() {
+        let (_ea, _eb, ca, cb) = quic_pair().await;
+        let ka = DeviceKeys::generate().unwrap();
+        let kb = DeviceKeys::generate().unwrap();
+        let id_a = identity_of(&ka);
+        let id_b = identity_of(&kb);
+
+        let (ra, rb) = tokio::join!(
+            handshake_contact_send(
+                &ca,
+                ContactHandshakeInput {
+                    keys: &ka,
+                    peer: &id_b,
+                    session_nonce: [0x01; 32],
+                },
+            ),
+            handshake_contact_receive(
+                &cb,
+                ContactHandshakeInput {
+                    keys: &kb,
+                    peer: &id_a,
+                    session_nonce: [0x02; 32],
+                },
+            ),
+        );
+        assert!(matches!(rb, Err(Error::ContactAuth)), "responder: {rb:?}");
+        assert!(
+            matches!(
+                ra,
+                Err(Error::ContactAuth | Error::Protocol("stream ended early"))
+            ),
+            "initiator: {ra:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn contact_handshake_rejects_tampered_kem_ciphertext() {
+        let (_ea, _eb, ca, cb) = quic_pair().await;
+        let ka = DeviceKeys::generate().unwrap();
+        let kb = DeviceKeys::generate().unwrap();
+        let id_a = identity_of(&ka);
+        let id_b = identity_of(&kb);
+        let nonce = [0x7Cu8; 32];
+
+        // Malicious/corrupted initiator completes Noise_KK validly, then flips
+        // 1 bit in the ML-KEM-768 ciphertext before sending inside Noise transport.
+        let bad_initiator = async {
+            let (mut send, mut recv) = ca.open_bi().await.unwrap();
+            let params: snow::params::NoiseParams = NOISE_KK.parse().unwrap();
+            let mut state = snow::Builder::new(params)
+                .local_private_key(ka.static_secret())
+                .unwrap()
+                .remote_public_key(id_b.static_x25519())
+                .unwrap()
+                .prologue(&contact_prologue(&nonce))
+                .unwrap()
+                .build_initiator()
+                .unwrap();
+            write_contact_noise(&mut state, &mut send).await.unwrap();
+            read_contact_noise(&mut state, &mut recv).await.unwrap();
+            let h = state.get_handshake_hash().to_vec();
+            let mut transport = state.into_transport_mode().unwrap();
+
+            let (mut ct, ss) = kem_encapsulate(id_b.ml_kem_ek()).unwrap();
+            ct[0] ^= 0x01; // Flip 1 bit of ML-KEM ciphertext!
+            let secret_i = [0x11u8; 32];
+            let mut payload = Vec::new();
+            payload.extend_from_slice(&ct);
+            payload.extend_from_slice(&secret_i);
+            let mut buf = vec![0u8; NOISE_MAX];
+            let n = transport.write_message(&payload, &mut buf).unwrap();
+            buf.truncate(n);
+            write_frame(&mut send, &buf).await.unwrap();
+
+            let msg = expect_frame(&mut recv, NOISE_MAX).await.unwrap();
+            let mut rbuf = vec![0u8; NOISE_MAX];
+            let rn = transport.read_message(&msg, &mut rbuf).unwrap();
+            assert_eq!(rn, 32);
+
+            let mut hybrid_input = Vec::new();
+            hybrid_input.extend_from_slice(&h);
+            hybrid_input.extend_from_slice(&secret_i);
+            hybrid_input.extend_from_slice(&rbuf[..32]);
+            let (k_i2r, k_r2i) = session_keys(&hybrid_input, &ss);
+            let (mut sealer, mut opener) = session(k_i2r, k_r2i, true);
+            send_control(&mut sealer, &mut send, &Control::Confirm)
+                .await
+                .unwrap();
+            let confirm = expect_frame(&mut recv, MAX_FRAME).await.unwrap();
+            opener.open(&confirm).map_err(|_| Error::ContactAuth)
+        };
+
+        let (ra, rb) = tokio::join!(
+            bad_initiator,
+            handshake_contact_receive(
+                &cb,
+                ContactHandshakeInput {
+                    keys: &kb,
+                    peer: &id_a,
+                    session_nonce: nonce,
+                },
+            ),
+        );
+        assert!(matches!(ra, Err(Error::ContactAuth)), "initiator: {ra:?}");
+        assert!(matches!(rb, Err(Error::ContactAuth)), "responder: {rb:?}");
+    }
+
+    #[tokio::test]
+    async fn contact_handshake_rejects_confirm_mismatch() {
+        let (_ea, _eb, ca, cb) = quic_pair().await;
+        let ka = DeviceKeys::generate().unwrap();
+        let kb = DeviceKeys::generate().unwrap();
+        let id_a = identity_of(&ka);
+        let id_b = identity_of(&kb);
+        let nonce = [0x8Du8; 32];
+
+        // Initiator derives exact matching keys, but sends Control::Cancel
+        // instead of Control::Confirm during key confirmation.
+        let wrong_confirm = async {
+            let (mut send, mut recv) = ca.open_bi().await.unwrap();
+            let params: snow::params::NoiseParams = NOISE_KK.parse().unwrap();
+            let mut state = snow::Builder::new(params)
+                .local_private_key(ka.static_secret())
+                .unwrap()
+                .remote_public_key(id_b.static_x25519())
+                .unwrap()
+                .prologue(&contact_prologue(&nonce))
+                .unwrap()
+                .build_initiator()
+                .unwrap();
+            write_contact_noise(&mut state, &mut send).await.unwrap();
+            read_contact_noise(&mut state, &mut recv).await.unwrap();
+            let h = state.get_handshake_hash().to_vec();
+            let mut transport = state.into_transport_mode().unwrap();
+
+            let (ct, ss) = kem_encapsulate(id_b.ml_kem_ek()).unwrap();
+            let secret_i = [0x22u8; 32];
+            let mut payload = Vec::new();
+            payload.extend_from_slice(&ct);
+            payload.extend_from_slice(&secret_i);
+            let mut buf = vec![0u8; NOISE_MAX];
+            let n = transport.write_message(&payload, &mut buf).unwrap();
+            buf.truncate(n);
+            write_frame(&mut send, &buf).await.unwrap();
+
+            let msg = expect_frame(&mut recv, NOISE_MAX).await.unwrap();
+            let mut rbuf = vec![0u8; NOISE_MAX];
+            let rn = transport.read_message(&msg, &mut rbuf).unwrap();
+            assert_eq!(rn, 32);
+
+            let mut hybrid_input = Vec::new();
+            hybrid_input.extend_from_slice(&h);
+            hybrid_input.extend_from_slice(&secret_i);
+            hybrid_input.extend_from_slice(&rbuf[..32]);
+            let (k_i2r, k_r2i) = session_keys(&hybrid_input, &ss);
+            let (mut sealer, _opener) = session(k_i2r, k_r2i, true);
+            send_control(
+                &mut sealer,
+                &mut send,
+                &Control::Cancel {
+                    transfer_id: [0u8; 16],
+                    reason: "not confirm".into(),
+                },
+            )
+            .await
+            .unwrap();
+        };
+
+        let (_, rb) = tokio::join!(
+            wrong_confirm,
+            handshake_contact_receive(
+                &cb,
+                ContactHandshakeInput {
+                    keys: &kb,
+                    peer: &id_a,
+                    session_nonce: nonce,
+                },
+            ),
+        );
+        assert!(matches!(rb, Err(Error::ContactAuth)), "responder: {rb:?}");
     }
 }

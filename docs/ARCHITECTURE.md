@@ -196,8 +196,8 @@ aşağıdaki adımlardadır.
 Adım adım:
 
 1. `main` argümanları okur, Tokio çalışma zamanını kurar, yolu seçer
-   (`crates/totaldrop-cli/src/main.rs:643`, `crates/totaldrop-cli/src/main.rs:659` → `crates/totaldrop-cli/src/main.rs:232` `paths()`), `Send`
-   dalına girer (`crates/totaldrop-cli/src/main.rs:680`) ve `send()`'i çağırır (`crates/totaldrop-cli/src/main.rs:385`).
+   (`crates/totaldrop-cli/src/main.rs:691`, `crates/totaldrop-cli/src/main.rs:707` → `crates/totaldrop-cli/src/main.rs:280` `paths()`), `Send`
+   dalına girer (`crates/totaldrop-cli/src/main.rs:735`) ve `send()`'i çağırır (`crates/totaldrop-cli/src/main.rs:433`).
 2. `PreparedSend::new` dosyaları ayrı bir iş parçacığında tarar
    (`crates/totaldrop-core/src/lib.rs:434`,
    `crates/totaldrop-core/src/transfer.rs:519` `scan`). Metin gönderiminde
@@ -237,15 +237,15 @@ Adım adım:
    - `transfer::send_files` (`crates/totaldrop-core/src/transfer.rs:703`): manifest, 4 paralel akış
      (`crates/totaldrop-core/src/transfer.rs:372`), parçalar STREAM ile şifreli
      (`crates/totaldrop-crypto/src/lib.rs:148` `EntryCipher`).
-5. Çıkış: `main` sonucu çıkış koduna çevirir (`crates/totaldrop-cli/src/main.rs:719-741`): başarı 0,
+5. Çıkış: `main` sonucu çıkış koduna çevirir (`crates/totaldrop-cli/src/main.rs:804-826`): başarı 0,
    durdurma 130, hata 1, kullanım hatası 2 (geçersiz kod, aktarmasız
-   gizlilik modu `crates/totaldrop-cli/src/main.rs:660-663`, clap'in kendi hataları) ve kişinin dilinde bir cümle + İngilizce ayrıntı
-   (`crates/totaldrop-cli/src/main.rs:755` `error_key`, `crates/totaldrop-cli/src/main.rs:747` `detail_line`).
+   gizlilik modu `crates/totaldrop-cli/src/main.rs:708-711`, clap'in kendi hataları) ve kişinin dilinde bir cümle + İngilizce ayrıntı
+   (`crates/totaldrop-cli/src/main.rs:840` `error_key`, `crates/totaldrop-cli/src/main.rs:832` `detail_line`).
 
 ### 2.2 `totaldrop receive <kod>`
 
-1. `crates/totaldrop-cli/src/main.rs:701` → `receive()` (`crates/totaldrop-cli/src/main.rs:459`) → `IncomingOffer::connect_with`
-   (`crates/totaldrop-cli/src/main.rs:526` → `crates/totaldrop-core/src/lib.rs:639`).
+1. `crates/totaldrop-cli/src/main.rs:786` → `receive()` (`crates/totaldrop-cli/src/main.rs:507`) → `IncomingOffer::connect_with`
+   (`crates/totaldrop-cli/src/main.rs:574` → `crates/totaldrop-core/src/lib.rs:639`).
 2. `IncomingOffer::connect` (`crates/totaldrop-core/src/lib.rs:662`): kodu ayrıştırır
    (`TransferCode::parse`), kutuyu jetonsuz tutar (`crates/totaldrop-core/src/lib.rs:665`), aynı
    `own_hints` ve `pairing::exchange` adımlarını yanıtlayan rolünde yapar.
@@ -255,7 +255,7 @@ Adım adım:
 4. `transport::receiver_connection` (`crates/totaldrop-core/src/transport.rs:556`),
    `secure::handshake` (`crates/totaldrop-core/src/secure.rs:98`), `transfer::receive_offer`
    (`crates/totaldrop-core/src/transfer.rs:971`): manifest doğrulanır, diske hiçbir şey yazılmaz.
-5. Kişi kabul ederse `accept_with` (`crates/totaldrop-cli/src/main.rs:596` → `crates/totaldrop-core/src/lib.rs:731`) →
+5. Kişi kabul ederse `accept_with` (`crates/totaldrop-cli/src/main.rs:644` → `crates/totaldrop-core/src/lib.rs:731`) →
    `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:1482`). Yazma yolu: `check_beneath`
    (`crates/totaldrop-core/src/transfer.rs:1104`), sembolik bağlantı izlemeyen `make_dir`
    (`crates/totaldrop-core/src/transfer.rs:1121`), üzerine yazmayan `place_no_clobber`
@@ -266,7 +266,7 @@ Adım adım:
 
 | Giriş | Gönderme | Alma |
 | --- | --- | --- |
-| CLI | `crates/totaldrop-cli/src/main.rs:403`, `crates/totaldrop-cli/src/main.rs:432` | `crates/totaldrop-cli/src/main.rs:526`, `crates/totaldrop-cli/src/main.rs:596` |
+| CLI | `crates/totaldrop-cli/src/main.rs:451`, `crates/totaldrop-cli/src/main.rs:480` | `crates/totaldrop-cli/src/main.rs:574`, `crates/totaldrop-cli/src/main.rs:644` |
 | Linux (QML → CXX-Qt) | `linux/src/bridge/transfer.rs:628` `start_send` → `linux/src/bridge/transfer.rs:645`, `linux/src/bridge/transfer.rs:681` | `linux/src/bridge/transfer.rs:699` `receive` → `linux/src/bridge/transfer.rs:710`, `linux/src/bridge/transfer.rs:782` |
 | Android (Dart → flutter_rust_bridge) | `app/rust/src/api/transfer.rs:343` `prepare_send` → `app/rust/src/api/transfer.rs:362`; `app/rust/src/api/transfer.rs:416` `run_send` → `app/rust/src/api/transfer.rs:426` | `app/rust/src/api/transfer.rs:494` `connect_receive` |
 
@@ -387,7 +387,7 @@ sayılmadı.
 
 | Değişken | Kim okur | Ne yapar |
 | --- | --- | --- |
-| `TOTALDROP_SERVER`, `TOTALDROP_RELAY`, `TOTALDROP_STUN` | CLI (`crates/totaldrop-cli/src/main.rs:33`, `crates/totaldrop-cli/src/main.rs:38`, `crates/totaldrop-cli/src/main.rs:42`) | `--server`, `--relay`, `--stun` bayraklarının ortam karşılığı |
+| `TOTALDROP_SERVER`, `TOTALDROP_RELAY`, `TOTALDROP_STUN` | CLI (`crates/totaldrop-cli/src/main.rs:34`, `crates/totaldrop-cli/src/main.rs:39`, `crates/totaldrop-cli/src/main.rs:43`) | `--server`, `--relay`, `--stun` bayraklarının ortam karşılığı |
 | `TOTALDROP_THEME` | Linux (`linux/src/theme/mod.rs:67`) | Algılanan temayı geçersiz kılar |
 | `XDG_CURRENT_DESKTOP`, `QT_QPA_PLATFORMTHEME`, `HYPRLAND_INSTANCE_SIGNATURE`, `HOST_XDG_CONFIG_HOME`, `HOST_XDG_DATA_HOME` | Linux tema algılama (`linux/src/theme/mod.rs:70-72`, `linux/src/theme/hyprland.rs:17`, `linux/src/theme/host.rs:28`, `linux/src/theme/host.rs:39`) | Masaüstüne uyum; `HOST_*` Flatpak içinden ana makinenin temasını bulur |
 | `XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID` | Linux tek pencere (`linux/src/instance.rs:528`, `linux/src/instance.rs:532`) | İkinci açılışta var olan pencereyi öne getirir |
@@ -443,7 +443,7 @@ değiştirmez. Davranışı değiştiren seçenekler
 - **Port açma ağ geçidi** `portmap::Gateway` (`crates/totaldrop-core/src/portmap.rs:72`):
   `Auto` (varsayılan yolun ağ geçidi, bugün yalnızca Linux), `Off`, ya da
   `At(adres)` (testler; ileride Android) (`crates/totaldrop-core/src/portmap.rs:72-81`).
-- **Kod gücü** `--strong` (2 yerine 3 kelime, `crates/totaldrop-cli/src/main.rs:395`).
+- **Kod gücü** `--strong` (2 yerine 3 kelime, `crates/totaldrop-cli/src/main.rs:443`).
 
 ## 5. Test, derleme ve kapsam
 

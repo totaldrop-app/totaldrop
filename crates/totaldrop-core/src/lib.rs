@@ -855,6 +855,8 @@ impl IncomingOffer {
     }
 }
 
+pub mod contact;
+
 /// How long [`linger_or_wait`] keeps an actively closing endpoint alive after
 /// [`Error::Stopped`] when the peer did not already close during
 /// `tell_stopped`'s `STOP_NOTICE` wait (#654). Long enough for the locally

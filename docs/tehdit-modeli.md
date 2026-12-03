@@ -161,6 +161,15 @@ Ek saldırganlar:
 | H10 | Her istemciye ayrı ARC anahtarı vererek etiketlemek | 2 | ARC anahtarları şeffaflık günlüğünde yayımlanır (anahtar tutarlılığı) | Kimlik bilgisi alma anında IP görülür |
 | H11 | Yeni cihaz eklerken araya girmek | 1 | QR ya da kod (CPace) zorunlu; yerel ağ yalnızca bulma için; kelime seçme | Kullanıcı yanlış kelimeyi seçerse |
 
+## Saved contacts (#38)
+
+| # | Threat | Attacker | Countermeasure | Residual risk |
+| --- | --- | --- | --- | --- |
+| C1 | Impersonation or MITM on a saved-contact transfer | 1, 2 | `Noise_KK_25519_ChaChaPoly_BLAKE2b` with mutually pinned static X25519 keys + `ML-KEM-768` encapsulation to pinned `ml_kem_ek`, bound to single-use `"meet"` nonce prologue and `Control::Confirm` key confirmation; initial pairing verifies device certificate and 4-word SAS (`Purpose::Sas`). | Compromised device before deletion or user ignoring SAS words at initial pairing. |
+| C2 | Inbox tracking, cross-direction correlation, or `"meet"` envelope replay | 1, 2 | Daily rotating inbox slots (`Purpose::Inbox`) bound to directional `(sender_id, recipient_id, utc_day)` polled across `{day - 1, day, day + 1}` UTC (48h TTL); per-envelope ChaCha20-Poly1305 subkey and slot/direction/day AAD; bounded single-use nonce replay cache (`MeetReplayGuard`); `"meet"` envelopes never carry file `CK`. | Live network IP/timing correlation until OHTTP/Tor transport; replay cache bounds memory across very high envelope volume. |
+| C3 | Contact impersonation via spoofed display names, Bidi overrides, or homoglyphs | 1, 2 | Local-only petnames validated against control chars, all Bidi controls (`U+202A..=U+202E`, `U+2066..=U+2069`, `U+200E`, `U+200F`, `U+061C`), and zero-width spoofing chars; NFKC + diacritic-stripped Cyrillic/Greek/Latin/digit confusable check; CLI renders all contact names and errors through `reveal_controls`. | User explicitly choosing a misleading name outside the confusable skeleton table. |
+| C4 | Residual contact keys after delete/block or theft of local contact store | Local attacker | AEAD-encrypted local `ContactStore` written atomically with Unix `0600` permissions; `ZeroizeOnDrop` on `ContactSecret`, `StoreKey`, `DeviceKeys`, and `DeviceSeeds`; delete/block immediately wipes keys in memory and rewrites store with zero network notification to the peer. | On-disk sibling key file awaits OS hardware keystore wrapping and multi-device Ghost Ring rotation (`#37`). |
+
 ## Kapsam dışı
 
 - Ele geçirilmiş bir cihaz: kötü amaçlı yazılım dosyaları gönderilmeden
