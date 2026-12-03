@@ -317,11 +317,8 @@ export async function handleStoreRequest(
   } catch {
     return errResponse(400, "malformed url");
   }
-  if (url.search.length > 0 || request.url.includes("?")) {
-    return errResponse(404, "not found");
-  }
-
-  const route = parseRoute(url.pathname);
+  const hasQuery = url.search.length > 0 || request.url.includes("?");
+  const route = hasQuery ? null : parseRoute(url.pathname);
   const method = request.method.toUpperCase();
 
   // 2. Health banner (no rate-limit deduction).

@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { type CborValue, decodeMap, encodeMap, reqBytes, reqText, reqU64 } from "../src/cbor.ts";
-import { RateLimiter, clientOf } from "../src/limit.ts";
+import { RateLimiter, TOO_MANY, clientOf } from "../src/limit.ts";
 import { encodeB64Url, hashDeleteToken, verifyPow } from "../src/pow.ts";
 import {
   BANNER,
@@ -1609,5 +1609,158 @@ test("edge precheck and DO enforce Content-Length parity on all GET routes and p
       )
     ).status,
     200,
+  );
+});
+
+test("query-bearing URLs consume rate-limit tokens and return 429 once exhausted", async () => {
+  const { rt } = makeRuntime({}, 2);
+
+  const cases: Array<{ label: string; ip: string; url: string; method: string }> = [
+    {
+      label: "GET /unknown",
+      ip: "198.51.100.50",
+      url: "https://store.totaldrop.app/unknown",
+      method: "GET",
+    },
+    {
+      label: "GET /?",
+      ip: "198.51.100.51",
+      url: "https://store.totaldrop.app/?",
+      method: "GET",
+    },
+    {
+      label: "GET /v0?foo=bar",
+      ip: "198.51.100.52",
+      url: "https://store.totaldrop.app/v0?foo=bar",
+      method: "GET",
+    },
+    {
+      label: "GET /v0/store/challenge?x=1",
+      ip: "198.51.100.53",
+      url: "https://store.totaldrop.app/v0/store/challenge?x=1",
+      method: "GET",
+    },
+    {
+      label: "POST /v0/store/alloc?",
+      ip: "198.51.100.54",
+      url: "https://store.totaldrop.app/v0/store/alloc?",
+      method: "POST",
+    },
+  ];
+
+  for (const tc of cases) {
+    const client = clientOf(tc.ip);
+    const statuses: number[] = [];
+    const reasons: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const resp = await handleStoreRequest(
+        new Request(tc.url, { method: tc.method }),
+        client,
+        rt,
+      );
+      statuses.push(resp.status);
+      reasons.push(reqText(decodeMap(new Uint8Array(await resp.arrayBuffer())), 1));
+    }
+    assert.deepEqual(statuses, [404, 404, 429, 429], `unexpected status sequence for ${tc.label}`);
+    assert.deepEqual(
+      reasons,
+      ["not found", "not found", TOO_MANY, TOO_MANY],
+      `unexpected error reasons for ${tc.label}`,
+    );
+  }
+
+  // An already-exhausted client receives 429 (not 404) on GET /?, while Origin 403 and
+  // malformed Content-Length 400 remain ahead of rate limiting without consuming tokens.
+  const client = clientOf("198.51.100.55");
+
+  // Pre-exhaustion: Origin 403 and malformed Content-Length 400 on GET /? do not burn tokens.
+  for (let i = 0; i < 3; i++) {
+    const oEdge = edgePrecheck(
+      new Request("https://store.totaldrop.app/?", {
+        headers: { origin: "https://evil.example", "content-length": "\u00A00" },
+      }),
+    );
+    assert.ok(oEdge !== null);
+    assert.equal(oEdge.status, 403);
+    assert.equal(await oEdge.text(), ORIGIN_REJECTED);
+
+    const oDo = await handleStoreRequest(
+      new Request("https://store.totaldrop.app/?", {
+        headers: { origin: "https://evil.example", "content-length": "\u00A00" },
+      }),
+      client,
+      rt,
+    );
+    assert.equal(oDo.status, 403);
+    assert.equal(await oDo.text(), ORIGIN_REJECTED);
+
+    const clEdge = edgePrecheck(
+      new Request("https://store.totaldrop.app/?", {
+        headers: { "content-length": "\u00A00" },
+      }),
+    );
+    assert.ok(clEdge !== null);
+    assert.equal(clEdge.status, 400);
+    assert.equal(
+      reqText(decodeMap(new Uint8Array(await clEdge.arrayBuffer())), 1),
+      "malformed content-length",
+    );
+
+    const clDo = await handleStoreRequest(
+      new Request("https://store.totaldrop.app/?", {
+        headers: { "content-length": "\u00A00" },
+      }),
+      client,
+      rt,
+    );
+    assert.equal(clDo.status, 400);
+    assert.equal(
+      reqText(decodeMap(new Uint8Array(await clDo.arrayBuffer())), 1),
+      "malformed content-length",
+    );
+  }
+
+  // Full burst of 2 is still intact; exhausting it makes GET /? return 429 (not 404).
+  for (let i = 0; i < 2; i++) {
+    const ok = await handleStoreRequest(
+      new Request("https://store.totaldrop.app/v0/store/challenge"),
+      client,
+      rt,
+    );
+    assert.equal(ok.status, 200);
+  }
+  const exhaustedQuery = await handleStoreRequest(
+    new Request("https://store.totaldrop.app/?"),
+    client,
+    rt,
+  );
+  assert.equal(exhaustedQuery.status, 429);
+  assert.equal(
+    reqText(decodeMap(new Uint8Array(await exhaustedQuery.arrayBuffer())), 1),
+    TOO_MANY,
+  );
+
+  // Post-exhaustion: Origin 403 and malformed Content-Length 400 still precede 429.
+  const postOrigin = await handleStoreRequest(
+    new Request("https://store.totaldrop.app/?", {
+      headers: { origin: "https://evil.example", "content-length": "\u00A00" },
+    }),
+    client,
+    rt,
+  );
+  assert.equal(postOrigin.status, 403);
+  assert.equal(await postOrigin.text(), ORIGIN_REJECTED);
+
+  const postBadCl = await handleStoreRequest(
+    new Request("https://store.totaldrop.app/?", {
+      headers: { "content-length": "\u00A00" },
+    }),
+    client,
+    rt,
+  );
+  assert.equal(postBadCl.status, 400);
+  assert.equal(
+    reqText(decodeMap(new Uint8Array(await postBadCl.arrayBuffer())), 1),
+    "malformed content-length",
   );
 });
