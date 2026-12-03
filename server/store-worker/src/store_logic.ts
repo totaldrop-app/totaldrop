@@ -214,11 +214,11 @@ function octetResponse(status: number, body: Uint8Array): Response {
   });
 }
 
-function errResponse(status: number, reason: string): Response {
+export function errResponse(status: number, reason: string): Response {
   return cborResponse(status, encodeMap([[1, reason]]));
 }
 
-function parseContentLength(header: string | null): number | null | "invalid" {
+export function parseContentLength(header: string | null): number | null | "invalid" {
   if (header === null) return null;
   // RFC 9110 §5.6.3 / §8.6: strip HTTP OWS (SP / HTAB) only; require 1*DIGIT.
   const trimmed = header.replace(/^[ \t]+|[ \t]+$/g, "");
@@ -226,6 +226,41 @@ function parseContentLength(header: string | null): number | null | "invalid" {
   const n = Number(trimmed);
   if (!Number.isSafeInteger(n) || n < 0) return "invalid";
   return n;
+}
+
+/**
+ * Edge fast-path executed before forwarding requests to the Durable Object:
+ * 1. Reject browser Origin headers with HTTP 403 (T9).
+ * 2. Reject malformed Content-Length headers with HTTP 400 (RFC 9110 §5.6.3 / §8.6).
+ * 3. Serve GET / and GET /v0 (with no '?' query delimiter) directly at the edge,
+ *    rejecting positive Content-Length with HTTP 413 to match Rust `totaldrop-store`.
+ */
+export function edgePrecheck(request: Request): Response | null {
+  if (request.headers.has("origin")) {
+    return textResponse(403, ORIGIN_REJECTED);
+  }
+  const cl = parseContentLength(request.headers.get("content-length"));
+  if (cl === "invalid") {
+    return errResponse(400, "malformed content-length");
+  }
+  let url: URL;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return errResponse(400, "malformed url");
+  }
+  if (
+    request.method === "GET" &&
+    url.search.length === 0 &&
+    !request.url.includes("?") &&
+    (url.pathname === "/" || url.pathname === "/v0")
+  ) {
+    if (cl !== null && cl > 0) {
+      return errResponse(413, "payload too large");
+    }
+    return textResponse(200, BANNER);
+  }
+  return null;
 }
 
 async function readBoundedBody(
@@ -271,7 +306,8 @@ export async function handleStoreRequest(
     return textResponse(403, ORIGIN_REJECTED);
   }
 
-  if (parseContentLength(request.headers.get("content-length")) === "invalid") {
+  const cl = parseContentLength(request.headers.get("content-length"));
+  if (cl === "invalid") {
     return errResponse(400, "malformed content-length");
   }
 
@@ -290,6 +326,9 @@ export async function handleStoreRequest(
 
   // 2. Health banner (no rate-limit deduction).
   if (method === "GET" && route?.kind === "health") {
+    if (cl !== null && cl > 0) {
+      return errResponse(413, "payload too large");
+    }
     return textResponse(200, BANNER);
   }
 
@@ -314,6 +353,7 @@ export async function handleStoreRequest(
 
     case "challenge": {
       if (method !== "GET") return errResponse(405, "method not allowed");
+      if (cl !== null && cl > 0) return errResponse(413, "payload too large");
       const nonce = crypto.getRandomValues(new Uint8Array(32));
       const diff = Math.min(Math.max(0, rt.config.powDifficulty), MAX_POW_DIFFICULTY);
       const expiresAt = BigInt(nowSec + rt.config.challengeTtlSecs);
@@ -452,8 +492,6 @@ export async function handleStoreRequest(
         if (!bearer || !preMeta.uploadToken || !sameBytes(bearer, preMeta.uploadToken)) {
           return errResponse(403, "invalid upload token");
         }
-        const cl = parseContentLength(request.headers.get("content-length"));
-        if (cl === "invalid") return errResponse(400, "malformed content-length");
         if (cl !== null) {
           if (cl > MAX_ENCRYPTED_MANIFEST_BYTES) {
             return errResponse(413, "payload too large");
@@ -491,14 +529,17 @@ export async function handleStoreRequest(
             return errResponse(400, "manifest length mismatch");
           }
 
+          const hadManifest = meta.hasManifest;
           const blobKey = manifestBlobKey(route.id);
           try {
             await rt.blobs.put(blobKey, body);
           } catch {
-            try {
-              await rt.blobs.deleteMany([blobKey]);
-            } catch {
-              // Ignore best-effort cleanup failure.
+            if (!hadManifest) {
+              try {
+                await rt.blobs.deleteMany([blobKey]);
+              } catch {
+                // Ignore best-effort cleanup failure.
+              }
             }
             return errResponse(503, "storage error");
           }
@@ -517,7 +558,9 @@ export async function handleStoreRequest(
             return errResponse(404, "expired");
           }
           if (fresh.finalized) {
-            await rt.blobs.deleteMany([blobKey]);
+            if (!hadManifest) {
+              await rt.blobs.deleteMany([blobKey]);
+            }
             return errResponse(409, "already finalized");
           }
 
@@ -526,6 +569,7 @@ export async function handleStoreRequest(
         });
       }
       if (method === "GET") {
+        if (cl !== null && cl > 0) return errResponse(413, "payload too large");
         const meta = rt.index.getContainer(route.id);
         if (!meta || !meta.finalized || !meta.hasManifest || nowSec >= meta.expiresAt) {
           return errResponse(404, "not found or expired");
@@ -552,8 +596,6 @@ export async function handleStoreRequest(
         if (!bearer || !preMeta.uploadToken || !sameBytes(bearer, preMeta.uploadToken)) {
           return errResponse(403, "invalid upload token");
         }
-        const cl = parseContentLength(request.headers.get("content-length"));
-        if (cl === "invalid") return errResponse(400, "malformed content-length");
         if (cl !== null) {
           if (cl > MAX_ENCRYPTED_CHUNK_BYTES) {
             return errResponse(413, "payload too large");
@@ -586,7 +628,9 @@ export async function handleStoreRequest(
           if (!meta.uploadToken || !sameBytes(bearer, meta.uploadToken)) {
             return errResponse(403, "invalid upload token");
           }
-          const prev = rt.index.getChunkSize(route.id, route.entry, route.index) ?? 0;
+          const prevSize = rt.index.getChunkSize(route.id, route.entry, route.index);
+          const hadChunk = prevSize !== null;
+          const prev = prevSize ?? 0;
           const nextTotal = meta.uploadedChunkBytes - prev + body.byteLength;
           if (nextTotal > meta.declaredBytes) {
             return errResponse(413, "container too large");
@@ -596,10 +640,12 @@ export async function handleStoreRequest(
           try {
             await rt.blobs.put(blobKey, body);
           } catch {
-            try {
-              await rt.blobs.deleteMany([blobKey]);
-            } catch {
-              // Ignore best-effort cleanup failure.
+            if (!hadChunk) {
+              try {
+                await rt.blobs.deleteMany([blobKey]);
+              } catch {
+                // Ignore best-effort cleanup failure.
+              }
             }
             return errResponse(503, "storage error");
           }
@@ -618,13 +664,17 @@ export async function handleStoreRequest(
             return errResponse(404, "expired");
           }
           if (fresh.finalized) {
-            await rt.blobs.deleteMany([blobKey]);
+            if (!hadChunk) {
+              await rt.blobs.deleteMany([blobKey]);
+            }
             return errResponse(409, "already finalized");
           }
           const freshPrev = rt.index.getChunkSize(route.id, route.entry, route.index) ?? 0;
           const freshNextTotal = fresh.uploadedChunkBytes - freshPrev + body.byteLength;
           if (freshNextTotal > fresh.declaredBytes) {
-            await rt.blobs.deleteMany([blobKey]);
+            if (!hadChunk) {
+              await rt.blobs.deleteMany([blobKey]);
+            }
             return errResponse(413, "container too large");
           }
 
@@ -633,6 +683,7 @@ export async function handleStoreRequest(
         });
       }
       if (method === "GET") {
+        if (cl !== null && cl > 0) return errResponse(413, "payload too large");
         const meta = rt.index.getContainer(route.id);
         if (!meta || !meta.finalized || nowSec >= meta.expiresAt) {
           return errResponse(404, "not found or expired");
@@ -675,8 +726,6 @@ export async function handleStoreRequest(
 
     case "container": {
       if (method !== "DELETE") return errResponse(405, "method not allowed");
-      const cl = parseContentLength(request.headers.get("content-length"));
-      if (cl === "invalid") return errResponse(400, "malformed content-length");
       if (cl !== null && cl > 0) return errResponse(413, "payload too large");
       const body = await readBoundedBody(request, 0);
       if (body === null || body.byteLength !== 0) {

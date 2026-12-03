@@ -23,8 +23,10 @@ import {
   type StoreIndexBackend,
   type StoreRuntime,
   chunkBlobKey,
+  edgePrecheck,
   handleStoreRequest,
   manifestBlobKey,
+  parseContentLength,
   runSweep,
 } from "../src/store_logic.ts";
 
@@ -1209,5 +1211,403 @@ test("rejects non-OWS Unicode whitespace in Content-Length and Authorization, ba
       )
     ).status,
     204,
+  );
+});
+
+test("transient R2 put failure preserves committed blobs on retry while cleaning up failed first-time writes", async () => {
+  class FlakyBlobs implements BlobStore {
+    readonly map = new Map<string, Uint8Array>();
+    readonly deleteLog: string[][] = [];
+    failNextPut = false;
+    onPut: (() => void) | null = null;
+
+    async put(key: string, data: Uint8Array): Promise<void> {
+      if (this.failNextPut) {
+        this.failNextPut = false;
+        throw new Error("R2 transient failure before write");
+      }
+      this.map.set(key, data.slice());
+      if (this.onPut) {
+        const hook = this.onPut;
+        this.onPut = null;
+        hook();
+      }
+    }
+
+    async get(key: string): Promise<Uint8Array | null> {
+      return this.map.get(key) ?? null;
+    }
+
+    async deleteMany(keys: string[]): Promise<void> {
+      this.deleteLog.push([...keys]);
+      for (const k of keys) this.map.delete(k);
+    }
+  }
+
+  const flaky = new FlakyBlobs();
+  const { rt, index } = makeRuntime({}, 100, flaky);
+  const client = clientOf("198.51.100.16");
+  const delTok = new Uint8Array(32).fill(0x77);
+  const { id, upBearer } = await allocTestContainer(rt, client, 128n, 32n, delTok);
+
+  const manifestCt = new Uint8Array(32).fill(0xaa);
+  const chunkCt = new Uint8Array(32).fill(0xbb);
+
+  // Commit manifest and chunk 0/0 first.
+  assert.equal(
+    (
+      await handleStoreRequest(
+        new Request(`https://store.totaldrop.app/v0/store/${id}/manifest`, {
+          method: "PUT",
+          headers: { authorization: upBearer },
+          body: manifestCt,
+        }),
+        client,
+        rt,
+      )
+    ).status,
+    204,
+  );
+  assert.equal(
+    (
+      await handleStoreRequest(
+        new Request(`https://store.totaldrop.app/v0/store/${id}/chunks/0/0`, {
+          method: "PUT",
+          headers: { authorization: upBearer },
+          body: chunkCt,
+        }),
+        client,
+        rt,
+      )
+    ).status,
+    204,
+  );
+
+  // Inject transient R2 put() failures on idempotent retry of chunk 0/0 and manifest.
+  flaky.failNextPut = true;
+  const retryChunk = await handleStoreRequest(
+    new Request(`https://store.totaldrop.app/v0/store/${id}/chunks/0/0`, {
+      method: "PUT",
+      headers: { authorization: upBearer },
+      body: new Uint8Array(32).fill(0xcc),
+    }),
+    client,
+    rt,
+  );
+  assert.equal(retryChunk.status, 503);
+  assert.equal(
+    reqText(decodeMap(new Uint8Array(await retryChunk.arrayBuffer())), 1),
+    "storage error",
+  );
+  assert.equal(flaky.deleteLog.length, 0);
+  assert.deepEqual(flaky.map.get(chunkBlobKey(id, 0, 0)), chunkCt);
+
+  flaky.failNextPut = true;
+  const retryManifest = await handleStoreRequest(
+    new Request(`https://store.totaldrop.app/v0/store/${id}/manifest`, {
+      method: "PUT",
+      headers: { authorization: upBearer },
+      body: new Uint8Array(32).fill(0xdd),
+    }),
+    client,
+    rt,
+  );
+  assert.equal(retryManifest.status, 503);
+  assert.equal(
+    reqText(decodeMap(new Uint8Array(await retryManifest.arrayBuffer())), 1),
+    "storage error",
+  );
+  assert.equal(flaky.deleteLog.length, 0);
+  assert.deepEqual(flaky.map.get(manifestBlobKey(id)), manifestCt);
+
+  // Finalize and read back both committed blobs with their exact original ciphertext.
+  assert.equal(
+    (
+      await handleStoreRequest(
+        new Request(`https://store.totaldrop.app/v0/store/${id}/finalize`, {
+          method: "POST",
+          headers: { authorization: upBearer },
+        }),
+        client,
+        rt,
+      )
+    ).status,
+    204,
+  );
+  const gotManifest = await handleStoreRequest(
+    new Request(`https://store.totaldrop.app/v0/store/${id}/manifest`),
+    client,
+    rt,
+  );
+  assert.equal(gotManifest.status, 200);
+  assert.deepEqual(new Uint8Array(await gotManifest.arrayBuffer()), manifestCt);
+
+  const gotChunk = await handleStoreRequest(
+    new Request(`https://store.totaldrop.app/v0/store/${id}/chunks/0/0`),
+    client,
+    rt,
+  );
+  assert.equal(gotChunk.status, 200);
+  assert.deepEqual(new Uint8Array(await gotChunk.arrayBuffer()), chunkCt);
+
+  // First-time R2 put() failures (!hadManifest / !hadChunk) MUST still run best-effort delete cleanup.
+  const c2 = await allocTestContainer(rt, client, 128n, 32n, delTok);
+  flaky.failNextPut = true;
+  const firstManFail = await handleStoreRequest(
+    new Request(`https://store.totaldrop.app/v0/store/${c2.id}/manifest`, {
+      method: "PUT",
+      headers: { authorization: c2.upBearer },
+      body: manifestCt,
+    }),
+    client,
+    rt,
+  );
+  assert.equal(firstManFail.status, 503);
+  assert.deepEqual(flaky.deleteLog, [[manifestBlobKey(c2.id)]]);
+  assert.equal(flaky.map.has(manifestBlobKey(c2.id)), false);
+  assert.equal(index.getContainer(c2.id)?.hasManifest, false);
+
+  flaky.failNextPut = true;
+  const firstChunkFail = await handleStoreRequest(
+    new Request(`https://store.totaldrop.app/v0/store/${c2.id}/chunks/0/0`, {
+      method: "PUT",
+      headers: { authorization: c2.upBearer },
+      body: chunkCt,
+    }),
+    client,
+    rt,
+  );
+  assert.equal(firstChunkFail.status, 503);
+  assert.deepEqual(flaky.deleteLog, [[manifestBlobKey(c2.id)], [chunkBlobKey(c2.id, 0, 0)]]);
+  assert.equal(flaky.map.has(chunkBlobKey(c2.id, 0, 0)), false);
+  assert.equal(index.hasChunk(c2.id, 0, 0), false);
+
+  // Post-put defense-in-depth rejection on an already-committed blob preserves the blob in R2.
+  const c3 = await allocTestContainer(rt, client, 128n, 32n, delTok);
+  assert.equal(
+    (
+      await handleStoreRequest(
+        new Request(`https://store.totaldrop.app/v0/store/${c3.id}/manifest`, {
+          method: "PUT",
+          headers: { authorization: c3.upBearer },
+          body: manifestCt,
+        }),
+        client,
+        rt,
+      )
+    ).status,
+    204,
+  );
+  assert.equal(
+    (
+      await handleStoreRequest(
+        new Request(`https://store.totaldrop.app/v0/store/${c3.id}/chunks/0/0`, {
+          method: "PUT",
+          headers: { authorization: c3.upBearer },
+          body: chunkCt,
+        }),
+        client,
+        rt,
+      )
+    ).status,
+    204,
+  );
+  const deleteCallsBefore = flaky.deleteLog.length;
+  flaky.onPut = () => {
+    index.finalizeContainer(c3.id);
+  };
+  assert.equal(
+    (
+      await handleStoreRequest(
+        new Request(`https://store.totaldrop.app/v0/store/${c3.id}/chunks/0/0`, {
+          method: "PUT",
+          headers: { authorization: c3.upBearer },
+          body: chunkCt,
+        }),
+        client,
+        rt,
+      )
+    ).status,
+    409,
+  );
+  assert.equal(flaky.deleteLog.length, deleteCallsBefore);
+  assert.equal(flaky.map.has(chunkBlobKey(c3.id, 0, 0)), true);
+  assert.equal(
+    (
+      await handleStoreRequest(
+        new Request(`https://store.totaldrop.app/v0/store/${c3.id}/chunks/0/0`),
+        client,
+        rt,
+      )
+    ).status,
+    200,
+  );
+});
+
+test("edge precheck and DO enforce Content-Length parity on all GET routes and preserve Origin 403 precedence", async () => {
+  const { rt } = makeRuntime({}, 100);
+  const client = clientOf("198.51.100.17");
+  const delTok = new Uint8Array(32).fill(0x78);
+  const { id, upBearer } = await allocTestContainer(rt, client, 128n, 32n, delTok);
+
+  assert.equal(
+    (
+      await handleStoreRequest(
+        new Request(`https://store.totaldrop.app/v0/store/${id}/manifest`, {
+          method: "PUT",
+          headers: { authorization: upBearer },
+          body: new Uint8Array(32).fill(0xaa),
+        }),
+        client,
+        rt,
+      )
+    ).status,
+    204,
+  );
+  assert.equal(
+    (
+      await handleStoreRequest(
+        new Request(`https://store.totaldrop.app/v0/store/${id}/chunks/0/0`, {
+          method: "PUT",
+          headers: { authorization: upBearer },
+          body: new Uint8Array(32).fill(0xbb),
+        }),
+        client,
+        rt,
+      )
+    ).status,
+    204,
+  );
+  assert.equal(
+    (
+      await handleStoreRequest(
+        new Request(`https://store.totaldrop.app/v0/store/${id}/finalize`, {
+          method: "POST",
+          headers: { authorization: upBearer },
+        }),
+        client,
+        rt,
+      )
+    ).status,
+    204,
+  );
+
+  // 1. Malformed Content-Length on GET / and GET /v0 -> 400 at BOTH edge and DO.
+  assert.equal(parseContentLength("\u00A00"), "invalid");
+  for (const healthUrl of ["https://store.totaldrop.app/", "https://store.totaldrop.app/v0"]) {
+    for (const badCl of ["\u00A00", "+0", "abc", "", "   ", "0, 0", "9007199254740992"]) {
+      const edgeResp = edgePrecheck(new Request(healthUrl, { headers: { "content-length": badCl } }));
+      assert.ok(edgeResp !== null);
+      assert.equal(edgeResp.status, 400);
+      assert.equal(
+        reqText(decodeMap(new Uint8Array(await edgeResp.arrayBuffer())), 1),
+        "malformed content-length",
+      );
+
+      const doResp = await handleStoreRequest(
+        new Request(healthUrl, { headers: { "content-length": badCl } }),
+        client,
+        rt,
+      );
+      assert.equal(doResp.status, 400);
+      assert.equal(
+        reqText(decodeMap(new Uint8Array(await doResp.arrayBuffer())), 1),
+        "malformed content-length",
+      );
+    }
+
+    // Origin 403 MUST take precedence over malformed Content-Length and positive Content-Length.
+    for (const clVal of ["\u00A00", "+0", "abc", "10"]) {
+      const edgeOrigin = edgePrecheck(
+        new Request(healthUrl, {
+          headers: { origin: "https://evil.example", "content-length": clVal },
+        }),
+      );
+      assert.ok(edgeOrigin !== null);
+      assert.equal(edgeOrigin.status, 403);
+      assert.equal(await edgeOrigin.text(), ORIGIN_REJECTED);
+
+      const doOrigin = await handleStoreRequest(
+        new Request(healthUrl, {
+          headers: { origin: "https://evil.example", "content-length": clVal },
+        }),
+        client,
+        rt,
+      );
+      assert.equal(doOrigin.status, 403);
+      assert.equal(await doOrigin.text(), ORIGIN_REJECTED);
+    }
+  }
+
+  // Origin 403 also takes precedence over bare '?'.
+  for (const bareUrl of ["https://store.totaldrop.app/?", "https://store.totaldrop.app/v0?"]) {
+    const edgeOrigin = edgePrecheck(
+      new Request(bareUrl, { headers: { origin: "https://evil.example" } }),
+    );
+    assert.ok(edgeOrigin !== null);
+    assert.equal(edgeOrigin.status, 403);
+
+    // Without Origin, bare '?' falls through edgePrecheck (null) to DO 404 ("not found").
+    assert.equal(edgePrecheck(new Request(bareUrl)), null);
+    assert.equal(edgePrecheck(new Request(bareUrl, { headers: { "content-length": "10" } })), null);
+    assert.equal(
+      (
+        await handleStoreRequest(
+          new Request(bareUrl, { headers: { "content-length": "10" } }),
+          client,
+          rt,
+        )
+      ).status,
+      404,
+    );
+  }
+
+  // 2. Positive Content-Length: 10 on ALL matched GET routes -> 413 ("payload too large").
+  for (const healthUrl of ["https://store.totaldrop.app/", "https://store.totaldrop.app/v0"]) {
+    const edgePos = edgePrecheck(new Request(healthUrl, { headers: { "content-length": "10" } }));
+    assert.ok(edgePos !== null);
+    assert.equal(edgePos.status, 413);
+    assert.equal(
+      reqText(decodeMap(new Uint8Array(await edgePos.arrayBuffer())), 1),
+      "payload too large",
+    );
+  }
+  for (const getUrl of [
+    "https://store.totaldrop.app/",
+    "https://store.totaldrop.app/v0",
+    "https://store.totaldrop.app/v0/store/challenge",
+    `https://store.totaldrop.app/v0/store/${id}/manifest`,
+    `https://store.totaldrop.app/v0/store/${id}/chunks/0/0`,
+  ]) {
+    const resp = await handleStoreRequest(
+      new Request(getUrl, { headers: { "content-length": "10" } }),
+      client,
+      rt,
+    );
+    assert.equal(resp.status, 413, `expected 413 for GET ${getUrl} with Content-Length: 10`);
+    assert.equal(
+      reqText(decodeMap(new Uint8Array(await resp.arrayBuffer())), 1),
+      "payload too large",
+    );
+  }
+
+  // Valid Content-Length: 0 (with ASCII OWS) continues to succeed with 200 on GET routes.
+  const edgeOk = edgePrecheck(
+    new Request("https://store.totaldrop.app/", { headers: { "content-length": "\t0\t" } }),
+  );
+  assert.ok(edgeOk !== null);
+  assert.equal(edgeOk.status, 200);
+  assert.equal(await edgeOk.text(), BANNER);
+  assert.equal(
+    (
+      await handleStoreRequest(
+        new Request(`https://store.totaldrop.app/v0/store/${id}/manifest`, {
+          headers: { "content-length": " 0 " },
+        }),
+        client,
+        rt,
+      )
+    ).status,
+    200,
   );
 });

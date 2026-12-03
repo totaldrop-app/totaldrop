@@ -400,6 +400,7 @@ struct ParsedHeaders {
     has_origin: bool,
     has_transfer_encoding: bool,
     duplicate_content_length: bool,
+    invalid_content_length: bool,
     content_length: Option<usize>,
     auth_bearer: Option<String>,
 }
@@ -420,8 +421,11 @@ fn parse_http_headers(buf: &[u8]) -> Result<Option<(ParsedHeaders, usize)>, ()> 
 
     let mut has_origin = false;
     let mut has_transfer_encoding = false;
+    let mut seen_content_length = false;
     let mut duplicate_content_length = false;
+    let mut invalid_content_length = false;
     let mut content_length: Option<usize> = None;
+    let mut seen_authorization = false;
     let mut auth_bearer: Option<String> = None;
 
     for h in req.headers.iter() {
@@ -430,26 +434,34 @@ fn parse_http_headers(buf: &[u8]) -> Result<Option<(ParsedHeaders, usize)>, ()> 
         } else if h.name.eq_ignore_ascii_case("transfer-encoding") {
             has_transfer_encoding = true;
         } else if h.name.eq_ignore_ascii_case("content-length") {
-            if content_length.is_some() {
+            if seen_content_length {
                 duplicate_content_length = true;
             } else {
+                seen_content_length = true;
                 // RFC 9110 §5.6.3 / §8.6: strip HTTP OWS (SP / HTAB) only; require 1*DIGIT.
-                let s = core::str::from_utf8(h.value)
-                    .map_err(|_| ())?
-                    .trim_matches([' ', '\t']);
-                if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
-                    return Err(());
+                // Defer malformed Content-Length rejection until after the Origin 403 gate.
+                match core::str::from_utf8(h.value)
+                    .ok()
+                    .map(|raw| raw.trim_matches([' ', '\t']))
+                    .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+                    .and_then(|s| s.parse::<usize>().ok())
+                {
+                    Some(n) => content_length = Some(n),
+                    None => invalid_content_length = true,
                 }
-                let n = s.parse::<usize>().map_err(|_| ())?;
-                content_length = Some(n);
             }
-        } else if h.name.eq_ignore_ascii_case("authorization")
-            && let Ok(v) = core::str::from_utf8(h.value)
-        {
-            auth_bearer = v
-                .trim_matches([' ', '\t'])
-                .strip_prefix("Bearer ")
-                .map(str::to_owned);
+        } else if h.name.eq_ignore_ascii_case("authorization") {
+            // RFC 9110 §5.3 / §11.6.2: Authorization is a singleton header; any duplicate
+            // or non-UTF-8 header must clear auth_bearer so it cannot authorize requests.
+            if seen_authorization {
+                auth_bearer = None;
+            } else {
+                seen_authorization = true;
+                auth_bearer = core::str::from_utf8(h.value)
+                    .ok()
+                    .and_then(|v| v.trim_matches([' ', '\t']).strip_prefix("Bearer "))
+                    .map(str::to_owned);
+            }
         }
     }
 
@@ -460,6 +472,7 @@ fn parse_http_headers(buf: &[u8]) -> Result<Option<(ParsedHeaders, usize)>, ()> 
             has_origin,
             has_transfer_encoding,
             duplicate_content_length,
+            invalid_content_length,
             content_length,
             auth_bearer,
         },
@@ -628,7 +641,10 @@ async fn handle_connection(mut stream: TcpStream, peer_ip: IpAddr, shared: Arc<S
     let mut buf = Vec::with_capacity(1024);
     let mut tmp = [0u8; 4096];
 
-    // 1. Read HTTP/1.1 headers bounded to MAX_HEADER_BYTES.
+    // 1. Read HTTP/1.1 headers bounded to MAX_HEADER_BYTES within a single total deadline.
+    let Some(header_deadline) = tokio::time::Instant::now().checked_add(io_timeout) else {
+        return;
+    };
     let (parsed, header_len) = loop {
         match parse_http_headers(&buf) {
             Ok(Some(res)) => break res,
@@ -646,7 +662,7 @@ async fn handle_connection(mut stream: TcpStream, peer_ip: IpAddr, shared: Arc<S
                 let Some(slice) = tmp.get_mut(..remaining) else {
                     return;
                 };
-                match tokio::time::timeout(io_timeout, stream.read(slice)).await {
+                match tokio::time::timeout_at(header_deadline, stream.read(slice)).await {
                     Ok(Ok(0)) | Err(_) | Ok(Err(_)) => return,
                     Ok(Ok(n)) => {
                         if let Some(got) = slice.get(..n) {
@@ -663,9 +679,16 @@ async fn handle_connection(mut stream: TcpStream, peer_ip: IpAddr, shared: Arc<S
         }
     };
 
-    // 2. Reject browser Origin header IMMEDIATELY before body read, rate limit, or PoW!
+    // 2. Reject browser Origin header IMMEDIATELY before Content-Length, body read, rate limit, or PoW!
     if parsed.has_origin {
         let resp = HttpResponse::text(StatusCode::FORBIDDEN, ORIGIN_REJECTED);
+        let _ = tokio::time::timeout(io_timeout, write_response(&mut stream, &resp)).await;
+        return;
+    }
+
+    // 2b. Reject malformed Content-Length after the Origin 403 gate.
+    if parsed.invalid_content_length {
+        let resp = HttpResponse::err(StatusCode::BAD_REQUEST, "malformed http request");
         let _ = tokio::time::timeout(io_timeout, write_response(&mut stream, &resp)).await;
         return;
     }
@@ -681,6 +704,11 @@ async fn handle_connection(mut stream: TcpStream, peer_ip: IpAddr, shared: Arc<S
 
     // 4. Health banner (GET / and GET /v0 with empty query) does not consume rate-limit tokens.
     if parsed.method == "GET" && matches!(route, Some(StoreRoute::Health)) {
+        if parsed.content_length.unwrap_or(0) > 0 {
+            let resp = HttpResponse::err(StatusCode::PAYLOAD_TOO_LARGE, "payload too large");
+            let _ = tokio::time::timeout(io_timeout, write_response(&mut stream, &resp)).await;
+            return;
+        }
         let resp = HttpResponse::text(StatusCode::OK, BANNER);
         let _ = tokio::time::timeout(io_timeout, write_response(&mut stream, &resp)).await;
         return;
@@ -756,16 +784,21 @@ async fn handle_connection(mut stream: TcpStream, peer_ip: IpAddr, shared: Arc<S
             body.extend_from_slice(prefix);
         }
     }
-    while body.len() < content_length {
-        let need = content_length.saturating_sub(body.len()).min(tmp.len());
-        let Some(slice) = tmp.get_mut(..need) else {
+    if body.len() < content_length {
+        let Some(body_deadline) = tokio::time::Instant::now().checked_add(io_timeout) else {
             return;
         };
-        match tokio::time::timeout(io_timeout, stream.read(slice)).await {
-            Ok(Ok(0)) | Err(_) | Ok(Err(_)) => return,
-            Ok(Ok(n)) => {
-                if let Some(got) = slice.get(..n) {
-                    body.extend_from_slice(got);
+        while body.len() < content_length {
+            let need = content_length.saturating_sub(body.len()).min(tmp.len());
+            let Some(slice) = tmp.get_mut(..need) else {
+                return;
+            };
+            match tokio::time::timeout_at(body_deadline, stream.read(slice)).await {
+                Ok(Ok(0)) | Err(_) | Ok(Err(_)) => return,
+                Ok(Ok(n)) => {
+                    if let Some(got) = slice.get(..n) {
+                        body.extend_from_slice(got);
+                    }
                 }
             }
         }
@@ -2063,6 +2096,219 @@ mod tests {
         );
         // Third request is rate-limited (429), while GET / health banner stays exempt (200).
         assert_eq!(send_req(addr, "POST", "/", &[], b"x").await.0, 429);
+        assert_eq!(send_req(addr, "GET", "/", &[], b"").await.0, 200);
+
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn origin_precedes_malformed_content_length_and_health_rejects_positive_cl() {
+        let (addr, _server, task) = spawn(SocketAddr::from(([127, 0, 0, 1], 0)), test_config())
+            .await
+            .unwrap();
+
+        // Origin 403 MUST take precedence over malformed Content-Length in BOTH header orders.
+        let cases: &[&[u8]] = &[
+            b"GET /v0/store/challenge HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://evil.example\r\nContent-Length: +0\r\n\r\n",
+            b"GET /v0/store/challenge HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: +0\r\nOrigin: https://evil.example\r\n\r\n",
+            b"POST /v0/store/alloc HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://evil.example\r\nContent-Length: abc\r\n\r\n",
+            b"POST /v0/store/alloc HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: abc\r\nOrigin: https://evil.example\r\n\r\n",
+            b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://evil.example\r\nContent-Length: \xC2\xA00\r\n\r\n",
+            b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: \xC2\xA00\r\nOrigin: https://evil.example\r\n\r\n",
+            b"POST /v0/store/alloc HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://evil.example\r\nContent-Length: 99999999999999999999999999\r\n\r\n",
+            b"POST /v0/store/alloc HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 99999999999999999999999999\r\nOrigin: https://evil.example\r\n\r\n",
+        ];
+        for raw in cases {
+            let (st, _, body) = raw_http(addr, raw).await;
+            assert_eq!(st, 403);
+            assert_eq!(body, ORIGIN_REJECTED.as_bytes());
+        }
+
+        // Without Origin, the same malformed Content-Length values return 400.
+        for raw in [
+            b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: +0\r\n\r\n".as_slice(),
+            b"POST /v0/store/alloc HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: abc\r\n\r\n"
+                .as_slice(),
+            b"GET /v0 HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: \xC2\xA00\r\n\r\n".as_slice(),
+            b"POST /v0/store/alloc HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 99999999999999999999999999\r\n\r\n"
+                .as_slice(),
+        ] {
+            let (st, _, body) = raw_http(addr, raw).await;
+            assert_eq!(st, 400);
+            assert_eq!(
+                StoreErrorBody::decode(&body).unwrap().reason,
+                "malformed http request"
+            );
+        }
+
+        // GET / and GET /v0 reject positive Content-Length with 413 (matching Worker edge/DO).
+        for path in ["/", "/v0"] {
+            let req =
+                format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 10\r\n\r\n");
+            let (st, _, body) = raw_http(addr, req.as_bytes()).await;
+            assert_eq!(st, 413);
+            assert_eq!(
+                StoreErrorBody::decode(&body).unwrap().reason,
+                "payload too large"
+            );
+        }
+
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn duplicate_or_invalid_utf8_authorization_headers_rejected_403() {
+        let (addr, server, task) = spawn(SocketAddr::from(([127, 0, 0, 1], 0)), test_config())
+            .await
+            .unwrap();
+
+        let (_, chal_b) = send_req(addr, "GET", CHALLENGE_PATH, &[], b"").await;
+        let sol = solve_test_pow(&PowChallenge::decode(&chal_b).unwrap());
+        let del_tok = [0x88u8; 32];
+        let del_hash = *blake3::hash(&delete_token_input(&del_tok)).as_bytes();
+        let alloc_req = StoreAllocRequest {
+            pow: sol,
+            ttl_secs: MIN_TTL_SECS,
+            delete_token_hash: del_hash,
+            declared_bytes: 64,
+            manifest_bytes: 32,
+        };
+        let (st, resp_b) = send_req(addr, "POST", ALLOC_PATH, &[], &alloc_req.encode()).await;
+        assert_eq!(st, 201);
+        let alloc = StoreAllocResponse::decode(&resp_b).unwrap();
+
+        let wrong_tok = encode_token_b64url(&[0x00; 32]);
+        let valid_up = encode_token_b64url(&alloc.upload_token);
+        let valid_del = encode_token_b64url(&del_tok);
+        let man_path = manifest_path(alloc.container_id);
+        let del_path = container_path(alloc.container_id);
+
+        let build_raw = |method: &str, path: &str, h1: &[u8], h2: &[u8], body: &[u8]| -> Vec<u8> {
+            let mut raw = format!(
+                "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {}\r\nAuthorization: ",
+                body.len()
+            )
+            .into_bytes();
+            raw.extend_from_slice(h1);
+            raw.extend_from_slice(b"\r\nAuthorization: ");
+            raw.extend_from_slice(h2);
+            raw.extend_from_slice(b"\r\n\r\n");
+            raw.extend_from_slice(body);
+            raw
+        };
+
+        let wrong_hdr = format!("Bearer {wrong_tok}").into_bytes();
+        let valid_up_hdr = format!("Bearer {valid_up}").into_bytes();
+        let valid_del_hdr = format!("Bearer {valid_del}").into_bytes();
+        let invalid_utf8: &[u8] = b"\xFF\xFE";
+
+        // Duplicate / non-UTF-8 Authorization on PUT /manifest -> all 403.
+        for (h1, h2) in [
+            (wrong_hdr.as_slice(), valid_up_hdr.as_slice()),
+            (valid_up_hdr.as_slice(), wrong_hdr.as_slice()),
+            (valid_up_hdr.as_slice(), invalid_utf8),
+            (invalid_utf8, valid_up_hdr.as_slice()),
+            (valid_up_hdr.as_slice(), valid_up_hdr.as_slice()),
+        ] {
+            let raw = build_raw("PUT", &man_path, h1, h2, &[0xAA; 32]);
+            let (st, _, body) = raw_http(addr, &raw).await;
+            assert_eq!(st, 403);
+            assert_eq!(
+                StoreErrorBody::decode(&body).unwrap().reason,
+                "invalid upload token"
+            );
+        }
+
+        // Duplicate / non-UTF-8 Authorization on DELETE /<id> -> all 403 and container preserved.
+        for (h1, h2) in [
+            (wrong_hdr.as_slice(), valid_del_hdr.as_slice()),
+            (valid_del_hdr.as_slice(), wrong_hdr.as_slice()),
+            (valid_del_hdr.as_slice(), invalid_utf8),
+            (invalid_utf8, valid_del_hdr.as_slice()),
+            (valid_del_hdr.as_slice(), valid_del_hdr.as_slice()),
+        ] {
+            let raw = build_raw("DELETE", &del_path, h1, h2, b"");
+            let (st, _, body) = raw_http(addr, &raw).await;
+            assert_eq!(st, 403);
+            assert_eq!(
+                StoreErrorBody::decode(&body).unwrap().reason,
+                "invalid delete token"
+            );
+            assert_eq!(server.container_count(), 1);
+        }
+
+        // Single valid Authorization still uploads and deletes cleanly.
+        assert_eq!(
+            send_req(
+                addr,
+                "PUT",
+                &man_path,
+                &[("Authorization", &format!("Bearer {valid_up}"))],
+                &[0xAA; 32],
+            )
+            .await
+            .0,
+            204
+        );
+        assert_eq!(
+            send_req(
+                addr,
+                "DELETE",
+                &del_path,
+                &[("Authorization", &format!("Bearer {valid_del}"))],
+                b"",
+            )
+            .await
+            .0,
+            204
+        );
+        assert_eq!(server.container_count(), 0);
+
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn slowloris_header_drip_exceeding_io_timeout_closes_connection() {
+        let cfg = Config {
+            io_timeout: Duration::from_millis(200),
+            ..test_config()
+        };
+        let (addr, _server, task) = spawn(SocketAddr::from(([127, 0, 0, 1], 0)), cfg)
+            .await
+            .unwrap();
+
+        let mut stream = TcpStream::connect(addr).await.unwrap();
+        stream
+            .write_all(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Drip: ")
+            .await
+            .unwrap();
+
+        // Drip 1 byte every 80ms for 6 ticks (480ms > 2x io_timeout).
+        for _ in 0..6 {
+            tokio::time::sleep(Duration::from_millis(80)).await;
+            if stream.write_all(b"a").await.is_err() {
+                break;
+            }
+        }
+        let _ = stream.write_all(b"\r\n\r\n").await;
+
+        let mut out = Vec::new();
+        let read_res = tokio::time::timeout(Duration::from_secs(1), stream.read_to_end(&mut out))
+            .await
+            .unwrap();
+        match read_res {
+            Ok(_) => assert!(
+                out.is_empty(),
+                "expected empty response on header timeout, got: {:?}",
+                String::from_utf8_lossy(&out)
+            ),
+            Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => {
+                assert!(out.is_empty());
+            }
+            Err(e) => panic!("unexpected read error: {e}"),
+        }
+
+        // Server remains healthy and serves normal requests right away.
         assert_eq!(send_req(addr, "GET", "/", &[], b"").await.0, 200);
 
         task.abort();

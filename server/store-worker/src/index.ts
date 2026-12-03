@@ -10,15 +10,14 @@ import { DurableObject } from "cloudflare:workers";
 import { RateLimiter, clientOf, rateConfig } from "./limit.ts";
 import { MAX_POW_DIFFICULTY } from "./pow.ts";
 import {
-  BANNER,
   MAX_REPORTS_PER_CONTAINER,
-  ORIGIN_REJECTED,
   STORE_DEFAULTS,
   type BlobStore,
   type ContainerMeta,
   type StoreConfig,
   type StoreIndexBackend,
   chunkBlobKey,
+  edgePrecheck,
   handleStoreRequest,
   manifestBlobKey,
   runSweep,
@@ -34,9 +33,6 @@ export interface Env {
 }
 
 const ALARM_RATE_INTERVAL_MS = 60_000;
-const utf8 = new TextEncoder();
-const ORIGIN_REJECTED_LENGTH = String(utf8.encode(ORIGIN_REJECTED).byteLength);
-const BANNER_LENGTH = String(utf8.encode(BANNER).byteLength);
 
 function parseUintEnv(raw: unknown, fallback: number, min: number, max: number): number {
   if (typeof raw !== "string" || !/^(0|[1-9][0-9]{0,8})$/.test(raw)) return fallback;
@@ -389,31 +385,10 @@ export class StoreIndex extends DurableObject<Env> {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    // Reject browser Origin at the edge before touching the Durable Object (T9).
-    if (request.headers.has("origin")) {
-      return new Response(ORIGIN_REJECTED, {
-        status: 403,
-        headers: {
-          "content-type": "text/plain; charset=utf-8",
-          "content-length": ORIGIN_REJECTED_LENGTH,
-        },
-      });
-    }
-    const url = new URL(request.url);
-    if (
-      request.method === "GET" &&
-      url.search.length === 0 &&
-      !request.url.includes("?") &&
-      (url.pathname === "/" || url.pathname === "/v0")
-    ) {
-      return new Response(BANNER, {
-        status: 200,
-        headers: {
-          "content-type": "text/plain; charset=utf-8",
-          "content-length": BANNER_LENGTH,
-        },
-      });
-    }
+    // Reject browser Origin (T9), validate Content-Length, and handle GET /|/v0
+    // health banner at the edge before touching the Durable Object.
+    const early = edgePrecheck(request);
+    if (early) return early;
 
     const client = clientOf(request.headers.get("CF-Connecting-IP"));
     const headers = new Headers(request.headers);
