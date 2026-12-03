@@ -601,7 +601,6 @@ test("resolvePackages accepts additional Debian arches and Linux CLI tarballs", 
   const expanded = [
     ...SAMPLE_PACKAGES,
     "totaldrop_99.88.77.beta.1-1_armhf.deb",
-    "totaldrop_99.88.77.beta.1-1_i386.deb",
     "totaldrop_99.88.77.beta.1-1_ppc64el.deb",
     "totaldrop_99.88.77.beta.1-1_riscv64.deb",
     "totaldrop_99.88.77.beta.1-1_s390x.deb",

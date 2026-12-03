@@ -71,8 +71,12 @@ jobs:
         run: python3 -I packaging/linux/file-managers/test_totaldrop_nautilus.py
 
   # Native x86_64 and ARM64 packages plus Debian 13 multiarch cross-builds
-  # (armhf, i386, riscv64, ppc64el, s390x; #86, #727). Arch has no official
-  # ARM64 Docker image; Arch ARM/32/RISC-V builds follow in #726 Phase 4.
+  # (armhf, riscv64, ppc64el, s390x; #86, #727). Debian i386 Qt 6 GUI builds
+  # are deferred because upstream cxx-qt-lib 0.10.0 fails static_assert on
+  # QVariant size (20 vs 16 bytes) under Linux i386 SysV ABI (alignof(double)==4);
+  # 32-bit x86 Linux users are served by the i686-unknown-linux-musl CLI job
+  # below. Arch has no official ARM64 Docker image; Arch ARM/32/RISC-V builds
+  # follow in #726 Phase 4.
   package:
     name: Package (${{ matrix.format }}, ${{ matrix.arch }})
     needs: check
@@ -87,7 +91,6 @@ jobs:
           - { format: deb, arch: aarch64, deb_arch: arm64, runner: ubuntu-24.04-arm }
           - { format: rpm, arch: aarch64, runner: ubuntu-24.04-arm }
           - { format: deb, arch: armhf, deb_arch: armhf, runner: ubuntu-latest }
-          - { format: deb, arch: i386, deb_arch: i386, runner: ubuntu-latest }
           - { format: deb, arch: riscv64, deb_arch: riscv64, runner: ubuntu-latest }
           - { format: deb, arch: ppc64el, deb_arch: ppc64el, runner: ubuntu-latest }
           - { format: deb, arch: s390x, deb_arch: s390x, runner: ubuntu-latest }

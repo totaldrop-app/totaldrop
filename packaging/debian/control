@@ -17,7 +17,7 @@ Vcs-Git: https://github.com/totaldrop-app/totaldrop.git
 Rules-Requires-Root: no
 
 Package: totaldrop
-Architecture: amd64 arm64 armhf i386 ppc64el riscv64 s390x
+Architecture: amd64 arm64 armhf ppc64el riscv64 s390x
 Depends: ${shlibs:Depends},
          ${misc:Depends},
          qml6-module-qtqml-workerscript,

@@ -37,7 +37,7 @@ deb_arch=""
 deb_cross=0
 if [ "$format" = deb ] && [ -n "$arg2" ]; then
   case "$arg2" in
-    amd64|arm64|armhf|i386|ppc64el|riscv64|s390x) deb_arch=$arg2 ;;
+    amd64|arm64|armhf|ppc64el|riscv64|s390x) deb_arch=$arg2 ;;
     *) echo "unsupported Debian architecture: $arg2" >&2; exit 2 ;;
   esac
   host_deb_arch=$(case "$(uname -m)" in x86_64) echo amd64 ;; aarch64) echo arm64 ;; *) uname -m ;; esac)

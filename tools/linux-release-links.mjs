@@ -185,7 +185,7 @@ export function parseSha256Sums(sumsText) {
   return names;
 }
 
-const EXTRA_DEB_ARCHES = ["armhf", "i386", "ppc64el", "riscv64", "s390x"];
+const EXTRA_DEB_ARCHES = ["armhf", "ppc64el", "riscv64", "s390x"];
 const LINUX_CLI_TARGETS = [
   "x86_64-unknown-linux-musl",
   "aarch64-unknown-linux-musl",

@@ -21,10 +21,6 @@ else ifeq ($(DEB_HOST_ARCH),armhf)
   RUST_TARGET = armv7-unknown-linux-gnueabihf
   RUST_TARGET_UNDER = armv7_unknown_linux_gnueabihf
   RUST_TARGET_UPPER = ARMV7_UNKNOWN_LINUX_GNUEABIHF
-else ifeq ($(DEB_HOST_ARCH),i386)
-  RUST_TARGET = i686-unknown-linux-gnu
-  RUST_TARGET_UNDER = i686_unknown_linux_gnu
-  RUST_TARGET_UPPER = I686_UNKNOWN_LINUX_GNU
 else ifeq ($(DEB_HOST_ARCH),ppc64el)
   RUST_TARGET = powerpc64le-unknown-linux-gnu
   RUST_TARGET_UNDER = powerpc64le_unknown_linux_gnu

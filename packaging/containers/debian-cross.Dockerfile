@@ -8,7 +8,7 @@ FROM debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a4
 ARG DEB_ARCH=armhf
 RUN set -eu; \
     case "$DEB_ARCH" in \
-      amd64|arm64|armhf|i386|ppc64el|riscv64|s390x) ;; \
+      amd64|arm64|armhf|ppc64el|riscv64|s390x) ;; \
       *) echo "unsupported Debian architecture: $DEB_ARCH" >&2; exit 1 ;; \
     esac; \
     host_arch=$(dpkg --print-architecture); \
@@ -40,7 +40,6 @@ RUN set -eu; arch=$(uname -m); \
       amd64) rust_target=x86_64-unknown-linux-gnu ;; \
       arm64) rust_target=aarch64-unknown-linux-gnu ;; \
       armhf) rust_target=armv7-unknown-linux-gnueabihf ;; \
-      i386) rust_target=i686-unknown-linux-gnu ;; \
       ppc64el) rust_target=powerpc64le-unknown-linux-gnu ;; \
       riscv64) rust_target=riscv64gc-unknown-linux-gnu ;; \
       s390x) rust_target=s390x-unknown-linux-gnu ;; \
