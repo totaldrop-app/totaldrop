@@ -39,6 +39,24 @@ impl core::fmt::Debug for DeviceKeys {
     }
 }
 
+/// Serializable seeds of a [`DeviceKeys`] bundle for encrypted persistence
+/// inside the local contact store. Wiped from memory on drop.
+#[derive(Clone, Zeroize, ZeroizeOnDrop)]
+pub struct DeviceSeeds {
+    /// 32-byte Ed25519 signing seed.
+    pub signing_seed: [u8; 32],
+    /// 32-byte X25519 static secret for Noise.
+    pub static_secret: [u8; 32],
+    /// 64-byte ML-KEM-768 decapsulation seed.
+    pub kem_seed: [u8; 64],
+}
+
+impl core::fmt::Debug for DeviceSeeds {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("DeviceSeeds(..)")
+    }
+}
+
 impl DeviceKeys {
     /// Generate fresh keys from the operating system CSPRNG.
     pub fn generate() -> Result<Self, Error> {
@@ -47,6 +65,26 @@ impl DeviceKeys {
             static_secret: random()?,
             kem_seed: random()?,
         })
+    }
+
+    /// Reconstruct a [`DeviceKeys`] bundle from previously persisted seeds.
+    #[must_use]
+    pub fn from_seeds(seeds: &DeviceSeeds) -> Self {
+        Self {
+            signing_seed: seeds.signing_seed,
+            static_secret: seeds.static_secret,
+            kem_seed: seeds.kem_seed,
+        }
+    }
+
+    /// Export the underlying seeds for encrypted local persistence.
+    #[must_use]
+    pub fn to_seeds(&self) -> DeviceSeeds {
+        DeviceSeeds {
+            signing_seed: self.signing_seed,
+            static_secret: self.static_secret,
+            kem_seed: self.kem_seed,
+        }
     }
 
     fn signing_key(&self) -> SigningKey {
@@ -178,6 +216,19 @@ mod tests {
     }
 
     #[test]
+    fn seeds_round_trip_preserves_all_keys() {
+        let keys = DeviceKeys::generate().unwrap();
+        let seeds = keys.to_seeds();
+        assert_eq!(format!("{seeds:?}"), "DeviceSeeds(..)");
+        let restored = DeviceKeys::from_seeds(&seeds);
+        assert_eq!(keys.signing_public(), restored.signing_public());
+        assert_eq!(keys.static_public(), restored.static_public());
+        assert_eq!(keys.kem_public(), restored.kem_public());
+        let (ct, ss) = kem_encapsulate(&keys.kem_public()).unwrap();
+        assert_eq!(restored.decapsulate(&ct).unwrap(), ss);
+    }
+
+    #[test]
     fn crypto_library_secrets_zeroize_on_drop() {
         // Fails to compile if the `zeroize` feature is dropped from
         // `chacha20poly1305` or `ml-kem` (#678).
@@ -185,5 +236,6 @@ mod tests {
         assert_zeroize_on_drop::<chacha20poly1305::ChaCha20Poly1305>();
         assert_zeroize_on_drop::<ml_kem::DecapsulationKey<MlKem768>>();
         assert_zeroize_on_drop::<DeviceKeys>();
+        assert_zeroize_on_drop::<DeviceSeeds>();
     }
 }
