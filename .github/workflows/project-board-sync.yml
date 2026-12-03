@@ -1,13 +1,15 @@
 # SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-name: Sync Project #1 Kanban
+name: "Sync Project #1 Kanban"
 
 on:
   issues:
     types: [opened, closed, reopened, transferred]
-  pull_request_target:
+  pull_request:
     types: [opened, closed, reopened, converted_to_draft, ready_for_review]
+  push:
+    branches: [main]
 
 permissions: {}
 
@@ -18,12 +20,14 @@ concurrency:
 jobs:
   dispatch:
     name: Notify totaldrop-app/.github Project Board Snapshot
-    # Gate pull_request_target strictly to org maintainers/collaborators,
-    # never check out PR code, and never interpolate untrusted event fields.
+    # Avoid pull_request_target (blocked by default on public repos since
+    # 2026-12-02) and never check out repository code. Fork PRs do not receive
+    # secrets on pull_request, so skip them cleanly here and rely on push to
+    # main plus the 15-minute scheduled snapshot in totaldrop-app/.github.
     if: >-
       github.repository == 'totaldrop-app/totaldrop' &&
-      (github.event_name == 'issues' ||
-       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association))
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
