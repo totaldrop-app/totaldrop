@@ -19,6 +19,7 @@ import {
   classifyCipher,
   classifyKeyExchange,
   classifyProtocol,
+  extractSpkiOidHex,
   formatSummary,
   inspectCertificateChain,
   parseTarget,
@@ -142,6 +143,7 @@ test("hardened TLS 1.3 + AES-256-GCM-SHA384 + P-384 server passes and rejects TL
   assert.equal(report.cipher.cipher, "TLS_AES_256_GCM_SHA384");
   assert.equal(report.cipher.status, "cnsa2");
   assert.equal(report.tls12Rejected, true);
+  assert.equal(report.authPostQuantum, false);
   assert.equal(report.certificates[0].status, "cnsa1");
   assert.match(formatSummary(report), /tls=TLSv1\.3 cipher=TLS_AES_256_GCM_SHA384/);
 });
@@ -381,4 +383,113 @@ test("CLI rejects unknown flags with exit code 2", () => {
   });
   assert.equal(res.status, 2);
   assert.match(res.stderr, /unknown option/);
+});
+
+function derLength(n) {
+  if (n < 0x80) return Buffer.from([n]);
+  const octets = [];
+  let v = n;
+  while (v > 0) {
+    octets.unshift(v & 0xff);
+    v >>= 8;
+  }
+  return Buffer.from([0x80 | octets.length, ...octets]);
+}
+
+function derTlv(tag, body) {
+  const content = Buffer.isBuffer(body) ? body : Buffer.concat(body);
+  return Buffer.concat([Buffer.from([tag]), derLength(content.length), content]);
+}
+
+function buildSyntheticCertDer({ spkiDer, sigOidHex, version = 3, extraExtBytes = null }) {
+  const oidTlv = (hex) => derTlv(0x06, Buffer.from(hex, "hex"));
+  const sigAlg = derTlv(0x30, [oidTlv(sigOidHex)]);
+  const name = derTlv(0x30, [
+    derTlv(0x31, [derTlv(0x30, [oidTlv("550403"), derTlv(0x0c, Buffer.from("pq.example"))])]),
+  ]);
+  const validity = derTlv(0x30, [
+    derTlv(0x17, Buffer.from("261201000000Z")),
+    derTlv(0x17, Buffer.from("271201000000Z")),
+  ]);
+  const tbsFields = [];
+  if (version === 3) {
+    tbsFields.push(derTlv(0xa0, [derTlv(0x02, Buffer.from([2]))]));
+  }
+  tbsFields.push(
+    derTlv(0x02, Buffer.from([1])),
+    sigAlg,
+    name,
+    validity,
+    name,
+    spkiDer,
+  );
+  if (extraExtBytes) {
+    // Private-use extension OID 1.3.6.1.4.1.55555.1 carrying arbitrary OCTET STRING bytes.
+    const ext = derTlv(0x30, [oidTlv("2b0601040183b20301"), derTlv(0x04, extraExtBytes)]);
+    tbsFields.push(derTlv(0xa3, [derTlv(0x30, [ext])]));
+  }
+  const tbs = derTlv(0x30, tbsFields);
+  const sigBits = derTlv(0x03, Buffer.concat([Buffer.from([0]), Buffer.alloc(64, 0xaa)]));
+  return derTlv(0x30, [tbs, sigAlg, sigBits]);
+}
+
+test("FIPS 204 ML-DSA and FIPS 205 SLH-DSA certificates classify as pqc even on Node 22", () => {
+  const fixedNow = Date.parse("2026-12-15T00:00:00Z");
+  const cases = [
+    { oidHex: "608648016503040311", expected: "ML-DSA-44", bytes: 1312 },
+    { oidHex: "608648016503040312", expected: "ML-DSA-65", bytes: 1952 },
+    { oidHex: "608648016503040313", expected: "ML-DSA-87", bytes: 2592 },
+    { oidHex: "608648016503040314", expected: "SLH-DSA-SHA2-128s", bytes: 32 },
+    { oidHex: "60864801650304031f", expected: "SLH-DSA-SHAKE-256f", bytes: 64 },
+  ];
+
+  for (const { oidHex, expected, bytes } of cases) {
+    const spki = derTlv(0x30, [
+      derTlv(0x30, [derTlv(0x06, Buffer.from(oidHex, "hex"))]),
+      derTlv(0x03, Buffer.concat([Buffer.from([0]), Buffer.alloc(bytes, 0x42)])),
+    ]);
+    const der = buildSyntheticCertDer({ spkiDer: spki, sigOidHex: oidHex, version: 3 });
+    assert.equal(extractSpkiOidHex(der), oidHex);
+    const info = classifyCertificateDer(der, fixedNow);
+    assert.equal(info.status, "pqc");
+    assert.equal(info.keySummary, expected);
+    assert.equal(info.expired, false);
+  }
+
+  // X.509 v1 certificate (without optional [0] Version wrapper) is parsed cleanly.
+  const v1Oid = "608648016503040312";
+  const v1Spki = derTlv(0x30, [
+    derTlv(0x30, [derTlv(0x06, Buffer.from(v1Oid, "hex"))]),
+    derTlv(0x03, Buffer.concat([Buffer.from([0]), Buffer.alloc(1952, 0x24)])),
+  ]);
+  const v1Der = buildSyntheticCertDer({ spkiDer: v1Spki, sigOidHex: v1Oid, version: 1 });
+  assert.equal(extractSpkiOidHex(v1Der), v1Oid);
+  assert.equal(classifyCertificateDer(v1Der, fixedNow).status, "pqc");
+});
+
+test("spoofed ML-DSA OID outside SubjectPublicKeyInfo cannot bypass classical cert classification", async () => {
+  const { X509Certificate } = await import("node:crypto");
+  const p256 = makeSelfSignedCert(["ec", "-pkeyopt", "ec_paramgen_curve:prime256v1"]);
+  const p256SpkiDer = new X509Certificate(p256.cert).publicKey.export({ format: "der", type: "spki" });
+  const mldsa87OidHex = "608648016503040313";
+  const rawOidTlv = derTlv(0x06, Buffer.from(mldsa87OidHex, "hex"));
+
+  // Embed ML-DSA-87 OID in both signatureAlgorithm AND a v3 extension while keeping a P-256 SPKI.
+  const spoofedDer = buildSyntheticCertDer({
+    spkiDer: p256SpkiDer,
+    sigOidHex: mldsa87OidHex,
+    extraExtBytes: rawOidTlv,
+  });
+
+  // Strict TLV traversal must return id-ecPublicKey (1.2.840.10045.2.1), never ML-DSA-87.
+  assert.equal(extractSpkiOidHex(spoofedDer), "2a8648ce3d0201");
+  const classified = classifyCertificateDer(spoofedDer, Date.parse("2026-12-15T00:00:00Z"));
+  assert.equal(classified.status, "residual-p256");
+
+  // Malformed, truncated, trailing-garbage, and non-minimal DER inputs fail closed to null.
+  assert.equal(extractSpkiOidHex(Buffer.alloc(0)), null);
+  assert.equal(extractSpkiOidHex(spoofedDer.subarray(0, 20)), null);
+  assert.equal(extractSpkiOidHex(Buffer.concat([spoofedDer, Buffer.from([0x00])])), null);
+  assert.equal(extractSpkiOidHex(Buffer.from([0x30, 0x81, 0x05, 0x02, 0x01, 0x01, 0x00, 0x00])), null);
+  assert.equal(extractSpkiOidHex(Buffer.from([0x30, 0x80, 0x00, 0x00])), null);
 });

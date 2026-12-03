@@ -11,8 +11,10 @@
 //   - 256-bit AEAD cipher suites (TLS_AES_256_GCM_SHA384 / TLS_CHACHA20_POLY1305_SHA256)
 //   - RFC 10024 post-quantum hybrid key exchange (SecP384r1MLKEM1024 / X25519MLKEM768)
 //     vs. residual classical-only or weak (P-256 / DH < 3072 / ML-KEM-512) key exchange
-//   - Server certificate chain key types, sizes (CNSA 1.0 RSA >= 3072 / P-384
-//     baseline vs. residual P-256 / RSA-2048), and expiration window.
+//   - Server certificate chain key types, sizes (FIPS 204 ML-DSA / FIPS 205
+//     SLH-DSA post-quantum certs via direct ASN.1 DER SPKI OID inspection,
+//     CNSA 1.0 RSA >= 3072 / P-384 baseline, or residual P-256 / RSA-2048),
+//     and expiration window.
 
 import { X509Certificate } from "node:crypto";
 import { realpathSync } from "node:fs";
@@ -37,6 +39,30 @@ const WEAK_PQC_GROUPS = new Set(["mlkem512"]);
 const CNSA1_GROUPS = new Set(["p-384", "secp384r1", "p-521", "secp521r1"]);
 const CLASSICAL_STRONG_GROUPS = new Set(["x25519", "x448"]);
 const WEAK_EC_GROUPS = new Set(["p-256", "prime256v1", "secp256r1", "p-224", "secp224r1"]);
+
+// DER-encoded OID value bytes under NIST CSOR id-sigAlgs (2.16.840.1.101.3.4.3.*).
+// Node 22's X509Certificate.publicKey.asymmetricKeyType returns `undefined` for
+// ML-DSA / SLH-DSA SPKIs even on OpenSSL 3.5; inspecting the SPKI OID directly
+// keeps post-deploy probes compatible with 2027 PQ-authenticated TLS certs.
+const PQC_SPKI_OIDS = new Map([
+  // NIST FIPS 204 ML-DSA (RFC 9881: 2.16.840.1.101.3.4.3.17..19)
+  ["608648016503040311", "ML-DSA-44"],
+  ["608648016503040312", "ML-DSA-65"],
+  ["608648016503040313", "ML-DSA-87"],
+  // NIST FIPS 205 SLH-DSA (RFC 9909: 2.16.840.1.101.3.4.3.20..31)
+  ["608648016503040314", "SLH-DSA-SHA2-128s"],
+  ["608648016503040315", "SLH-DSA-SHA2-128f"],
+  ["608648016503040316", "SLH-DSA-SHA2-192s"],
+  ["608648016503040317", "SLH-DSA-SHA2-192f"],
+  ["608648016503040318", "SLH-DSA-SHA2-256s"],
+  ["608648016503040319", "SLH-DSA-SHA2-256f"],
+  ["60864801650304031a", "SLH-DSA-SHAKE-128s"],
+  ["60864801650304031b", "SLH-DSA-SHAKE-128f"],
+  ["60864801650304031c", "SLH-DSA-SHAKE-192s"],
+  ["60864801650304031d", "SLH-DSA-SHAKE-192f"],
+  ["60864801650304031e", "SLH-DSA-SHAKE-256s"],
+  ["60864801650304031f", "SLH-DSA-SHAKE-256f"],
+]);
 
 const TLS12_REJECT_CODES = new Set([
   "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION",
@@ -140,51 +166,162 @@ export function classifyKeyExchange(info) {
 }
 
 /**
+ * Read a single strict DER TLV element within `[offset, end)`.
+ * Rejects indefinite lengths, non-minimal long lengths, high-tag forms, and
+ * out-of-bounds slices.
+ * @param {Uint8Array} buf
+ * @param {number} offset
+ * @param {number} end
+ */
+function readDerTlv(buf, offset, end) {
+  if (offset < 0 || offset + 2 > end) return null;
+  const tag = buf[offset];
+  if ((tag & 0x1f) === 0x1f) return null;
+
+  const firstLen = buf[offset + 1];
+  let len = 0;
+  let valueStart = offset + 2;
+
+  if (firstLen < 0x80) {
+    len = firstLen;
+  } else {
+    const numOctets = firstLen & 0x7f;
+    if (numOctets === 0 || numOctets > 4 || offset + 2 + numOctets > end) {
+      return null;
+    }
+    // Strict DER: multi-octet lengths must be minimally encoded.
+    if (buf[offset + 2] === 0x00) return null;
+    for (let i = 0; i < numOctets; i += 1) {
+      len = len * 256 + buf[offset + 2 + i];
+    }
+    if (len < 0x80) return null;
+    valueStart = offset + 2 + numOctets;
+  }
+
+  const valueEnd = valueStart + len;
+  if (valueEnd > end) return null;
+  return { tag, valueStart, valueEnd, next: valueEnd };
+}
+
+/**
+ * Extract the hex-encoded AlgorithmIdentifier OID value bytes strictly from
+ * `Certificate.tbsCertificate.subjectPublicKeyInfo.algorithm.algorithm`
+ * (RFC 5280 §4.1). Returns `null` on malformed DER so attacker-controlled
+ * extensions or Subject fields can never spoof a post-quantum SPKI OID.
+ * @param {Uint8Array} rawDer
+ * @returns {string | null}
+ */
+export function extractSpkiOidHex(rawDer) {
+  if (!(rawDer instanceof Uint8Array) || rawDer.length === 0) return null;
+
+  const cert = readDerTlv(rawDer, 0, rawDer.length);
+  if (!cert || cert.tag !== 0x30 || cert.next !== rawDer.length) return null;
+
+  const tbs = readDerTlv(rawDer, cert.valueStart, cert.valueEnd);
+  if (!tbs || tbs.tag !== 0x30) return null;
+
+  let pos = tbs.valueStart;
+  const tbsEnd = tbs.valueEnd;
+
+  // Optional [0] EXPLICIT Version (present in v2/v3 certificates, omitted in v1).
+  let field = readDerTlv(rawDer, pos, tbsEnd);
+  if (!field) return null;
+  if (field.tag === 0xa0) {
+    pos = field.next;
+    field = readDerTlv(rawDer, pos, tbsEnd);
+    if (!field) return null;
+  }
+
+  // serialNumber (INTEGER)
+  if (field.tag !== 0x02) return null;
+  pos = field.next;
+
+  // signature, issuer, validity, subject (4 mandatory SEQUENCEs)
+  for (let i = 0; i < 4; i += 1) {
+    const seq = readDerTlv(rawDer, pos, tbsEnd);
+    if (!seq || seq.tag !== 0x30) return null;
+    pos = seq.next;
+  }
+
+  // subjectPublicKeyInfo (SEQUENCE { algorithm AlgorithmIdentifier, subjectPublicKey BIT STRING })
+  const spki = readDerTlv(rawDer, pos, tbsEnd);
+  if (!spki || spki.tag !== 0x30) return null;
+
+  const algId = readDerTlv(rawDer, spki.valueStart, spki.valueEnd);
+  if (!algId || algId.tag !== 0x30) return null;
+
+  const pubKeyBits = readDerTlv(rawDer, algId.next, spki.valueEnd);
+  if (!pubKeyBits || pubKeyBits.tag !== 0x03 || pubKeyBits.next !== spki.valueEnd) {
+    return null;
+  }
+
+  const oid = readDerTlv(rawDer, algId.valueStart, algId.valueEnd);
+  if (!oid || oid.tag !== 0x06 || oid.valueEnd <= oid.valueStart) return null;
+
+  return Buffer.from(rawDer.subarray(oid.valueStart, oid.valueEnd)).toString("hex");
+}
+
+/**
  * Classify a single X.509 certificate public key and validity window.
- * @param {Buffer} rawDer
+ * @param {Buffer | Uint8Array | string} rawCert
  * @param {number} [nowMs]
  */
-export function classifyCertificateDer(rawDer, nowMs = Date.now()) {
-  const x509 = new X509Certificate(rawDer);
-  const pub = x509.publicKey;
-  const keyType = pub.asymmetricKeyType ?? "unknown";
-  const details = pub.asymmetricKeyDetails ?? {};
+export function classifyCertificateDer(rawCert, nowMs = Date.now()) {
+  const x509 = new X509Certificate(rawCert);
   const validToMs = Date.parse(x509.validTo);
   const daysRemaining = Number.isFinite(validToMs)
     ? Math.floor((validToMs - nowMs) / 86_400_000)
     : null;
 
-  let status = "unknown";
-  let keySummary = keyType;
+  const spkiOidHex = extractSpkiOidHex(x509.raw);
+  const pqcSpkiAlg = spkiOidHex ? PQC_SPKI_OIDS.get(spkiOidHex) : undefined;
 
-  if (keyType.startsWith("ml-dsa") || keyType.startsWith("slh-dsa")) {
+  let status = "unknown";
+  let keySummary = "unknown";
+
+  if (pqcSpkiAlg) {
     status = "pqc";
-    keySummary = keyType.toUpperCase();
-  } else if (keyType === "ec") {
-    const curve = String(details.namedCurve ?? "unknown").toLowerCase();
-    keySummary = `ECDSA-${curve}`;
-    if (curve === "secp384r1" || curve === "p-384" || curve === "secp521r1" || curve === "p-521") {
-      status = "cnsa1";
-    } else if (curve === "prime256v1" || curve === "secp256r1" || curve === "p-256") {
-      status = "residual-p256";
-    } else {
-      status = "weak";
-    }
-  } else if (keyType === "rsa" || keyType === "rsa-pss") {
-    const bits = Number(details.modulusLength ?? 0);
-    keySummary = `RSA-${bits}`;
-    if (bits >= 3072) {
-      status = "cnsa1";
-    } else if (bits >= 2048) {
-      status = "residual-rsa2k";
-    } else {
-      status = "weak";
-    }
-  } else if (keyType === "ed25519" || keyType === "ed448") {
-    status = "residual-eddsa";
-    keySummary = keyType.toUpperCase();
+    keySummary = pqcSpkiAlg;
   } else {
-    status = "weak";
+    let pub = null;
+    try {
+      pub = x509.publicKey;
+    } catch {
+      pub = null;
+    }
+    const keyType = String(pub?.asymmetricKeyType ?? "unknown").toLowerCase();
+    const details = pub?.asymmetricKeyDetails ?? {};
+    keySummary = keyType;
+
+    if (keyType.startsWith("ml-dsa") || keyType.startsWith("slh-dsa")) {
+      status = "pqc";
+      keySummary = keyType.toUpperCase();
+    } else if (keyType === "ec") {
+      const curve = String(details.namedCurve ?? "unknown").toLowerCase();
+      keySummary = `ECDSA-${curve}`;
+      if (curve === "secp384r1" || curve === "p-384" || curve === "secp521r1" || curve === "p-521") {
+        status = "cnsa1";
+      } else if (curve === "prime256v1" || curve === "secp256r1" || curve === "p-256") {
+        status = "residual-p256";
+      } else {
+        status = "weak";
+      }
+    } else if (keyType === "rsa" || keyType === "rsa-pss") {
+      const bits = Number(details.modulusLength ?? 0);
+      keySummary = `RSA-${bits}`;
+      if (bits >= 3072) {
+        status = "cnsa1";
+      } else if (bits >= 2048) {
+        status = "residual-rsa2k";
+      } else {
+        status = "weak";
+      }
+    } else if (keyType === "ed25519" || keyType === "ed448") {
+      status = "residual-eddsa";
+      keySummary = keyType.toUpperCase();
+    } else {
+      status = "weak";
+    }
   }
 
   return {
@@ -510,6 +647,7 @@ export async function auditTlsEndpoint(opts) {
     }
   }
 
+  const authPostQuantum = certificates.length > 0 && certificates[0].status === "pqc";
   const passed = !findings.some((f) => f.severity === "error");
   return {
     target: `${sanitizeText(host)}:${port}`,
@@ -518,6 +656,7 @@ export async function auditTlsEndpoint(opts) {
     cipher,
     keyExchange,
     pqcGroupsSupported,
+    authPostQuantum,
     tls12Rejected,
     certificates,
     findings,
