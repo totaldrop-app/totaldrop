@@ -11,6 +11,9 @@ pub enum Error {
     /// Key confirmation failed: the code was mistyped, or someone tried to
     /// intercept the transfer. The nameplate is now retired.
     WrongCode,
+    /// Saved-contact authentication failed: the peer's pinned static or
+    /// post-quantum keys did not match.
+    ContactAuth,
     /// The other side left before the transfer was set up.
     PeerLeft,
     /// The rendezvous server refused a request or could not be reached.
@@ -41,6 +44,9 @@ impl core::fmt::Display for Error {
             Error::WrongCode => f.write_str(
                 "the code did not match: it was mistyped, or someone tried to intercept the transfer",
             ),
+            Error::ContactAuth => {
+                f.write_str("contact authentication failed: the peer's keys did not match")
+            }
             Error::PeerLeft => f.write_str("the other side left"),
             Error::Rendezvous(m) => write!(f, "rendezvous server: {m}"),
             Error::Connect(m) => write!(f, "could not connect to the other device: {m}"),
@@ -430,6 +436,8 @@ mod tests {
         let forged = Error::from(totaldrop_crypto::Error::Inauthentic);
         assert_eq!(forged.cause(), Cause::Unknown);
         assert_eq!(Error::WrongCode.cause(), Cause::Unknown);
+        assert_eq!(Error::ContactAuth.cause(), Cause::Unknown);
+        assert!(!Error::ContactAuth.to_string().is_empty());
         assert_eq!(Cause::Unknown.as_str(), "");
         assert_eq!(Cause::TimedOut.as_str(), "TimedOut");
     }
