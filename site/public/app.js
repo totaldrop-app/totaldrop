@@ -264,11 +264,9 @@
       : /linux|cros/i.test(hint || ua) ? "linux" : "";
     const mine = document.querySelector('[data-platform="' + p + '"]');
     if (mine) {
+      // Mark the card in place without reordering DOM nodes after first paint
+      // so deferred app.js does not trigger layout shift (#730).
       mine.classList.add("is-yours");
-      mine.parentElement.prepend(mine);
-      // Where the desktop app is still planned, the command line works today.
-      const cli = document.querySelector('[data-platform="cli"]');
-      if (cli && ["macos", "windows"].includes(p)) cli.parentElement.prepend(cli);
     }
   }
   // Receive link (totaldrop.app/r#7-harbor-rocket): the code is after "#",

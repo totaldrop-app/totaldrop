@@ -323,11 +323,11 @@ select.lang {
 .dl-hero .lede { max-width: 40rem; }
 .platforms { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: var(--s24); }
 /* What is coming, in the order it comes: smaller, four to a row. */
-.platforms.soon { grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: var(--s16); }
+.platforms.soon { grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: var(--s24) var(--s16); }
 .platforms.soon .platform { padding: var(--s16) var(--s24); gap: var(--s8); }
 .platforms.soon .platform header { flex-direction: column; align-items: flex-start; gap: var(--s8); }
 .platforms.soon .platform h3 { font-size: 1.25rem; }
-.platform { container-type: inline-size; display: flex; flex-direction: column; gap: var(--s16); padding: var(--s24); border: 1px solid var(--rule); border-radius: 28px; }
+.platform { position: relative; container-type: inline-size; display: flex; flex-direction: column; gap: var(--s16); padding: var(--s24); border: 1px solid var(--rule); border-radius: 28px; }
 .platform.is-yours { border-color: var(--accent); }
 .platform header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s16); flex-wrap: wrap; }
 .platform h3 { font-size: 1.5rem; }
@@ -335,7 +335,7 @@ select.lang {
 .platform ul { margin: 0; padding-inline-start: 1.1rem; display: grid; gap: 0.25rem; }
 .platform .actions { margin-top: auto; }
 .platform .actions .arch-alt { flex-basis: 100%; margin: 0; }
-.yours { display: none; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.yours { display: none; position: absolute; inset-block-start: 0; inset-inline-start: var(--s24); transform: translateY(-50%); padding: 0 0.5rem; background: var(--bg); max-width: calc(100% - 2 * var(--s24)); font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
 .platform.is-yours .yours { display: block; }
 .pill { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); white-space: nowrap; }
 .pill::before { content: ""; width: 0.6rem; height: 0.6rem; border-radius: 50%; border: 1.5px solid currentColor; }
