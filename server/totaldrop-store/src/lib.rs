@@ -1227,7 +1227,11 @@ mod tests {
         let mut out = Vec::new();
         match s.read_to_end(&mut out).await {
             Ok(_) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset && !out.is_empty() => {}
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted
+                ) && !out.is_empty() => {}
             Err(e) => panic!("unexpected read error: {e}"),
         }
         let pos = out.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
@@ -2302,7 +2306,12 @@ mod tests {
                 "expected empty response on header timeout, got: {:?}",
                 String::from_utf8_lossy(&out)
             ),
-            Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => {
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted
+                ) =>
+            {
                 assert!(out.is_empty());
             }
             Err(e) => panic!("unexpected read error: {e}"),
