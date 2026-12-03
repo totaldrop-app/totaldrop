@@ -1,0 +1,1721 @@
+// SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+//! TotalDrop store server (spec section 9).
+//!
+//! Stores opaque encrypted containers waiting up to 7 days for offline
+//! recipients. Links ONLY `totaldrop-proto` among workspace crates, never sees
+//! any `LinkKey`, logs zero client metadata, rejects browser `Origin` requests
+//! with HTTP 403 before rate-limit accounting or PoW verification, enforces
+//! stateless keyed-BLAKE3 PoW with single-use nonce replay protection, and hard
+//! deletes expired or revoked containers.
+
+use std::collections::HashMap;
+use std::hash::{BuildHasher, RandomState};
+use std::net::{IpAddr, SocketAddr};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use bytes::Bytes;
+use http::StatusCode;
+use subtle::ConstantTimeEq;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Semaphore;
+use totaldrop_proto::store::{
+    AbuseCategory, AbuseReport, ContainerId, MAX_CONTAINER_BYTES, MAX_ENCRYPTED_CHUNK_BYTES,
+    MAX_ENCRYPTED_MANIFEST_BYTES, MAX_POW_DIFFICULTY, MAX_STORE_CONTROL_BYTES, MAX_TTL_SECS,
+    MIN_ENCRYPTED_BLOB_BYTES, MIN_TTL_SECS, PowChallenge, StoreAllocRequest, StoreAllocResponse,
+    StoreErrorBody, StoreRoute, challenge_mac_input, delete_token_input, leading_zero_bits,
+    parse_route, parse_token_b64url, pow_input,
+};
+
+/// Plain-text landing banner returned on `GET /` and `GET /v0`.
+pub const BANNER: &str = "TotalDrop store server. https://totaldrop.app\n";
+
+/// Plain-text body returned when a request carries a browser `Origin` header.
+pub const ORIGIN_REJECTED: &str = "browsers are not served\n";
+
+/// Error reason returned on HTTP 429 rate-limit refusals.
+pub const TOO_MANY: &str = "too many requests";
+
+const MAX_HEADER_BYTES: usize = 8192;
+const MAX_HEADERS: usize = 32;
+const MAX_REPORTS_PER_CONTAINER: usize = 64;
+const CBOR_MIME: &str = "application/cbor";
+const OCTET_MIME: &str = "application/octet-stream";
+const TEXT_MIME: &str = "text/plain; charset=utf-8";
+
+/// Store server limits and anti-abuse settings.
+#[derive(Debug, Clone)]
+pub struct Config {
+    /// Required PoW leading zero bits for `POST /v0/store/alloc` (`0..=32`).
+    pub pow_difficulty: u8,
+    /// Validity window for issued PoW challenges.
+    pub challenge_ttl: Duration,
+    /// Minimum accepted container lifetime.
+    pub min_ttl: Duration,
+    /// Maximum accepted container lifetime (`<= 7 days`).
+    pub max_ttl: Duration,
+    /// Maximum declared encrypted chunk bytes per container.
+    pub max_container_bytes: u64,
+    /// Maximum total bytes held across all active containers.
+    pub max_total_bytes: u64,
+    /// Maximum number of active containers held simultaneously.
+    pub max_containers: usize,
+    /// Maximum concurrent TCP connections accepted.
+    pub max_connections: usize,
+    /// Interval between background expiry and rate-limiter sweeps.
+    pub sweep_interval: Duration,
+    /// Maximum burst of requests per IPv4 / IPv6 `/64` client.
+    pub rate_burst: u32,
+    /// Replenishment interval per request token.
+    pub rate_interval: Duration,
+    /// Cap on tracked rate-limiter client entries (fail-open beyond cap).
+    pub max_clients: usize,
+    /// Automatic takedown report threshold (`0` disables auto-takedown).
+    pub auto_takedown_reports: usize,
+    /// Per-request read/write I/O timeout.
+    pub io_timeout: Duration,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            pow_difficulty: 16,
+            challenge_ttl: Duration::from_secs(300),
+            min_ttl: Duration::from_secs(MIN_TTL_SECS),
+            max_ttl: Duration::from_secs(MAX_TTL_SECS),
+            max_container_bytes: 100 * 1024 * 1024,
+            max_total_bytes: MAX_CONTAINER_BYTES,
+            max_containers: 10_000,
+            max_connections: 2_000,
+            sweep_interval: Duration::from_secs(60),
+            rate_burst: 60,
+            rate_interval: Duration::from_secs(1),
+            max_clients: 100_000,
+            auto_takedown_reports: 0,
+            io_timeout: Duration::from_secs(15),
+        }
+    }
+}
+
+/// Handle to a running store server (exposes deterministic test helpers).
+#[derive(Clone)]
+pub struct Server {
+    shared: Arc<Shared>,
+}
+
+impl Server {
+    /// Advance the server's logical Unix clock forward by `secs` seconds.
+    /// Useful in tests to verify immediate 404 on expiry and background sweeps
+    /// without sleeping for hours.
+    pub fn advance_clock(&self, secs: u64) {
+        self.shared.clock_offset.fetch_add(secs, Ordering::SeqCst);
+    }
+
+    /// Run an expiry sweep immediately and return how many containers were
+    /// purged.
+    pub fn sweep_now(&self) -> usize {
+        let now_unix = self.shared.now_unix();
+        let now_inst = Instant::now();
+        let Ok(mut state) = self.shared.state.lock() else {
+            return 0;
+        };
+        state.sweep(now_unix, now_inst)
+    }
+
+    /// Current number of active containers stored in memory.
+    pub fn container_count(&self) -> usize {
+        self.shared
+            .state
+            .lock()
+            .map(|st| st.containers.len())
+            .unwrap_or(0)
+    }
+
+    /// Number of opaque abuse reports recorded for `id`.
+    pub fn report_count(&self, id: ContainerId) -> usize {
+        self.shared
+            .state
+            .lock()
+            .ok()
+            .and_then(|st| st.reports.get(&id).map(Vec::len))
+            .unwrap_or(0)
+    }
+}
+
+struct Shared {
+    config: Config,
+    mac_secret: [u8; 32],
+    clock_offset: AtomicU64,
+    state: Mutex<StoreState>,
+}
+
+impl Shared {
+    fn now_unix(&self) -> u64 {
+        let base = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        base.saturating_add(self.clock_offset.load(Ordering::SeqCst))
+    }
+}
+
+struct ContainerRecord {
+    upload_token: Option<[u8; 32]>,
+    delete_token_hash: [u8; 32],
+    expires_at: u64,
+    declared_bytes: u64,
+    manifest_bytes: u64,
+    uploaded_chunk_bytes: u64,
+    manifest: Option<Bytes>,
+    chunks: HashMap<(u32, u32), Bytes>,
+    finalized: bool,
+}
+
+impl ContainerRecord {
+    fn reserved_bytes(&self) -> u64 {
+        self.declared_bytes.saturating_add(self.manifest_bytes)
+    }
+}
+
+#[derive(Default)]
+struct Limiter {
+    due: HashMap<u64, Instant>,
+    key: RandomState,
+}
+
+fn client_v4([a, b, c, d]: [u8; 4]) -> [u16; 4] {
+    [
+        0,
+        0xffff,
+        u16::from_be_bytes([a, b]),
+        u16::from_be_bytes([c, d]),
+    ]
+}
+
+fn client_of(ip: IpAddr) -> [u16; 4] {
+    match ip {
+        IpAddr::V4(v4) => client_v4(v4.octets()),
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => client_v4(v4.octets()),
+            None => {
+                let [a, b, c, d, ..] = v6.segments();
+                [a, b, c, d]
+            }
+        },
+    }
+}
+
+impl Limiter {
+    fn admit(&mut self, ip: IpAddr, now: Instant, cfg: &Config) -> bool {
+        let id = self.key.hash_one(client_of(ip));
+        let known = self.due.get(&id).copied();
+        if known.is_none() && self.due.len() >= cfg.max_clients {
+            return true;
+        }
+        let start = known.map_or(now, |due| due.max(now));
+        let Some(next) = start.checked_add(cfg.rate_interval) else {
+            return false;
+        };
+        let window = cfg.rate_interval.saturating_mul(cfg.rate_burst);
+        if next.saturating_duration_since(now) > window {
+            return false;
+        }
+        self.due.insert(id, next);
+        true
+    }
+
+    fn sweep(&mut self, now: Instant) {
+        self.due.retain(|_, due| *due > now);
+    }
+}
+
+#[derive(Default)]
+struct StoreState {
+    containers: HashMap<ContainerId, ContainerRecord>,
+    used_nonces: HashMap<[u8; 32], u64>,
+    reports: HashMap<ContainerId, Vec<AbuseCategory>>,
+    limiter: Limiter,
+    total_bytes: u64,
+}
+
+impl StoreState {
+    fn remove_container(&mut self, id: ContainerId) -> bool {
+        if let Some(record) = self.containers.remove(&id) {
+            self.total_bytes = self.total_bytes.saturating_sub(record.reserved_bytes());
+            self.reports.remove(&id);
+            true
+        } else {
+            false
+        }
+    }
+
+    fn sweep(&mut self, now_unix: u64, now_inst: Instant) -> usize {
+        let expired: Vec<ContainerId> = self
+            .containers
+            .iter()
+            .filter_map(|(id, rec)| (now_unix >= rec.expires_at).then_some(*id))
+            .collect();
+        let count = expired.len();
+        for id in expired {
+            self.remove_container(id);
+        }
+        self.used_nonces.retain(|_, exp| now_unix < *exp);
+        self.limiter.sweep(now_inst);
+        count
+    }
+}
+
+/// Bind and spawn the store HTTP/1.1 server on `addr`.
+pub async fn spawn(
+    addr: SocketAddr,
+    config: Config,
+) -> std::io::Result<(SocketAddr, Server, tokio::task::JoinHandle<()>)> {
+    let mut mac_secret = [0u8; 32];
+    getrandom::fill(&mut mac_secret).map_err(|_| std::io::Error::other("rng failed"))?;
+    let listener = TcpListener::bind(addr).await?;
+    let local = listener.local_addr()?;
+
+    let shared = Arc::new(Shared {
+        config,
+        mac_secret,
+        clock_offset: AtomicU64::new(0),
+        state: Mutex::new(StoreState::default()),
+    });
+    let server = Server {
+        shared: Arc::clone(&shared),
+    };
+
+    let sweeper_shared = Arc::clone(&shared);
+    let sweep_interval = shared.config.sweep_interval.max(Duration::from_millis(10));
+    let sweeper = tokio::spawn(async move {
+        let mut tick = tokio::time::interval(sweep_interval);
+        loop {
+            tick.tick().await;
+            let now_unix = sweeper_shared.now_unix();
+            let now_inst = Instant::now();
+            if let Ok(mut st) = sweeper_shared.state.lock() {
+                st.sweep(now_unix, now_inst);
+            }
+        }
+    });
+
+    let sem = Arc::new(Semaphore::new(shared.config.max_connections.max(1)));
+    let task = tokio::spawn(async move {
+        let _sweeper_guard = AbortOnDrop(sweeper);
+        loop {
+            let Ok((stream, peer)) = listener.accept().await else {
+                break;
+            };
+            let Ok(permit) = Arc::clone(&sem).try_acquire_owned() else {
+                drop(stream);
+                continue;
+            };
+            let shared = Arc::clone(&shared);
+            tokio::spawn(async move {
+                let _permit = permit;
+                handle_connection(stream, peer.ip(), shared).await;
+            });
+        }
+    });
+
+    Ok((local, server, task))
+}
+
+/// Bind and spawn a loopback store server on `127.0.0.1:0` and return its
+/// `http://127.0.0.1:<port>` base URL.
+pub async fn spawn_local(
+    config: Config,
+) -> std::io::Result<(String, Server, tokio::task::JoinHandle<()>)> {
+    let addr = SocketAddr::from(([127, 0, 0, 1], 0));
+    let (local, server, task) = spawn(addr, config).await?;
+    Ok((format!("http://{local}"), server, task))
+}
+
+struct AbortOnDrop(tokio::task::JoinHandle<()>);
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+struct HttpResponse {
+    status: StatusCode,
+    content_type: Option<&'static str>,
+    body: Bytes,
+}
+
+impl HttpResponse {
+    fn empty(status: StatusCode) -> Self {
+        Self {
+            status,
+            content_type: None,
+            body: Bytes::new(),
+        }
+    }
+
+    fn text(status: StatusCode, body: &'static str) -> Self {
+        Self {
+            status,
+            content_type: Some(TEXT_MIME),
+            body: Bytes::from_static(body.as_bytes()),
+        }
+    }
+
+    fn cbor(status: StatusCode, body: Vec<u8>) -> Self {
+        Self {
+            status,
+            content_type: Some(CBOR_MIME),
+            body: Bytes::from(body),
+        }
+    }
+
+    fn octet(status: StatusCode, body: Bytes) -> Self {
+        Self {
+            status,
+            content_type: Some(OCTET_MIME),
+            body,
+        }
+    }
+
+    fn err(status: StatusCode, reason: &str) -> Self {
+        Self::cbor(
+            status,
+            StoreErrorBody {
+                reason: reason.to_owned(),
+            }
+            .encode(),
+        )
+    }
+}
+
+struct ParsedHeaders {
+    method: String,
+    path: String,
+    has_origin: bool,
+    has_transfer_encoding: bool,
+    duplicate_content_length: bool,
+    content_length: Option<usize>,
+    auth_bearer: Option<String>,
+}
+
+fn parse_http_headers(buf: &[u8]) -> Result<Option<(ParsedHeaders, usize)>, ()> {
+    let mut headers = [httparse::EMPTY_HEADER; MAX_HEADERS];
+    let mut req = httparse::Request::new(&mut headers);
+    let status = req.parse(buf).map_err(|_| ())?;
+    let httparse::Status::Complete(header_len) = status else {
+        return Ok(None);
+    };
+    let Some(method) = req.method else {
+        return Err(());
+    };
+    let Some(path) = req.path else {
+        return Err(());
+    };
+
+    let mut has_origin = false;
+    let mut has_transfer_encoding = false;
+    let mut duplicate_content_length = false;
+    let mut content_length: Option<usize> = None;
+    let mut auth_bearer: Option<String> = None;
+
+    for h in req.headers.iter() {
+        if h.name.eq_ignore_ascii_case("origin") {
+            has_origin = true;
+        } else if h.name.eq_ignore_ascii_case("transfer-encoding") {
+            has_transfer_encoding = true;
+        } else if h.name.eq_ignore_ascii_case("content-length") {
+            if content_length.is_some() {
+                duplicate_content_length = true;
+            } else {
+                let s = core::str::from_utf8(h.value).map_err(|_| ())?.trim();
+                let n = s.parse::<usize>().map_err(|_| ())?;
+                content_length = Some(n);
+            }
+        } else if h.name.eq_ignore_ascii_case("authorization")
+            && let Ok(v) = core::str::from_utf8(h.value)
+        {
+            auth_bearer = v.trim().strip_prefix("Bearer ").map(str::to_owned);
+        }
+    }
+
+    Ok(Some((
+        ParsedHeaders {
+            method: method.to_owned(),
+            path: path.to_owned(),
+            has_origin,
+            has_transfer_encoding,
+            duplicate_content_length,
+            content_length,
+            auth_bearer,
+        },
+        header_len,
+    )))
+}
+
+fn max_body_for(method: &str, route: Option<StoreRoute>) -> usize {
+    match (method, route) {
+        ("POST", Some(StoreRoute::Alloc | StoreRoute::Report(_))) => MAX_STORE_CONTROL_BYTES,
+        ("PUT", Some(StoreRoute::Manifest(_))) => MAX_ENCRYPTED_MANIFEST_BYTES,
+        ("PUT", Some(StoreRoute::Chunk { .. })) => MAX_ENCRYPTED_CHUNK_BYTES,
+        _ => 0,
+    }
+}
+
+async fn write_response(stream: &mut TcpStream, resp: &HttpResponse) {
+    let code = resp.status.as_u16();
+    let reason = resp.status.canonical_reason().unwrap_or("");
+    let mut head = format!(
+        "HTTP/1.1 {code} {reason}\r\nContent-Length: {}\r\nConnection: close\r\n",
+        resp.body.len()
+    );
+    if let Some(ct) = resp.content_type {
+        head.push_str("Content-Type: ");
+        head.push_str(ct);
+        head.push_str("\r\n");
+    }
+    head.push_str("\r\n");
+    let _ = stream.write_all(head.as_bytes()).await;
+    if !resp.body.is_empty() {
+        let _ = stream.write_all(&resp.body).await;
+    }
+    let _ = stream.flush().await;
+    let _ = stream.shutdown().await;
+}
+
+async fn handle_connection(mut stream: TcpStream, peer_ip: IpAddr, shared: Arc<Shared>) {
+    let io_timeout = shared.config.io_timeout;
+    let mut buf = Vec::with_capacity(1024);
+    let mut tmp = [0u8; 4096];
+
+    // 1. Read HTTP/1.1 headers bounded to MAX_HEADER_BYTES.
+    let (parsed, header_len) = loop {
+        match parse_http_headers(&buf) {
+            Ok(Some(res)) => break res,
+            Ok(None) => {
+                if buf.len() >= MAX_HEADER_BYTES {
+                    let resp = HttpResponse::err(
+                        StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE,
+                        "headers too large",
+                    );
+                    let _ =
+                        tokio::time::timeout(io_timeout, write_response(&mut stream, &resp)).await;
+                    return;
+                }
+                let remaining = MAX_HEADER_BYTES.saturating_sub(buf.len()).min(tmp.len());
+                let Some(slice) = tmp.get_mut(..remaining) else {
+                    return;
+                };
+                match tokio::time::timeout(io_timeout, stream.read(slice)).await {
+                    Ok(Ok(0)) | Err(_) | Ok(Err(_)) => return,
+                    Ok(Ok(n)) => {
+                        if let Some(got) = slice.get(..n) {
+                            buf.extend_from_slice(got);
+                        }
+                    }
+                }
+            }
+            Err(()) => {
+                let resp = HttpResponse::err(StatusCode::BAD_REQUEST, "malformed http request");
+                let _ = tokio::time::timeout(io_timeout, write_response(&mut stream, &resp)).await;
+                return;
+            }
+        }
+    };
+
+    // 2. Reject browser Origin header IMMEDIATELY before body read, rate limit, or PoW!
+    if parsed.has_origin {
+        let resp = HttpResponse::text(StatusCode::FORBIDDEN, ORIGIN_REJECTED);
+        let _ = tokio::time::timeout(io_timeout, write_response(&mut stream, &resp)).await;
+        return;
+    }
+
+    // 3. Reject Transfer-Encoding and duplicate Content-Length (anti-smuggling).
+    if parsed.has_transfer_encoding || parsed.duplicate_content_length {
+        let resp = HttpResponse::err(StatusCode::BAD_REQUEST, "unsupported framing");
+        let _ = tokio::time::timeout(io_timeout, write_response(&mut stream, &resp)).await;
+        return;
+    }
+
+    let route = parse_route(&parsed.path);
+
+    // 4. Health banner does not consume rate-limit tokens.
+    if parsed.method == "GET" && matches!(route, Some(StoreRoute::Health)) {
+        let resp = HttpResponse::text(StatusCode::OK, BANNER);
+        let _ = tokio::time::timeout(io_timeout, write_response(&mut stream, &resp)).await;
+        return;
+    }
+
+    // 5. Enforce per-endpoint body size limit BEFORE buffering payload.
+    let content_length = parsed.content_length.unwrap_or(0);
+    let max_body = max_body_for(&parsed.method, route);
+    if content_length > max_body {
+        let status = if max_body == 0 && route.is_none() {
+            StatusCode::NOT_FOUND
+        } else {
+            StatusCode::PAYLOAD_TOO_LARGE
+        };
+        let reason = if status == StatusCode::NOT_FOUND {
+            "not found"
+        } else {
+            "payload too large"
+        };
+        let resp = HttpResponse::err(status, reason);
+        let _ = tokio::time::timeout(io_timeout, write_response(&mut stream, &resp)).await;
+        return;
+    }
+
+    // 6. Rate-limit check (after Origin 403 gate, before PoW/storage work).
+    let admitted = {
+        let now = Instant::now();
+        shared
+            .state
+            .lock()
+            .map(|mut st| st.limiter.admit(peer_ip, now, &shared.config))
+            .unwrap_or(false)
+    };
+    if !admitted {
+        let resp = HttpResponse::err(StatusCode::TOO_MANY_REQUESTS, TOO_MANY);
+        let _ = tokio::time::timeout(io_timeout, write_response(&mut stream, &resp)).await;
+        return;
+    }
+
+    // 7. Read exact Content-Length bytes.
+    let mut body = Vec::with_capacity(content_length);
+    if let Some(already) = buf.get(header_len..) {
+        let take = already.len().min(content_length);
+        if let Some(prefix) = already.get(..take) {
+            body.extend_from_slice(prefix);
+        }
+    }
+    while body.len() < content_length {
+        let need = content_length.saturating_sub(body.len()).min(tmp.len());
+        let Some(slice) = tmp.get_mut(..need) else {
+            return;
+        };
+        match tokio::time::timeout(io_timeout, stream.read(slice)).await {
+            Ok(Ok(0)) | Err(_) | Ok(Err(_)) => return,
+            Ok(Ok(n)) => {
+                if let Some(got) = slice.get(..n) {
+                    body.extend_from_slice(got);
+                }
+            }
+        }
+    }
+
+    // 8. Dispatch route.
+    let resp = dispatch(
+        &shared,
+        &parsed.method,
+        route,
+        parsed.auth_bearer.as_deref(),
+        Bytes::from(body),
+    );
+    let _ = tokio::time::timeout(io_timeout, write_response(&mut stream, &resp)).await;
+}
+
+fn dispatch(
+    shared: &Shared,
+    method: &str,
+    route: Option<StoreRoute>,
+    bearer: Option<&str>,
+    body: Bytes,
+) -> HttpResponse {
+    let now_unix = shared.now_unix();
+    let Some(route) = route else {
+        return HttpResponse::err(StatusCode::NOT_FOUND, "not found");
+    };
+
+    match (method, route) {
+        ("GET", StoreRoute::Health) => HttpResponse::text(StatusCode::OK, BANNER),
+        ("GET", StoreRoute::Challenge) => handle_challenge(shared, now_unix),
+        ("POST", StoreRoute::Alloc) => handle_alloc(shared, now_unix, &body),
+        ("PUT", StoreRoute::Manifest(id)) => {
+            handle_put_manifest(shared, now_unix, id, bearer, body)
+        }
+        (
+            "PUT",
+            StoreRoute::Chunk {
+                container_id,
+                entry,
+                index,
+            },
+        ) => handle_put_chunk(shared, now_unix, container_id, entry, index, bearer, body),
+        ("POST", StoreRoute::Finalize(id)) => handle_finalize(shared, now_unix, id, bearer, &body),
+        ("GET", StoreRoute::Manifest(id)) => handle_get_manifest(shared, now_unix, id),
+        (
+            "GET",
+            StoreRoute::Chunk {
+                container_id,
+                entry,
+                index,
+            },
+        ) => handle_get_chunk(shared, now_unix, container_id, entry, index),
+        ("DELETE", StoreRoute::Container(id)) => handle_delete(shared, now_unix, id, bearer),
+        ("POST", StoreRoute::Report(id)) => handle_report(shared, now_unix, id, &body),
+        _ => HttpResponse::err(StatusCode::METHOD_NOT_ALLOWED, "method not allowed"),
+    }
+}
+
+fn handle_challenge(shared: &Shared, now_unix: u64) -> HttpResponse {
+    let mut nonce = [0u8; 32];
+    if getrandom::fill(&mut nonce).is_err() {
+        return HttpResponse::err(StatusCode::INTERNAL_SERVER_ERROR, "rng failed");
+    }
+    let difficulty_bits = shared.config.pow_difficulty.min(MAX_POW_DIFFICULTY);
+    let expires_at = now_unix.saturating_add(shared.config.challenge_ttl.as_secs());
+    let mac_in = challenge_mac_input(&nonce, difficulty_bits, expires_at);
+    let mac = *blake3::keyed_hash(&shared.mac_secret, &mac_in).as_bytes();
+    let challenge = PowChallenge {
+        nonce,
+        difficulty_bits,
+        expires_at,
+        mac,
+    };
+    HttpResponse::cbor(StatusCode::OK, challenge.encode())
+}
+
+fn handle_alloc(shared: &Shared, now_unix: u64, body: &[u8]) -> HttpResponse {
+    let req = match StoreAllocRequest::decode(body) {
+        Ok(r) => r,
+        Err(_) => return HttpResponse::err(StatusCode::BAD_REQUEST, "invalid alloc request"),
+    };
+    let min_ttl = shared.config.min_ttl.as_secs().max(MIN_TTL_SECS);
+    let max_ttl = shared.config.max_ttl.as_secs().min(MAX_TTL_SECS);
+    if req.ttl_secs < min_ttl || req.ttl_secs > max_ttl {
+        return HttpResponse::err(StatusCode::BAD_REQUEST, "invalid ttl");
+    }
+    if req.declared_bytes > shared.config.max_container_bytes {
+        return HttpResponse::err(StatusCode::PAYLOAD_TOO_LARGE, "container too large");
+    }
+
+    // Verify stateless PoW: difficulty, expiry, constant-time MAC, leading zeros.
+    let expected_diff = shared.config.pow_difficulty.min(MAX_POW_DIFFICULTY);
+    if req.pow.difficulty_bits < expected_diff || req.pow.difficulty_bits > MAX_POW_DIFFICULTY {
+        return HttpResponse::err(StatusCode::FORBIDDEN, "invalid proof of work");
+    }
+    if now_unix >= req.pow.expires_at {
+        return HttpResponse::err(StatusCode::FORBIDDEN, "challenge expired");
+    }
+    let mac_in = challenge_mac_input(&req.pow.nonce, req.pow.difficulty_bits, req.pow.expires_at);
+    let expected_mac = blake3::keyed_hash(&shared.mac_secret, &mac_in);
+    if !bool::from(expected_mac.as_bytes().ct_eq(&req.pow.mac)) {
+        return HttpResponse::err(StatusCode::FORBIDDEN, "invalid challenge mac");
+    }
+    let digest_in = pow_input(
+        &req.pow.nonce,
+        req.pow.difficulty_bits,
+        req.pow.expires_at,
+        &req.pow.mac,
+        req.pow.counter,
+    );
+    let digest = blake3::hash(&digest_in);
+    if leading_zero_bits(digest.as_bytes()) < u32::from(req.pow.difficulty_bits) {
+        return HttpResponse::err(StatusCode::FORBIDDEN, "insufficient proof of work");
+    }
+
+    let Ok(mut st) = shared.state.lock() else {
+        return HttpResponse::err(StatusCode::INTERNAL_SERVER_ERROR, "internal lock");
+    };
+    // Single-use nonce replay guard until challenge expires.
+    if st.used_nonces.contains_key(&req.pow.nonce) {
+        return HttpResponse::err(StatusCode::FORBIDDEN, "challenge already used");
+    }
+    let reserve = req.declared_bytes.saturating_add(req.manifest_bytes);
+    if st.containers.len() >= shared.config.max_containers
+        || st.total_bytes.saturating_add(reserve) > shared.config.max_total_bytes
+    {
+        return HttpResponse::err(StatusCode::SERVICE_UNAVAILABLE, "store capacity full");
+    }
+
+    let Ok(container_id) = ContainerId::generate() else {
+        return HttpResponse::err(StatusCode::INTERNAL_SERVER_ERROR, "rng failed");
+    };
+    let mut upload_token = [0u8; 32];
+    if getrandom::fill(&mut upload_token).is_err() {
+        return HttpResponse::err(StatusCode::INTERNAL_SERVER_ERROR, "rng failed");
+    }
+    let expires_at = now_unix.saturating_add(req.ttl_secs);
+
+    st.used_nonces.insert(req.pow.nonce, req.pow.expires_at);
+    st.total_bytes = st.total_bytes.saturating_add(reserve);
+    st.containers.insert(
+        container_id,
+        ContainerRecord {
+            upload_token: Some(upload_token),
+            delete_token_hash: req.delete_token_hash,
+            expires_at,
+            declared_bytes: req.declared_bytes,
+            manifest_bytes: req.manifest_bytes,
+            uploaded_chunk_bytes: 0,
+            manifest: None,
+            chunks: HashMap::new(),
+            finalized: false,
+        },
+    );
+
+    let resp = StoreAllocResponse {
+        container_id,
+        upload_token,
+        expires_at,
+    };
+    HttpResponse::cbor(StatusCode::CREATED, resp.encode())
+}
+
+fn check_upload_token(record: &ContainerRecord, bearer: Option<&str>) -> bool {
+    let Some(expected) = record.upload_token.as_ref() else {
+        return false;
+    };
+    let Some(raw) = bearer.and_then(|b| parse_token_b64url(b).ok()) else {
+        return false;
+    };
+    bool::from(raw.ct_eq(expected))
+}
+
+fn handle_put_manifest(
+    shared: &Shared,
+    now_unix: u64,
+    id: ContainerId,
+    bearer: Option<&str>,
+    body: Bytes,
+) -> HttpResponse {
+    let Ok(mut st) = shared.state.lock() else {
+        return HttpResponse::err(StatusCode::INTERNAL_SERVER_ERROR, "internal lock");
+    };
+    let Some(rec) = st.containers.get_mut(&id) else {
+        return HttpResponse::err(StatusCode::NOT_FOUND, "not found");
+    };
+    if now_unix >= rec.expires_at {
+        st.remove_container(id);
+        return HttpResponse::err(StatusCode::NOT_FOUND, "expired");
+    }
+    if rec.finalized {
+        return HttpResponse::err(StatusCode::CONFLICT, "already finalized");
+    }
+    if !check_upload_token(rec, bearer) {
+        return HttpResponse::err(StatusCode::FORBIDDEN, "invalid upload token");
+    }
+    let len = u64::try_from(body.len()).unwrap_or(u64::MAX);
+    if len != rec.manifest_bytes || body.len() < MIN_ENCRYPTED_BLOB_BYTES {
+        return HttpResponse::err(StatusCode::BAD_REQUEST, "manifest length mismatch");
+    }
+    rec.manifest = Some(body);
+    HttpResponse::empty(StatusCode::NO_CONTENT)
+}
+
+fn handle_put_chunk(
+    shared: &Shared,
+    now_unix: u64,
+    id: ContainerId,
+    entry: u32,
+    index: u32,
+    bearer: Option<&str>,
+    body: Bytes,
+) -> HttpResponse {
+    if body.len() < MIN_ENCRYPTED_BLOB_BYTES || body.len() > MAX_ENCRYPTED_CHUNK_BYTES {
+        return HttpResponse::err(StatusCode::BAD_REQUEST, "invalid chunk size");
+    }
+    let Ok(mut st) = shared.state.lock() else {
+        return HttpResponse::err(StatusCode::INTERNAL_SERVER_ERROR, "internal lock");
+    };
+    let Some(rec) = st.containers.get_mut(&id) else {
+        return HttpResponse::err(StatusCode::NOT_FOUND, "not found");
+    };
+    if now_unix >= rec.expires_at {
+        st.remove_container(id);
+        return HttpResponse::err(StatusCode::NOT_FOUND, "expired");
+    }
+    if rec.finalized {
+        return HttpResponse::err(StatusCode::CONFLICT, "already finalized");
+    }
+    if !check_upload_token(rec, bearer) {
+        return HttpResponse::err(StatusCode::FORBIDDEN, "invalid upload token");
+    }
+    let prev_len = rec
+        .chunks
+        .get(&(entry, index))
+        .map_or(0u64, |b| u64::try_from(b.len()).unwrap_or(0));
+    let new_len = u64::try_from(body.len()).unwrap_or(u64::MAX);
+    let next_total = rec
+        .uploaded_chunk_bytes
+        .saturating_sub(prev_len)
+        .saturating_add(new_len);
+    if next_total > rec.declared_bytes {
+        return HttpResponse::err(StatusCode::PAYLOAD_TOO_LARGE, "container too large");
+    }
+    rec.uploaded_chunk_bytes = next_total;
+    rec.chunks.insert((entry, index), body);
+    HttpResponse::empty(StatusCode::NO_CONTENT)
+}
+
+fn handle_finalize(
+    shared: &Shared,
+    now_unix: u64,
+    id: ContainerId,
+    bearer: Option<&str>,
+    body: &[u8],
+) -> HttpResponse {
+    if !body.is_empty() {
+        return HttpResponse::err(StatusCode::BAD_REQUEST, "finalize body must be empty");
+    }
+    let Ok(mut st) = shared.state.lock() else {
+        return HttpResponse::err(StatusCode::INTERNAL_SERVER_ERROR, "internal lock");
+    };
+    let Some(rec) = st.containers.get_mut(&id) else {
+        return HttpResponse::err(StatusCode::NOT_FOUND, "not found");
+    };
+    if now_unix >= rec.expires_at {
+        st.remove_container(id);
+        return HttpResponse::err(StatusCode::NOT_FOUND, "expired");
+    }
+    if rec.finalized {
+        return HttpResponse::err(StatusCode::CONFLICT, "already finalized");
+    }
+    if !check_upload_token(rec, bearer) {
+        return HttpResponse::err(StatusCode::FORBIDDEN, "invalid upload token");
+    }
+    if rec.manifest.is_none() {
+        return HttpResponse::err(StatusCode::CONFLICT, "manifest missing");
+    }
+    rec.finalized = true;
+    rec.upload_token = None;
+    HttpResponse::empty(StatusCode::NO_CONTENT)
+}
+
+fn handle_get_manifest(shared: &Shared, now_unix: u64, id: ContainerId) -> HttpResponse {
+    let Ok(st) = shared.state.lock() else {
+        return HttpResponse::err(StatusCode::INTERNAL_SERVER_ERROR, "internal lock");
+    };
+    let Some(rec) = st.containers.get(&id) else {
+        return HttpResponse::err(StatusCode::NOT_FOUND, "not found");
+    };
+    if !rec.finalized || now_unix >= rec.expires_at {
+        return HttpResponse::err(StatusCode::NOT_FOUND, "not found or expired");
+    }
+    let Some(manifest) = rec.manifest.clone() else {
+        return HttpResponse::err(StatusCode::NOT_FOUND, "not found");
+    };
+    HttpResponse::octet(StatusCode::OK, manifest)
+}
+
+fn handle_get_chunk(
+    shared: &Shared,
+    now_unix: u64,
+    id: ContainerId,
+    entry: u32,
+    index: u32,
+) -> HttpResponse {
+    let Ok(st) = shared.state.lock() else {
+        return HttpResponse::err(StatusCode::INTERNAL_SERVER_ERROR, "internal lock");
+    };
+    let Some(rec) = st.containers.get(&id) else {
+        return HttpResponse::err(StatusCode::NOT_FOUND, "not found");
+    };
+    if !rec.finalized || now_unix >= rec.expires_at {
+        return HttpResponse::err(StatusCode::NOT_FOUND, "not found or expired");
+    }
+    let Some(chunk) = rec.chunks.get(&(entry, index)).cloned() else {
+        return HttpResponse::err(StatusCode::NOT_FOUND, "not found");
+    };
+    HttpResponse::octet(StatusCode::OK, chunk)
+}
+
+fn handle_delete(
+    shared: &Shared,
+    now_unix: u64,
+    id: ContainerId,
+    bearer: Option<&str>,
+) -> HttpResponse {
+    let Some(raw_token) = bearer.and_then(|b| parse_token_b64url(b).ok()) else {
+        return HttpResponse::err(StatusCode::FORBIDDEN, "invalid delete token");
+    };
+    let Ok(mut st) = shared.state.lock() else {
+        return HttpResponse::err(StatusCode::INTERNAL_SERVER_ERROR, "internal lock");
+    };
+    let Some(rec) = st.containers.get(&id) else {
+        return HttpResponse::err(StatusCode::NOT_FOUND, "not found");
+    };
+    if now_unix >= rec.expires_at {
+        st.remove_container(id);
+        return HttpResponse::err(StatusCode::NOT_FOUND, "expired");
+    }
+    let hash_in = delete_token_input(&raw_token);
+    let computed = blake3::hash(&hash_in);
+    if !bool::from(computed.as_bytes().ct_eq(&rec.delete_token_hash)) {
+        return HttpResponse::err(StatusCode::FORBIDDEN, "invalid delete token");
+    }
+    st.remove_container(id);
+    HttpResponse::empty(StatusCode::NO_CONTENT)
+}
+
+fn handle_report(shared: &Shared, now_unix: u64, id: ContainerId, body: &[u8]) -> HttpResponse {
+    let report = match AbuseReport::decode(body) {
+        Ok(r) => r,
+        Err(_) => return HttpResponse::err(StatusCode::BAD_REQUEST, "invalid abuse report"),
+    };
+    let Ok(mut st) = shared.state.lock() else {
+        return HttpResponse::err(StatusCode::INTERNAL_SERVER_ERROR, "internal lock");
+    };
+    let Some(rec) = st.containers.get(&id) else {
+        return HttpResponse::err(StatusCode::NOT_FOUND, "not found");
+    };
+    if now_unix >= rec.expires_at {
+        st.remove_container(id);
+        return HttpResponse::err(StatusCode::NOT_FOUND, "expired");
+    }
+    let list = st.reports.entry(id).or_default();
+    if list.len() < MAX_REPORTS_PER_CONTAINER {
+        list.push(report.category);
+    }
+    let count = list.len();
+    if shared.config.auto_takedown_reports > 0 && count >= shared.config.auto_takedown_reports {
+        st.remove_container(id);
+    }
+    HttpResponse::empty(StatusCode::ACCEPTED)
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    clippy::panic
+)]
+mod tests {
+    use super::*;
+    use std::net::{Ipv4Addr, Ipv6Addr};
+    use totaldrop_proto::store::{
+        ALLOC_PATH, CHALLENGE_PATH, PowSolution, chunk_path, container_path, encode_token_b64url,
+        finalize_path, manifest_path, report_path,
+    };
+
+    fn test_config() -> Config {
+        Config {
+            pow_difficulty: 4,
+            sweep_interval: Duration::from_millis(50),
+            rate_burst: 50,
+            ..Config::default()
+        }
+    }
+
+    fn solve_test_pow(chal: &PowChallenge) -> PowSolution {
+        for counter in 0..1_000_000u64 {
+            let input = pow_input(
+                &chal.nonce,
+                chal.difficulty_bits,
+                chal.expires_at,
+                &chal.mac,
+                counter,
+            );
+            let digest = blake3::hash(&input);
+            if leading_zero_bits(digest.as_bytes()) >= u32::from(chal.difficulty_bits) {
+                return PowSolution {
+                    nonce: chal.nonce,
+                    difficulty_bits: chal.difficulty_bits,
+                    expires_at: chal.expires_at,
+                    mac: chal.mac,
+                    counter,
+                };
+            }
+        }
+        panic!("pow not solved");
+    }
+
+    async fn raw_http(addr: SocketAddr, raw_req: &[u8]) -> (u16, String, Vec<u8>) {
+        let mut s = TcpStream::connect(addr).await.unwrap();
+        s.write_all(raw_req).await.unwrap();
+        let mut out = Vec::new();
+        match s.read_to_end(&mut out).await {
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset && !out.is_empty() => {}
+            Err(e) => panic!("unexpected read error: {e}"),
+        }
+        let pos = out.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+        let head = String::from_utf8_lossy(&out[..pos]).to_string();
+        let status: u16 = head
+            .lines()
+            .next()
+            .unwrap()
+            .split_whitespace()
+            .nth(1)
+            .unwrap()
+            .parse()
+            .unwrap();
+        (status, head, out[pos + 4..].to_vec())
+    }
+
+    async fn send_req(
+        addr: SocketAddr,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: &[u8],
+    ) -> (u16, Vec<u8>) {
+        let mut req = format!(
+            "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {}\r\n",
+            body.len()
+        );
+        for (k, v) in headers {
+            req.push_str(&format!("{k}: {v}\r\n"));
+        }
+        req.push_str("\r\n");
+        let mut bytes = req.into_bytes();
+        bytes.extend_from_slice(body);
+        let (status, _, resp_body) = raw_http(addr, &bytes).await;
+        (status, resp_body)
+    }
+
+    #[test]
+    fn limiter_groups_ipv4_and_ipv6_64_and_respects_burst() {
+        let cfg = Config {
+            rate_burst: 2,
+            rate_interval: Duration::from_secs(1),
+            max_clients: 2,
+            ..Config::default()
+        };
+        let mut lim = Limiter::default();
+        let t0 = Instant::now();
+        let v4 = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
+        let v4_mapped = IpAddr::V6(Ipv4Addr::new(192, 0, 2, 1).to_ipv6_mapped());
+        assert_eq!(client_of(v4), client_of(v4_mapped));
+
+        assert!(lim.admit(v4, t0, &cfg));
+        assert!(lim.admit(v4_mapped, t0, &cfg));
+        assert!(!lim.admit(v4, t0, &cfg));
+
+        let v6_a = IpAddr::V6("2001:db8:1:2::1".parse::<Ipv6Addr>().unwrap());
+        let v6_b = IpAddr::V6("2001:db8:1:2::9999".parse::<Ipv6Addr>().unwrap());
+        assert_eq!(client_of(v6_a), client_of(v6_b));
+        assert!(lim.admit(v6_a, t0, &cfg));
+        assert!(lim.admit(v6_b, t0, &cfg));
+        assert!(!lim.admit(v6_a, t0, &cfg));
+
+        // Beyond max_clients, fails open.
+        let v4_extra = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 9));
+        assert!(lim.admit(v4_extra, t0, &cfg));
+
+        // After window passes, sweep forgets entries.
+        lim.sweep(t0 + Duration::from_secs(10));
+        assert!(lim.due.is_empty());
+    }
+
+    #[tokio::test]
+    async fn origin_header_rejected_403_without_consuming_rate_limit() {
+        let cfg = Config {
+            rate_burst: 2,
+            rate_interval: Duration::from_secs(60),
+            ..test_config()
+        };
+        let (addr, _server, task) = spawn(SocketAddr::from(([127, 0, 0, 1], 0)), cfg)
+            .await
+            .unwrap();
+
+        // 5 Origin requests exceed burst=2, all get 403 and burn ZERO tokens.
+        for _ in 0..5 {
+            let (st, body) = send_req(
+                addr,
+                "GET",
+                CHALLENGE_PATH,
+                &[("Origin", "https://evil.example")],
+                b"",
+            )
+            .await;
+            assert_eq!(st, 403);
+            assert_eq!(body, ORIGIN_REJECTED.as_bytes());
+        }
+
+        // Real client still has its full burst of 2!
+        assert_eq!(send_req(addr, "GET", CHALLENGE_PATH, &[], b"").await.0, 200);
+        assert_eq!(send_req(addr, "GET", CHALLENGE_PATH, &[], b"").await.0, 200);
+        assert_eq!(send_req(addr, "GET", CHALLENGE_PATH, &[], b"").await.0, 429);
+
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn full_lifecycle_pow_replay_expiry_delete_report_and_framing() {
+        let cfg = Config {
+            auto_takedown_reports: 2,
+            ..test_config()
+        };
+        let (addr, server, task) = spawn(SocketAddr::from(([127, 0, 0, 1], 0)), cfg)
+            .await
+            .unwrap();
+
+        // Health banner on / and /v0.
+        let (st, body) = send_req(addr, "GET", "/", &[], b"").await;
+        assert_eq!(st, 200);
+        assert_eq!(body, BANNER.as_bytes());
+        assert_eq!(send_req(addr, "GET", "/v0", &[], b"").await.0, 200);
+
+        // Smuggling / malformed HTTP checks.
+        assert_eq!(
+            send_req(
+                addr,
+                "POST",
+                ALLOC_PATH,
+                &[("Transfer-Encoding", "chunked")],
+                b""
+            )
+            .await
+            .0,
+            400
+        );
+        let (st, _, _) = raw_http(
+            addr,
+            b"POST /v0/store/alloc HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\n",
+        )
+        .await;
+        assert_eq!(st, 400);
+
+        // Fetch challenge & solve PoW.
+        let (st, chal_bytes) = send_req(addr, "GET", CHALLENGE_PATH, &[], b"").await;
+        assert_eq!(st, 200);
+        let chal = PowChallenge::decode(&chal_bytes).unwrap();
+        let sol = solve_test_pow(&chal);
+
+        // Bad MAC -> 403.
+        let mut bad_sol = sol.clone();
+        bad_sol.mac[0] ^= 0xff;
+        let del_tok = [0x99u8; 32];
+        let del_hash = *blake3::hash(&delete_token_input(&del_tok)).as_bytes();
+        let bad_req = StoreAllocRequest {
+            pow: bad_sol,
+            ttl_secs: MIN_TTL_SECS,
+            delete_token_hash: del_hash,
+            declared_bytes: 64,
+            manifest_bytes: 32,
+        };
+        assert_eq!(
+            send_req(addr, "POST", ALLOC_PATH, &[], &bad_req.encode())
+                .await
+                .0,
+            403
+        );
+
+        // Valid alloc -> 201.
+        let alloc_req = StoreAllocRequest {
+            pow: sol.clone(),
+            ttl_secs: MIN_TTL_SECS,
+            delete_token_hash: del_hash,
+            declared_bytes: 64,
+            manifest_bytes: 32,
+        };
+        let (st, resp_bytes) = send_req(addr, "POST", ALLOC_PATH, &[], &alloc_req.encode()).await;
+        assert_eq!(st, 201);
+        let alloc = StoreAllocResponse::decode(&resp_bytes).unwrap();
+        let upload_auth = format!("Bearer {}", encode_token_b64url(&alloc.upload_token));
+
+        // Replaying the same PoW nonce -> 403!
+        assert_eq!(
+            send_req(addr, "POST", ALLOC_PATH, &[], &alloc_req.encode())
+                .await
+                .0,
+            403
+        );
+
+        // Unfinalized GET -> 404.
+        assert_eq!(
+            send_req(addr, "GET", &manifest_path(alloc.container_id), &[], b"")
+                .await
+                .0,
+            404
+        );
+        // Finalize before manifest -> 409.
+        assert_eq!(
+            send_req(
+                addr,
+                "POST",
+                &finalize_path(alloc.container_id),
+                &[("Authorization", &upload_auth)],
+                b""
+            )
+            .await
+            .0,
+            409
+        );
+
+        // Wrong upload token -> 403.
+        let wrong_auth = format!("Bearer {}", encode_token_b64url(&[0x00; 32]));
+        assert_eq!(
+            send_req(
+                addr,
+                "PUT",
+                &manifest_path(alloc.container_id),
+                &[("Authorization", &wrong_auth)],
+                &[0xAA; 32]
+            )
+            .await
+            .0,
+            403
+        );
+
+        // Upload manifest & chunk & finalize.
+        assert_eq!(
+            send_req(
+                addr,
+                "PUT",
+                &manifest_path(alloc.container_id),
+                &[("Authorization", &upload_auth)],
+                &[0xAA; 32]
+            )
+            .await
+            .0,
+            204
+        );
+        assert_eq!(
+            send_req(
+                addr,
+                "PUT",
+                &chunk_path(alloc.container_id, 0, 0),
+                &[("Authorization", &upload_auth)],
+                &[0xBB; 32]
+            )
+            .await
+            .0,
+            204
+        );
+        // Exceeding declared_bytes -> 413.
+        assert_eq!(
+            send_req(
+                addr,
+                "PUT",
+                &chunk_path(alloc.container_id, 0, 1),
+                &[("Authorization", &upload_auth)],
+                &[0xCC; 48]
+            )
+            .await
+            .0,
+            413
+        );
+        assert_eq!(
+            send_req(
+                addr,
+                "POST",
+                &finalize_path(alloc.container_id),
+                &[("Authorization", &upload_auth)],
+                b""
+            )
+            .await
+            .0,
+            204
+        );
+        // PUT after finalize -> 409.
+        assert_eq!(
+            send_req(
+                addr,
+                "PUT",
+                &manifest_path(alloc.container_id),
+                &[("Authorization", &upload_auth)],
+                &[0xAA; 32]
+            )
+            .await
+            .0,
+            409
+        );
+
+        // Download manifest & chunk -> 200.
+        let (st, m_got) = send_req(addr, "GET", &manifest_path(alloc.container_id), &[], b"").await;
+        assert_eq!(st, 200);
+        assert_eq!(m_got, vec![0xAA; 32]);
+        let (st, c_got) =
+            send_req(addr, "GET", &chunk_path(alloc.container_id, 0, 0), &[], b"").await;
+        assert_eq!(st, 200);
+        assert_eq!(c_got, vec![0xBB; 32]);
+
+        // Report abuse once -> 202 (still alive); second report triggers auto-takedown -> 404!
+        let rep = AbuseReport {
+            category: AbuseCategory::Malware,
+            note: Some("verified".into()),
+        }
+        .encode();
+        assert_eq!(
+            send_req(addr, "POST", &report_path(alloc.container_id), &[], &rep)
+                .await
+                .0,
+            202
+        );
+        assert_eq!(server.report_count(alloc.container_id), 1);
+        assert_eq!(
+            send_req(addr, "POST", &report_path(alloc.container_id), &[], &rep)
+                .await
+                .0,
+            202
+        );
+        assert_eq!(server.container_count(), 0);
+        assert_eq!(
+            send_req(addr, "GET", &manifest_path(alloc.container_id), &[], b"")
+                .await
+                .0,
+            404
+        );
+
+        // Second container to test expiry clock + sweep AND delete token.
+        let (_, chal2_b) = send_req(addr, "GET", CHALLENGE_PATH, &[], b"").await;
+        let sol2 = solve_test_pow(&PowChallenge::decode(&chal2_b).unwrap());
+        let alloc2_req = StoreAllocRequest {
+            pow: sol2,
+            ttl_secs: MIN_TTL_SECS,
+            delete_token_hash: del_hash,
+            declared_bytes: 32,
+            manifest_bytes: 32,
+        };
+        let (st, resp2_b) = send_req(addr, "POST", ALLOC_PATH, &[], &alloc2_req.encode()).await;
+        assert_eq!(st, 201);
+        let alloc2 = StoreAllocResponse::decode(&resp2_b).unwrap();
+        let up2 = format!("Bearer {}", encode_token_b64url(&alloc2.upload_token));
+        assert_eq!(
+            send_req(
+                addr,
+                "PUT",
+                &manifest_path(alloc2.container_id),
+                &[("Authorization", &up2)],
+                &[0x11; 32]
+            )
+            .await
+            .0,
+            204
+        );
+        assert_eq!(
+            send_req(
+                addr,
+                "POST",
+                &finalize_path(alloc2.container_id),
+                &[("Authorization", &up2)],
+                b""
+            )
+            .await
+            .0,
+            204
+        );
+        // Wrong delete token -> 403.
+        assert_eq!(
+            send_req(
+                addr,
+                "DELETE",
+                &container_path(alloc2.container_id),
+                &[("Authorization", &wrong_auth)],
+                b""
+            )
+            .await
+            .0,
+            403
+        );
+        // Valid delete token -> 204 -> 404.
+        let del_auth = format!("Bearer {}", encode_token_b64url(&del_tok));
+        assert_eq!(
+            send_req(
+                addr,
+                "DELETE",
+                &container_path(alloc2.container_id),
+                &[("Authorization", &del_auth)],
+                b""
+            )
+            .await
+            .0,
+            204
+        );
+        assert_eq!(
+            send_req(addr, "GET", &manifest_path(alloc2.container_id), &[], b"")
+                .await
+                .0,
+            404
+        );
+
+        // Third container: advance clock past TTL -> immediate 404 + sweep hard-deletes!
+        let (_, chal3_b) = send_req(addr, "GET", CHALLENGE_PATH, &[], b"").await;
+        let sol3 = solve_test_pow(&PowChallenge::decode(&chal3_b).unwrap());
+        let alloc3_req = StoreAllocRequest {
+            pow: sol3,
+            ttl_secs: MIN_TTL_SECS,
+            delete_token_hash: del_hash,
+            declared_bytes: 32,
+            manifest_bytes: 32,
+        };
+        let (_, resp3_b) = send_req(addr, "POST", ALLOC_PATH, &[], &alloc3_req.encode()).await;
+        let alloc3 = StoreAllocResponse::decode(&resp3_b).unwrap();
+        let up3 = format!("Bearer {}", encode_token_b64url(&alloc3.upload_token));
+        send_req(
+            addr,
+            "PUT",
+            &manifest_path(alloc3.container_id),
+            &[("Authorization", &up3)],
+            &[0x22; 32],
+        )
+        .await;
+        send_req(
+            addr,
+            "POST",
+            &finalize_path(alloc3.container_id),
+            &[("Authorization", &up3)],
+            b"",
+        )
+        .await;
+        assert_eq!(server.container_count(), 1);
+        server.advance_clock(MIN_TTL_SECS + 1);
+        assert_eq!(
+            send_req(addr, "GET", &manifest_path(alloc3.container_id), &[], b"")
+                .await
+                .0,
+            404
+        );
+        assert_eq!(server.sweep_now(), 1);
+        assert_eq!(server.container_count(), 0);
+
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn error_branches_headers_limits_expired_pow_and_capacity() {
+        let cfg = Config {
+            pow_difficulty: 8,
+            challenge_ttl: Duration::from_secs(60),
+            max_container_bytes: 128,
+            max_containers: 1,
+            rate_burst: 200,
+            ..test_config()
+        };
+        let (url, server, task) = spawn_local(cfg).await.unwrap();
+        let addr: SocketAddr = url.strip_prefix("http://").unwrap().parse().unwrap();
+
+        // Malformed HTTP -> 400.
+        assert_eq!(raw_http(addr, b"GARBAGE\r\n\r\n").await.0, 400);
+
+        // Oversized headers -> 431.
+        let mut big_hdr = b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Pad: ".to_vec();
+        big_hdr.extend(std::iter::repeat_n(b'a', MAX_HEADER_BYTES + 64));
+        big_hdr.extend_from_slice(b"\r\n\r\n");
+        assert_eq!(raw_http(addr, &big_hdr).await.0, 431);
+
+        // Unknown route with empty and non-empty body -> 404; method not allowed -> 405.
+        assert_eq!(send_req(addr, "GET", "/v0/nope", &[], b"").await.0, 404);
+        assert_eq!(send_req(addr, "POST", "/v0/nope", &[], b"x").await.0, 404);
+        assert_eq!(send_req(addr, "POST", "/", &[], b"").await.0, 405);
+        assert_eq!(
+            send_req(addr, "DELETE", CHALLENGE_PATH, &[], b"").await.0,
+            405
+        );
+
+        // Oversized alloc body -> 413; malformed CBOR -> 400.
+        let huge_ctrl = vec![0u8; MAX_STORE_CONTROL_BYTES + 1];
+        assert_eq!(
+            send_req(addr, "POST", ALLOC_PATH, &[], &huge_ctrl).await.0,
+            413
+        );
+        assert_eq!(
+            send_req(addr, "POST", ALLOC_PATH, &[], b"\xff").await.0,
+            400
+        );
+
+        // Fetch challenge, verify bad TTL (400), oversized declared_bytes (413),
+        // insufficient PoW (403), and expired PoW (403).
+        let (st, chal_b) = send_req(addr, "GET", CHALLENGE_PATH, &[], b"").await;
+        assert_eq!(st, 200);
+        let chal = PowChallenge::decode(&chal_b).unwrap();
+        let sol = solve_test_pow(&chal);
+        let del_hash = *blake3::hash(&delete_token_input(&[0x44; 32])).as_bytes();
+
+        let bad_ttl = StoreAllocRequest {
+            pow: sol.clone(),
+            ttl_secs: MIN_TTL_SECS,
+            delete_token_hash: del_hash,
+            declared_bytes: 256,
+            manifest_bytes: 32,
+        };
+        assert_eq!(
+            send_req(addr, "POST", ALLOC_PATH, &[], &bad_ttl.encode())
+                .await
+                .0,
+            413
+        );
+
+        // Find a counter that fails 8-bit difficulty.
+        let bad_counter = (0..10_000u64)
+            .find(|&c| {
+                let d = blake3::hash(&pow_input(
+                    &chal.nonce,
+                    chal.difficulty_bits,
+                    chal.expires_at,
+                    &chal.mac,
+                    c,
+                ));
+                leading_zero_bits(d.as_bytes()) < u32::from(chal.difficulty_bits)
+            })
+            .unwrap();
+        let mut weak_sol = sol.clone();
+        weak_sol.counter = bad_counter;
+        let weak_req = StoreAllocRequest {
+            pow: weak_sol,
+            ttl_secs: MIN_TTL_SECS,
+            delete_token_hash: del_hash,
+            declared_bytes: 64,
+            manifest_bytes: 32,
+        };
+        assert_eq!(
+            send_req(addr, "POST", ALLOC_PATH, &[], &weak_req.encode())
+                .await
+                .0,
+            403
+        );
+
+        // Advance clock past challenge TTL -> 403 expired challenge.
+        server.advance_clock(120);
+        let expired_req = StoreAllocRequest {
+            pow: sol,
+            ttl_secs: MIN_TTL_SECS,
+            delete_token_hash: del_hash,
+            declared_bytes: 64,
+            manifest_bytes: 32,
+        };
+        assert_eq!(
+            send_req(addr, "POST", ALLOC_PATH, &[], &expired_req.encode())
+                .await
+                .0,
+            403
+        );
+
+        // Allocate 1 container (fills max_containers=1), second alloc returns 503.
+        let (_, c1) = send_req(addr, "GET", CHALLENGE_PATH, &[], b"").await;
+        let s1 = solve_test_pow(&PowChallenge::decode(&c1).unwrap());
+        let r1 = StoreAllocRequest {
+            pow: s1,
+            ttl_secs: MIN_TTL_SECS,
+            delete_token_hash: del_hash,
+            declared_bytes: 64,
+            manifest_bytes: 32,
+        };
+        let (st, a1_b) = send_req(addr, "POST", ALLOC_PATH, &[], &r1.encode()).await;
+        assert_eq!(st, 201);
+        let a1 = StoreAllocResponse::decode(&a1_b).unwrap();
+        let up1 = format!("Bearer {}", encode_token_b64url(&a1.upload_token));
+
+        let (_, c2) = send_req(addr, "GET", CHALLENGE_PATH, &[], b"").await;
+        let s2 = solve_test_pow(&PowChallenge::decode(&c2).unwrap());
+        let r2 = StoreAllocRequest {
+            pow: s2,
+            ttl_secs: MIN_TTL_SECS,
+            delete_token_hash: del_hash,
+            declared_bytes: 64,
+            manifest_bytes: 32,
+        };
+        assert_eq!(
+            send_req(addr, "POST", ALLOC_PATH, &[], &r2.encode())
+                .await
+                .0,
+            503
+        );
+
+        // Invalid manifest length (400), short chunk (400), non-empty finalize body (413/400).
+        assert_eq!(
+            send_req(
+                addr,
+                "PUT",
+                &manifest_path(a1.container_id),
+                &[("Authorization", &up1)],
+                &[0xAA; 20]
+            )
+            .await
+            .0,
+            400
+        );
+        assert_eq!(
+            send_req(
+                addr,
+                "PUT",
+                &chunk_path(a1.container_id, 0, 0),
+                &[("Authorization", &up1)],
+                &[0xBB; 8]
+            )
+            .await
+            .0,
+            400
+        );
+        assert_eq!(
+            send_req(
+                addr,
+                "POST",
+                &finalize_path(a1.container_id),
+                &[("Authorization", &up1)],
+                b"x"
+            )
+            .await
+            .0,
+            413
+        );
+
+        // Finalize cleanly, then test missing chunk 404, invalid report 400, unknown ID 404,
+        // and DELETE without bearer 403.
+        assert_eq!(
+            send_req(
+                addr,
+                "PUT",
+                &manifest_path(a1.container_id),
+                &[("Authorization", &up1)],
+                &[0xAA; 32]
+            )
+            .await
+            .0,
+            204
+        );
+        assert_eq!(
+            send_req(
+                addr,
+                "POST",
+                &finalize_path(a1.container_id),
+                &[("Authorization", &up1)],
+                b""
+            )
+            .await
+            .0,
+            204
+        );
+        assert_eq!(
+            send_req(addr, "GET", &chunk_path(a1.container_id, 9, 9), &[], b"")
+                .await
+                .0,
+            404
+        );
+        assert_eq!(
+            send_req(addr, "POST", &report_path(a1.container_id), &[], b"\xff")
+                .await
+                .0,
+            400
+        );
+        let missing_id = ContainerId::from_bytes([0xEE; 16]);
+        let valid_rep = AbuseReport {
+            category: AbuseCategory::Spam,
+            note: None,
+        }
+        .encode();
+        assert_eq!(
+            send_req(addr, "POST", &report_path(missing_id), &[], &valid_rep)
+                .await
+                .0,
+            404
+        );
+        assert_eq!(
+            send_req(addr, "DELETE", &container_path(a1.container_id), &[], b"")
+                .await
+                .0,
+            403
+        );
+        let del_auth = format!("Bearer {}", encode_token_b64url(&[0x44; 32]));
+        assert_eq!(
+            send_req(
+                addr,
+                "DELETE",
+                &container_path(missing_id),
+                &[("Authorization", &del_auth)],
+                b""
+            )
+            .await
+            .0,
+            404
+        );
+
+        task.abort();
+    }
+}

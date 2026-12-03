@@ -6,6 +6,7 @@
 
 pub mod portmap;
 pub mod relay;
+pub mod store;
 pub mod wire;
 
 use unicode_normalization::UnicodeNormalization;

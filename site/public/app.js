@@ -108,6 +108,7 @@
   // On a translated page the build wrote this in the page's language.
   EN["dl.copied"] = document.body.dataset.copied || "Copied";
   EN["r.copied"] = "Copied";
+  EN["l.copied"] = "Copied";
   EN["lang.label"] = "Language";
   EN["lang.draft"] = "This translation is a draft and is being reviewed.";
   let dict = EN;
@@ -296,6 +297,28 @@
           await navigator.clipboard.writeText(raw);
           copy.textContent = t("r.copied");
         } catch (e) { window.getSelection().selectAllChildren(document.getElementById("r-code")); }
+      });
+    }
+  }
+  // Offline link (totaldrop.app/l#<id>.<key>): the decryption key lives
+  // strictly after "#", never reaches the server, and is never decrypted in
+  // the browser; this page only hands the link to the app or CLI.
+  if (PAGE === "link") {
+    window.addEventListener("hashchange", () => location.reload());
+    const raw = location.hash.slice(1).trim();
+    const ok = /^[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$/.test(raw);
+    document.getElementById(ok ? "l-has-link" : "l-no-link").hidden = false;
+    if (ok) {
+      const full = "https://totaldrop.app/l#" + raw;
+      const cmdEl = document.getElementById("l-cmd");
+      cmdEl.textContent = "totaldrop receive " + full;
+      document.getElementById("l-open").href = "totaldrop://l/" + raw;
+      const copy = document.getElementById("l-copy");
+      copy.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(full);
+          copy.textContent = t("l.copied");
+        } catch (e) { window.getSelection().selectAllChildren(cmdEl); }
       });
     }
   }

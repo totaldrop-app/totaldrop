@@ -87,22 +87,22 @@ function mediaDeclarations(query, selector) {
   return found;
 }
 
-test("buildChecks produces exact 35 x 9 = 315 checks covering all tags and pages (#481)", () => {
+test("buildChecks produces exact 35 x 10 = 350 checks covering all tags and pages (#481)", () => {
   assert.equal(TAGS.length, 35, "expected 35 languages in site/public/lang.js");
   const checks = buildChecks(TAGS);
-  assert.equal(checks.length, 315, "expected 35 languages x 9 pages = 315 checks");
+  assert.equal(checks.length, 350, "expected 35 languages x 10 pages = 350 checks");
 
-  const expectedPages = ["home", "download", "roadmap", "donate", "team", "brand", "privacy", "receive", "notfound"];
+  const expectedPages = ["home", "download", "roadmap", "donate", "team", "brand", "privacy", "receive", "link", "notfound"];
   for (const tag of TAGS) {
     const forTag = checks.filter((c) => c.tag === tag);
     assert.deepEqual(
       forTag.map((c) => c.page),
       expectedPages,
-      `${tag}: expected all 9 pages in order`,
+      `${tag}: expected all 10 pages in order`,
     );
     for (const c of forTag) {
       assert.equal(c.expectedLang, tag);
-      assert.equal(c.dynamic, c.page === "receive" || c.page === "notfound");
+      assert.equal(c.dynamic, c.page === "receive" || c.page === "link" || c.page === "notfound");
     }
   }
 
@@ -116,6 +116,7 @@ test("buildChecks produces exact 35 x 9 = 315 checks covering all tags and pages
     brand: "/brand/",
     privacy: "/privacy",
     receive: "/r#7-harbor-rocket",
+    link: "/l#AAAAAAAAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
     notfound: "/404.html",
   });
 
@@ -123,6 +124,7 @@ test("buildChecks produces exact 35 x 9 = 315 checks covering all tags and pages
   assert.equal(ptBr.home, "/pt-BR/");
   assert.equal(ptBr.privacy, "/privacy/pt-BR");
   assert.equal(ptBr.receive, "/r#7-harbor-rocket");
+  assert.equal(ptBr.link, "/l#AAAAAAAAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
   assert.equal(ptBr.notfound, "/404.html");
 });
 
