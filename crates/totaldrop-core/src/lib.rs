@@ -26,6 +26,7 @@ pub mod relay;
 pub mod rendezvous;
 pub mod secure;
 mod stop;
+pub mod store;
 pub mod transfer;
 pub mod transport;
 

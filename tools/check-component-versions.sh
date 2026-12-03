@@ -56,13 +56,14 @@ case "$server" in
     ;;
 esac
 same server/totaldrop-relay/Cargo.toml "$(cargo_version "$root/server/totaldrop-relay/Cargo.toml")" "$server"
-for worker in rendezvous-worker relay-worker; do
+same server/totaldrop-store/Cargo.toml "$(cargo_version "$root/server/totaldrop-store/Cargo.toml")" "$server"
+for worker in rendezvous-worker relay-worker store-worker; do
   same "server/$worker/package.json" "$(json_version "$root/server/$worker/package.json")" "$server"
   same "server/$worker/package-lock.json" "$(json_version "$root/server/$worker/package-lock.json")" "$server"
   same "server/$worker/package-lock.json (root package)" \
     "$(lock_root_version "$root/server/$worker/package-lock.json")" "$server"
 done
-for crate in totaldrop-rendezvous totaldrop-relay; do
+for crate in totaldrop-rendezvous totaldrop-relay totaldrop-store; do
   same "crates/totaldrop-cli/Cargo.toml ($crate)" \
     "$(dep_version "$root/crates/totaldrop-cli/Cargo.toml" "$crate")" "$server"
 done

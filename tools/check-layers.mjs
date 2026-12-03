@@ -34,16 +34,17 @@ export const ALLOWED = {
   "totaldrop-core": ["totaldrop-crypto", "totaldrop-proto"],
   "totaldrop-rendezvous": ["totaldrop-proto"],
   "totaldrop-relay": ["totaldrop-proto"],
+  "totaldrop-store": ["totaldrop-proto"],
   "totaldrop-cli": ["totaldrop-core", "totaldrop-proto", "totaldrop-l10n"],
   "totaldrop-linux": ["totaldrop-core", "totaldrop-proto", "totaldrop-l10n"],
   rust_lib_totaldrop: ["totaldrop-core", "totaldrop-proto", "totaldrop-l10n"],
 };
 
-/** What tests use on top: the CLI's end-to-end tests run both servers,
+/** What tests use on top: the CLI's end-to-end tests run the servers,
  * and l10n checks that every language's share text gives its code back. */
 export const ALLOWED_DEV = {
   "totaldrop-l10n": ["totaldrop-proto"],
-  "totaldrop-cli": ["totaldrop-relay", "totaldrop-rendezvous"],
+  "totaldrop-cli": ["totaldrop-relay", "totaldrop-rendezvous", "totaldrop-store"],
 };
 
 /** The workspace crates and their dependencies on each other, from the

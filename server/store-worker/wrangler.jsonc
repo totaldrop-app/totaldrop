@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "totaldrop-store",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  // The store server logs nothing about clients.
+  "observability": { "enabled": false },
+  "routes": [{ "pattern": "store.totaldrop.app", "custom_domain": true }],
+  "workers_dev": false,
+  "durable_objects": {
+    "bindings": [{ "name": "STORE_INDEX", "class_name": "StoreIndex" }]
+  },
+  "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "totaldrop-store-blobs" }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["StoreIndex"] }]
+}

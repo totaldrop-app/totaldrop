@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Verifies that none of the site's 9 pages scrolls horizontally at 320 px in
+// Verifies that none of the site's 10 pages scrolls horizontally at 320 px in
 // any of the 35 languages (#481):
 //   node site/tools/check-layout-320.mjs           check built site/dist
 //   node site/tools/check-layout-320.mjs --build   build into a temp folder and check
@@ -59,7 +59,7 @@ const CHROME_PATH_NAMES = [
   "chromium-browser",
 ];
 
-/** Builds the exact matrix of 9 pages x N languages (315 checks for 35 tags). */
+/** Builds the exact matrix of 10 pages x N languages (350 checks for 35 tags). */
 export function buildChecks(tags = TAGS) {
   const checks = [];
   for (const tag of tags) {
@@ -73,6 +73,7 @@ export function buildChecks(tags = TAGS) {
       { tag, page: "brand", path: `${prefix}/brand/`, dynamic: false, expectedLang: tag },
       { tag, page: "privacy", path: tag === "en" ? "/privacy" : `/privacy/${tag}`, dynamic: false, expectedLang: tag },
       { tag, page: "receive", path: "/r#7-harbor-rocket", dynamic: true, expectedLang: tag },
+      { tag, page: "link", path: "/l#AAAAAAAAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", dynamic: true, expectedLang: tag },
       { tag, page: "notfound", path: "/404.html", dynamic: true, expectedLang: tag },
     );
   }
@@ -161,7 +162,7 @@ export function checkDistDir(distDir) {
   if (!existsSync(resolved) || !statSync(resolved).isDirectory()) {
     throw new Error(`built site folder not found at ${resolved}; run "node site/tools/build.mjs" or pass --build`);
   }
-  const required = ["index.html", "privacy.html", join("r", "index.html"), "404.html", join("tr", "index.html")];
+  const required = ["index.html", "privacy.html", join("r", "index.html"), join("l", "index.html"), "404.html", join("tr", "index.html")];
   const missing = required.filter((rel) => !existsSync(join(resolved, rel)));
   if (missing.length > 0) {
     throw new Error(
@@ -644,7 +645,12 @@ function buildMeasureExpression({ expectedLang, page, dynamic, viewportWidth }) 
           const code = document.getElementById("r-code");
           return Boolean(box && !box.hidden && code && code.textContent.trim().length > 0);
         })();
-        if (langOk && pickerOk && receiveOk) break;
+        const linkOk = pageName !== "link" || (() => {
+          const box = document.getElementById("l-has-link");
+          const cmd = document.getElementById("l-cmd");
+          return Boolean(box && !box.hidden && cmd && cmd.textContent.trim().length > 0);
+        })();
+        if (langOk && pickerOk && receiveOk && linkOk) break;
         await sleep(25);
       }
     }

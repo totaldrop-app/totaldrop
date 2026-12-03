@@ -64,6 +64,7 @@ flowchart TB
     direction LR
     RZR["totaldrop-rendezvous"]
     RLR["totaldrop-relay"]
+    STR["totaldrop-store"]
   end
 
   DART -- "flutter_rust_bridge" --> AND
@@ -80,8 +81,10 @@ flowchart TB
   CORE --> PROTO
   RZR --> PROTO
   RLR --> PROTO
+  STR --> PROTO
   CLI -. "test" .-> RZR
   CLI -. "test" .-> RLR
+  CLI -. "test" .-> STR
   L10N -. "test" .-> PROTO
 ```
 
@@ -459,8 +462,8 @@ Zorunlu denetim CI'dır; yerel kopyası `.pre-commit-config-extra.yaml`
 | Linux | `cargo test -p totaldrop-linux`; QML: `linux/tests/qml/run.sh` (qmltestrunner) | `.github/workflows/linux.yml:40-45` |
 | Android | `flutter analyze`, `flutter test` (`app/test/`, 20 dosya) | `.github/workflows/android.yml:38`, `.github/workflows/android.yml:48` |
 | Worker'lar | `npm run check` (`tsc`), `npm run --if-present test` | `.github/workflows/server.yml:38-40` |
-| İki sunucu uygulaması, aynı test | `cargo test -p totaldrop-cli --test end_to_end` önce Rust sunucularına, sonra `wrangler dev` altındaki Worker'lara | `.github/workflows/server.yml:44-106` |
-| Fuzz | `cargo fuzz run <hedef>` (6 hedef: `code`, `message`, `path`, `portmap`, `relay`, `wire`) | `.github/workflows/fuzz.yml` (zamanlı) |
+| İki sunucu uygulaması, aynı test | `cargo test -p totaldrop-cli --test end_to_end` önce Rust sunucularına, sonra `wrangler dev` altındaki Worker'lara | `.github/workflows/server.yml:46-114` |
+| Fuzz | `cargo fuzz run <hedef>` (8 hedef: `code`, `message`, `offline_link`, `path`, `portmap`, `relay`, `store`, `wire`) | `.github/workflows/fuzz.yml` (zamanlı) |
 | Biçimsel model | Tamarin (#251) | `.github/workflows/formal.yml` |
 | Site | `site/tools/*.mjs` denetimleri ve sayfa üretimi (`build.mjs`) | `.github/workflows/site.yml:27-51` |
 | Katmanlar | `node --test tools/test-check-layers.mjs && node tools/check-layers.mjs` | `.github/workflows/ci.yml` `Crate layers` |

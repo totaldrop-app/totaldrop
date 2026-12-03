@@ -33,7 +33,7 @@
   ".github/workflows/server.yml:40": [
     "- run: npm run --if-present test"
   ],
-  ".github/workflows/server.yml:44-106": [
+  ".github/workflows/server.yml:46-114": [
     "end-to-end:",
     "run: cargo test -p totaldrop-cli --test end_to_end --locked"
   ],
