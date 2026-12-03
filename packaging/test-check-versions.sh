@@ -309,4 +309,21 @@ expect fail "an extra @ in the Flatpak container tag before @sha256:" \
   "edit $fp_df 's|:kde-$fp_rt@sha256:|:kde-$fp_rt@extra@sha256:|'
    edit $wf/linux.yml 's|:kde-$fp_rt@sha256:|:kde-$fp_rt@extra@sha256:|'"
 
+# #727: Debian cross and Linux CLI containers share debian.Dockerfile's pinned
+# base digest, RUSTUP_* ARGs, and pinned Rust version.
+for df in debian-cross cli-linux; do
+  expect fail "$df.Dockerfile Debian base digest drift" \
+    "packaging/containers/$df.Dockerfile (base)" \
+    "edit packaging/containers/$df.Dockerfile 's|@sha256:[0-9a-f]*|@sha256:$other_sum|'"
+  expect fail "$df.Dockerfile RUSTUP_VERSION drift" \
+    "packaging/containers/$df.Dockerfile (RUSTUP_* ARGs)" \
+    "edit packaging/containers/$df.Dockerfile 's|^ARG RUSTUP_VERSION=.*|ARG RUSTUP_VERSION=0.0.0|'"
+  expect fail "$df.Dockerfile Rust pin drift" \
+    "packaging/containers/$df.Dockerfile (Rust)" \
+    "edit packaging/containers/$df.Dockerfile 's|--default-toolchain [0-9.]*|--default-toolchain 1.0.0|'"
+done
+expect fail "build-linux-cli.sh Rust pin drift" \
+  "packaging/cli/build-linux-cli.sh (Rust)" \
+  "edit packaging/cli/build-linux-cli.sh 's|RUSTUP_TOOLCHAIN=[0-9.]*|RUSTUP_TOOLCHAIN=1.0.0|'"
+
 exit $failed

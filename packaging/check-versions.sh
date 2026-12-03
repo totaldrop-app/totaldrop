@@ -58,7 +58,9 @@ fi
 rust=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$root/rust-toolchain.toml" | head -1)
 [ -n "$rust" ] || fail "no channel in rust-toolchain.toml"
 for f in .github/workflows/core.yml .github/workflows/linux.yml packaging/build.sh \
+  packaging/cli/build-linux-cli.sh \
   packaging/containers/arch.Dockerfile packaging/containers/debian.Dockerfile \
+  packaging/containers/debian-cross.Dockerfile packaging/containers/cli-linux.Dockerfile \
   packaging/containers/fedora.Dockerfile; do
   [ -f "$root/$f" ] || { fail "$f: missing"; continue; }
   # A file on this list with no pin left is a pin that was lost.
@@ -289,11 +291,20 @@ else
   same ".github/workflows/linux.yml (flatpak container)" "$fp_job" "$fp_base"
 fi
 
-# The deb and rpm images pin the same rustup-init release and checksums.
+# The Debian cross and CLI images share debian.Dockerfile's pinned base digest,
+# and all deb/cli/rpm images pin the same rustup-init release and checksums.
+deb_base=$(sed -n 's/^FROM \(debian:[^ ]*\).*/\1/p' "$root/packaging/containers/debian.Dockerfile" | head -1)
+[ -n "$deb_base" ] || fail "no debian FROM in packaging/containers/debian.Dockerfile"
+for df in debian-cross cli-linux; do
+  df_base=$(sed -n 's/^FROM \(debian:[^ ]*\).*/\1/p' "$root/packaging/containers/$df.Dockerfile" | head -1)
+  same "packaging/containers/$df.Dockerfile (base)" "$df_base" "$deb_base"
+done
 rustup_args() { grep -E '^ARG RUSTUP_(VERSION|SHA256_[A-Z0-9_]+)=' "$root/packaging/containers/$1.Dockerfile" | sort; }
 rustup_deb=$(rustup_args debian)
 [ -n "$rustup_deb" ] || fail "packaging/containers/debian.Dockerfile: no RUSTUP_* ARGs"
-same "packaging/containers/fedora.Dockerfile (RUSTUP_* ARGs)" "$(rustup_args fedora)" "$rustup_deb"
+for df in debian-cross cli-linux fedora; do
+  same "packaging/containers/$df.Dockerfile (RUSTUP_* ARGs)" "$(rustup_args "$df")" "$rustup_deb"
+done
 
 # Qt's resource compiler stores each file's modification time, and the
 # qmldir that cxx-qt writes during the build carries the build's own time

@@ -70,9 +70,9 @@ jobs:
       - name: Nautilus extension
         run: python3 -I packaging/linux/file-managers/test_totaldrop_nautilus.py
 
-  # ARM64 (Snapdragon X, RTX Spark) on GitHub's free ARM runner, #86. Arch
-  # has no official ARM64 Docker image; the PKGBUILD lists aarch64 for
-  # Arch Linux ARM users to build, untested in CI.
+  # Native x86_64 and ARM64 packages plus Debian 13 multiarch cross-builds
+  # (armhf, i386, riscv64, ppc64el, s390x; #86, #727). Arch has no official
+  # ARM64 Docker image; Arch ARM/32/RISC-V builds follow in #726 Phase 4.
   package:
     name: Package (${{ matrix.format }}, ${{ matrix.arch }})
     needs: check
@@ -82,15 +82,20 @@ jobs:
       matrix:
         include:
           - { format: arch, arch: x86_64, runner: ubuntu-latest }
-          - { format: deb, arch: x86_64, runner: ubuntu-latest }
+          - { format: deb, arch: x86_64, deb_arch: amd64, runner: ubuntu-latest }
           - { format: rpm, arch: x86_64, runner: ubuntu-latest }
-          - { format: deb, arch: aarch64, runner: ubuntu-24.04-arm }
+          - { format: deb, arch: aarch64, deb_arch: arm64, runner: ubuntu-24.04-arm }
           - { format: rpm, arch: aarch64, runner: ubuntu-24.04-arm }
+          - { format: deb, arch: armhf, deb_arch: armhf, runner: ubuntu-latest }
+          - { format: deb, arch: i386, deb_arch: i386, runner: ubuntu-latest }
+          - { format: deb, arch: riscv64, deb_arch: riscv64, runner: ubuntu-latest }
+          - { format: deb, arch: ppc64el, deb_arch: ppc64el, runner: ubuntu-latest }
+          - { format: deb, arch: s390x, deb_arch: s390x, runner: ubuntu-latest }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: packaging/build.sh ${{ matrix.format }}
+      - run: packaging/build.sh ${{ matrix.format }} ${{ matrix.deb_arch }}
       # The file-manager menus are in the package and Nautilus's Python
       # bindings only suggested (#319), read with the distribution's own
       # tools in the image build.sh just used.
@@ -106,6 +111,38 @@ jobs:
         with:
           name: totaldrop-linux-${{ matrix.format }}-${{ matrix.arch }}
           path: dist/packages/*
+          if-no-files-found: error
+
+  # Standalone Linux CLI archives across all 8 Linux CPU architectures
+  # (ADR 0015, #727): static musl binaries for 7 targets and glibc for s390x.
+  cli:
+    name: CLI (${{ matrix.target }})
+    needs: check
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-unknown-linux-musl
+          - aarch64-unknown-linux-musl
+          - i686-unknown-linux-musl
+          - armv7-unknown-linux-musleabihf
+          - riscv64gc-unknown-linux-musl
+          - powerpc64le-unknown-linux-musl
+          - loongarch64-unknown-linux-musl
+          - s390x-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: packaging/build.sh cli ${{ matrix.target }}
+      - name: CLI archive contents
+        run: packaging/check-package-contents.sh dist/packages/totaldrop-cli-*.tar.gz
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: totaldrop-cli-${{ matrix.target }}
+          path: dist/packages/totaldrop-cli-*.tar.gz
           if-no-files-found: error
 
   # The Flatpak (docs/kararlar/0014-steam-deck.md): the supported install on
