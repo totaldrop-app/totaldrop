@@ -4614,8 +4614,8 @@ mod tests {
         // 1. Inspect raw wire Offer (4 KiB multiple) and raw wire chunk ciphertexts (1 MiB + TAG_SIZE)
         //    directly on a padded 1 MiB + 1B file and 0B file.
         {
-            let (sender, receiver) =
-                crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+            let direct = crate::transport::testing::over_cuttable_direct().await;
+            let (sender, receiver) = (direct.sender_conn.clone(), direct.receiver_conn.clone());
             let (schan, mut rchan, skeys, _scert) = secure_pair(&sender, &receiver).await;
             let (entries, _) = scan(&[src.join("empty.bin"), src.join("one_over.bin")]).unwrap();
             let send = {
@@ -4719,8 +4719,8 @@ mod tests {
 
         // 2. Full high-level padded transfer of all 5 boundary files via receive_offer + accept.
         {
-            let (sender, receiver) =
-                crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+            let direct = crate::transport::testing::over_cuttable_direct().await;
+            let (sender, receiver) = (direct.sender_conn.clone(), direct.receiver_conn.clone());
             let (schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
             let (entries, _) = scan(std::slice::from_ref(&src)).unwrap();
             let send = {
@@ -4784,8 +4784,8 @@ mod tests {
 
         // 3. Padded text transfer (12B short text + exact 1 MiB text).
         for text_payload in ["hello world!".to_owned(), "T".repeat(CHUNK_SIZE)] {
-            let (sender, receiver) =
-                crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+            let direct = crate::transport::testing::over_cuttable_direct().await;
+            let (sender, receiver) = (direct.sender_conn.clone(), direct.receiver_conn.clone());
             let (schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
             let entry = text_entry(&text_payload, TEXT_FILE).unwrap();
             let send = {
@@ -4817,8 +4817,8 @@ mod tests {
 
         // 4. Backward compatibility: padded sender talks to an old receiver that omits Accept key 4.
         for is_text in [false, true] {
-            let (sender, receiver) =
-                crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+            let direct = crate::transport::testing::over_cuttable_direct().await;
+            let (sender, receiver) = (direct.sender_conn.clone(), direct.receiver_conn.clone());
             let (schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
             let entries = if is_text {
                 vec![text_entry("compat text", TEXT_FILE).unwrap()]
@@ -4890,8 +4890,8 @@ mod tests {
             let dest = base.join("dest");
             std::fs::create_dir_all(&dest).unwrap();
 
-            let (sender, receiver) =
-                crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+            let direct = crate::transport::testing::over_cuttable_direct().await;
+            let (sender, receiver) = (direct.sender_conn.clone(), direct.receiver_conn.clone());
             let (mut schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
             let payload = b"secret bytes";
             let tid = [42u8; 16];
