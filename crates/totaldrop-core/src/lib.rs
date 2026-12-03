@@ -28,6 +28,7 @@ pub mod rendezvous;
 pub mod sandbox;
 pub mod secure;
 mod stop;
+pub mod tls;
 pub mod transfer;
 pub mod transport;
 

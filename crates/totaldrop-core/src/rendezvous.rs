@@ -69,19 +69,24 @@ pub fn check_url(url: &str) -> Result<()> {
 }
 
 fn tls_config() -> Result<Arc<rustls::ClientConfig>> {
-    // Outer TLS only; post-quantum confidentiality is provided by Noise XXpsk3 + ML-KEM-768.
-    // Moving to aws-lc-rs introduces a C/CMake build across Android, Flatpak, and Linux cross
-    // architectures and will be tracked in its own decision record (#851).
-    #[allow(deprecated)]
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    tls_config_with_policy(crate::tls::TlsPolicy::HybridPreferred)
+}
+
+pub(crate) fn tls_config_with_policy(
+    policy: crate::tls::TlsPolicy,
+) -> Result<Arc<rustls::ClientConfig>> {
+    let provider = crate::tls::websocket_provider(policy);
     let roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
-    let config = rustls::ClientConfig::builder_with_provider(provider)
+    let mut config = rustls::ClientConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(|e| Error::Rendezvous(e.to_string()))?
         .with_root_certificates(roots)
         .with_no_client_auth();
+    // Disable TLS session resumption so every WebSocket connection runs a
+    // fresh RFC 10024 post-quantum hybrid handshake and carries no ticket.
+    config.resumption = rustls::client::Resumption::disabled();
     Ok(Arc::new(config))
 }
 
@@ -654,5 +659,13 @@ mod tests {
             );
             assert!(matches!(err, Error::Rendezvous(ref m) if m == "connection timed out"));
         }
+    }
+
+    #[test]
+    fn tls_config_builds_for_both_policies() {
+        let default_cfg = tls_config().unwrap();
+        assert_eq!(default_cfg.crypto_provider().cipher_suites.len(), 2);
+        let strict_cfg = tls_config_with_policy(crate::tls::TlsPolicy::PostQuantumOnly).unwrap();
+        assert_eq!(strict_cfg.crypto_provider().kx_groups.len(), 2);
     }
 }
