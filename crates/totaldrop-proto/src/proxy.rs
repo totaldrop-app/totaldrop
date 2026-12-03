@@ -258,13 +258,19 @@ fn parse_port(raw: &str) -> Result<u16, ProxyError> {
     Ok(port)
 }
 
+fn is_bidi_format(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
 fn valid_hostname_chars(host: &str) -> bool {
     !host.is_empty()
         && host.len() <= MAX_SOCKS_FIELD_BYTES
-        && host.bytes().all(|b| {
-            b.is_ascii_graphic()
-                && !matches!(b, b'/' | b'\\' | b'@' | b'[' | b']' | b':' | b'?' | b'#')
-        })
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
 }
 
 /// Parse a SOCKS5 proxy URL of the form `socks5h://[user:pass@]host:port[/]`
@@ -293,6 +299,12 @@ pub fn parse_proxy_url(input: &str) -> Result<ParsedProxyUrl, ProxyError> {
 
     let (auth, host_port) = match authority.rsplit_once('@') {
         Some((userinfo, hp)) => {
+            if userinfo.contains('@')
+                || userinfo.contains('\\')
+                || userinfo.chars().any(is_bidi_format)
+            {
+                return Err(ProxyError::InvalidCredentials);
+            }
             let (raw_user, raw_pass) = userinfo
                 .split_once(':')
                 .ok_or(ProxyError::InvalidCredentials)?;
@@ -302,6 +314,8 @@ pub fn parse_proxy_url(input: &str) -> Result<ParsedProxyUrl, ProxyError> {
                 || user.len() > MAX_SOCKS_FIELD_BYTES
                 || pass.is_empty()
                 || pass.len() > MAX_SOCKS_FIELD_BYTES
+                || user.chars().any(is_bidi_format)
+                || pass.chars().any(is_bidi_format)
             {
                 return Err(ProxyError::InvalidCredentials);
             }
@@ -842,8 +856,18 @@ mod tests {
         let msg135 = vec![b'a'; 135];
         let msg136 = vec![b'a'; 136];
         let msg137 = vec![b'a'; 137];
-        assert_ne!(sha3_256(&msg135), sha3_256(&msg136));
-        assert_ne!(sha3_256(&msg136), sha3_256(&msg137));
+        assert_eq!(
+            to_hex(&sha3_256(&msg135)),
+            "8094bb53c44cfb1e67b7c30447f9a1c33696d2463ecc1d9c92538913392843c9"
+        );
+        assert_eq!(
+            to_hex(&sha3_256(&msg136)),
+            "3fc5559f14db8e453a0a3091edbd2bc25e11528d81c66fa570a4efdcc2695ee1"
+        );
+        assert_eq!(
+            to_hex(&sha3_256(&msg137)),
+            "f8d6846cedd2ccfadf15c5879ef95af724d799eed7391fb1c91f95344e738614"
+        );
         // Known FIPS 202 multi-block vector: 200 bytes of 0xA3.
         assert_eq!(
             to_hex(&sha3_256(&[0xa3u8; 200])),
@@ -972,9 +996,24 @@ mod tests {
         assert_eq!(parsed.host, "proxy.local");
         assert_eq!(parsed.port, 1080);
 
-        // Lowercase and uppercase hex escapes.
+        // Lowercase and uppercase hex escapes, including percent-encoded '@' (%40) and '\' (%5C).
         let hex_p = parse_proxy_url("socks5h://a%62:c%44@127.0.0.1:9050").unwrap();
         assert_eq!(hex_p.auth, Some(("ab".into(), "cD".into())));
+        let pct_delim = parse_proxy_url("socks5h://user:p%40ss%5Cok@127.0.0.1:9050").unwrap();
+        assert_eq!(pct_delim.host, "127.0.0.1");
+        assert_eq!(pct_delim.port, 9050);
+        assert_eq!(pct_delim.auth, Some(("user".into(), "p@ss\\ok".into())));
+
+        // Valid localhost, clearnet, and .onion proxy hostnames remain accepted.
+        for host in [
+            "localhost",
+            "proxy-1.example.com",
+            "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion",
+        ] {
+            let parsed = parse_proxy_url(&format!("socks5h://{host}:9050")).unwrap();
+            assert_eq!(parsed.host, host);
+            assert_eq!(parsed.port, 9050);
+        }
     }
 
     #[test]
@@ -1030,6 +1069,10 @@ mod tests {
             "socks5h://::1:9050",
             "socks5h://127.0.0.1:9050\n",
             "socks5h://127.0.0.1 :9050",
+            "socks5h://127.0.0.1%00:9050",
+            "socks5h://bad%host:9050",
+            "socks5h://evil;host:9050",
+            "socks5h://bad\u{202E}host:9050",
             &over_host,
         ] {
             assert_eq!(parse_proxy_url(bad), Err(ProxyError::InvalidHost), "{bad}");
@@ -1043,6 +1086,16 @@ mod tests {
             "socks5h://u%2:p@127.0.0.1:9050",
             "socks5h://u%ZZ:p@127.0.0.1:9050",
             "socks5h://u%FF:p@127.0.0.1:9050",
+            "socks5h://user:p@ss@127.0.0.1:9050",
+            "socks5h://a@b:pass@127.0.0.1:9050",
+            "socks5h://u1:p1@u2:p2@127.0.0.1:9050",
+            "socks5h://evil.example:9050\\@127.0.0.1:9050",
+            "socks5h://u\u{202E}:p@127.0.0.1:9050",
+            "socks5h://u:p\u{202E}@127.0.0.1:9050",
+            "socks5h://u\u{2066}:p@127.0.0.1:9050",
+            "socks5h://u\u{200F}:p@127.0.0.1:9050",
+            "socks5h://u\u{061C}:p@127.0.0.1:9050",
+            "socks5h://u%E2%80%AE:p@127.0.0.1:9050",
             &over_u,
             &over_p,
         ] {
@@ -1132,6 +1185,17 @@ mod tests {
         assert_eq!(&domain_req[5..29], b"rendezvous.totaldrop.app");
         assert_eq!(&domain_req[29..], &[0x01, 0xbb]);
 
+        let localhost_req = encode_connect_request("localhost", 8080).unwrap();
+        assert_eq!(&localhost_req[..5], &[0x05, 0x01, 0x00, 0x03, 9]);
+        assert_eq!(&localhost_req[5..14], b"localhost");
+        assert_eq!(&localhost_req[14..], &8080u16.to_be_bytes());
+
+        let onion_host = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion";
+        let onion_req = encode_connect_request(onion_host, 80).unwrap();
+        assert_eq!(&onion_req[..5], &[0x05, 0x01, 0x00, 0x03, 62]);
+        assert_eq!(&onion_req[5..67], onion_host.as_bytes());
+        assert_eq!(&onion_req[67..], &[0x00, 0x50]);
+
         assert_eq!(
             encode_connect_request("example.com", 0),
             Err(ProxyError::InvalidTargetPort)
@@ -1144,18 +1208,21 @@ mod tests {
             encode_connect_request(&"a".repeat(256), 443),
             Err(ProxyError::TargetHostTooLong)
         );
-        assert_eq!(
-            encode_connect_request("[not-ipv6]", 443),
-            Err(ProxyError::InvalidHost)
-        );
-        assert_eq!(
-            encode_connect_request("bad[host", 443),
-            Err(ProxyError::InvalidHost)
-        );
-        assert_eq!(
-            encode_connect_request("bad host", 443),
-            Err(ProxyError::InvalidHost)
-        );
+        for bad_host in [
+            "[not-ipv6]",
+            "bad[host",
+            "bad host",
+            "127.0.0.1%00",
+            "bad%host",
+            "evil;host",
+            "bad\u{202E}host",
+        ] {
+            assert_eq!(
+                encode_connect_request(bad_host, 443),
+                Err(ProxyError::InvalidHost),
+                "{bad_host}"
+            );
+        }
 
         // CONNECT reply parsing: IPv4, IPv6, Domain, and all error codes.
         assert_eq!(

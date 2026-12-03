@@ -85,7 +85,7 @@ struct Cli {
     /// SOCKS5 proxy (socks5h:// or socks5://) as host:port, for example Tor.
     /// Host names are resolved by the proxy. Implies --relay-only. An empty
     /// value turns it off.
-    #[arg(long, global = true, env = "TOTALDROP_PROXY")]
+    #[arg(long, global = true, env = "TOTALDROP_PROXY", hide_env_values = true)]
     proxy: Option<String>,
     /// Pad the offer to a multiple of 4 KiB and, when both devices support it,
     /// the last chunk of each file or text to power-of-two buckets (64 KiB..1 MiB).

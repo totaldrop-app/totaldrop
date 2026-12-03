@@ -16,7 +16,7 @@ use totaldrop_proto::proxy::{
     AuthMethod, BoundAddrKind, encode_connect_request, encode_greeting, encode_userpass_auth,
     parse_connect_reply_header, parse_greeting_reply, parse_proxy_url, parse_userpass_reply,
 };
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 pub use totaldrop_proto::proxy::{ProxyError, ReplyCode, is_onion_host, validate_onion_v3};
 
@@ -138,9 +138,9 @@ async fn connect_tcp_inner(
         else {
             return Err(ProxyError::InvalidCredentials.to_string());
         };
-        let mut auth_req = encode_userpass_auth(user, pass).map_err(|e| e.to_string())?;
+        let auth_req = Zeroizing::new(encode_userpass_auth(user, pass).map_err(|e| e.to_string())?);
         let write_res = stream.write_all(&auth_req).await;
-        auth_req.zeroize();
+        drop(auth_req);
         write_res.map_err(|e| format!("SOCKS5 auth write failed: {e}"))?;
         let mut auth_reply = [0u8; 2];
         stream
