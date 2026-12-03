@@ -98,3 +98,10 @@ path = "fuzz_targets/offline_link.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "contact"
+path = "fuzz_targets/contact.rs"
+test = false
+doc = false
+bench = false
