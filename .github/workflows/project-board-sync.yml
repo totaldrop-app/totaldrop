@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Sync Project #1 Kanban
+
+on:
+  issues:
+    types: [opened, closed, reopened, transferred]
+  pull_request_target:
+    types: [opened, closed, reopened, converted_to_draft, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: project-board-sync-dispatch
+  cancel-in-progress: true
+
+jobs:
+  dispatch:
+    name: Notify totaldrop-app/.github Project Board Snapshot
+    # Gate pull_request_target strictly to org maintainers/collaborators,
+    # never check out PR code, and never interpolate untrusted event fields.
+    if: >-
+      github.repository == 'totaldrop-app/totaldrop' &&
+      (github.event_name == 'issues' ||
+       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association))
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Dispatch sync-project-board event
+        env:
+          DISPATCH_TOKEN: ${{ secrets.PROJECT_BOARD_DISPATCH_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DISPATCH_TOKEN" ]; then
+            echo "::notice::PROJECT_BOARD_DISPATCH_TOKEN is not configured; skipping immediate Project #1 sync dispatch (scheduled sync still runs)."
+            exit 0
+          fi
+          http_code=$(curl -sS -o /dev/null --connect-timeout 10 --max-time 20 -w '%{http_code}' \
+            -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${DISPATCH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            -H "Content-Type: application/json" \
+            --data '{"event_type":"sync-project-board"}' \
+            https://api.github.com/repos/totaldrop-app/.github/dispatches)
+          if [ "$http_code" != "204" ]; then
+            echo "::error::repository_dispatch to totaldrop-app/.github returned HTTP ${http_code}"
+            exit 1
+          fi
+          echo "Dispatched sync-project-board to totaldrop-app/.github (HTTP 204)."
