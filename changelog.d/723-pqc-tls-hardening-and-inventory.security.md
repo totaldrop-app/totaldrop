@@ -1,0 +1,8 @@
+- **Core, server, fuzz, CI:** Harden TLS 1.3 transport for both `wss://`
+  and peer-to-peer QUIC with IETF RFC 10024 post-quantum hybrid key
+  exchange (`X25519MLKEM768` and CNSA 2.0 `SecP384r1MLKEM1024`), remove
+  `AES-128-GCM` and `P-256` from TLS 1.3 negotiation, harden self-hosted
+  relay Caddy TLS to TLS 1.3 and P-384 certificates, publish `SHA512SUMS`
+  alongside `SHA256SUMS`, add a `tls_hybrid_kx` fuzz target, and add a
+  CI-enforced cryptographic inventory and live TLS auditor aligned with
+  NSA CSA PP-26-4956 (#723).

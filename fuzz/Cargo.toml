@@ -12,6 +12,8 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 totaldrop-proto = { path = "../crates/totaldrop-proto" }
 totaldrop-l10n = { path = "../crates/totaldrop-l10n" }
+totaldrop-crypto = { path = "../crates/totaldrop-crypto" }
+totaldrop-core = { path = "../crates/totaldrop-core" }
 
 [[bin]]
 name = "path"
@@ -58,6 +60,13 @@ bench = false
 [[bin]]
 name = "relay_directory"
 path = "fuzz_targets/relay_directory.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tls_hybrid_kx"
+path = "fuzz_targets/tls_hybrid_kx.rs"
 test = false
 doc = false
 bench = false
