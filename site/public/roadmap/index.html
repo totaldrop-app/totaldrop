@@ -47,7 +47,7 @@
 
   <main id="main">
     <section class="dl-hero" aria-labelledby="rm-title">
-      <p class="eyebrow" data-i18n="rm.eyebrow">Roadmap · updated 27 November 2026</p>
+      <p class="eyebrow" data-i18n="rm.eyebrow">Roadmap · updated December 2026</p>
       <h1 id="rm-title" data-i18n="rm.title">What is coming to TotalDrop</h1>
       <p class="lede" data-i18n="rm.lede">Dates are aims, not promises: a feature ships only when it is safe. Every step can be followed in the open repository.</p>
     </section>
@@ -156,13 +156,13 @@
     <section class="block rm-phase is-now" aria-labelledby="rm-now">
       <header class="rm-head">
         <span class="road-state" data-i18n="rm.now.state">Now</span>
-        <h2 id="rm-now" data-i18n="rm.now.when">November 2026</h2>
+        <h2 id="rm-now" data-i18n="rm.now.when">December 2026</h2>
       </header>
       <ul class="rm-items" role="list">
         <li>
           <h3 data-i18n="rm.s1.t">Steadier transfers</h3>
           <p data-i18n="rm.s1.d">A transfer should keep going when the phone leaves the screen, the laptop wants to sleep or only the relay gets through.</p>
-          <p class="rm-status" data-i18n="rm.s1.s">Done: a short network drop no longer ends a transfer. In the next releases: Android asks once to run without battery restrictions, and Linux keeps the computer awake during a transfer. Next: background and sleep on the other platforms, and steadier, faster relay-only transfers.</p>
+          <p class="rm-status" data-i18n="rm.s1.s">Done: a short network drop no longer ends a transfer, and Linux keeps the computer awake during a transfer (0.3.0-beta.7). In the next Android release: asks once to run without battery restrictions. Next: background and sleep on the other platforms, and steadier, faster relay-only transfers.</p>
           <p class="rm-meta">
             <span class="rm-plat" data-i18n="rm.all">All platforms</span>
             <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/340"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #340</a>
@@ -172,7 +172,7 @@
         <li>
           <h3 data-i18n="rm.d8.t">Direct connections more often</h3>
           <p data-i18n="rm.d8.d">IPv6 paths, and on Linux a port opened on your home router only for the transfer and closed after it, so fewer transfers need the relay.</p>
-          <p class="rm-status" data-i18n="rm.d8.s">In the next releases: IPv6 on all platforms, router port on Linux.</p>
+          <p class="rm-status" data-i18n="rm.d8.s">Done on Linux (0.3.0-beta.7): direct IPv6 paths and temporary router port mapping. In the next Android release: IPv6 paths.</p>
           <p class="rm-meta">
             <span class="rm-plat" data-i18n="rm.all">All platforms</span>
             <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/403"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #403</a>
@@ -192,7 +192,7 @@
         <li>
           <h3 data-i18n="rm.x1.t">Scan the QR code with the camera</h3>
           <p data-i18n="rm.x1.d">Point the phone at the sender&#x27;s screen instead of typing the code.</p>
-          <p class="rm-status" data-i18n="rm.x1.s">In progress: showing and scanning QR codes on Android.</p>
+          <p class="rm-status" data-i18n="rm.x1.s">In the next Android release: showing and scanning QR codes with the camera.</p>
           <p class="rm-meta">
             <span class="rm-plat">Android</span>
             <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/29"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #29</a>
@@ -225,6 +225,7 @@
         <li>
           <h3 data-i18n="rm.c1.t">Huge folders, little memory</h3>
           <p data-i18n="rm.c1.d">The list of files is read piece by piece, so even a folder with a very long list needs little memory on the receiving side.</p>
+          <p class="rm-status" data-i18n="rm.c1.s">In the next releases: streaming manifest and wire decoding in the core.</p>
           <p class="rm-meta">
             <span class="rm-plat" data-i18n="rm.all">All platforms</span>
             <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/47"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #47</a>
@@ -242,7 +243,7 @@
         <li>
           <h3 data-i18n="rm.x6.t">Package managers</h3>
           <p data-i18n="rm.x6.d">Ready-built command-line programs from our CI, then Homebrew, Scoop, the AUR and winget.</p>
-          <p class="rm-status" data-i18n="rm.x6.s">Designed (decision 0015).</p>
+          <p class="rm-status" data-i18n="rm.x6.s">Designed (decision 0015); Arch PKGBUILD and AUR staging added. Next: prebuilt CLI binaries, Homebrew, Scoop and winget.</p>
           <p class="rm-meta">
             <span class="rm-plat">Linux · macOS · Windows</span>
             <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/34"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #34</a>
@@ -335,6 +336,7 @@
         <li>
           <h3 data-i18n="rm.v2.t">A formal model of the handshake</h3>
           <p data-i18n="rm.v2.d">A Tamarin proof that the hybrid handshake keeps its promises.</p>
+          <p class="rm-status" data-i18n="rm.v2.s">Done in the repository: Tamarin model of the v0 hybrid handshake.</p>
           <p class="rm-meta">
             <span class="rm-plat" data-i18n="rm.all">All platforms</span>
             <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/41"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #41</a>
@@ -343,6 +345,7 @@
         <li>
           <h3 data-i18n="rm.v3.t">Post-quantum signatures</h3>
           <p data-i18n="rm.v3.d">Device keys add ML-DSA-65 next to Ed25519, so even a future quantum computer cannot impersonate you.</p>
+          <p class="rm-status" data-i18n="rm.v3.s">In progress: hybrid Ed25519 + ML-DSA-65 device certificates added in the core.</p>
           <p class="rm-meta">
             <span class="rm-plat" data-i18n="rm.all">All platforms</span>
             <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/42"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #42</a>
@@ -351,6 +354,7 @@
         <li>
           <h3 data-i18n="rm.v4.t">Community relays</h3>
           <p data-i18n="rm.v4.d">People who opt in can use relays run by others, from a signed list.</p>
+          <p class="rm-status" data-i18n="rm.v4.s">In progress: signed community relay directory and explicit CLI opt-in merged.</p>
           <p class="rm-meta">
             <span class="rm-plat" data-i18n="rm.all">All platforms</span>
             <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/43"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #43</a>
