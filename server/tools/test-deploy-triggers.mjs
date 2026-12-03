@@ -81,6 +81,7 @@ test("deploy.yml push paths exclude devDependencies, tests, and docs for every W
   assert.ok(paths.includes("site/tools/build.mjs"));
   assert.ok(paths.includes("site/wrangler.toml"));
   assert.ok(paths.includes("server/tools/probe.mjs"));
+  assert.ok(paths.includes("server/tools/tls-audit.mjs"));
 });
 
 test("deploy.yml targets awk selects exact targets for deployable files and skips non-runtime edits (#706)", () => {
@@ -103,12 +104,17 @@ test("deploy.yml targets awk selects exact targets for deployable files and skip
     assert.deepEqual(runDeployAwk(awkScript, [`server/${dir}/.gitignore`]), []);
   }
 
-  // Site and probe triggers stay intact.
+  // Site and probe/TLS-audit triggers stay intact.
   assert.deepEqual(runDeployAwk(awkScript, ["site/public/index.html"]), ["site"]);
   assert.deepEqual(runDeployAwk(awkScript, ["site/functions/_middleware.js"]), ["site"]);
   assert.deepEqual(runDeployAwk(awkScript, ["site/tools/build.mjs"]), ["site"]);
   assert.deepEqual(runDeployAwk(awkScript, ["site/wrangler.toml"]), ["site"]);
   assert.deepEqual(runDeployAwk(awkScript, ["server/tools/probe.mjs"]), [
+    "relay",
+    "rendezvous",
+    "site",
+  ]);
+  assert.deepEqual(runDeployAwk(awkScript, ["server/tools/tls-audit.mjs"]), [
     "relay",
     "rendezvous",
     "site",

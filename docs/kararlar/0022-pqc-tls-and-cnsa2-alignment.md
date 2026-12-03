@@ -4,8 +4,10 @@
 - **References:** NSA Cybersecurity Advisory PP-26-4956 (December 2026 Ver 1.0),
   *Immediate Actions to Push Toward Post-Quantum*; CNSS Policy 15 (CNSA 2.0 /
   CNSA 1.0); IETF RFC 10024 (*Post-Quantum Traditional (PQ/T) Hybrid Key
-  Agreement Mechanisms for TLS 1.3*); [ADR 0002](0002-protokol-v0.md);
-  [ADR 0013](0013-hayalet-halka-hesap.md);
+  Agreement Mechanisms for TLS 1.3*); Cloudflare Project Quantum Leap
+  (December 3, 2026 — full post-quantum encryption and authentication in 2027,
+  including Q1 2027 Merkle Tree Certificates and Q2 2027 PQ-authenticated TLS);
+  [ADR 0002](0002-protokol-v0.md); [ADR 0013](0013-hayalet-halka-hesap.md);
   [Cryptographic Inventory](../crypto-inventory.md).
 
 ## Context
@@ -15,7 +17,9 @@ Harvest-Now-Decrypt-Later (HNDL) adversaries through `Noise_XXpsk3` combined
 with FIPS 203 `ML-KEM-768` and 256-bit `ChaCha20-Poly1305` (with hybrid
 `Ed25519 + ML-DSA-65` device certificates in progress under #42). However,
 reviewing TotalDrop against all six actions in NSA PP-26-4956 (December 2026)
-identified four concrete gaps:
+and Cloudflare's accelerated Project Quantum Leap 2027 timeline (which moves
+post-quantum TLS authentication, Merkle Tree Certificates, and Workers PQ
+primitives onto a Q1–Q4 2027 schedule) identified four concrete gaps:
 
 1. **Outer TLS 1.3 key exchange and cipher suite defaults:** Both `wss://`
    connections to rendezvous/relay servers (`rendezvous.rs`) and peer-to-peer
@@ -28,7 +32,7 @@ identified four concrete gaps:
    detection:** Algorithm choices and vendor dependencies (Cloudflare edge
    certificates, WebPKI roots, Sigstore Fulcio, Google Play App Signing,
    Flathub GPG) were scattered across documents without an automated CI guard
-   or post-deploy TLS auditor.
+   or post-deploy TLS auditor prepared for 2027 PQ-authenticated certificates.
 4. **CNSA 2.0 parameter-set alignment for future protocol versions (`TD1` and
    Ghost Ring accounts):** CNSA 2.0 specifies `ML-KEM-1024`, `ML-DSA-87`,
    `AES-256`, and `SHA-384`/`SHA-512`, whereas `TD0` uses `ML-KEM-768` and the
@@ -62,18 +66,26 @@ identified four concrete gaps:
      detect residual classical-only transport connections.
    - Disable TLS session resumption explicitly on `wss://` clients and QUIC
      servers as well as QUIC clients.
+   - Keep `rendezvous.rs` free of leaf or intermediate certificate pinning so
+     Cloudflare's Q1 2027 Public CA / Merkle Tree Certificate rollout (with
+     GlobalSign-backed classical X.509 fallback) rotates seamlessly as
+     `webpki-roots` updates.
 2. **Self-hosted relay TLS 1.3 & P-384 baseline:**
    - Pin `protocols tls1.3` and `key_type p384` in
      `server/totaldrop-relay/deploy/Caddyfile`, keeping compatibility with
      Debian 13's stock Caddy 2.6.2 while documenting the Caddy >= 2.10
-     `curves x25519mlkem768 secp384r1 x25519` upgrade step.
+     `curves x25519mlkem768 secp384r1 x25519` upgrade step and optional
+     Cloudflare Tunnel (`cloudflared`) interim PQ termination.
 3. **Live residual weak-crypto detection & machine-verified CBOM:**
    - Maintain `docs/crypto-inventory.json` and `docs/crypto-inventory.md` as
      the single cryptographic inventory and POA&M, enforced on every PR by
      `tools/check-crypto-inventory.mjs`.
    - Run `server/tools/tls-audit.mjs` automatically inside
      `server/tools/probe.mjs` on every Cloudflare deployment and make it
-     available to self-hosted relay operators.
+     available to self-hosted relay operators. Inspect X.509
+     `SubjectPublicKeyInfo` OIDs directly from DER for NIST FIPS 204 ML-DSA and
+     FIPS 205 SLH-DSA so Node 22 CI runners never misclassify 2027 PQ TLS
+     certificates as weak keys.
 4. **Release digests & protocol agility (`TD1` and Ghost Ring):**
    - Publish `SHA512SUMS` alongside `SHA256SUMS` for Linux and Android
      releases (CNSA 2.0 SHA-512 alignment).
@@ -93,9 +105,10 @@ identified four concrete gaps:
   `ring::default_provider()`, or dropped `zeroize` features fail CI
   automatically.
 - Non-upgradable third-party dependencies (public WebPKI CA roots, Cloudflare
-  Universal SSL certs, Sigstore Fulcio P-256 attestations, Google Play App
-  Signing, Flathub GPG) are explicitly tracked in the POA&M with concrete
-  mitigations and re-evaluation triggers.
+  Universal SSL certs transitioning to 2027 MTCs/PQ TLS, Workers WebCrypto
+  ML-DSA support, Sigstore Fulcio P-256 attestations, Google Play App Signing,
+  Flathub GPG) are explicitly tracked in the POA&M with concrete mitigations,
+  Cloudflare 2027 milestones, and re-evaluation triggers.
 
 ## Review conditions
 
@@ -103,6 +116,10 @@ Re-evaluate this decision if:
 - `rustls` ships a pure-Rust FIPS-validated or native RFC 10024 provider that
   replaces our `tls.rs` `SupportedKxGroup` wrapper with equivalent cross-platform
   build guarantees;
+- `rustls`, `rustls-webpki`, and `webpki-roots` ship support for IETF PLANTS
+  Merkle Tree Certificates (`draft-ietf-plants-merkle-tree-certs`) and TLS
+  Trust Expressions, or Cloudflare Workers WebCrypto (`crypto.subtle`) exposes
+  FIPS 204 ML-DSA for relay endpoint authentication (`POAM-011`);
 - Sigstore / GitHub build provenance attestations adopt FIPS 204 ML-DSA or
   NIST SP 800-208 LMS/XMSS signing;
 - All deployed `TD0` beta clients prior to this release are retired, allowing
