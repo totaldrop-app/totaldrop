@@ -6,9 +6,9 @@
 //   www.totaldrop.app       redirects to totaldrop.app, path kept
 //   download.totaldrop.app  its root is the download page; shared assets stay where they are
 // The download page in another language is download.totaldrop.app/<tag>/
-// (ADR 0021, #513). /en/... (including download.totaldrop.app/en/, #554) and
-// non-canonical case or slash variants of supported language tags redirect
-// with 301 to their canonical address.
+// (ADR 0021, #513). /en/... (including download.totaldrop.app/en/, #554),
+// /privacy/en (#732), and non-canonical case, slash, or .html variants of
+// supported language tags redirect with 301 to their canonical address.
 export const TAGS = [
   "ar", "bn", "cs", "da", "de", "el", "en", "es", "fa", "fi", "fr", "he",
   "hi", "hu", "id", "it", "ja", "ko", "ms", "nb", "nl", "pl", "pt-BR",
@@ -31,6 +31,23 @@ function canonicalSitePath(pathname) {
   const target = canonical === "en"
     ? (sub ? `/${sub}/` : "/")
     : (sub ? `/${canonical}/${sub}/` : `/${canonical}/`);
+  return pathname === target ? null : target;
+}
+
+function canonicalPrivacyPath(pathname) {
+  if (pathname === "/privacy/" || pathname === "/privacy.html") return "/privacy";
+  if (!pathname.startsWith("/privacy/")) return null;
+  const rest = pathname.slice("/privacy/".length);
+  if (rest.includes("/")) {
+    if (!rest.endsWith("/") || rest === "/" || rest.slice(0, -1).includes("/")) return null;
+    const canonical = CANONICAL_TAG.get(rest.slice(0, -1).toLowerCase());
+    if (!canonical) return null;
+    return canonical === "en" ? "/privacy" : `/privacy/${canonical}`;
+  }
+  const raw = rest.endsWith(".html") ? rest.slice(0, -".html".length) : rest;
+  const canonical = CANONICAL_TAG.get(raw.toLowerCase());
+  if (!canonical) return null;
+  const target = canonical === "en" ? "/privacy" : `/privacy/${canonical}`;
   return pathname === target ? null : target;
 }
 
@@ -69,7 +86,7 @@ export async function onRequest({ request, next, env }) {
     return next();
   }
 
-  const targetPath = canonicalSitePath(url.pathname);
+  const targetPath = canonicalSitePath(url.pathname) ?? canonicalPrivacyPath(url.pathname);
   if (targetPath !== null) {
     url.pathname = targetPath;
     return Response.redirect(url.toString(), 301);
