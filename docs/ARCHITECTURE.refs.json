@@ -15,14 +15,14 @@
   ".github/workflows/core.yml:72": [
     "cargo llvm-cov --locked --summary-only --fail-under-lines 90"
   ],
-  ".github/workflows/deploy.yml:143": [
+  ".github/workflows/deploy.yml:161": [
     "CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}"
   ],
   ".github/workflows/linux.yml:40-45": [
     "- run: cargo fmt -p totaldrop-linux -- --check",
     "run: linux/tests/qml/run.sh"
   ],
-  ".github/workflows/server.yml:105-107": [
+  ".github/workflows/server.yml:114-116": [
     "TOTALDROP_TEST_SERVER: ws://127.0.0.1:8787",
     "TOTALDROP_TEST_RELAY: ws://127.0.0.1:8788/v0/relay"
   ],
@@ -33,14 +33,14 @@
   ".github/workflows/server.yml:42": [
     "- run: npm run --if-present test"
   ],
-  ".github/workflows/server.yml:46-108": [
+  ".github/workflows/server.yml:49-129": [
     "end-to-end:",
-    "run: cargo test -p totaldrop-cli --test end_to_end --locked"
-  ],
-  ".github/workflows/server.yml:84": [
-    "--var RATE_BURST:1000 >\"$RUNNER_TEMP/rendezvous.log\" 2>&1 &"
+    "done"
   ],
   ".github/workflows/server.yml:88": [
+    "--var RATE_BURST:1000 >\"$RUNNER_TEMP/rendezvous.log\" 2>&1 &"
+  ],
+  ".github/workflows/server.yml:92": [
     "--var RATE_BURST:4 --var RATE_INTERVAL_MS:5000 >\"$RUNNER_TEMP/rendezvous-limited.log\" 2>&1 &"
   ],
   ".github/workflows/site.yml:27-51": [
@@ -95,64 +95,64 @@
     "totaldrop-relay = { version = \"0.1.0-beta.1\", path = \"../../server/totaldrop-relay\" }",
     "totaldrop-rendezvous = { version = \"0.1.0-beta.1\", path = \"../../server/totaldrop-rendezvous\" }"
   ],
-  "crates/totaldrop-cli/src/main.rs:232": [
-    "fn paths(relay: Option<String>, stun: Option<String>, relay_only: bool) -> PathOptions {"
-  ],
-  "crates/totaldrop-cli/src/main.rs:33": [
-    "#[arg(long, global = true, env = \"TOTALDROP_SERVER\")]"
-  ],
-  "crates/totaldrop-cli/src/main.rs:38": [
-    "#[arg(long, global = true, env = \"TOTALDROP_RELAY\")]"
-  ],
-  "crates/totaldrop-cli/src/main.rs:385": [
-    "async fn send("
-  ],
-  "crates/totaldrop-cli/src/main.rs:395": [
-    "words: if strong { 3 } else { 2 },"
-  ],
-  "crates/totaldrop-cli/src/main.rs:403": [
-    "What::Files(files) => PreparedSend::new(&opts, files.clone()).await,"
-  ],
-  "crates/totaldrop-cli/src/main.rs:42": [
-    "#[arg(long, global = true, env = \"TOTALDROP_STUN\")]"
-  ],
-  "crates/totaldrop-cli/src/main.rs:432": [
-    "let report = prepared.run_with(printer(Arc::clone(&s)), stop).await?;"
-  ],
-  "crates/totaldrop-cli/src/main.rs:459": [
-    "async fn receive("
-  ],
-  "crates/totaldrop-cli/src/main.rs:526": [
-    "IncomingOffer::connect_with(&ReceiveOptions { server, paths }, &code, &stop).await?;"
-  ],
-  "crates/totaldrop-cli/src/main.rs:596": [
-    ".accept_with(&dest, printer(Arc::clone(&s)), &stop)"
-  ],
-  "crates/totaldrop-cli/src/main.rs:643": [
+  "crates/totaldrop-cli/src/main.rs:1050": [
     "fn main() -> ExitCode {"
   ],
-  "crates/totaldrop-cli/src/main.rs:659": [
+  "crates/totaldrop-cli/src/main.rs:1089": [
     "let route = paths(cli.relay, cli.stun, cli.relay_only);"
   ],
-  "crates/totaldrop-cli/src/main.rs:660-663": [
+  "crates/totaldrop-cli/src/main.rs:1090-1093": [
     "if route.relay_only && route.relay.is_empty() {",
     "}"
   ],
-  "crates/totaldrop-cli/src/main.rs:680": [
+  "crates/totaldrop-cli/src/main.rs:1110": [
     "Command::Send {"
   ],
-  "crates/totaldrop-cli/src/main.rs:701": [
+  "crates/totaldrop-cli/src/main.rs:1150": [
     "Command::Receive { code, out, yes } => run_then_release("
   ],
-  "crates/totaldrop-cli/src/main.rs:719-741": [
+  "crates/totaldrop-cli/src/main.rs:1192-1214": [
     "match result {",
     "}"
   ],
-  "crates/totaldrop-cli/src/main.rs:747": [
+  "crates/totaldrop-cli/src/main.rs:1220": [
     "fn detail_line(e: &totaldrop_core::Error) -> String {"
   ],
-  "crates/totaldrop-cli/src/main.rs:755": [
+  "crates/totaldrop-cli/src/main.rs:1228": [
     "fn error_key(e: &totaldrop_core::Error, sending: bool) -> &'static str {"
+  ],
+  "crates/totaldrop-cli/src/main.rs:369": [
+    "fn paths(relay: Option<String>, stun: Option<String>, relay_only: bool) -> PathOptions {"
+  ],
+  "crates/totaldrop-cli/src/main.rs:40": [
+    "#[arg(long, global = true, env = \"TOTALDROP_SERVER\")]"
+  ],
+  "crates/totaldrop-cli/src/main.rs:45": [
+    "#[arg(long, global = true, env = \"TOTALDROP_RELAY\")]"
+  ],
+  "crates/totaldrop-cli/src/main.rs:49": [
+    "#[arg(long, global = true, env = \"TOTALDROP_STUN\")]"
+  ],
+  "crates/totaldrop-cli/src/main.rs:620": [
+    "async fn send("
+  ],
+  "crates/totaldrop-cli/src/main.rs:630": [
+    "words: if strong { 3 } else { 2 },"
+  ],
+  "crates/totaldrop-cli/src/main.rs:638": [
+    "What::Files(files) => PreparedSend::new(&opts, files.clone()).await,"
+  ],
+  "crates/totaldrop-cli/src/main.rs:667": [
+    "let report = prepared.run_with(printer(Arc::clone(&s)), stop).await?;"
+  ],
+  "crates/totaldrop-cli/src/main.rs:769": [
+    "async fn receive("
+  ],
+  "crates/totaldrop-cli/src/main.rs:840": [
+    "IncomingOffer::connect_with(&ReceiveOptions { server, paths }, &code, &stop).await?;"
+  ],
+  "crates/totaldrop-cli/src/main.rs:910": [
+    ".accept_with(&dest, printer(Arc::clone(&s)), &stop)"
   ],
   "crates/totaldrop-cli/tests/end_to_end.rs:28": [
     "if let Ok(url) = std::env::var(\"TOTALDROP_TEST_SERVER\") {"
@@ -163,72 +163,72 @@
   "crates/totaldrop-cli/tests/end_to_end.rs:79": [
     "if let Ok(url) = std::env::var(\"TOTALDROP_TEST_RELAY\") {"
   ],
-  "crates/totaldrop-core/Cargo.toml:24-25": [
+  "crates/totaldrop-core/Cargo.toml:31-32": [
     "totaldrop-crypto = { version = \"0.2.0-beta.6\", path = \"../totaldrop-crypto\" }",
     "totaldrop-proto = { version = \"0.2.0-beta.6\", path = \"../totaldrop-proto\" }"
   ],
   "crates/totaldrop-core/Cargo.toml:4": [
     "license = \"MIT OR Apache-2.0\""
   ],
-  "crates/totaldrop-core/src/lib.rs:101": [
+  "crates/totaldrop-core/src/lib.rs:103": [
     "async fn own_hints("
   ],
-  "crates/totaldrop-core/src/lib.rs:154": [
+  "crates/totaldrop-core/src/lib.rs:156": [
     "pub struct PathOptions {"
   ],
-  "crates/totaldrop-core/src/lib.rs:164": [
+  "crates/totaldrop-core/src/lib.rs:166": [
     "pub relay_only: bool,"
   ],
-  "crates/totaldrop-core/src/lib.rs:231": [
+  "crates/totaldrop-core/src/lib.rs:233": [
     "fn receiver_relay<'a>(hints: &Hints, own: &'a PathOptions) -> Result<Option<&'a str>> {"
   ],
-  "crates/totaldrop-core/src/lib.rs:287": [
+  "crates/totaldrop-core/src/lib.rs:289": [
     "fn paths_to("
   ],
-  "crates/totaldrop-core/src/lib.rs:338": [
+  "crates/totaldrop-core/src/lib.rs:340": [
     "enum Keep {"
   ],
-  "crates/totaldrop-core/src/lib.rs:395": [
+  "crates/totaldrop-core/src/lib.rs:397": [
     "pub struct SendOptions {"
   ],
-  "crates/totaldrop-core/src/lib.rs:415": [
+  "crates/totaldrop-core/src/lib.rs:417": [
     "pub struct PreparedSend {"
   ],
-  "crates/totaldrop-core/src/lib.rs:434": [
+  "crates/totaldrop-core/src/lib.rs:436": [
     "pub async fn new(opts: &SendOptions, paths: Vec<PathBuf>) -> Result<Self> {"
   ],
-  "crates/totaldrop-core/src/lib.rs:445": [
+  "crates/totaldrop-core/src/lib.rs:447": [
     "pub async fn text(opts: &SendOptions, text: &str, name: &str) -> Result<Self> {"
   ],
-  "crates/totaldrop-core/src/lib.rs:450-461": [
+  "crates/totaldrop-core/src/lib.rs:452-463": [
     "async fn ready(",
     "rendezvous::Mailbox::claim(&opts.server, nameplate, Some(&allocation)).await?;"
   ],
-  "crates/totaldrop-core/src/lib.rs:50": [
-    "pub enum Event {"
-  ],
-  "crates/totaldrop-core/src/lib.rs:501": [
+  "crates/totaldrop-core/src/lib.rs:503": [
     "pub async fn run_with(self, events: Events, stop: Stop) -> Result<SendReport> {"
   ],
-  "crates/totaldrop-core/src/lib.rs:636": [
+  "crates/totaldrop-core/src/lib.rs:52": [
+    "pub enum Event {"
+  ],
+  "crates/totaldrop-core/src/lib.rs:638": [
     "pub struct ReceiveOptions {"
   ],
-  "crates/totaldrop-core/src/lib.rs:655": [
+  "crates/totaldrop-core/src/lib.rs:657": [
     "pub struct IncomingOffer {"
   ],
-  "crates/totaldrop-core/src/lib.rs:679": [
+  "crates/totaldrop-core/src/lib.rs:681": [
     "pub async fn connect_with(opts: &ReceiveOptions, code: &str, stop: &Stop) -> Result<Self> {"
   ],
-  "crates/totaldrop-core/src/lib.rs:715": [
+  "crates/totaldrop-core/src/lib.rs:717": [
     "pub async fn connect(opts: &ReceiveOptions, code: &str) -> Result<Self> {"
   ],
-  "crates/totaldrop-core/src/lib.rs:718": [
+  "crates/totaldrop-core/src/lib.rs:720": [
     "let mailbox = rendezvous::Mailbox::claim(&opts.server, code.nameplate(), None).await?;"
   ],
-  "crates/totaldrop-core/src/lib.rs:786": [
+  "crates/totaldrop-core/src/lib.rs:788": [
     "pub async fn accept_with("
   ],
-  "crates/totaldrop-core/src/lib.rs:95": [
+  "crates/totaldrop-core/src/lib.rs:97": [
     "const MAPPING_GRACE: Duration = Duration::from_millis(300);"
   ],
   "crates/totaldrop-core/src/pairing.rs:107-110": [
@@ -376,7 +376,7 @@
   "crates/totaldrop-crypto/src/identity.rs:30": [
     "pub struct DeviceKeys {"
   ],
-  "crates/totaldrop-crypto/src/lib.rs:148": [
+  "crates/totaldrop-crypto/src/lib.rs:149": [
     "pub struct EntryCipher {"
   ],
   "crates/totaldrop-l10n/Cargo.toml:21-23": [
@@ -387,45 +387,45 @@
     "/// Reads `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LC_NUMERIC` and `LANG`.",
     "if !c_locale && let Some(list) = get(\"LANGUAGE\") {"
   ],
-  "crates/totaldrop-proto/src/lib.rs:101": [
+  "crates/totaldrop-proto/src/lib.rs:104": [
     "pub fn validate_path<S: AsRef<str>>(segments: &[S]) -> Result<SafePath, PathError> {"
   ],
-  "crates/totaldrop-proto/src/lib.rs:13-29": [
+  "crates/totaldrop-proto/src/lib.rs:16-32": [
     "pub mod limits {",
     "pub const MAX_CHUNKS: u64 = 1 << 32;"
   ],
-  "crates/totaldrop-proto/src/lib.rs:183": [
+  "crates/totaldrop-proto/src/lib.rs:186": [
     "pub struct TransferCode {"
   ],
-  "crates/totaldrop-proto/src/lib.rs:66": [
+  "crates/totaldrop-proto/src/lib.rs:69": [
     "pub struct SafePath(Vec<String>);"
   ],
   "crates/totaldrop-proto/src/relay.rs:157": [
     "pub struct Batch {"
   ],
-  "crates/totaldrop-proto/src/wire.rs:1000": [
+  "crates/totaldrop-proto/src/wire.rs:1093": [
     "pub struct DataHeader {"
   ],
-  "crates/totaldrop-proto/src/wire.rs:236": [
-    "pub enum ClientMessage {"
-  ],
-  "crates/totaldrop-proto/src/wire.rs:323": [
+  "crates/totaldrop-proto/src/wire.rs:194": [
     "pub enum ServerMessage {"
   ],
-  "crates/totaldrop-proto/src/wire.rs:422": [
+  "crates/totaldrop-proto/src/wire.rs:324": [
     "pub struct Certificate {"
   ],
-  "crates/totaldrop-proto/src/wire.rs:533": [
+  "crates/totaldrop-proto/src/wire.rs:457": [
     "pub struct Hints {"
   ],
-  "crates/totaldrop-proto/src/wire.rs:614": [
+  "crates/totaldrop-proto/src/wire.rs:579": [
     "pub struct Entry {"
   ],
-  "crates/totaldrop-proto/src/wire.rs:727": [
+  "crates/totaldrop-proto/src/wire.rs:709": [
     "pub struct Manifest {"
   ],
-  "crates/totaldrop-proto/src/wire.rs:760": [
+  "crates/totaldrop-proto/src/wire.rs:779": [
     "pub enum Control {"
+  ],
+  "crates/totaldrop-proto/src/wire.rs:80": [
+    "pub enum ClientMessage {"
   ],
   "fuzz/Cargo.toml:13-14": [
     "totaldrop-proto = { path = \"../crates/totaldrop-proto\" }",

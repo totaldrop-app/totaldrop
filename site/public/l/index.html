@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open a TotalDrop link</title>
+  <meta name="description" content="Someone shared encrypted files with TotalDrop. Open the app to download and decrypt them.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#F4F2FB" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#140E33" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://totaldrop.app/l">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/styles.css?v=15ac1d7930">
+</head>
+<body data-page="link">
+  <a class="skip" href="#main" data-i18n="skip">Skip to content</a>
+
+  <header class="top">
+    <a class="brand" href="https://totaldrop.app/" aria-label="TotalDrop home" data-i18n-label="nav.home">
+      <svg class="mark" viewBox="0 0 112 112" aria-hidden="true"><path class="mk" d="M55 15H97V57A42 42 0 1 1 55 15Z"/></svg>
+      <span>TotalDrop</span>
+    </a>
+    <nav class="top-nav" aria-label="Main" data-i18n-label="nav.label">
+      <a href="https://totaldrop.app/#why" data-i18n="nav.why">Why TotalDrop</a>
+      <a href="https://totaldrop.app/#how" data-i18n="nav.how">How it works</a>
+      <a href="https://totaldrop.app/#security" data-i18n="nav.security">Security</a>
+      <a class="nav-dl" href="https://download.totaldrop.app/"><svg class="nav-dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span data-i18n="nav.download">Download</span></a>
+      <select class="lang" id="lang-select" aria-label="Language" data-i18n-label="lang.label" hidden></select>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="dl-hero" aria-labelledby="l-title">
+      <p class="eyebrow" data-i18n="l.eyebrow">Someone sent you encrypted files</p>
+      <h1 id="l-title" data-i18n="l.title">Open a TotalDrop link</h1>
+      <div id="l-has-link" hidden>
+        <div class="code-card">
+          <p class="code-label" data-i18n="l.cmd">Command line</p>
+          <pre class="cmd" id="l-cmd" lang="en" dir="ltr"></pre>
+        </div>
+        <p class="lede" data-i18n="l.lede">Open this link in the TotalDrop app on your device, or paste the command above into your terminal. Files are never decrypted in a web browser.</p>
+        <div class="actions">
+          <a class="btn btn-primary" id="l-open" href="#" data-i18n="l.open">Open in TotalDrop</a>
+          <button class="btn btn-quiet copy" type="button" id="l-copy" data-i18n="l.copy">Copy the link</button>
+        </div>
+      </div>
+      <p class="lede" id="l-no-link" hidden data-i18n="l.none">This link is missing its decryption key or is not valid. Ask the sender to share the full link again.</p>
+    </section>
+
+    <section class="block" aria-labelledby="l-get">
+      <h2 id="l-get" data-i18n="l.get.title">No TotalDrop yet?</h2>
+      <p data-i18n="l.get.body">It is free, needs no account, and takes a minute to install. An offline link stays available for up to 7 days until it expires or is deleted.</p>
+      <div class="actions"><a class="btn btn-quiet" href="https://download.totaldrop.app/" data-i18n="l.get.cta">Download TotalDrop</a></div>
+      <p class="note" data-i18n="l.private">The key after # is only read on this page; it is never sent to our server, and files are never decrypted in your browser.</p>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p data-i18n="foot.line">TotalDrop is open source and built in the open.</p>
+    <p class="foot-links">
+      <a href="https://github.com/totaldrop-app">GitHub</a>
+      <a href="https://x.com/totaldropapp" rel="me" aria-label="X: @totaldropapp">X</a>
+      <a href="https://www.instagram.com/totaldropapp/" rel="me" aria-label="Instagram: @totaldropapp">Instagram</a>
+      <a href="https://www.threads.com/@totaldropapp" rel="me" aria-label="Threads: @totaldropapp">Threads</a>
+      <a href="https://www.bestpractices.dev/projects/16332">OpenSSF Best Practices</a>
+      <a href="https://github.com/totaldrop-app/totaldrop/releases.atom" data-i18n="foot.rss">RSS</a>
+      <a href="https://totaldrop.app/roadmap/" data-i18n="foot.roadmap">Roadmap</a>
+      <a href="https://totaldrop.app/team/" data-i18n="foot.team">Team</a>
+      <a href="https://totaldrop.app/donate/" data-i18n="foot.donate">Donate</a>
+      <a href="https://totaldrop.app/brand/" data-i18n="foot.brand">Brand</a>
+      <a href="https://totaldrop.app/privacy" data-i18n="foot.privacy">Privacy</a>
+      <a href="mailto:hello@totaldrop.app">hello@totaldrop.app</a>
+    </p>
+  </footer>
+
+  <script src="/lang.js?v=ac51dd97cf" defer></script>
+  <script src="/app.js?v=f5856eb4bd" defer></script>
+</body>
+</html>

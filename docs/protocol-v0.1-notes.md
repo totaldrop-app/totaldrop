@@ -552,6 +552,91 @@ treated as final.
       text, and copy it as it came (#326). Look-alike letters are not
       caught.
 
+26. **Offline link URL format** (#36). An offline link names an encrypted
+    container on a store server and carries the 32-byte secret `link_key`
+    needed to decrypt it:
+    - Web form: `https://totaldrop.app/l#<b64url(container_id)>.<b64url(link_key)>`.
+    - App scheme form: `totaldrop://l/<b64url(container_id)>.<b64url(link_key)>`.
+    - Both fields use strict canonical unpadded RFC 4648 base64url:
+      22 characters for the 16-byte random `container_id` and 43 characters
+      for the 32-byte random `link_key`.
+    - Parsers reject inputs longer than `MAX_LINK_BYTES` (1024 bytes) before
+      allocating, strip `INVISIBLE_FORMAT` characters, trim whitespace,
+      reject any `?` query string, reject `http://`, reject `=` padding,
+      and reject non-canonical trailing bits.
+    - On HTTPS links the secret `link_key` lives strictly in the `#`
+      fragment so web servers, HTTP proxies, and CDN edge sampling never
+      receive it.
+
+27. **Offline container encryption** (#36). From the random `link_key`
+    (32 bytes) and `container_id` (16 bytes), both sides derive two
+    domain-separated keys using BLAKE3 `derive_key`:
+    - `K_manifest = derive_key("totaldrop TD0 link manifest", link_key || container_id)`
+    - `K_content  = derive_key("totaldrop TD0 link content",  link_key || container_id)`
+    - The manifest is a deterministic CBOR map `LinkManifest` with ascending
+      integer keys (encoded/decoded with the zero-DOM streaming CBOR cursor):
+      `{1: container_id (16 B), 2: entries (array of Entry), 3: total_size (u64), 4: chunk_size (u64, must be 1 MiB), 5?: text (bool)}`.
+    - The manifest bytes are sealed with ChaCha20-Poly1305 under `K_manifest`,
+      nonce `[0u8; 12]` (unique per random `(link_key, container_id)`), and
+      `AAD = "totaldrop TD0 link manifest" || container_id` (43 bytes).
+      The receiver MUST verify that the decrypted `manifest.container_id`
+      equals the `container_id` parsed from the link, validate every
+      `SafePath` and size/entry limit, and check each file's BLAKE3 hash
+      before placing it using the same no-clobber path-confinement rules as
+      section 8.
+    - Each entry's file chunks are sealed with `EntryCipher::new(&K_content, container_id, entry_index)`
+      using the same 1 MiB STREAM construction as section 8.
+
+28. **Store HTTP API, stateless HMAC-SHA-256 / SHA-256 PoW, expiry,
+    revocation and abuse reporting** (#36). Store server implementations
+    share one HTTP/1.1 contract:
+    - **Browser rejection (T9):** any request carrying an `Origin` header
+      (case-insensitive) receives HTTP `403 Forbidden`
+      (`text/plain; charset=utf-8`, body `"browsers are not served\n"`)
+      immediately, before rate-limit accounting, PoW verification, or body
+      reading. TotalDrop clients never send `Origin`.
+    - **Identifiers and headers:** `<id>` in `/v0/store/<id>/...` is the
+      22-character canonical unpadded base64url encoding of `container_id`.
+      `<entry>` and `<idx>` are strict canonical decimal `u32` values
+      (`0` or `[1-9][0-9]{0,9}`, bounded by `MAX_ENTRIES` and `MAX_CHUNKS`).
+      `Authorization: Bearer <token>` carries the 43-character canonical
+      unpadded base64url encoding of a 32-byte `upload_token` or
+      `delete_token`. Control messages use `application/cbor`; encrypted
+      manifests and chunks use `application/octet-stream`.
+    - **Stateless HMAC-SHA-256 / SHA-256 proof-of-work** (native to both
+      Rust `hmac`/`sha2` and Workers WebCrypto `crypto.subtle`, with zero
+      hand-rolled hash implementations):
+      - `GET /v0/store/challenge` returns `200 OK` with CBOR `PowChallenge`
+        `{1: nonce (32 B), 2: difficulty_bits (u8, <= 32), 3: expires_at (u64), 4: mac (32 B)}`,
+        where `mac = HMAC-SHA-256(server_secret, "totaldrop TD0 store challenge" || nonce || [difficulty_bits] || u64be(expires_at))`
+        (70-byte input).
+      - A `PowSolution` `{1: nonce, 2: difficulty_bits, 3: expires_at, 4: mac, 5: counter (u64)}`
+        is valid iff `difficulty_bits <= 32`, `now < expires_at`, `mac`
+        verifies in constant time, `nonce` has not been spent yet (held in
+        a single-use replay set until `expires_at`), and
+        `leading_zero_bits(SHA-256("totaldrop TD0 store pow" || nonce || [difficulty_bits] || u64be(expires_at) || mac || u64be(counter))) >= difficulty_bits`
+        (104-byte input).
+    - **Allocation, upload, download, revocation, and abuse reporting:**
+      - `POST /v0/store/alloc` accepts CBOR `StoreAllocRequest`
+        `{1: pow (PowSolution), 2: ttl_secs (3600..=604800), 3: delete_token_hash (32 B), 4: declared_bytes (<= MAX_CONTAINER_BYTES), 5: manifest_bytes (16..=MAX_ENCRYPTED_MANIFEST_BYTES)}`
+        and returns `201 Created` with CBOR `StoreAllocResponse`
+        `{1: container_id (16 B), 2: upload_token (32 B), 3: expires_at (u64)}`.
+        Early-stage hosted defaults are `100 MiB`/container and `1 GiB`
+        global cap (`ADR 0027`, #751); self-hosted servers may configure
+        up to `MAX_CONTAINER_BYTES` (`1 GiB`).
+      - `PUT /v0/store/<id>/manifest`, `PUT /v0/store/<id>/chunks/<entry>/<idx>`,
+        and `POST /v0/store/<id>/finalize` authenticate via Bearer `upload_token`.
+      - `GET /v0/store/<id>/manifest` and `GET /v0/store/<id>/chunks/<entry>/<idx>`
+        return `200 OK` only when finalized, not deleted, and `now < expires_at`
+        (hard lifetime bounded to `1 hour..=7 days`).
+      - `DELETE /v0/store/<id>` with `Authorization: Bearer <delete_token>`
+        verifies `SHA-256("totaldrop TD0 store delete" || delete_token) == delete_token_hash`
+        (58-byte input) in constant time and immediately deletes metadata,
+        manifest, and all chunks.
+      - `POST /v0/store/<id>/report` accepts CBOR `AbuseReport`
+        `{1: category ("malware" | "illegal" | "harassment" | "spam" | "other"), 2?: note (<= 512 B, sanitized)}`
+        carrying only the opaque `<id>` and never the `link_key`.
+
 ## Known limits, to be closed before 1.0
 
 - The rendezvous server has no per-client rate limiting yet. Adding it
@@ -577,4 +662,5 @@ These parts of v0 are not implemented yet:
 - moving a relayed connection to a direct path that opens later;
 - the parts of privacy mode beyond relay only: Tor and size padding;
 - resuming a transfer (the `accept` bitmaps are always empty);
-- links and offline delivery, saved contacts and accounts.
+- hosted offline link store deployment (pending ADR acceptance), saved
+  contacts and accounts.

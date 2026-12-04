@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// Health probe after a deploy: node server/tools/probe.mjs rendezvous|relay|site
+// Health probe after a deploy: node server/tools/probe.mjs rendezvous|relay|store|site
 //
 // rendezvous  1. opens a WebSocket to /v0/allocate and closes it before
 //                sending anything, so no nameplate is taken;
@@ -10,6 +10,7 @@
 //                reaches the Directory Durable Object and only reads.
 // relay       opens a WebSocket to /v0/relay/<random pair> and closes it; a
 //             pair with no second side is dropped by the Worker
+// store       fetches GET /v0/store/challenge and checks HTTP 200 CBOR
 // site        fetches the home page, the download page, pages in two other
 //             languages and the App Links file (.well-known/assetlinks.json)
 //
@@ -86,6 +87,17 @@ const checks = {
     await socket("wss://rendezvous.totaldrop.app/v0/mailbox/4294967295", "unknown nameplate");
   },
   relay: () => socket(`wss://relay.totaldrop.app/v0/relay/${pairName()}`),
+  store: async () => {
+    const res = await fetch("https://store.totaldrop.app/v0/store/challenge", {
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeout),
+    });
+    if (res.status !== 200) throw new Error(`store challenge: HTTP ${res.status}`);
+    const type = res.headers.get("content-type") ?? "";
+    if (!type.startsWith("application/cbor")) {
+      throw new Error(`store challenge: content type ${type}`);
+    }
+  },
   site: async () => {
     await page("https://totaldrop.app/", "TotalDrop");
     await page("https://totaldrop.app/download/", "releases/download/");
@@ -100,7 +112,7 @@ const checks = {
 
 const check = checks[target];
 if (!check) {
-  console.error("usage: probe.mjs rendezvous|relay|site");
+  console.error("usage: probe.mjs rendezvous|relay|store|site");
   process.exit(2);
 }
 for (let i = 1; ; i++) {

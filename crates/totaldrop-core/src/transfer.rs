@@ -217,7 +217,7 @@ impl Drop for AbortOnDrop {
 /// tracked blocking task when available so the async executor never blocks on
 /// `remove_file` and `PlacementGate::shutdown` awaits every unlink before
 /// created directories are removed.
-struct PartFile {
+pub(crate) struct PartFile {
     path: PathBuf,
     keep: bool,
     gate: Option<Arc<PlacementGate>>,
@@ -240,9 +240,9 @@ impl Drop for PartFile {
 
 /// Directories this transfer created. Unless the transfer finishes, the
 /// empty ones are removed again, deepest first; anything with content stays.
-struct CreatedDirs {
-    dirs: Vec<PathBuf>,
-    keep: bool,
+pub(crate) struct CreatedDirs {
+    pub(crate) dirs: Vec<PathBuf>,
+    pub(crate) keep: bool,
 }
 
 impl Drop for CreatedDirs {
@@ -265,7 +265,7 @@ type PlacementHook = Arc<dyn Fn() -> Result<()> + Send + Sync>;
 /// - every placement and `.part` unlink `JoinHandle` is tracked (pruning
 ///   finished handles via `retain(|h| !h.is_finished())`), and `shutdown`
 ///   awaits all of them before `accept` removes created directories or returns.
-struct PlacementGate {
+pub(crate) struct PlacementGate {
     halted: std::sync::atomic::AtomicBool,
     tasks: std::sync::Mutex<PlacementTasks>,
     hook: Option<PlacementHook>,
@@ -277,7 +277,7 @@ struct PlacementTasks {
 }
 
 impl PlacementGate {
-    fn new(hook: Option<PlacementHook>) -> Self {
+    pub(crate) fn new(hook: Option<PlacementHook>) -> Self {
         Self {
             halted: std::sync::atomic::AtomicBool::new(false),
             tasks: std::sync::Mutex::new(PlacementTasks {
@@ -288,14 +288,14 @@ impl PlacementGate {
         }
     }
 
-    fn signal_halt(&self) {
+    pub(crate) fn signal_halt(&self) {
         self.halted.store(true, Ordering::SeqCst);
         if let Ok(mut tasks) = self.tasks.lock() {
             tasks.closed = true;
         }
     }
 
-    fn is_halted(&self) -> bool {
+    pub(crate) fn is_halted(&self) -> bool {
         self.halted.load(Ordering::SeqCst)
     }
 
@@ -312,7 +312,7 @@ impl PlacementGate {
         let _ = std::fs::remove_file(path);
     }
 
-    async fn cleanup_part(&self, mut part: PartFile) {
+    pub(crate) async fn cleanup_part(&self, mut part: PartFile) {
         if part.keep {
             return;
         }
@@ -342,7 +342,7 @@ impl PlacementGate {
         }
     }
 
-    async fn place_part(
+    pub(crate) async fn place_part(
         self: &Arc<Self>,
         stop: &Stop,
         part: PartFile,
@@ -402,7 +402,7 @@ impl PlacementGate {
         Ok(Ok(rx))
     }
 
-    async fn shutdown(&self) {
+    pub(crate) async fn shutdown(&self) {
         loop {
             let handles = match self.tasks.lock() {
                 Ok(mut tasks) => std::mem::take(&mut tasks.handles),
@@ -589,7 +589,7 @@ pub fn scan(paths: &[PathBuf]) -> Result<(Vec<SourceEntry>, usize)> {
 
 /// Path safety, case-insensitive conflicts, and file-versus-directory
 /// conflicts (spec section 11). Returns the normalized paths.
-fn check_entries<'a>(entries: impl Iterator<Item = &'a Entry>) -> Result<Vec<SafePath>> {
+pub(crate) fn check_entries<'a>(entries: impl Iterator<Item = &'a Entry>) -> Result<Vec<SafePath>> {
     let mut safe = Vec::new();
     let mut keys = HashSet::new();
     let mut file_keys = HashSet::new();
@@ -1231,9 +1231,9 @@ pub struct ReceiveReport {
     pub text: Option<String>,
 }
 
-struct Target {
-    entry: Entry,
-    final_path: PathBuf,
+pub(crate) struct Target {
+    pub(crate) entry: Entry,
+    pub(crate) final_path: PathBuf,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1654,7 +1654,7 @@ async fn reject_no_space(
     Error::Io(io_err)
 }
 
-async fn drop_created_blocking(created: CreatedDirs) {
+pub(crate) async fn drop_created_blocking(created: CreatedDirs) {
     if !created.keep && !created.dirs.is_empty() {
         let _ = tokio::task::spawn_blocking(move || drop(created)).await;
     }
@@ -2257,6 +2257,197 @@ where
     U: FnMut(&Path) -> std::io::Result<()>,
 {
     probe_destination_with_retry(dir, unlink, std::thread::sleep)
+}
+
+/// Summarize validated manifest entries into an [`OfferSummary`] (shared by
+/// live offers and offline link containers).
+pub(crate) fn summarize_entries(
+    entries: &[Entry],
+    paths: &[SafePath],
+    total_size: u64,
+    text_flag: bool,
+) -> OfferSummary {
+    let mut top_level: Vec<String> = Vec::new();
+    let mut seen_top = HashSet::new();
+    for p in paths {
+        if let Some(first) = p.segments().first()
+            && seen_top.insert(first.clone())
+        {
+            top_level.push(first.clone());
+        }
+    }
+    let files = entries.iter().filter(|e| e.kind == EntryKind::File).count();
+    let text = text_flag
+        && files == 1
+        && (1..=MAX_TEXT).contains(&total_size)
+        && matches!(entries, [e] if e.kind == EntryKind::File && e.path.len() == 1);
+    OfferSummary {
+        files,
+        dirs: entries.len().saturating_sub(files),
+        total_size,
+        top_level,
+        text,
+    }
+}
+
+/// Prepared destination tree for safe no-clobber placement of an offline
+/// container, reusing the exact path-confinement rules of [`accept`].
+pub(crate) struct PreparedDest {
+    pub(crate) canonical_dir: PathBuf,
+    pub(crate) renames: Vec<(String, String)>,
+    pub(crate) top_file_slots: std::collections::HashMap<u64, usize>,
+    pub(crate) targets: Vec<Option<Target>>,
+    pub(crate) created: CreatedDirs,
+}
+
+/// Resolve destination, check free space and writability, pick no-clobber
+/// top-level names, and create subdirectories safely beneath `canonical_dir`.
+/// Returns `Ok(None)` if `stop` fired before preparation completed.
+pub(crate) fn prepare_destination_tree(
+    dest: &Path,
+    entries: &[Entry],
+    paths: &[SafePath],
+    top_level: &[String],
+    total_size: u64,
+    stop: &Stop,
+) -> Result<Option<PreparedDest>> {
+    if stop.is_stopped() {
+        return Ok(None);
+    }
+    let canonical_dir = resolve_destination_dir(dest)?;
+    if stop.is_stopped() {
+        return Ok(None);
+    }
+    if let Ok(free) = fs4::available_space(&canonical_dir)
+        && free < total_size
+    {
+        return Err(Error::Io(std::io::Error::new(
+            std::io::ErrorKind::StorageFull,
+            "not enough free disk space",
+        )));
+    }
+    if stop.is_stopped() {
+        return Ok(None);
+    }
+    probe_destination_writable(&canonical_dir)?;
+    if stop.is_stopped() {
+        return Ok(None);
+    }
+
+    let mut taken: HashSet<String> = top_level.iter().map(|t| t.to_lowercase()).collect();
+    let mut renames: Vec<(String, String)> = Vec::new();
+    for top in top_level {
+        if stop.is_stopped() {
+            return Ok(None);
+        }
+        let own = top.to_lowercase();
+        taken.remove(&own);
+        let free = if std::fs::symlink_metadata(canonical_dir.join(top)).is_ok() {
+            free_name(&canonical_dir, top, &taken)?
+        } else {
+            top.clone()
+        };
+        taken.insert(free.to_lowercase());
+        if free.to_lowercase() != own {
+            taken.insert(own);
+        }
+        renames.push((top.clone(), free));
+    }
+    let top_slot_by_name: std::collections::HashMap<&str, usize> = renames
+        .iter()
+        .enumerate()
+        .map(|(idx, (from, _))| (from.as_str(), idx))
+        .collect();
+    let rename_map: std::collections::HashMap<&str, &str> = renames
+        .iter()
+        .map(|(from, to)| (from.as_str(), to.as_str()))
+        .collect();
+    let rename_top = |seg: &str| {
+        rename_map
+            .get(seg)
+            .map_or_else(|| seg.to_owned(), |t| (*t).to_owned())
+    };
+
+    let mut top_file_slots = std::collections::HashMap::new();
+    let mut targets: Vec<Option<Target>> = Vec::with_capacity(paths.len());
+    let mut created = CreatedDirs {
+        dirs: Vec::new(),
+        keep: false,
+    };
+    for (i, (entry, safe)) in entries.iter().zip(paths).enumerate() {
+        if stop.is_stopped() {
+            return Ok(None);
+        }
+        let mut path = canonical_dir.clone();
+        for (n, seg) in safe.segments().iter().enumerate() {
+            if n == 0 {
+                path.push(rename_top(seg));
+            } else {
+                path.push(seg);
+            }
+            check_beneath(&canonical_dir, &path)?;
+            if n.saturating_add(1) < safe.segments().len() || entry.kind == EntryKind::Dir {
+                if stop.is_stopped() {
+                    return Ok(None);
+                }
+                if make_dir(&path)? {
+                    created.dirs.push(path.clone());
+                }
+            }
+        }
+        if entry.kind == EntryKind::File {
+            let entry_idx = i as u64;
+            if safe.segments().len() == 1
+                && let Some(first) = safe.segments().first()
+                && let Some(&slot) = top_slot_by_name.get(first.as_str())
+            {
+                top_file_slots.insert(entry_idx, slot);
+            }
+            targets.push(Some(Target {
+                entry: entry.clone(),
+                final_path: path,
+            }));
+        } else {
+            targets.push(None);
+        }
+    }
+    if stop.is_stopped() {
+        return Ok(None);
+    }
+    Ok(Some(PreparedDest {
+        canonical_dir,
+        renames,
+        top_file_slots,
+        targets,
+        created,
+    }))
+}
+
+/// Create a fresh `.totaldrop-<16hex>.part` file inside `parent` with an
+/// immediate [`PartFile`] drop guard attached to `gate`.
+pub(crate) fn create_part_file(
+    parent: &Path,
+    gate: Arc<PlacementGate>,
+) -> Result<(tokio::fs::File, PartFile)> {
+    let mut tmp_name = [0u8; 8];
+    getrandom::fill(&mut tmp_name).map_err(|_| Error::Random)?;
+    let tmp_path = parent.join(format!(
+        ".totaldrop-{}.part",
+        tmp_name
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    ));
+    let std_file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp_path)?;
+    let part = PartFile {
+        path: tmp_path,
+        keep: false,
+        gate: Some(gate),
+    };
+    Ok((tokio::fs::File::from_std(std_file), part))
 }
 
 #[cfg(test)]
