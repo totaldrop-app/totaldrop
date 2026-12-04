@@ -78,6 +78,22 @@ same "server/mail-worker/package-lock.json (root package)" \
 android=$(sed -n 's/^version:[[:space:]]*\([^+[:space:]]*\).*/\1/p' "$root/app/pubspec.yaml" | head -1)
 [ -n "$android" ] || fail "no version in app/pubspec.yaml"
 same app/rust/Cargo.toml "$(cargo_version "$root/app/rust/Cargo.toml")" "$android"
+android_fallback=$(awk '
+  /TOTALDROP_VERSION/ { in_ver = 1 }
+  in_ver {
+    if (match($0, /defaultValue:[[:space:]]*('\''[^'\'']*'\''|"[^"]*")/)) {
+      val = substr($0, RSTART, RLENGTH)
+      sub(/^defaultValue:[[:space:]]*['\''"]/, "", val)
+      sub(/['\''"]$/, "", val)
+      print val
+      exit
+    }
+    if (index($0, ")")) {
+      exit
+    }
+  }
+' "$root/app/lib/main.dart")
+same "app/lib/main.dart (TOTALDROP_VERSION defaultValue)" "$android_fallback" "$android"
 
 [ "$status" -eq 0 ] && echo "component versions ok: server $server, mail $mail, android $android"
 exit "$status"

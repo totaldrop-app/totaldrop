@@ -9,13 +9,24 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:totaldrop/l10n/app_localizations.dart';
+import 'package:totaldrop/src/rust/frb_generated.dart';
 import 'package:totaldrop/ui/core/theme.dart';
 import 'package:totaldrop/ui/send/send_view.dart';
 import 'package:totaldrop/ui/send/send_view_model.dart';
 
 import 'fakes.dart';
 
+class _Rust implements RustLibApi {
+  @override
+  String crateApiL10NRevealControls({required String name}) => name;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
+  setUpAll(() => RustLib.initMock(api: _Rust()));
+
   late FakeFileSource source;
   late SendViewModel vm;
 

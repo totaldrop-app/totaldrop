@@ -66,9 +66,13 @@ class SendView extends StatelessWidget {
               }
               return;
             }
-            if (await _confirmStop(context) && vm.busy) {
+            final session = vm.sessionId;
+            if (await _confirmStop(context) &&
+                context.mounted &&
+                vm.busy &&
+                vm.sessionId == session) {
               vm.reset();
-              if (context.mounted) Navigator.pop(context);
+              Navigator.pop(context);
             }
           },
           child: Scaffold(
@@ -108,13 +112,25 @@ class SendView extends StatelessWidget {
                     SendStage.connected => _Connected(
                       vm: vm,
                       onStop: () async {
-                        if (await _confirmStop(context)) vm.stopToSelection();
+                        final session = vm.sessionId;
+                        if (await _confirmStop(context) &&
+                            context.mounted &&
+                            vm.stage == SendStage.connected &&
+                            vm.sessionId == session) {
+                          vm.stopToSelection();
+                        }
                       },
                     ),
                     SendStage.transferring => _Transferring(
                       vm: vm,
                       onStop: () async {
-                        if (await _confirmStop(context)) vm.stopToSelection();
+                        final session = vm.sessionId;
+                        if (await _confirmStop(context) &&
+                            context.mounted &&
+                            vm.stage == SendStage.transferring &&
+                            vm.sessionId == session) {
+                          vm.stopToSelection();
+                        }
                       },
                     ),
                     SendStage.done => _Done(vm: vm),
@@ -550,7 +566,11 @@ class _Picking extends StatelessWidget {
                 Icons.insert_drive_file_outlined,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
-              title: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              title: Text(
+                revealControls(f.name),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
               subtitle: Text(
                 formatBytes(l, f.size),
                 style: const TextStyle(
@@ -899,7 +919,11 @@ class _Waiting extends StatelessWidget {
     final theme = Theme.of(context);
     final code = vm.code ?? '';
     Future<void> copy() async {
-      await Clipboard.setData(ClipboardData(text: code));
+      try {
+        await Clipboard.setData(ClipboardData(text: code));
+      } catch (_) {
+        return;
+      }
       if (context.mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(l.sendCopied)));
@@ -909,9 +933,13 @@ class _Waiting extends StatelessWidget {
     // Isolated, the code keeps its order in a right-to-left sentence;
     // pasted back, the receiver drops the marks.
     Future<void> share() async {
-      await SharePlus.instance.share(
-        ShareParams(text: l.sendShareText(isolate(code))),
-      );
+      try {
+        await SharePlus.instance.share(
+          ShareParams(text: l.sendShareText(isolate(code))),
+        );
+      } catch (_) {
+        // No share target available; the code stays on screen.
+      }
     }
 
     Widget buildStatus({required bool isTabletop}) => Column(

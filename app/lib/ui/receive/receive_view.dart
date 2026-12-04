@@ -96,13 +96,18 @@ class _ReceiveViewState extends State<ReceiveView> {
             }
             if (vm.stage == ReceiveStage.offered) {
               await vm.decline();
+              if (!context.mounted || vm.stage != ReceiveStage.declined) return;
               vm.reset();
-              if (context.mounted) Navigator.pop(context);
+              Navigator.pop(context);
               return;
             }
-            if (await _confirmStop(context) && vm.busy) {
+            final session = vm.sessionId;
+            if (await _confirmStop(context) &&
+                context.mounted &&
+                vm.busy &&
+                vm.sessionId == session) {
               vm.reset();
-              if (context.mounted) Navigator.pop(context);
+              Navigator.pop(context);
             }
           },
           child: Scaffold(
@@ -153,8 +158,11 @@ class _ReceiveViewState extends State<ReceiveView> {
                     ReceiveStage.transferring => _Transferring(
                       vm: vm,
                       onStop: () async {
+                        final session = vm.sessionId;
                         if (await _confirmStop(context) &&
-                            vm.stage == ReceiveStage.transferring) {
+                            context.mounted &&
+                            vm.stage == ReceiveStage.transferring &&
+                            vm.sessionId == session) {
                           vm.reset();
                         }
                       },
@@ -249,6 +257,7 @@ class _EnteringState extends State<_Entering> {
             icon: const Icon(Icons.content_paste),
             onPressed: () async {
               final data = await Clipboard.getData(Clipboard.kTextPlain);
+              if (!mounted || widget.vm.stage != ReceiveStage.entering) return;
               final text = data?.text;
               if (text == null) return;
               final value = codeFromPaste(text);
@@ -719,7 +728,11 @@ class _TextDone extends StatelessWidget {
     final actions = <Widget>[
       OutlinedButton.icon(
         onPressed: () async {
-          await Clipboard.setData(ClipboardData(text: text));
+          try {
+            await Clipboard.setData(ClipboardData(text: text));
+          } catch (_) {
+            return;
+          }
           if (context.mounted) {
             ScaffoldMessenger.of(context)
                 .showSnackBar(SnackBar(content: Text(l.textCopied)));

@@ -65,6 +65,7 @@ jobs:
       # disk. Without the key the build fails instead of using the debug key.
       - name: Build the signed bundle
         env:
+          TAG: ${{ github.ref_name }}
           KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
           ANDROID_UPLOAD_PASSWORD: ${{ secrets.ANDROID_UPLOAD_PASSWORD }}
           TOTALDROP_REQUIRE_RELEASE_KEY: "1"
@@ -72,7 +73,7 @@ jobs:
           [ -n "$KEYSTORE" ] && [ -n "$ANDROID_UPLOAD_PASSWORD" ] || { echo "upload key secrets missing"; exit 1; }
           umask 077
           printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
-          ANDROID_UPLOAD_STORE_FILE="$RUNNER_TEMP/upload.jks" flutter build appbundle --release
+          ANDROID_UPLOAD_STORE_FILE="$RUNNER_TEMP/upload.jks" flutter build appbundle --release --dart-define="TOTALDROP_VERSION=${TAG#android-v}"
           rm -f "$RUNNER_TEMP/upload.jks"
       # Verify ELF PT_LOAD >= 16 KB alignment inside the release AAB across all
       # 64-bit ABIs (including librust_lib_totaldrop.so and any third-party

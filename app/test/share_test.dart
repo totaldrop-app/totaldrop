@@ -41,8 +41,12 @@ class FakeLaunches implements LaunchSource {
 PickedFile shared(String name) =>
     PickedFile(name: name, path: '/cache/shared/1/$name', size: 10);
 
-/// The send screen asks the core whether a text holds hidden characters.
+/// The send screen asks the core whether a text or filename holds hidden
+/// characters.
 class _Rust implements RustLibApi {
+  @override
+  String crateApiL10NRevealControls({required String name}) => name;
+
   @override
   ShownText crateApiL10NShownText({required String text}) =>
       ShownText(text: text, short: false, hidden: text.contains('\u202E'));
