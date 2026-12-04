@@ -4,8 +4,9 @@
   [ADR 0013](kararlar/0013-hayalet-halka-hesap.md) (superseding obsolete
   [ADR 0004](kararlar/0004-mullvad-tarzi-hesap.md)),
   [Ghost Ring design](hesap.md), formal verification suite
-  [formal/](../formal/README.md) (`#251` / PR `#620`), and hybrid signing
-  baseline (`#42` / PR `#721`).
+  [formal/](../formal/README.md) (`#251`; pieces `A1`–`A4b` on `main`,
+  `A4c`/`A5` pending PR `#620`), and hybrid signing baseline (`#42`,
+  pending PR `#721`).
 - **Code:** none. Per ADR 0013 and `docs/hesap.md`, no production Rust,
   Cloudflare Worker, or app code for Ghost Ring may be written until the
   mandatory independent human cryptography review signs off on this
@@ -57,8 +58,8 @@ available only on recent Android releases):
 ### 1.3 Hybrid `Ed25519 + ML-DSA-65` AND-Combiner
 
 Ghost Ring reuses the `ml-dsa 0.1.2` (`default-features = false`,
-`features = ["alloc", "zeroize"]`) + `ed25519-dalek` hybrid pattern introduced
-in PR `#721` (`#42`, `PQ_SIGNING_PUBLIC_SIZE = 1952`,
+`features = ["alloc", "zeroize"]`) + `ed25519-dalek` hybrid pattern proposed
+in PR `#721` (pending `#721`; `#42`, `PQ_SIGNING_PUBLIC_SIZE = 1952`,
 `PQ_SIGNATURE_SIZE = 3309`), with **distinct domain context strings** so Ghost
 Ring signatures can never collide with transfer certificate signatures
 (`totaldrop-cert-v1`):
@@ -121,7 +122,7 @@ length-prefixed tuple framing and fixed-width numeric fields.
 ### 2.2 Complete Domain Label Registry
 
 Every label below preserves the canonical labels from `docs/hesap.md` and
-PR `#620` verbatim:
+PR `#620` (pending `#620`) verbatim:
 
 | Derived Object | Exact Formula | Output Size | Notes |
 | --- | --- | --- | --- |
@@ -491,7 +492,7 @@ session nonces — **NEVER** a file content key (`CK`):
 ## 6. All 11 Chain Operations (`op = 1..=11`)
 
 Every chain operation is governed by the exact rules settled in `docs/hesap.md`
-and formally verified in `formal/` (`A1`–`A4c`, PR `#620`):
+and formally verified in `formal/` (`A1`–`A4b` on `main`; `A4c` pending PR `#620`):
 
 | `op` | Name | Required Signer(s) | Transparency Log Key | Default Mode Semantics | Strict Mode Semantics |
 | --- | --- | --- | --- | --- | --- |
@@ -509,7 +510,7 @@ and formally verified in `formal/` (`A1`–`A4c`, PR `#620`):
 
 ---
 
-## 7. Formal State Machine, Timing Inequalities & Fork Rules (PR `#620` Settled Rules)
+## 7. Formal State Machine, Timing Inequalities & Fork Rules (Pending PR `#620`)
 
 ### 7.1 Witness Quorum Inequalities
 
@@ -526,7 +527,7 @@ Concrete configurations:
 - **`n = 5, k = 4`:** `2(4) - 5 = 3 > f` and `f < 4` => tolerates up to **`f = 2`** Byzantine witnesses.
 - **`n = 5, k = 3`:** `2(3) - 5 = 1 > f` => tolerates ONLY **`f = 0`** Byzantine witnesses (insufficient for deployment).
 
-### 7.2 Timing & Clock Parameters (Verified by TLA+ `GhostRingTiming.tla`)
+### 7.2 Timing & Clock Parameters (TLA+ `GhostRingTiming.tla`, Pending PR `#620`)
 
 | Constant | Exact Value | Formal Invariant / Enforcement Rule |
 | --- | --- | --- |
