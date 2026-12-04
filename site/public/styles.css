@@ -570,7 +570,7 @@ pre.cmd {
   overflow: hidden !important; clip-path: inset(50%) !important; white-space: nowrap !important;
 }
 .top-nav a[aria-current="page"] { color: var(--text); }
-#r-has-code:not([hidden]) { display: flex; flex-direction: column; gap: var(--s24); }
+#r-has-code:not([hidden]), #l-has-link:not([hidden]) { display: flex; flex-direction: column; gap: var(--s24); }
 
 .req caption { text-align: start; color: var(--text-2); padding-bottom: var(--s16); font-weight: 700; }
 .req.narrow { min-width: 0; }
