@@ -185,12 +185,34 @@ export function parseSha256Sums(sumsText) {
   return names;
 }
 
+const EXTRA_DEB_ARCHES = ["armhf", "ppc64el", "riscv64", "s390x"];
+const LINUX_CLI_TARGETS = [
+  "x86_64-unknown-linux-musl",
+  "aarch64-unknown-linux-musl",
+  "i686-unknown-linux-musl",
+  "armv7-unknown-linux-musleabihf",
+  "riscv64gc-unknown-linux-musl",
+  "powerpc64le-unknown-linux-musl",
+  "loongarch64-unknown-linux-musl",
+  "s390x-unknown-linux-gnu",
+];
+const LINUX_CLI_ARCHIVE_RE = new RegExp(
+  `^totaldrop-cli-(${SEMVER_CORE}(?:-${SEMVER_PRE_ID}(?:\\.${SEMVER_PRE_ID})*)?)-(${LINUX_CLI_TARGETS.map(escapeRegExp).join("|")})\\.tar\\.gz$`,
+);
+
 export function resolvePackages(tag, names) {
   const version = parseTag(tag);
   const matchers = slotMatchers(version);
+  const debRpmVer = escapeRegExp(version.replace("-", "."));
+  const extraDebRe = new RegExp(
+    `^totaldrop_${debRpmVer}-([1-9]\\d*)_(${EXTRA_DEB_ARCHES.join("|")})\\.deb$`,
+  );
   const packages = {};
   const extras = [];
   const suffixes = {};
+  const extraDebs = new Map();
+  const cliTargets = new Map();
+  let cliVersion = null;
 
   for (const name of names) {
     let matchedSlot = null;
@@ -208,7 +230,39 @@ export function resolvePackages(tag, names) {
         break;
       }
     }
-    if (!matchedSlot) extras.push(safeText(name));
+    if (matchedSlot) continue;
+
+    const dm = extraDebRe.exec(name);
+    if (dm) {
+      const [, rev, arch] = dm;
+      if (extraDebs.has(arch)) {
+        throw new Error(
+          `multiple Debian packages match ${arch}: "${safeText(extraDebs.get(arch).name)}" and "${safeText(name)}"`,
+        );
+      }
+      extraDebs.set(arch, { name, rev });
+      continue;
+    }
+
+    const cm = LINUX_CLI_ARCHIVE_RE.exec(name);
+    if (cm) {
+      const [, ver, target] = cm;
+      if (cliTargets.has(target)) {
+        throw new Error(
+          `multiple CLI archives match ${target}: "${safeText(cliTargets.get(target))}" and "${safeText(name)}"`,
+        );
+      }
+      if (cliVersion !== null && cliVersion !== ver) {
+        throw new Error(
+          `CLI version mismatch in SHA256SUMS: "${safeText(cliVersion)}" vs "${safeText(ver)}" (${safeText(name)})`,
+        );
+      }
+      cliVersion = ver;
+      cliTargets.set(target, name);
+      continue;
+    }
+
+    extras.push(safeText(name));
   }
 
   const missing = SLOTS.filter((s) => !packages[s]);
@@ -223,12 +277,19 @@ export function resolvePackages(tag, names) {
       `Debian revision mismatch between amd64 (${safeText(packages.debX64)}) and arm64 (${safeText(packages.debArm64)})`,
     );
   }
+  for (const [arch, entry] of extraDebs) {
+    if (entry.rev !== suffixes.debX64) {
+      throw new Error(
+        `Debian revision mismatch between amd64 (${safeText(packages.debX64)}) and ${arch} (${safeText(entry.name)})`,
+      );
+    }
+  }
   if (suffixes.rpmX64 !== suffixes.rpmArm64) {
     throw new Error(
       `RPM release/distro mismatch between x86_64 (${safeText(packages.rpmX64)}) and aarch64 (${safeText(packages.rpmArm64)})`,
     );
   }
-  return { tag, version, packages, nameSet: new Set(names) };
+  return { tag, version, packages, nameSet: new Set(Object.values(packages)) };
 }
 
 function assertLinksMatchPackageList(fileLabel, text, spec) {

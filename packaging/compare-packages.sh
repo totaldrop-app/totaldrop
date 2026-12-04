@@ -39,6 +39,7 @@ extract() { # package, folder
   case $1 in
   *.deb) dpkg-deb -x "$1" "$2" ;;
   *.rpm | *.pkg.tar.zst) bsdtar -xf "$1" -C "$2" ;;
+  *.tar.gz) tar -xzf "$1" -C "$2" ;;
   *) echo "::error::unknown package type: $1"; exit 1 ;;
   esac
   # Arch's own metadata (.PKGINFO, .BUILDINFO, .MTREE) records checksums.

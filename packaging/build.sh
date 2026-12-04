@@ -4,14 +4,24 @@
 
 # Build one Linux package in its own container, from the working tree.
 #
-#   packaging/build.sh deb|rpm|arch      → dist/packages/
+#   packaging/build.sh deb [arch]        -> dist/packages/
+#   packaging/build.sh rpm               -> dist/packages/
+#   packaging/build.sh arch              -> dist/packages/
+#   packaging/build.sh cli <rust-target> -> dist/packages/
 #
 # Each format has its own recipe (packaging/debian, packaging/rpm,
-# packaging/arch) and its own build image (packaging/containers), so they
-# never affect each other.
+# packaging/arch, packaging/cli) and its own build image
+# (packaging/containers), so they never affect each other.
 set -eu
-format=$1
+format=${1:?usage: packaging/build.sh deb [arch] | rpm | arch | cli <rust-target>}
+arg2=${2:-}
 root=$(cd "$(dirname "$0")/.." && pwd)
+
+if [ "$format" = cli ]; then
+  [ -n "$arg2" ] || { echo "usage: packaging/build.sh cli <rust-target>" >&2; exit 2; }
+  exec "$root/packaging/cli/build-linux-cli.sh" "$arg2"
+fi
+
 "$root/packaging/check-versions.sh" >/dev/null
 ver=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/linux/Cargo.toml" | head -1)
 # One timestamp for the source tarball and every packager: the last commit's.
@@ -22,11 +32,30 @@ export SOURCE_DATE_EPOCH
 # the same as this one; nothing here sets it.
 src=totaldrop-linux-v$ver
 out=$root/dist/packages; mkdir -p "$out"
-work=$root/dist/work-$format; rm -rf "$work"; mkdir -p "$work"
-image=totaldrop-build-$format
-case $format in deb) df=debian ;; rpm) df=fedora ;; arch) df=arch ;; *) echo "deb, rpm or arch" >&2; exit 2 ;; esac
 
-docker build -q -t "$image" -f "$root/packaging/containers/$df.Dockerfile" "$root/packaging/containers" >/dev/null
+deb_arch=""
+deb_cross=0
+if [ "$format" = deb ] && [ -n "$arg2" ]; then
+  case "$arg2" in
+    amd64|arm64|armhf|ppc64el|riscv64|s390x) deb_arch=$arg2 ;;
+    *) echo "unsupported Debian architecture: $arg2" >&2; exit 2 ;;
+  esac
+  host_deb_arch=$(case "$(uname -m)" in x86_64) echo amd64 ;; aarch64) echo arm64 ;; *) uname -m ;; esac)
+  if [ "$deb_arch" != "$host_deb_arch" ]; then
+    deb_cross=1
+  fi
+fi
+
+work=$root/dist/work-$format${deb_arch:+-$deb_arch}; rm -rf "$work"; mkdir -p "$work"
+image=totaldrop-build-$format
+case $format in deb) df=debian ;; rpm) df=fedora ;; arch) df=arch ;; *) echo "deb, rpm, arch or cli" >&2; exit 2 ;; esac
+
+if [ "$format" = deb ] && [ "$deb_cross" -eq 1 ]; then
+  docker build -q --build-arg "DEB_ARCH=$deb_arch" -t "$image" \
+    -f "$root/packaging/containers/debian-cross.Dockerfile" "$root/packaging/containers" >/dev/null
+else
+  docker build -q -t "$image" -f "$root/packaging/containers/$df.Dockerfile" "$root/packaging/containers" >/dev/null
+fi
 tar -C "$root" --exclude=./target --exclude=./dist --exclude=./.git --exclude=./app/build \
     --exclude=./app/.dart_tool --exclude=./fuzz/target \
     --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner \
@@ -35,10 +64,15 @@ gzip -n "$work/$src.tar"
 
 case $format in
 deb)
+  if [ "$deb_cross" -eq 1 ]; then
+    dpkg_flags="-b -us -uc -a$deb_arch"
+  else
+    dpkg_flags="-b -us -uc"
+  fi
   docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e SOURCE_DATE_EPOCH -v "$work:/w" "$image" sh -ec "
     cd /w && tar xzf $src.tar.gz && cd $src && cp -r packaging/debian debian
     export RUSTUP_TOOLCHAIN=1.99.1
-    dpkg-buildpackage -b -us -uc
+    dpkg-buildpackage $dpkg_flags
     lintian --no-tag-display-limit ../*.deb || true"
   cp "$work"/*.deb "$out/" ;;
 rpm)
