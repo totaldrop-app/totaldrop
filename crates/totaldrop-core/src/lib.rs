@@ -22,6 +22,7 @@ pub mod framing;
 pub mod pairing;
 pub mod path;
 pub mod portmap;
+pub mod proxy;
 pub mod relay;
 pub mod relay_directory;
 pub mod rendezvous;
@@ -88,17 +89,21 @@ fn progress_from(events: &Events) -> transfer::Progress {
 /// How long the sender waits for the receiver's QUIC connection after the
 /// mailbox phase.
 const ACCEPT_TIMEOUT: Duration = Duration::from_secs(30);
+/// Like [`ACCEPT_TIMEOUT`] when routing through a SOCKS5h proxy (such as Tor).
+const PROXY_ACCEPT_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long the receiver tries both directions before giving up.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
+/// Like [`CONNECT_TIMEOUT`] when routing through a SOCKS5h proxy (such as Tor).
+const PROXY_CONNECT_TIMEOUT: Duration = Duration::from_secs(45);
 
 /// How long `own_hints` waits for the router's port mapping once STUN
 /// has answered (or when there is no STUN).
 const MAPPING_GRACE: Duration = Duration::from_millis(300);
 
-/// How this side can be reached, for its `HINTS`. With `relay_only`, no
-/// address at all (spec section 6, privacy mode). Otherwise the local
-/// addresses, the public address the STUN server saw, if it answered, and
-/// the port the router opened for us, if it did (#406).
+/// How this side can be reached, for its `HINTS`. With `relay_only` (or a
+/// SOCKS5h `proxy`), no address at all (spec section 6, privacy mode).
+/// Otherwise the local addresses, the public address the STUN server saw, if
+/// it answered, and the port the router opened for us, if it did (#406).
 async fn own_hints(
     socket: &std::net::UdpSocket,
     key: &transport::EndpointKey,
@@ -111,7 +116,7 @@ async fn own_hints(
         local: Vec::new(),
         relay: paths.relay_url().map(str::to_owned),
     };
-    if paths.relay_only {
+    if paths.effective_relay_only() {
         return Ok((hints, None));
     }
     hints.local = transport::local_addresses(socket)?
@@ -166,6 +171,14 @@ pub struct PathOptions {
     /// Router to ask for a forwarded port (PCP or NAT-PMP) while the
     /// transfer runs; never asked in privacy mode (#406).
     pub gateway: portmap::Gateway,
+    /// Optional SOCKS5h proxy (for example Tor) for rendezvous and relay
+    /// connections (spec section 6, #39). Automatically enforces relay-only
+    /// mode (no STUN, no port mapping, no direct addresses, zero local DNS).
+    pub proxy: Option<proxy::ProxyConfig>,
+    /// Pad the `offer` to a multiple of 4 KiB and, when the receiver also
+    /// supports it, zero-pad the final chunk of every entry to 1 MiB
+    /// (spec section 6, #39).
+    pub pad_sizes: bool,
 }
 
 impl Default for PathOptions {
@@ -175,11 +188,20 @@ impl Default for PathOptions {
             stun: relay::DEFAULT_STUN.into(),
             relay_only: false,
             gateway: portmap::Gateway::Auto,
+            proxy: None,
+            pad_sizes: false,
         }
     }
 }
 
 impl PathOptions {
+    /// Whether direct paths are forbidden: either explicitly (`relay_only`) or
+    /// automatically whenever a SOCKS5h `proxy` is active (#39).
+    #[must_use]
+    pub fn effective_relay_only(&self) -> bool {
+        self.relay_only || self.proxy.is_some()
+    }
+
     fn relay_url(&self) -> Option<&str> {
         (!self.relay.is_empty()).then_some(self.relay.as_str())
     }
@@ -230,20 +252,21 @@ fn same_relay(a: &str, b: &str) -> bool {
 /// announced no address and uses another relay), it fails at once instead
 /// of waiting out the connection timeout.
 fn receiver_relay<'a>(hints: &Hints, own: &'a PathOptions) -> Result<Option<&'a str>> {
+    let proxied = own.proxy.is_some();
     let relay = own.relay_url().filter(|mine| {
-        relay::check_url(mine).is_ok()
+        relay::check_url_with_proxy(mine, proxied).is_ok()
             && hints
                 .relay
                 .as_deref()
                 .is_some_and(|theirs| same_relay(theirs, mine))
     });
     if relay.is_none() {
-        if own.relay_only && own.relay_url().is_none() {
+        if own.effective_relay_only() && own.relay_url().is_none() {
             return Err(Error::Connect(
                 crate::error::msg::PRIVACY_NEEDS_RELAY.into(),
             ));
         }
-        if own.relay_only || peer_addresses(hints).is_empty() {
+        if own.effective_relay_only() || peer_addresses(hints).is_empty() {
             return Err(Error::Connect(crate::error::msg::NO_SHARED_RELAY.into()));
         }
     }
@@ -255,7 +278,7 @@ fn receiver_relay<'a>(hints: &Hints, own: &'a PathOptions) -> Result<Option<&'a 
 /// stops at once in that case; the sender says why instead of timing out.
 fn sender_check(receiver: &Hints, own: &PathOptions) -> Result<()> {
     let same = shares_relay(receiver, own);
-    let no_direct = own.relay_only || peer_addresses(receiver).is_empty();
+    let no_direct = own.effective_relay_only() || peer_addresses(receiver).is_empty();
     if !same && no_direct {
         return Err(Error::Connect(crate::error::msg::NO_SHARED_RELAY.into()));
     }
@@ -266,10 +289,11 @@ fn sender_check(receiver: &Hints, own: &PathOptions) -> Result<()> {
 /// [`receiver_relay`] decides on its side. The receiver announces its own
 /// setting as it is, so its `check_url` runs here on that spelling too.
 fn shares_relay(receiver: &Hints, own: &PathOptions) -> bool {
+    let proxied = own.proxy.is_some();
     match (own.relay_url(), receiver.relay.as_deref()) {
         (Some(mine), Some(theirs)) => {
-            relay::check_url(mine).is_ok()
-                && relay::check_url(theirs).is_ok()
+            relay::check_url_with_proxy(mine, proxied).is_ok()
+                && relay::check_url_with_proxy(theirs, proxied).is_ok()
                 && same_relay(mine, theirs)
         }
         _ => false,
@@ -291,15 +315,17 @@ fn paths_to(
     relay_only: bool,
     own: &Arc<transport::EndpointKey>,
     pipes: path::RelayPipes,
+    proxy: Option<proxy::ProxyConfig>,
 ) -> (transport::Paths, Option<relay::Link>) {
     let gate = relay::Gate::default();
     let link = url.map(|u| {
-        relay::spawn(
+        relay::spawn_via(
             u.to_owned(),
             own.clone(),
             peer.endpoint_key,
             pipes,
             gate.clone(),
+            proxy,
         )
     });
     let direct = if relay_only {
@@ -430,6 +456,63 @@ impl core::fmt::Debug for PreparedSend {
     }
 }
 
+/// Early-stage hosted relay byte cap (2 GiB, ADR 0027 / #39) enforced up front
+/// before sending a padded transfer over the default hosted relay so a folder
+/// of many small files fails fast instead of wasting gigabytes of bandwidth.
+const HOSTED_PADDED_RELAY_CAP: u64 = 2 * 1024 * 1024 * 1024;
+/// Per-chunk AEAD tag + 4-byte length prefix wire overhead.
+const PADDED_CHUNK_WIRE_OVERHEAD: u64 = 20;
+
+/// Conservative upper bound on the ciphertext bytes a padded transfer will
+/// emit on the wire (`64 KiB..1 MiB` power-of-two final-chunk buckets).
+fn estimated_padded_wire_bytes(entries: &[transfer::SourceEntry]) -> u64 {
+    let chunk_size = totaldrop_proto::limits::CHUNK_SIZE;
+    let mut total = 0u64;
+    for src in entries {
+        if src.entry.kind != totaldrop_proto::wire::EntryKind::File {
+            continue;
+        }
+        let size = src.entry.size;
+        let full_chunks = size / chunk_size;
+        let rem = size % chunk_size;
+        let full_wire =
+            full_chunks.saturating_mul(chunk_size.saturating_add(PADDED_CHUNK_WIRE_OVERHEAD));
+        // Empty files still send one final chunk; exact multiples of CHUNK_SIZE
+        // have their last chunk already counted in `full_chunks` (1 MiB bucket).
+        let last_wire = if size == 0 || rem > 0 {
+            let bucket = totaldrop_proto::wire::padded_chunk_len(rem) as u64;
+            bucket.saturating_add(PADDED_CHUNK_WIRE_OVERHEAD)
+        } else {
+            0
+        };
+        total = total.saturating_add(full_wire).saturating_add(last_wire);
+    }
+    total
+}
+
+fn check_padded_hosted_relay_cap(
+    entries: &[transfer::SourceEntry],
+    paths: &PathOptions,
+    relay_only: bool,
+) -> Result<()> {
+    if !paths.pad_sizes || !relay_only {
+        return Ok(());
+    }
+    let Some(relay) = paths.relay_url() else {
+        return Ok(());
+    };
+    if !same_relay(relay, relay::DEFAULT_RELAY) {
+        return Ok(());
+    }
+    let estimated = estimated_padded_wire_bytes(entries);
+    if estimated > HOSTED_PADDED_RELAY_CAP {
+        return Err(Error::Connect(format!(
+            "relay limit exceeded: padded transfer ({estimated} bytes) exceeds 2 GiB hosted relay cap"
+        )));
+    }
+    Ok(())
+}
+
 impl PreparedSend {
     /// Scan and hash `paths`, reserve a nameplate and make a code.
     pub async fn new(opts: &SendOptions, paths: Vec<PathBuf>) -> Result<Self> {
@@ -454,12 +537,15 @@ impl PreparedSend {
         skipped: usize,
         text: bool,
     ) -> Result<Self> {
+        check_padded_hosted_relay_cap(&entries, &opts.paths, opts.paths.effective_relay_only())?;
         let keys = DeviceKeys::generate()?;
-        let allocation = rendezvous::allocate(&opts.server).await?;
+        let proxy = opts.paths.proxy.as_ref();
+        let allocation = rendezvous::allocate_via(&opts.server, proxy).await?;
         let nameplate = allocation.nameplate;
         let code = TransferCode::generate(nameplate, opts.words).map_err(Error::Code)?;
         let mailbox =
-            rendezvous::Mailbox::claim(&opts.server, nameplate, Some(&allocation)).await?;
+            rendezvous::Mailbox::claim_via(&opts.server, nameplate, Some(&allocation), proxy)
+                .await?;
         let mailbox_id = mailbox.id;
         Ok(Self {
             mailbox,
@@ -515,6 +601,11 @@ impl PreparedSend {
             )
             .await?;
             sender_check(&paired.hints, &self.paths)?;
+            let no_direct =
+                self.paths.effective_relay_only() || peer_addresses(&paired.hints).is_empty();
+            if no_direct && shares_relay(&paired.hints, &self.paths) {
+                check_padded_hosted_relay_cap(&self.entries, &self.paths, true)?;
+            }
 
             let (endpoint, pipes, fallback) =
                 transport::endpoint(socket, &endpoint_key, &paired.hints.endpoint_key)?;
@@ -523,12 +614,18 @@ impl PreparedSend {
             let (paths, link) = paths_to(
                 &paired.hints,
                 sender_relay(&paired.hints, &self.paths),
-                self.paths.relay_only,
+                self.paths.effective_relay_only(),
                 &endpoint_key,
                 pipes,
+                self.paths.proxy.clone(),
             );
+            let accept_timeout = if self.paths.proxy.is_some() {
+                PROXY_ACCEPT_TIMEOUT
+            } else {
+                ACCEPT_TIMEOUT
+            };
             let (conn, send, recv) =
-                transport::sender_connection(&endpoint, &paths, ACCEPT_TIMEOUT).await?;
+                transport::sender_connection(&endpoint, &paths, accept_timeout).await?;
             fallback.watch_closing(conn.remote_address());
             // The receiver meets us on the relay only if it is also its own.
             let shared = shares_relay(&paired.hints, &self.paths);
@@ -564,6 +661,7 @@ impl PreparedSend {
             &self.keys,
             self.entries,
             self.text,
+            self.paths.pad_sizes,
             progress_from(&events),
             &stop,
             Some(&fallback),
@@ -716,7 +814,13 @@ impl IncomingOffer {
     pub async fn connect(opts: &ReceiveOptions, code: &str) -> Result<Self> {
         let code = TransferCode::parse(code).map_err(Error::Code)?;
         let keys = DeviceKeys::generate()?;
-        let mailbox = rendezvous::Mailbox::claim(&opts.server, code.nameplate(), None).await?;
+        let mailbox = rendezvous::Mailbox::claim_via(
+            &opts.server,
+            code.nameplate(),
+            None,
+            opts.paths.proxy.as_ref(),
+        )
+        .await?;
         let mailbox_id = mailbox.id;
         let socket = transport::bind_socket()?;
         let endpoint_key = Arc::new(transport::EndpointKey::generate()?);
@@ -732,11 +836,17 @@ impl IncomingOffer {
         let (paths, link) = paths_to(
             &paired.hints,
             relay,
-            opts.paths.relay_only,
+            opts.paths.effective_relay_only(),
             &endpoint_key,
             pipes,
+            opts.paths.proxy.clone(),
         );
-        let conn = transport::receiver_connection(&endpoint, &paths, CONNECT_TIMEOUT).await?;
+        let connect_timeout = if opts.paths.proxy.is_some() {
+            PROXY_CONNECT_TIMEOUT
+        } else {
+            CONNECT_TIMEOUT
+        };
+        let conn = transport::receiver_connection(&endpoint, &paths, connect_timeout).await?;
         fallback.watch_closing(conn.remote_address());
         // `relay` is set only when it is the sender's relay too.
         let link = standby(&conn, &paths, link, &fallback, relay.is_some());
@@ -1579,5 +1689,135 @@ mod tests {
             elapsed >= Duration::from_millis(300) && elapsed < Duration::from_secs(1),
             "post-stop flush wait should stay near STOP_CLOSE_WAIT ({STOP_CLOSE_WAIT:?}), got {elapsed:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn proxy_enforces_effective_relay_only_and_onion_relay_policy() {
+        let proxy = proxy::ProxyConfig::parse("socks5h://127.0.0.1:9050").unwrap();
+        let onion_relay =
+            "ws://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaam2dqd.onion/v0/relay";
+
+        // Even with relay_only = false, proxy: Some(..) enforces effective_relay_only() == true
+        // and emits zero local or public hints (and never touches STUN or portmap).
+        let proxied = PathOptions {
+            relay: onion_relay.into(),
+            stun: "127.0.0.1:1".into(),
+            relay_only: false,
+            gateway: portmap::Gateway::Auto,
+            proxy: Some(proxy.clone()),
+            pad_sizes: false,
+        };
+        assert!(proxied.effective_relay_only());
+
+        let socket = transport::bind_socket().unwrap();
+        let key = transport::EndpointKey::generate().unwrap();
+        let (h, mapping) = own_hints(&socket, &key, &proxied).await.unwrap();
+        assert!(h.local.is_empty());
+        assert!(h.public.is_empty());
+        assert!(mapping.is_none());
+        assert_eq!(h.relay.as_deref(), Some(onion_relay));
+
+        // Onion relay matches when proxied, fails when unproxied.
+        let peer_hints = with_address(hints(Some(onion_relay)));
+        assert_eq!(
+            receiver_relay(&peer_hints, &proxied).unwrap(),
+            Some(onion_relay)
+        );
+        assert!(shares_relay(&peer_hints, &proxied));
+        assert!(sender_check(&peer_hints, &proxied).is_ok());
+
+        let unproxied = PathOptions {
+            relay: onion_relay.into(),
+            relay_only: true,
+            ..PathOptions::default()
+        };
+        assert!(receiver_relay(&peer_hints, &unproxied).is_err());
+        assert!(!shares_relay(&peer_hints, &unproxied));
+        assert!(sender_check(&peer_hints, &unproxied).is_err());
+
+        // Proxy with empty relay fails with PRIVACY_NEEDS_RELAY.
+        let proxied_no_relay = PathOptions {
+            relay: String::new(),
+            relay_only: false,
+            proxy: Some(proxy),
+            ..PathOptions::default()
+        };
+        let err = receiver_relay(&peer_hints, &proxied_no_relay).unwrap_err();
+        assert!(
+            matches!(err, Error::Connect(ref m) if m == crate::error::msg::PRIVACY_NEEDS_RELAY),
+            "{err:?}"
+        );
+    }
+
+    #[test]
+    fn padded_hosted_relay_cap_blocks_amplified_folders_on_hosted_relay_only() {
+        let make_file = |size: u64| transfer::SourceEntry {
+            entry: totaldrop_proto::wire::Entry {
+                path: vec!["f.bin".into()],
+                kind: totaldrop_proto::wire::EntryKind::File,
+                size,
+                hash: None,
+                mtime: None,
+            },
+            source: Some(transfer::Source::Bytes(Vec::new().into())),
+        };
+        let make_dir = || transfer::SourceEntry {
+            entry: totaldrop_proto::wire::Entry {
+                path: vec!["d".into()],
+                kind: totaldrop_proto::wire::EntryKind::Dir,
+                size: 0,
+                hash: None,
+                mtime: None,
+            },
+            source: None,
+        };
+
+        // 0B and 5B files pad to 64 KiB + 20B overhead; 100 KiB pads to 128 KiB + 20B;
+        // exact 1 MiB stays 1 MiB + 20B; directories add 0 wire bytes.
+        assert_eq!(
+            estimated_padded_wire_bytes(&[make_dir(), make_file(0)]),
+            64 * 1024 + PADDED_CHUNK_WIRE_OVERHEAD
+        );
+        assert_eq!(
+            estimated_padded_wire_bytes(&[make_file(100 * 1024)]),
+            128 * 1024 + PADDED_CHUNK_WIRE_OVERHEAD
+        );
+        assert_eq!(
+            estimated_padded_wire_bytes(&[make_file(1 << 20)]),
+            (1 << 20) + PADDED_CHUNK_WIRE_OVERHEAD
+        );
+        assert_eq!(
+            estimated_padded_wire_bytes(&[make_file((1 << 20) + 1)]),
+            (1 << 20) + 64 * 1024 + 2 * PADDED_CHUNK_WIRE_OVERHEAD
+        );
+
+        // 33,000 tiny 1-byte files (~33 KiB raw) amplify to ~2.16 GiB at 64 KiB/file ->
+        // blocked up front on hosted relay_only, allowed on direct P2P and custom --relay.
+        let many_tiny: Vec<_> = (0..33_000).map(|_| make_file(1)).collect();
+        let hosted = PathOptions {
+            relay: relay::DEFAULT_RELAY.into(),
+            relay_only: true,
+            pad_sizes: true,
+            ..PathOptions::default()
+        };
+        let err = check_padded_hosted_relay_cap(&many_tiny, &hosted, true).unwrap_err();
+        assert!(
+            matches!(err, Error::Connect(ref m) if m.contains("relay limit exceeded")),
+            "{err:?}"
+        );
+        // Direct P2P (relay_only = false) is never blocked.
+        assert!(check_padded_hosted_relay_cap(&many_tiny, &hosted, false).is_ok());
+        // Padding off is not blocked by this padded-specific guard.
+        let unpadded = PathOptions {
+            pad_sizes: false,
+            ..hosted.clone()
+        };
+        assert!(check_padded_hosted_relay_cap(&many_tiny, &unpadded, true).is_ok());
+        // Self-hosted custom --relay is never blocked by hosted cap.
+        let custom = PathOptions {
+            relay: "wss://relay.example.org/v0/relay".into(),
+            ..hosted
+        };
+        assert!(check_padded_hosted_relay_cap(&many_tiny, &custom, true).is_ok());
     }
 }

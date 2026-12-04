@@ -76,5 +76,11 @@
   "cliHelpRelayDirectory": "Percorso di una directory CBOR firmata di server di inoltro della comunità (disattivata per impostazione predefinita).",
   "cliHelpRelayDirectoryKey": "Chiave pubblica Ed25519 affidabile da 32 byte in esadecimale (64 caratteri; ripetibile per la rotazione delle chiavi).",
   "cliHelpCommunityRelay": "Scegli esplicitamente un ID del server di inoltro dalla directory della comunità verificata.",
-  "cliHelpRelayDirectoryMinSequence": "Numero di sequenza minimo accettato per la directory contro il rollback (predefinito: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Numero di sequenza minimo accettato per la directory contro il rollback (predefinito: 0).",
+  "cliHelpProxy": "Proxy SOCKS5 (socks5h:// o socks5://) come host:port, ad esempio Tor. I nomi host sono risolti dal proxy. Implica --relay-only. Un valore vuoto lo disattiva.",
+  "cliHelpPad": "Riempi l'offerta a un multiplo di 4 KiB e, quando entrambi i dispositivi lo supportano, l'ultimo blocco di ogni file o testo a 64 KiB–1 MiB. Più lento, ma nasconde le dimensioni esatte.",
+  "cliHelpFullPrivacy": "Modalità privacy completa: implica --relay-only e --pad. Combinala con --proxy (ad esempio Tor) per nascondere il tuo indirizzo IP anche ai server.",
+  "cliProxyNeedsRelay": "--proxy richiede un relay",
+  "cliFullPrivacyNeedsRelay": "--full-privacy richiede un relay",
+  "cliInvalidProxy": "L'indirizzo del proxy non è valido. Usa socks5h:// o socks5:// con host e porta."
 }

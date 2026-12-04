@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Example Tor v3 onion service snippet for a self-hosted totaldrop-rendezvous.
+# Use a separate HiddenServiceDir from totaldrop-relay. Append to
+# /etc/tor/torrc, ensure mode 0700 owned by the tor user, and reload Tor.
+
+HiddenServiceDir /var/lib/tor/totaldrop-rendezvous/
+HiddenServiceVersion 3
+HiddenServicePort 80 127.0.0.1:4000
+
+# Optional (Tor >= 0.4.8): built-in proof-of-work DoS defense at the
+# introduction layer.
+# HiddenServicePoWDefensesEnabled 1

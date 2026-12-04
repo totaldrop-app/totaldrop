@@ -76,5 +76,11 @@
   "cliHelpRelayDirectory": "署名済み CBOR コミュニティリレーディレクトリのパス（既定では無効）。",
   "cliHelpRelayDirectoryKey": "信頼された 32 バイトの Ed25519 公開鍵の 16 進表記（64 文字、鍵ローテーションのため複数指定可）。",
   "cliHelpCommunityRelay": "検証済みコミュニティリレーディレクトリからリレー ID を明示的に選択する。",
-  "cliHelpRelayDirectoryMinSequence": "ロールバック防止のために受け入れる最小ディレクトリシーケンス番号（既定: 0）。"
+  "cliHelpRelayDirectoryMinSequence": "ロールバック防止のために受け入れる最小ディレクトリシーケンス番号（既定: 0）。",
+  "cliHelpProxy": "Tor などの SOCKS5 プロキシ (socks5h:// または socks5:// ) を host:port 形式で指定します。ホスト名はプロキシ側で解決されます。--relay-only を有効にします。空の値は無効化します。",
+  "cliHelpPad": "オファーを 4 KiB の倍数に、両方のデバイスが対応している場合は各ファイルやテキストの最後のチャンクを 64 KiB–1 MiB にパディングします。遅くなりますが正確なサイズを隠せます。",
+  "cliHelpFullPrivacy": "完全プライバシーモード: --relay-only と --pad を有効にします。サーバーからも IP アドレスを隠すには --proxy (例: Tor) と組み合わせてください。",
+  "cliProxyNeedsRelay": "--proxy にはリレーが必要です",
+  "cliFullPrivacyNeedsRelay": "--full-privacy にはリレーが必要です",
+  "cliInvalidProxy": "プロキシのアドレスが無効です。ホストとポートを指定して socks5h:// または socks5:// を使用してください。"
 }

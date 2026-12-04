@@ -38,7 +38,10 @@ and cannot reach each other directly. The relay server does two jobs:
   nothing to disk.
 - Every transfer is limited: at most 32 GiB and 6 hours.
 - The receiver uses the relay server that the sender reported in `HINTS`.
-  This address can only be `wss://`.
+  This address must be `wss://` (or loopback `ws://` for local tests); when
+  a SOCKS5h proxy (`--proxy`) is active, validated Tor v3 `.onion` relay
+  addresses are also accepted over `ws://` or `wss://` and are refused
+  fail-closed without a proxy (#39).
 
 ## Choosing the path
 
@@ -76,10 +79,15 @@ This has a side effect: a 0.1 receiver set to another server (or to no
 server) could still use the sender's server before; now, if there is no
 direct path, the transfer ends with a timeout.
 
-The first connection that opens is used. In privacy mode (`--relay-only`
-on the command line, Settings → "Hide my address from the other device" in
-the apps) the device reports no IP address at all and uses only the relay
-server.
+The first connection that opens is used. In privacy mode (`--relay-only` or
+`--full-privacy` on the command line, Settings → "Hide my address from the
+other device" in the apps) the device reports no IP address at all and uses
+only the relay server (with `--pad` / `--full-privacy` and in app privacy
+mode, offers are padded to 4 KiB multiples and final chunks to 1 MiB when
+both peers support it). Passing `--proxy` (or `TOTALDROP_PROXY`) routes both
+rendezvous and relay WebSockets through a SOCKS5h proxy using remote DNS
+resolution (`ATYP = 0x03`), forces relay-only mode automatically, and fails
+closed without falling back to direct UDP or TCP connections (#39).
 
 A connection made directly is moved to the relay server if its path later
 goes silent ([#185](https://github.com/totaldrop-app/totaldrop/issues/185)):
@@ -133,11 +141,12 @@ path later. That move (QUIC connection migration) is the next step.
 | --- | --- |
 | Message format | `crates/totaldrop-proto/src/relay.rs` |
 | Signed community relay directory format | `crates/totaldrop-proto/src/relay_directory.rs` |
+| SOCKS5h proxy & v3 `.onion` codecs | `crates/totaldrop-proto/src/proxy.rs`, `crates/totaldrop-core/src/proxy.rs` |
 | Client: address discovery, relay connection | `crates/totaldrop-core/src/relay.rs` |
 | Client: directory verification and selection | `crates/totaldrop-core/src/relay_directory.rs` |
 | Client: one QUIC socket, two paths | `crates/totaldrop-core/src/path.rs` |
 | Server (Cloudflare) | `server/relay-worker` |
-| Server (on your own machine) | `server/totaldrop-relay`, setup files under `deploy/` |
+| Server (on your own machine) | `server/totaldrop-relay`, setup & Tor hidden service files under `deploy/` |
 
 The client gives QUIC its own socket (`PathSocket`). This socket sends
 normal packets to the real UDP socket, and those addressed to
@@ -201,8 +210,11 @@ exact relay identifier to use.
 - **For those who want to run it on their own server:**
   `server/totaldrop-relay` speaks the same protocol and also answers STUN
   itself; it has no per-IP connection limit of its own, so put one at its
-  reverse proxy. There are systemd, Caddy and nftables files under `deploy/`;
-  the setup script asks for the server's name: `sh install.sh relay.example.org`.
+  reverse proxy. There are systemd, Caddy, nftables, and Tor v3 hidden
+  service (`torrc.onion.example`, `README-tor.md`) files under
+  `server/totaldrop-relay/deploy/` and `server/totaldrop-rendezvous/deploy/`;
+  the clearnet setup script asks for the server's name:
+  `sh install.sh relay.example.org`.
 - **Later:** if usage grows or the speed is not enough, Cloudflare Realtime
   TURN can be added as a second relay path (1,000 GB a month free, then
   USD 0.05 per GB).

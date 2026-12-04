@@ -20,12 +20,13 @@ use std::process::{Child, ChildStdout, Command, Output, Stdio};
 /// The program under test, with no setting from the person's environment:
 /// English, the given server, and no relay or STUN, so that nothing leaves
 /// this machine.
-fn totaldrop(server: &str) -> Command {
+fn totaldrop_with_relay(server: &str, relay: &str) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_totaldrop"));
     for var in [
         "TOTALDROP_SERVER",
         "TOTALDROP_RELAY",
         "TOTALDROP_STUN",
+        "TOTALDROP_PROXY",
         "LANGUAGE",
         "LC_MESSAGES",
         "LC_NUMERIC",
@@ -34,8 +35,12 @@ fn totaldrop(server: &str) -> Command {
     }
     cmd.env("LC_ALL", "en_US.UTF-8")
         .env("LANG", "en_US.UTF-8")
-        .args(["--server", server, "--relay", "", "--stun", ""]);
+        .args(["--server", server, "--relay", relay, "--stun", ""]);
     cmd
+}
+
+fn totaldrop(server: &str) -> Command {
+    totaldrop_with_relay(server, "")
 }
 
 async fn server() -> String {
@@ -467,5 +472,251 @@ fn community_relay_opt_in_accepts_verified_directory_and_rejects_bad_ones() {
         stderr(&env_conflict).contains("cannot be used with"),
         "{}",
         stderr(&env_conflict)
+    );
+}
+
+#[test]
+fn proxy_and_full_privacy_validation_exits_with_2() {
+    // Invalid --proxy URL exits 2.
+    let out = totaldrop("ws://127.0.0.1:1")
+        .args([
+            "--proxy",
+            "http://127.0.0.1:9050",
+            "code",
+            "7-harbor-rocket",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("proxy address is not valid"),
+        "{}",
+        stderr(&out)
+    );
+
+    // Invalid TOTALDROP_PROXY env var exits 2; empty TOTALDROP_PROXY disables proxy cleanly.
+    let out = totaldrop("ws://127.0.0.1:1")
+        .env("TOTALDROP_PROXY", "not-a-proxy")
+        .args(["code", "7-harbor-rocket"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+
+    let out = totaldrop("ws://127.0.0.1:1")
+        .env("TOTALDROP_PROXY", "")
+        .args(["code", "7-harbor-rocket"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", stderr(&out));
+
+    // --proxy with empty relay exits 2 and names --proxy.
+    let out = totaldrop("ws://127.0.0.1:1")
+        .args([
+            "--proxy",
+            "socks5h://127.0.0.1:9050",
+            "code",
+            "7-harbor-rocket",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+    assert!(stderr(&out).contains("--proxy"), "{}", stderr(&out));
+
+    // --full-privacy with empty relay exits 2 and names --full-privacy.
+    let out = totaldrop("ws://127.0.0.1:1")
+        .args(["--full-privacy", "code", "7-harbor-rocket"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+    assert!(stderr(&out).contains("--full-privacy"), "{}", stderr(&out));
+}
+
+#[test]
+fn help_hides_totaldrop_proxy_env_values_and_bidi() {
+    let base_cmd = || {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_totaldrop"));
+        for var in [
+            "TOTALDROP_SERVER",
+            "TOTALDROP_RELAY",
+            "TOTALDROP_STUN",
+            "TOTALDROP_PROXY",
+            "LANGUAGE",
+            "LC_MESSAGES",
+            "LC_NUMERIC",
+        ] {
+            cmd.env_remove(var);
+        }
+        cmd.env("LC_ALL", "en_US.UTF-8").env("LANG", "en_US.UTF-8");
+        cmd
+    };
+
+    let cred_proxy = "socks5h://toruser:SUPERSECRET_PASS_999@127.0.0.1:9050";
+    let bidi_proxy = "socks5h://\u{202E}evil\x1b[31m@127.0.0.1:9050";
+
+    for args in [
+        &["--help"][..],
+        &["send", "--help"][..],
+        &["receive", "--help"][..],
+        &["code", "--help"][..],
+    ] {
+        let out = base_cmd()
+            .env("TOTALDROP_PROXY", cred_proxy)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {}", stderr(&out));
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert!(stdout.contains("--proxy"), "{args:?}: {stdout}");
+        for forbidden in ["toruser", "SUPERSECRET_PASS_999", "127.0.0.1:9050"] {
+            assert!(
+                !stdout.contains(forbidden) && !err.contains(forbidden),
+                "{args:?} leaked {forbidden:?}:\nstdout={stdout}\nstderr={err}"
+            );
+        }
+
+        let out = base_cmd()
+            .env("TOTALDROP_PROXY", bidi_proxy)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {}", stderr(&out));
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert!(stdout.contains("--proxy"), "{args:?}: {stdout}");
+        for forbidden in ["\u{202E}", "\x1b", "evil"] {
+            assert!(
+                !stdout.contains(forbidden) && !err.contains(forbidden),
+                "{args:?} leaked {forbidden:?}:\nstdout={stdout}\nstderr={err}"
+            );
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn full_privacy_cli_transfer_over_socks5h_onion_proxy_succeeds() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let rv_onion = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaam2dqd.onion";
+    let relay_onion = "aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dyp3kead.onion";
+
+    let (rv_addr, _rv_server, _rv_task) =
+        totaldrop_rendezvous::spawn("127.0.0.1:0".parse().unwrap(), Default::default())
+            .await
+            .unwrap();
+    let (relay_url, _stun, relay_srv, _relay_task) =
+        totaldrop_relay::spawn_local(Default::default())
+            .await
+            .unwrap();
+    let relay_addr: std::net::SocketAddr = relay_url
+        .strip_prefix("ws://")
+        .unwrap()
+        .split('/')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    // Local mock SOCKS5h server routing each .onion host to its loopback server.
+    let proxy_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_addr = proxy_listener.local_addr().unwrap();
+    let _proxy_task = tokio::spawn(async move {
+        while let Ok((mut client, _)) = proxy_listener.accept().await {
+            tokio::spawn(async move {
+                let mut g = [0u8; 3];
+                if client.read_exact(&mut g).await.is_err() || g != [0x05, 0x01, 0x00] {
+                    return;
+                }
+                if client.write_all(&[0x05, 0x00]).await.is_err() {
+                    return;
+                }
+                let mut hdr = [0u8; 4];
+                if client.read_exact(&mut hdr).await.is_err() || hdr != [0x05, 0x01, 0x00, 0x03] {
+                    return;
+                }
+                let mut dlen = [0u8; 1];
+                if client.read_exact(&mut dlen).await.is_err() {
+                    return;
+                }
+                let mut dom = vec![0u8; usize::from(dlen[0])];
+                if client.read_exact(&mut dom).await.is_err() {
+                    return;
+                }
+                let mut pb = [0u8; 2];
+                if client.read_exact(&mut pb).await.is_err() {
+                    return;
+                }
+                let target = match std::str::from_utf8(&dom).ok() {
+                    Some(h) if h == rv_onion => rv_addr,
+                    Some(h) if h == relay_onion => relay_addr,
+                    _ => return,
+                };
+                let Ok(mut upstream) = tokio::net::TcpStream::connect(target).await else {
+                    return;
+                };
+                let _ = client
+                    .write_all(&[0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1, 0, 80])
+                    .await;
+                let _ = tokio::io::copy_bidirectional(&mut client, &mut upstream).await;
+            });
+        }
+    });
+
+    let src = Scratch::new("fp-src");
+    let file = src.join("tiny.txt");
+    std::fs::write(&file, b"hello via tor").unwrap();
+    let dest = Scratch::new("fp-dest");
+
+    let rv_url = format!("ws://{rv_onion}");
+    let rel_url = format!("ws://{relay_onion}/v0/relay");
+    let proxy_url = format!("socks5h://{proxy_addr}");
+
+    let mut sender = totaldrop_with_relay(&rv_url, &rel_url)
+        .args(["--proxy", &proxy_url, "--full-privacy", "send"])
+        .arg(&file)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdout = BufReader::new(sender.stdout.take().unwrap());
+    let mut line = String::new();
+    stdout.read_line(&mut line).unwrap();
+    let Some(code) = line.trim().strip_prefix("totaldrop receive ") else {
+        let out = sender.wait_with_output().unwrap();
+        panic!("no receive line on stdout: {line:?}\n{}", stderr(&out));
+    };
+    let code = code.to_owned();
+
+    let receiver = totaldrop_with_relay(&rv_url, &rel_url)
+        .args([
+            "--proxy",
+            &proxy_url,
+            "--full-privacy",
+            "receive",
+            &code,
+            "--yes",
+            "--out",
+        ])
+        .arg(&dest)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    let (got, sent) = tokio::join!(finish(receiver), finish(sender));
+    assert!(got.status.success(), "receiver: {}", stderr(&got));
+    assert!(sent.status.success(), "sender: {}", stderr(&sent));
+    assert_eq!(
+        std::fs::read(dest.join("tiny.txt")).unwrap(),
+        b"hello via tor"
+    );
+    // 13-byte file padded to the 64 KiB bucket MUST produce >= 64 KiB (and stay
+    // well below the old 1 MiB flat floor) forwarded through the relay!
+    let forwarded = relay_srv.forwarded_bytes();
+    assert!(
+        (65_536..262_144).contains(&forwarded),
+        "expected 64 KiB bucket padded traffic over relay (65536..262144), got {forwarded}"
     );
 }
