@@ -726,4 +726,8 @@ class AppLocalizationsTh extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'เดสก์ท็อปนี้ไม่รองรับการตั้งปุ่มลัดของแอปจากที่นี่ กำหนดปุ่มในการตั้งค่าเดสก์ท็อปหรือตัวจัดการหน้าต่างของคุณให้กับคำสั่ง:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'การถ่ายโอนนี้เกินขีดจำกัดขนาดของรีเลย์ที่โฮสต์ไว้ ปิดโหมดความเป็นส่วนตัวเพื่อถ่ายโอนโดยตรง หรือใช้รีเลย์ที่โฮสต์เอง';
 }

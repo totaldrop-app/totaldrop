@@ -204,5 +204,6 @@
   "settingsShortcutUnset": "Ayarlanmadı",
   "settingsShortcutSet": "Kısayol ayarla",
   "settingsShortcutChange": "Kısayolu değiştir",
-  "settingsShortcutManual": "Bu masaüstü uygulama kısayollarını buradan ayarlamaz. Masaüstü veya pencere yöneticisi ayarlarınızda bir tuşu şu komuta bağlayın:"
+  "settingsShortcutManual": "Bu masaüstü uygulama kısayollarını buradan ayarlamaz. Masaüstü veya pencere yöneticisi ayarlarınızda bir tuşu şu komuta bağlayın:",
+  "errorRelayLimitExceeded": "Bu aktarım, barındırılan aktarma sunucusunun boyut sınırını aşıyor. Doğrudan aktarım için gizlilik modunu kapatın veya kendi barındırdığınız bir aktarma sunucusu kullanın."
 }

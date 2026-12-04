@@ -739,4 +739,8 @@ class AppLocalizationsBn extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'এই ডেস্কটপ এখান থেকে অ্যাপের শর্টকাট সেট করে না। আপনার ডেস্কটপ বা উইন্ডো ম্যানেজারের সেটিংসে একটি কী যুক্ত করুন:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'এই স্থানান্তরটি হোস্টেড রিলের আকারের সীমা ছাড়িয়ে গেছে। সরাসরি স্থানান্তরের জন্য গোপনীয়তা মোড বন্ধ করুন অথবা স্ব-হোস্টেড রিলে ব্যবহার করুন।';
 }

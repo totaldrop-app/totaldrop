@@ -767,6 +767,10 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'Este ambiente não define atalhos de aplicativos por aqui. Associe uma tecla nas configurações do seu ambiente ou gerenciador de janelas a:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Esta transferência excede o limite de tamanho do retransmissor hospedado. Desative o modo de privacidade para uma transferência direta ou use um retransmissor próprio.';
 }
 
 /// The translations for Portuguese, as used in Brazil (`pt_BR`).
@@ -1531,6 +1535,10 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   @override
   String get settingsShortcutManual =>
       'Este ambiente não define atalhos de aplicativos por aqui. Associe uma tecla nas configurações do seu ambiente ou gerenciador de janelas a:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Esta transferência excede o limite de tamanho do retransmissor hospedado. Desative o modo de privacidade para uma transferência direta ou use um retransmissor próprio.';
 }
 
 /// The translations for Portuguese, as used in Portugal (`pt_PT`).
@@ -2297,4 +2305,8 @@ class AppLocalizationsPtPt extends AppLocalizationsPt {
   @override
   String get settingsShortcutManual =>
       'Este ambiente não define atalhos de aplicações a partir daqui. Associe uma tecla nas definições do ambiente de trabalho ou do gestor de janelas a:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Esta transferência excede o limite de tamanho do retransmissor alojado. Desative o modo de privacidade para uma transferência direta ou utilize um retransmissor próprio.';
 }

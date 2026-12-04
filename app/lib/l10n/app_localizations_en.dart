@@ -750,4 +750,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'This desktop does not set app shortcuts from here. Bind a key in your desktop or window manager settings to:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'This transfer is larger than the hosted relay limit. Turn off privacy mode for a direct transfer, or use a self-hosted relay.';
 }

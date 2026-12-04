@@ -704,4 +704,8 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       '이 데스크톱에서는 여기서 앱 단축키를 설정할 수 없습니다. 데스크톱이나 창 관리자 설정에서 다음 명령에 키를 지정하세요:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      '이 전송은 호스팅 릴레이 크기 제한을 초과합니다. 직접 전송하려면 개인정보 보호 모드를 끄거나 자체 호스팅 릴레이를 사용하세요.';
 }

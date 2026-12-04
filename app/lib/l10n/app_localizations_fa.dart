@@ -750,4 +750,8 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'این میزکار میانبرهای برنامه را از اینجا تنظیم نمی‌کند. در تنظیمات میزکار یا مدیر پنجره، کلیدی را به این فرمان اختصاص دهید:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'این انتقال از سقف حجم سرور رلهٔ میزبانی‌شده بیشتر است. برای انتقال مستقیم حالت حریم خصوصی را خاموش کنید یا از رلهٔ خودمیزبان استفاده کنید.';
 }

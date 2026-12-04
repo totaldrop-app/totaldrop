@@ -204,5 +204,6 @@
   "settingsShortcutUnset": "Ei asetettu",
   "settingsShortcutSet": "Aseta pikanäppäin",
   "settingsShortcutChange": "Vaihda pikanäppäin",
-  "settingsShortcutManual": "Tämä työpöytä ei aseta sovellusten pikanäppäimiä täältä. Sido näppäin työpöydän tai ikkunointiohjelman asetuksissa komentoon:"
+  "settingsShortcutManual": "Tämä työpöytä ei aseta sovellusten pikanäppäimiä täältä. Sido näppäin työpöydän tai ikkunointiohjelman asetuksissa komentoon:",
+  "errorRelayLimitExceeded": "Tämä siirto ylittää ylläpidetyn välityspalvelimen kokorajan. Poista yksityisyystila käytöstä suoraa siirtoa varten tai käytä itse ylläpidettyä välityspalvelinta."
 }

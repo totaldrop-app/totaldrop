@@ -425,6 +425,7 @@ fn kind(e: &totaldrop_core::Error) -> &'static str {
         E::Rendezvous(_) if e.is_rate_limited() => "RateLimited",
         E::Rendezvous(_) | E::RendezvousTimeout => "Server",
         E::Connect(_) => "Connect",
+        E::RelayLimitExceeded { .. } => "RelayLimitExceeded",
         E::InvalidOffer(_) => "InvalidOffer",
         E::Io(_) => "Storage",
         E::Protocol(_) | E::Random => "Other",

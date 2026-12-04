@@ -315,5 +315,7 @@
   "settingsShortcutChange": "Change shortcut",
   "@settingsShortcutChange": {"description": "Linux Settings: button that opens the desktop's shortcut dialog when a key combination is already assigned (#54)"},
   "settingsShortcutManual": "This desktop does not set app shortcuts from here. Bind a key in your desktop or window manager settings to:",
-  "@settingsShortcutManual": {"description": "Linux Settings: shown above the command to bind by hand when the desktop has no GlobalShortcuts portal (#54)"}
+  "@settingsShortcutManual": {"description": "Linux Settings: shown above the command to bind by hand when the desktop has no GlobalShortcuts portal (#54)"},
+  "errorRelayLimitExceeded": "This transfer is larger than the hosted relay limit. Turn off privacy mode for a direct transfer, or use a self-hosted relay.",
+  "@errorRelayLimitExceeded": {"description": "Error shown when a transfer requires the hosted relay (e.g. privacy mode or no direct path) and exceeds the hosted relay size limit (ADR 0027)"}
 }

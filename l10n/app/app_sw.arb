@@ -204,5 +204,6 @@
   "settingsShortcutUnset": "Haijawekwa",
   "settingsShortcutSet": "Weka njia ya mkato",
   "settingsShortcutChange": "Badilisha njia ya mkato",
-  "settingsShortcutManual": "Eneo-kazi hili haliweki njia za mkato za programu kutokea hapa. Unganisha kitufe katika mipangilio ya eneo-kazi au kidhibiti madirisha na amri:"
+  "settingsShortcutManual": "Eneo-kazi hili haliweki njia za mkato za programu kutokea hapa. Unganisha kitufe katika mipangilio ya eneo-kazi au kidhibiti madirisha na amri:",
+  "errorRelayLimitExceeded": "Uhamisho huu unazidi kikomo cha ukubwa cha kipokezi kilichopangishwa. Zima hali ya faragha kwa uhamisho wa moja kwa moja, au tumia kipokezi unachopangisha mwenyewe."
 }

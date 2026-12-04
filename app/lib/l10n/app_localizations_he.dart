@@ -741,4 +741,8 @@ class AppLocalizationsHe extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'שולחן עבודה זה אינו מגדיר מכאן קיצורי יישומים. יש לשייך מקש בהגדרות שולחן העבודה או מנהל החלונות לפקודה:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'העברה זו חורגת ממגבלת הגודל של הממסר המתארח. כבו את מצב הפרטיות להעברה ישירה, או השתמשו בממסר באירוח עצמי.';
 }

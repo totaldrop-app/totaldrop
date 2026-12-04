@@ -766,4 +766,8 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'Questo desktop non imposta da qui le scorciatoie delle applicazioni. Associa un tasto nelle impostazioni del desktop o del gestore di finestre a:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Questo trasferimento supera il limite di dimensione del relay ospitato. Disattiva la modalità privacy per un trasferimento diretto o usa un relay ospitato in proprio.';
 }

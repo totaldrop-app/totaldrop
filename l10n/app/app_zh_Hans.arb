@@ -204,5 +204,6 @@
   "settingsShortcutUnset": "未设置",
   "settingsShortcutSet": "设置快捷键",
   "settingsShortcutChange": "更改快捷键",
-  "settingsShortcutManual": "当前桌面不支持在此处设置应用快捷键。请在桌面或窗口管理器设置中将按键绑定到："
+  "settingsShortcutManual": "当前桌面不支持在此处设置应用快捷键。请在桌面或窗口管理器设置中将按键绑定到：",
+  "errorRelayLimitExceeded": "此次传输超出了托管中继的大小限制。请关闭隐私模式以进行直连传输，或使用自建中继。"
 }

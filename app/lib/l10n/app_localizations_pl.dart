@@ -768,4 +768,8 @@ class AppLocalizationsPl extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'To środowisko nie ustawia tutaj skrótów aplikacji. Przypisz klawisz w ustawieniach środowiska lub menedżera okien do polecenia:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Ten transfer przekracza limit rozmiaru hostowanego przekaźnika. Wyłącz tryb prywatności, aby przesyłać bezpośrednio, lub użyj własnego przekaźnika.';
 }

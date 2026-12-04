@@ -204,5 +204,6 @@
   "settingsShortcutUnset": "未設定",
   "settingsShortcutSet": "設定快捷鍵",
   "settingsShortcutChange": "變更快捷鍵",
-  "settingsShortcutManual": "目前桌面不支援在此處設定應用程式快捷鍵。請在桌面或視窗管理員設定中將按鍵綁定到："
+  "settingsShortcutManual": "目前桌面不支援在此處設定應用程式快捷鍵。請在桌面或視窗管理員設定中將按鍵綁定到：",
+  "errorRelayLimitExceeded": "此次傳輸超出了託管中繼的大小限制。請關閉隱私模式以進行直連傳輸，或使用自建中繼。"
 }

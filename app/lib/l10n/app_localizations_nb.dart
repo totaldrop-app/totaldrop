@@ -752,4 +752,8 @@ class AppLocalizationsNb extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'Dette skrivebordet setter ikke appsnarveier herfra. Knytt en tast i innstillingene for skrivebordet eller vindusbehandleren til:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Denne overføringen overstiger størrelsesgrensen for det vertsbaserte reléet. Slå av personvernmodus for direkte overføring, eller bruk et eget relé.';
 }

@@ -204,5 +204,6 @@
   "settingsShortcutUnset": "Sin asignar",
   "settingsShortcutSet": "Asignar atajo",
   "settingsShortcutChange": "Cambiar atajo",
-  "settingsShortcutManual": "Este escritorio no configura atajos de aplicaciones desde aquí. Asigna una tecla en los ajustes de tu escritorio o gestor de ventanas a:"
+  "settingsShortcutManual": "Este escritorio no configura atajos de aplicaciones desde aquí. Asigna una tecla en los ajustes de tu escritorio o gestor de ventanas a:",
+  "errorRelayLimitExceeded": "Esta transferencia supera el límite de tamaño del repetidor alojado. Desactiva el modo de privacidad para una transferencia directa o usa un repetidor propio."
 }
