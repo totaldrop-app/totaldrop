@@ -66,6 +66,7 @@ flowchart TB
     direction LR
     RZR["totaldrop-rendezvous"]
     RLR["totaldrop-relay"]
+    STR["totaldrop-store"]
   end
 
   DART -- "flutter_rust_bridge" --> AND
@@ -82,8 +83,10 @@ flowchart TB
   CORE --> PROTO
   RZR --> PROTO
   RLR --> PROTO
+  STR --> PROTO
   CLI -. "test" .-> RZR
   CLI -. "test" .-> RLR
+  CLI -. "test" .-> STR
   L10N -. "test" .-> PROTO
 ```
 

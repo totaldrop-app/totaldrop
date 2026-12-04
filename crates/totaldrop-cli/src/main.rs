@@ -12,11 +12,18 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use clap::{
     Arg as ClapArg, ArgAction, CommandFactory as _, FromArgMatches as _, Parser, Subcommand,
 };
+use totaldrop_core::store::{
+    IncomingLink, StoreReceiveOptions, StoreSendOptions, container_id_from_arg,
+    delete_link_with_token, report_abuse, send_link, send_text_link,
+};
 use totaldrop_core::{
     Event, Events, IncomingOffer, PathOptions, PreparedSend, ReceiveOptions, SendOptions, Stop,
 };
 use totaldrop_l10n::{Arg, Domain, Strings, is_yes, reveal_controls as visible, reveal_text};
 use totaldrop_proto::TransferCode;
+use totaldrop_proto::store::{
+    AbuseCategory, DEFAULT_TTL_SECS, MAX_TTL_SECS, MIN_TTL_SECS, OfflineLink,
+};
 
 mod sandbox;
 
@@ -82,6 +89,10 @@ struct Cli {
         requires_all = ["relay_directory", "relay_directory_key", "community_relay"]
     )]
     relay_directory_min_sequence: Option<u64>,
+    /// Store server for offline links. Only https:// is allowed, except
+    /// http:// on this machine.
+    #[arg(long, global = true, env = "TOTALDROP_STORE")]
+    store: Option<String>,
     #[command(subcommand)]
     command: Command,
 }
@@ -99,8 +110,15 @@ enum Command {
         #[arg(long)]
         text: Option<String>,
         /// Use a three-word code (33 bits) instead of two.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "link")]
         strong: bool,
+        /// Upload an encrypted copy and print a link that works while you are
+        /// offline.
+        #[arg(long)]
+        link: bool,
+        /// How long the offline link lasts, between 1h and 7d (default 7d).
+        #[arg(long, requires = "link", value_name = "DURATION")]
+        expires: Option<String>,
     },
     /// Receive files with a transfer code, for example 7-harbor-rocket.
     Receive {
@@ -118,6 +136,29 @@ enum Command {
     Code {
         /// A transfer code, for example 7-harbor-rocket.
         code: String,
+    },
+    /// Delete an offline link before it expires.
+    Revoke {
+        /// The offline link or its container identifier.
+        #[arg(allow_hyphen_values = true)]
+        link: String,
+        /// The delete token printed when the link was created.
+        #[arg(
+            long,
+            env = "TOTALDROP_DELETE_TOKEN",
+            value_name = "TOKEN",
+            allow_hyphen_values = true
+        )]
+        token: String,
+    },
+    /// Report an abusive offline link to the store server without sending its key.
+    Report {
+        /// The offline link or its container identifier.
+        #[arg(allow_hyphen_values = true)]
+        link: String,
+        /// Reason for the report: malware, illegal, harassment, spam or other.
+        #[arg(long, value_name = "CATEGORY")]
+        category: String,
     },
 }
 
@@ -165,7 +206,7 @@ fn printer(s: Arc<Strings>) -> Events {
 
 /// Help text keys of the arguments, by command (`""` for the top level) and
 /// argument id.
-const ARG_HELP: [(&str, &str, &str); 15] = [
+const ARG_HELP: [(&str, &str, &str); 22] = [
     ("", "server", "cliHelpServer"),
     ("", "relay", "cliHelpRelay"),
     ("", "stun", "cliHelpStun"),
@@ -178,21 +219,30 @@ const ARG_HELP: [(&str, &str, &str); 15] = [
         "relay_directory_min_sequence",
         "cliHelpRelayDirectoryMinSequence",
     ),
+    ("", "store", "cliHelpStore"),
     ("send", "paths", "cliHelpSendPaths"),
     ("send", "strong", "cliHelpSendStrong"),
     ("send", "text", "cliHelpSendText"),
+    ("send", "link", "cliHelpSendLink"),
+    ("send", "expires", "cliHelpSendExpires"),
     ("receive", "code", "cliHelpReceiveCode"),
     ("receive", "out", "cliHelpReceiveOut"),
     ("receive", "yes", "cliHelpReceiveYes"),
     ("code", "code", "cliHelpCodeCode"),
+    ("revoke", "link", "cliHelpRevokeLink"),
+    ("revoke", "token", "cliHelpRevokeToken"),
+    ("report", "link", "cliHelpReportLink"),
+    ("report", "category", "cliHelpReportCategory"),
 ];
 
 /// Help text keys of the commands.
-const COMMAND_HELP: [(&str, &str); 4] = [
+const COMMAND_HELP: [(&str, &str); 6] = [
     ("", "cliHelpAbout"),
     ("send", "cliHelpSend"),
     ("receive", "cliHelpReceive"),
     ("code", "cliHelpCode"),
+    ("revoke", "cliHelpRevoke"),
+    ("report", "cliHelpReport"),
 ];
 
 /// The command line with its help in the language of `s`: descriptions,
@@ -271,6 +321,49 @@ fn help(s: &Strings) -> clap::Command {
 
 fn server(cli: Option<String>) -> String {
     cli.unwrap_or_else(|| totaldrop_core::rendezvous::DEFAULT_SERVER.to_owned())
+}
+
+fn store_url(cli: Option<String>) -> String {
+    cli.unwrap_or_else(|| totaldrop_core::store::DEFAULT_STORE.to_owned())
+}
+
+/// Parse an offline link expiry duration such as `1h`, `24h`, `3d`, or `7d`
+/// into seconds within `MIN_TTL_SECS..=MAX_TTL_SECS`.
+fn parse_expires(raw: &str) -> Result<u64, ()> {
+    let trimmed = raw.trim();
+    if trimmed.len() < 2 {
+        return Err(());
+    }
+    let unit = trimmed.as_bytes().last().copied().ok_or(())?;
+    let mult: u64 = match unit {
+        b's' | b'S' => 1,
+        b'm' | b'M' => 60,
+        b'h' | b'H' => 3_600,
+        b'd' | b'D' => 86_400,
+        _ => return Err(()),
+    };
+    let num_str = trimmed.get(..trimmed.len().saturating_sub(1)).ok_or(())?;
+    if num_str.is_empty() || !num_str.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(());
+    }
+    let value: u64 = num_str.parse().map_err(|_| ())?;
+    let secs = value.checked_mul(mult).ok_or(())?;
+    if !(MIN_TTL_SECS..=MAX_TTL_SECS).contains(&secs) {
+        return Err(());
+    }
+    Ok(secs)
+}
+
+fn format_duration(secs: u64) -> String {
+    if secs.is_multiple_of(86_400) {
+        format!("{}d", secs / 86_400)
+    } else if secs.is_multiple_of(3_600) {
+        format!("{}h", secs / 3_600)
+    } else if secs.is_multiple_of(60) {
+        format!("{}m", secs / 60)
+    } else {
+        format!("{secs}s")
+    }
 }
 
 fn paths(relay: Option<String>, stun: Option<String>, relay_only: bool) -> PathOptions {
@@ -585,6 +678,81 @@ async fn send(
     Ok(())
 }
 
+async fn send_offline_link(
+    s: Arc<Strings>,
+    store: String,
+    ttl_secs: u64,
+    what: What,
+) -> Result<(), Failure> {
+    eprintln!("{}", s.get("cliPreparing", &[]));
+    let stop = stop_on_ctrl_c(&s);
+    let opts = StoreSendOptions {
+        store_url: store,
+        ttl_secs,
+    };
+    let receipt = match what {
+        What::Files(files) => send_link(&opts, files, printer(Arc::clone(&s)), &stop).await?,
+        What::Text(text) => {
+            send_text_link(
+                &opts,
+                &text,
+                totaldrop_core::TEXT_FILE,
+                printer(Arc::clone(&s)),
+                &stop,
+            )
+            .await?
+        }
+    };
+    if receipt.skipped > 0 {
+        let n = u64::try_from(receipt.skipped).unwrap_or(u64::MAX);
+        eprintln!("{}", s.get("cliSkipping", &[("count", Arg::Count(n))]));
+    }
+    let duration = format_duration(ttl_secs);
+    eprintln!(
+        "{}",
+        s.get("cliLinkReady", &[("duration", Arg::Text(&duration))])
+    );
+    // Print the shareable link alone on stdout so scripts and pipes can capture it cleanly.
+    println!("{}", receipt.link);
+    eprintln!();
+    eprintln!("{}", s.get("cliRunThis", &[]));
+    eprintln!("  totaldrop receive {}", receipt.link);
+    let token = receipt.delete_token_b64url();
+    eprintln!(
+        "{}",
+        s.get("cliLinkDeleteToken", &[("token", Arg::Text(&token))])
+    );
+    Ok(())
+}
+
+async fn revoke_link(
+    s: Arc<Strings>,
+    store: String,
+    link: String,
+    token: String,
+) -> Result<(), Failure> {
+    let id = container_id_from_arg(&link)?;
+    let stop = stop_on_ctrl_c(&s);
+    let opts = StoreReceiveOptions::new(store);
+    delete_link_with_token(&opts, id, &token, &stop).await?;
+    eprintln!("{}", s.get("cliLinkRevoked", &[]));
+    Ok(())
+}
+
+async fn report_link(
+    s: Arc<Strings>,
+    store: String,
+    link: String,
+    category: AbuseCategory,
+) -> Result<(), Failure> {
+    let id = container_id_from_arg(&link)?;
+    let stop = stop_on_ctrl_c(&s);
+    let opts = StoreReceiveOptions::new(store);
+    report_abuse(&opts, id, category, None, &stop).await?;
+    eprintln!("{}", s.get("cliLinkReported", &[]));
+    Ok(())
+}
+
 /// The code as parsed, in its English form, and the line that says it back
 /// before connecting. A pasted code can carry a direction override, so the
 /// terminal may show it in another order than the parser reads; the person
@@ -601,6 +769,7 @@ fn connecting_line(
 async fn receive(
     s: Arc<Strings>,
     server: String,
+    store: String,
     paths: PathOptions,
     code: String,
     out: Option<PathBuf>,
@@ -660,6 +829,9 @@ async fn receive(
             )
         );
         return Err(Failure::Shown);
+    }
+    if OfflineLink::looks_like_link(&code) {
+        return receive_offline_link(s, store, code, dest, yes).await;
     }
     let (code, line) = connecting_line(&s, &code).map_err(totaldrop_core::Error::Code)?;
     let stop = stop_on_ctrl_c(&s);
@@ -736,6 +908,99 @@ async fn receive(
     } else {
         offer
             .accept_with(&dest, printer(Arc::clone(&s)), &stop)
+            .await?
+    };
+    if let Some(text) = &report.text {
+        let terminal = std::io::stdout().is_terminal();
+        let mut out = std::io::stdout().lock();
+        write!(out, "{}", shown_text(text, terminal))?;
+        if terminal && !text.ends_with('\n') {
+            writeln!(out)?;
+        }
+        out.flush()?;
+    }
+    for p in &report.placed {
+        let name = visible(&p.display().to_string());
+        eprintln!("{}", s.get("cliSaved", &[("name", Arg::Text(&name))]));
+    }
+    if report.files_failed > 0 {
+        let n = u64::try_from(report.files_failed).unwrap_or(u64::MAX);
+        eprintln!(
+            "{}",
+            s.get("cliReceiveSomeFailed", &[("count", Arg::Count(n))])
+        );
+    }
+    Ok(())
+}
+
+async fn receive_offline_link(
+    s: Arc<Strings>,
+    store: String,
+    link: String,
+    dest: PathBuf,
+    yes: bool,
+) -> Result<(), Failure> {
+    let stop = stop_on_ctrl_c(&s);
+    eprintln!("{}", s.get("cliConnectingLink", &[]));
+    let opts = StoreReceiveOptions::new(store);
+    let incoming = IncomingLink::fetch(&opts, &link, &stop).await?;
+    let summary = incoming.summary().clone();
+    let size = s.bytes(summary.total_size);
+    let count = |n: usize| Arg::Count(u64::try_from(n).unwrap_or(u64::MAX));
+    let prompt = if summary.text {
+        eprintln!("{}", s.get("cliOfferedText", &[("size", Arg::Text(&size))]));
+        s.get("cliPromptShow", &[])
+    } else {
+        eprintln!(
+            "{}",
+            s.get(
+                "cliOffered",
+                &[
+                    ("files", count(summary.files)),
+                    ("dirs", count(summary.dirs)),
+                    ("size", Arg::Text(&size)),
+                ],
+            )
+        );
+        for name in summary.top_level.iter().take(10) {
+            eprintln!("  {}", visible(name));
+        }
+        if summary.top_level.len() > 10 {
+            let more = summary.top_level.len().saturating_sub(10);
+            eprintln!("  {}", s.get("cliAndMore", &[("count", count(more))]));
+        }
+        let shown = dest.display().to_string();
+        s.get("cliPromptSave", &[("folder", Arg::Text(&shown))])
+    };
+    let yes_words = s.get("cliYes", &[]);
+    let accepted = yes || {
+        let answer = tokio::task::spawn_blocking(move || {
+            let typed = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
+            let line = ask(
+                &prompt,
+                &mut std::io::stdin().lock(),
+                &mut std::io::stderr(),
+                typed,
+            );
+            line.is_some_and(|l| is_yes(&l, &yes_words))
+        });
+        tokio::select! {
+            a = answer => a.unwrap_or(false),
+            () = stop.stopped() => false,
+        }
+    };
+    if stop.is_stopped() {
+        return Err(totaldrop_core::Error::Stopped.into());
+    }
+    if !accepted {
+        eprintln!("{}", s.get("cliDeclined", &[]));
+        return Ok(());
+    }
+    let report = if summary.text {
+        incoming.download_text(&stop).await?
+    } else {
+        incoming
+            .download_to(&dest, printer(Arc::clone(&s)), &stop)
             .await?
     };
     if let Some(text) = &report.text {
@@ -846,28 +1111,71 @@ fn main() -> ExitCode {
             paths,
             text,
             strong,
-        } => match what_to_send(
-            &strings,
-            paths,
-            text,
-            &mut std::io::stdin().lock(),
-            std::io::stdin().is_terminal(),
-        ) {
-            // A port the router opened over UPnP is closed with an HTTP
-            // request, which dies with the runtime; wait for it, briefly
-            // (#406), also after a panic (#433).
-            Ok(what) => run_then_release(
-                &runtime,
-                send(strings, server(cli.server), route, what, strong),
-                totaldrop_core::portmap::released(),
-            ),
-            Err(e) => Ok(Err(e)),
-        },
+            link,
+            expires,
+        } => {
+            let ttl_secs = match expires {
+                Some(raw) => match parse_expires(&raw) {
+                    Ok(secs) => secs,
+                    Err(()) => {
+                        eprintln!("totaldrop: {}", strings.get("cliErrInvalidExpires", &[]));
+                        return ExitCode::from(2);
+                    }
+                },
+                None => DEFAULT_TTL_SECS,
+            };
+            match what_to_send(
+                &strings,
+                paths,
+                text,
+                &mut std::io::stdin().lock(),
+                std::io::stdin().is_terminal(),
+            ) {
+                Ok(what) if link => run_then_release(
+                    &runtime,
+                    send_offline_link(strings, store_url(cli.store), ttl_secs, what),
+                    async {},
+                ),
+                // A port the router opened over UPnP is closed with an HTTP
+                // request, which dies with the runtime; wait for it, briefly
+                // (#406), also after a panic (#433).
+                Ok(what) => run_then_release(
+                    &runtime,
+                    send(strings, server(cli.server), route, what, strong),
+                    totaldrop_core::portmap::released(),
+                ),
+                Err(e) => Ok(Err(e)),
+            }
+        }
         Command::Receive { code, out, yes } => run_then_release(
             &runtime,
-            receive(strings, server(cli.server), route, code, out, yes),
+            receive(
+                strings,
+                server(cli.server),
+                store_url(cli.store),
+                route,
+                code,
+                out,
+                yes,
+            ),
             totaldrop_core::portmap::released(),
         ),
+        Command::Revoke { link, token } => run_then_release(
+            &runtime,
+            revoke_link(strings, store_url(cli.store), link, token),
+            async {},
+        ),
+        Command::Report { link, category } => {
+            let Some(cat) = AbuseCategory::parse(category.trim()) else {
+                eprintln!("totaldrop: {}", strings.get("cliErrInvalidCategory", &[]));
+                return ExitCode::from(2);
+            };
+            run_then_release(
+                &runtime,
+                report_link(strings, store_url(cli.store), link, cat),
+                async {},
+            )
+        }
     };
     let result = match result {
         Ok(result) => result,
@@ -928,12 +1236,18 @@ fn error_key(e: &totaldrop_core::Error, sending: bool) -> &'static str {
         E::Rejected(RejectReason::Invalid) => "cliErrInvalidOffer",
         E::Cancelled(_) => "cliErrCancelled",
         E::Code(_) => "cliErrInvalidCode",
+        E::Link(_) => "cliErrInvalidLink",
         // Only waiting gives "mailbox expired"; allocating does not.
         E::Rendezvous(r) if sending && r == "mailbox expired" => "cliErrCodeExpired",
         E::Rendezvous(_) if e.is_code_not_in_use() => "cliErrCodeNotInUse",
         E::Rendezvous(_) if e.is_bad_server_address() => "cliErrBadServer",
         E::Rendezvous(_) if e.is_rate_limited() => "cliErrRateLimited",
         E::Rendezvous(_) => "cliErrServer",
+        E::Store(_) if e.is_store_not_found() => "cliErrLinkNotFound",
+        E::Store(_) if e.is_bad_store_address() => "cliErrBadStore",
+        E::Store(_) if e.is_store_rate_limited() => "cliErrRateLimited",
+        E::Store(_) if e.is_store_too_large() => "cliErrLinkTooLarge",
+        E::Store(_) => "cliErrStore",
         E::Connect(_) => "cliErrConnect",
         E::InvalidOffer(_) => "cliErrInvalidOffer",
         E::Io(_) => "cliErrStorage",
@@ -967,14 +1281,16 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::{
-        ARG_HELP, COMMAND_HELP, Cli, What, ask, connecting_line, detail_line, error_key, help,
-        now_unix_secs, paths, resolve_relay, run_then_release, shown_text, what_to_send,
+        ARG_HELP, COMMAND_HELP, Cli, Command, What, ask, connecting_line, detail_line, error_key,
+        format_duration, help, now_unix_secs, parse_expires, paths, resolve_relay,
+        run_then_release, shown_text, what_to_send,
     };
     use clap::FromArgMatches as _;
     use totaldrop_core::Error;
     use totaldrop_core::relay_directory::{DirectorySigningKey, sign_relay_directory};
     use totaldrop_l10n::{Domain, Strings};
     use totaldrop_proto::relay_directory::{CommunityRelay, MAX_RELAY_DIRECTORY_BYTES};
+    use totaldrop_proto::store::LinkError;
     use totaldrop_proto::wire::RejectReason;
 
     /// A panic in a send or receive must not skip the release of a router
@@ -1078,7 +1394,7 @@ mod tests {
                 .render_help()
                 .to_string(),
         };
-        for name in ["", "send", "receive", "code"] {
+        for name in ["", "send", "receive", "code", "revoke", "report"] {
             let shown = text(&mut cmd, name);
             let mut keys: Vec<&str> = ARG_HELP
                 .iter()
@@ -1229,6 +1545,12 @@ mod tests {
             Error::Stopped,
             Error::Io(std::io::Error::other("x")),
             Error::Code(totaldrop_proto::TransferCode::parse("x").unwrap_err()),
+            Error::Link(LinkError::BadFormat),
+            Error::Store("connection closed".into()),
+            Error::Store("not found or expired".into()),
+            Error::Store("store server URL is not valid".into()),
+            Error::Store("too many requests".into()),
+            Error::Store("container too large".into()),
             Error::Random,
         ];
         let strings = |tag: &str| {
@@ -1718,5 +2040,60 @@ mod tests {
             missing_key_err.contains("requires at least one --relay-directory-key"),
             "{missing_key_err}"
         );
+    }
+
+    #[test]
+    fn parse_and_format_expires_enforces_bounds() {
+        assert_eq!(parse_expires("1h"), Ok(3_600));
+        assert_eq!(parse_expires("24h"), Ok(86_400));
+        assert_eq!(parse_expires("7d"), Ok(604_800));
+        assert_eq!(parse_expires("3600s"), Ok(3_600));
+        assert_eq!(parse_expires("60m"), Ok(3_600));
+        assert!(parse_expires("0h").is_err());
+        assert!(parse_expires("59m").is_err());
+        assert!(parse_expires("8d").is_err());
+        assert!(parse_expires("7").is_err());
+        assert!(parse_expires("abc").is_err());
+        assert!(parse_expires("999999999999999999999d").is_err());
+        assert_eq!(format_duration(604_800), "7d");
+        assert_eq!(format_duration(86_400), "1d");
+        assert_eq!(format_duration(7_200), "2h");
+        assert_eq!(format_duration(3_660), "61m");
+        assert_eq!(format_duration(3_605), "3605s");
+    }
+
+    #[test]
+    fn revoke_and_report_accept_hyphen_prefixed_base64url_tokens_and_ids() {
+        let dash_token = "-U_example_delete_token_starting_with_dash1";
+        let dash_id = "-ContainerIdStarting00";
+        let https_link = "https://totaldrop.app/l#AAAAAAAAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+
+        // 1. Revoke with full link and '-'-prefixed --token (reproduces #745 Windows CI failure).
+        let cli = parse_cli(&["totaldrop", "revoke", https_link, "--token", dash_token]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Revoke { ref link, ref token } if link == https_link && token == dash_token
+        ));
+
+        // 2. Revoke with bare '-'-prefixed container ID and '-'-prefixed --token.
+        let cli = parse_cli(&["totaldrop", "revoke", dash_id, "--token", dash_token]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Revoke { ref link, ref token } if link == dash_id && token == dash_token
+        ));
+
+        // 3. Revoke with --token given BEFORE the positional link (must not swallow --token!).
+        let cli = parse_cli(&["totaldrop", "revoke", "--token", dash_token, dash_id]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Revoke { ref link, ref token } if link == dash_id && token == dash_token
+        ));
+
+        // 4. Report with bare '-'-prefixed container ID.
+        let cli = parse_cli(&["totaldrop", "report", dash_id, "--category", "spam"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Report { ref link, ref category } if link == dash_id && category == "spam"
+        ));
     }
 }

@@ -31,6 +31,10 @@ pub enum Error {
     Io(std::io::Error),
     /// The transfer code could not be read.
     Code(totaldrop_proto::CodeError),
+    /// The offline link could not be parsed.
+    Link(totaldrop_proto::store::LinkError),
+    /// The store server refused a request or could not be reached.
+    Store(String),
     /// The operating system's random number generator failed.
     Random,
 }
@@ -51,6 +55,8 @@ impl core::fmt::Display for Error {
             Error::Stopped => f.write_str("stopped on this device"),
             Error::Io(e) => write!(f, "{e}"),
             Error::Code(e) => write!(f, "{e}"),
+            Error::Link(e) => write!(f, "{e}"),
+            Error::Store(m) => write!(f, "store server: {m}"),
             Error::Random => f.write_str("the random number generator failed"),
         }
     }
@@ -243,6 +249,36 @@ impl Error {
     #[must_use]
     pub fn is_rate_limited(&self) -> bool {
         matches!(self, Error::Rendezvous(r) if r == crate::rendezvous::RATE_LIMITED)
+    }
+
+    /// The store server says the container was not found, expired, or was deleted.
+    #[must_use]
+    pub fn is_store_not_found(&self) -> bool {
+        matches!(self, Error::Store(r) if crate::store::NOT_FOUND_REASONS.contains(&r.as_str()))
+    }
+
+    /// The store server's address was refused before any connection.
+    #[must_use]
+    pub fn is_bad_store_address(&self) -> bool {
+        matches!(self, Error::Store(r) if crate::store::BAD_ADDRESS.contains(&r.as_str()))
+    }
+
+    /// The store server refused because this address sent too many requests.
+    #[must_use]
+    pub fn is_store_rate_limited(&self) -> bool {
+        matches!(self, Error::Store(r) if r == crate::store::RATE_LIMITED)
+    }
+
+    /// The store server refused because the container exceeds its size limit.
+    #[must_use]
+    pub fn is_store_too_large(&self) -> bool {
+        matches!(self, Error::Store(r) if r == crate::store::TOO_LARGE)
+    }
+}
+
+impl From<totaldrop_proto::store::LinkError> for Error {
+    fn from(e: totaldrop_proto::store::LinkError) -> Self {
+        Error::Link(e)
     }
 }
 
