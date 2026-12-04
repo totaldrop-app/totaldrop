@@ -190,5 +190,6 @@
   "receiveScanQrHint": "Elekeza kamera kwenye msimbo wa QR kwenye skrini ya mtumaji.",
   "receiveCameraDenied": "Ruhusa ya kamera haikutolewa. Bado unaweza kuandika au kubandika msimbo.",
   "receiveCameraUnavailable": "Hakuna kamera inayopatikana kwenye kifaa hiki. Andika au bandika msimbo badala yake.",
-  "receiveWith": "Pokea kwa TotalDrop"
+  "receiveWith": "Pokea kwa TotalDrop",
+  "errorRelayLimitExceeded": "Uhamisho huu unazidi kikomo cha ukubwa cha kipokezi kilichopangishwa. Zima hali ya faragha kwa uhamisho wa moja kwa moja, au tumia kipokezi unachopangisha mwenyewe."
 }

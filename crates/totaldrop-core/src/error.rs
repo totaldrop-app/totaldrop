@@ -33,6 +33,15 @@ pub enum Error {
     Code(totaldrop_proto::CodeError),
     /// The operating system's random number generator failed.
     Random,
+    /// The transfer exceeds the hosted relay size limit before connecting
+    /// (ADR 0027). Direct peer-to-peer transfers and custom self-hosted relays
+    /// are not blocked by this limit.
+    RelayLimitExceeded {
+        /// Estimated wire bytes to send.
+        bytes: u64,
+        /// Hosted relay cap in bytes.
+        limit: u64,
+    },
 }
 
 impl core::fmt::Display for Error {
@@ -52,6 +61,10 @@ impl core::fmt::Display for Error {
             Error::Io(e) => write!(f, "{e}"),
             Error::Code(e) => write!(f, "{e}"),
             Error::Random => f.write_str("the random number generator failed"),
+            Error::RelayLimitExceeded { bytes, limit } => write!(
+                f,
+                "transfer exceeds the hosted relay limit ({bytes} > {limit} bytes); send directly or use a self-hosted relay"
+            ),
         }
     }
 }
@@ -207,6 +220,7 @@ impl Error {
         use std::io::ErrorKind as K;
         match self {
             Error::Connect(m) => connect_cause(m),
+            Error::RelayLimitExceeded { .. } => Cause::Relay,
             Error::Protocol(m) => protocol_cause(m),
             Error::Io(e) => match e.kind() {
                 K::StorageFull | K::QuotaExceeded => Cause::DiskFull,
@@ -443,5 +457,15 @@ mod tests {
         assert_eq!(limited.cause(), Cause::Unknown);
         assert!(!Error::Rendezvous("connection refused".into()).is_rate_limited());
         assert!(!Error::Connect("too many requests".into()).is_rate_limited());
+    }
+
+    #[test]
+    fn relay_limit_exceeded_cause_and_display() {
+        let limit_err = Error::RelayLimitExceeded {
+            bytes: 3 * 1024 * 1024 * 1024,
+            limit: 2 * 1024 * 1024 * 1024,
+        };
+        assert_eq!(limit_err.cause(), Cause::Relay);
+        assert!(limit_err.to_string().contains("hosted relay limit"));
     }
 }

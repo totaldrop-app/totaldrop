@@ -977,6 +977,7 @@ fn error_key(e: &totaldrop_core::Error, sending: bool) -> &'static str {
         E::Rendezvous(_) if e.is_rate_limited() => "cliErrRateLimited",
         E::Rendezvous(_) => "cliErrServer",
         E::Connect(_) => "cliErrConnect",
+        E::RelayLimitExceeded { .. } => "cliErrRelayLimit",
         E::InvalidOffer(_) => "cliErrInvalidOffer",
         E::Io(_) => "cliErrStorage",
         E::Stopped => "cliStopped",
@@ -1264,6 +1265,10 @@ mod tests {
             Error::Rendezvous("the server address must start with wss://".into()),
             Error::Rendezvous("too many requests".into()),
             Error::Connect("x".into()),
+            Error::RelayLimitExceeded {
+                bytes: 3 * 1024 * 1024 * 1024,
+                limit: 2 * 1024 * 1024 * 1024,
+            },
             Error::Protocol("x"),
             Error::InvalidOffer("x".into()),
             Error::Rejected(RejectReason::Declined),

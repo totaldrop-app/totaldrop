@@ -705,4 +705,8 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get receiveWith => 'TotalDrop से प्राप्त करें';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'यह ट्रांसफ़र होस्टेड रिले की आकार सीमा से बड़ा है। सीधे ट्रांसफ़र के लिए गोपनीयता मोड बंद करें, या स्व-होस्टेड रिले का उपयोग करें।';
 }

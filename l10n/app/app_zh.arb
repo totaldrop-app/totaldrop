@@ -190,5 +190,6 @@
   "receiveScanQrHint": "将相机对准发送方屏幕上的二维码。",
   "receiveCameraDenied": "未允许访问相机。您仍可输入或粘贴代码。",
   "receiveCameraUnavailable": "此设备没有可用相机。请改为输入或粘贴代码。",
-  "receiveWith": "用 TotalDrop 接收"
+  "receiveWith": "用 TotalDrop 接收",
+  "errorRelayLimitExceeded": "此次传输超出了托管中继的大小限制。请关闭隐私模式以进行直连传输，或使用自建中继。"
 }

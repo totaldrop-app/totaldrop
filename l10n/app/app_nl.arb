@@ -190,5 +190,6 @@
   "receiveScanQrHint": "Richt de camera op de QR-code op het scherm van de verzender.",
   "receiveCameraDenied": "Cameratoegang is niet toegestaan. U kunt de code nog steeds typen of plakken.",
   "receiveCameraUnavailable": "Er is geen camera beschikbaar op dit apparaat. Typ of plak in plaats daarvan de code.",
-  "receiveWith": "Ontvangen met TotalDrop"
+  "receiveWith": "Ontvangen met TotalDrop",
+  "errorRelayLimitExceeded": "Deze overdracht overschrijdt de groottelimiet van de gehoste relay. Schakel de privacymodus uit voor een directe overdracht of gebruik een zelfgehoste relay."
 }

@@ -701,4 +701,8 @@ class AppLocalizationsSw extends AppLocalizations {
 
   @override
   String get receiveWith => 'Pokea kwa TotalDrop';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Uhamisho huu unazidi kikomo cha ukubwa cha kipokezi kilichopangishwa. Zima hali ya faragha kwa uhamisho wa moja kwa moja, au tumia kipokezi unachopangisha mwenyewe.';
 }

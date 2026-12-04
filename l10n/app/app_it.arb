@@ -190,5 +190,6 @@
   "receiveScanQrHint": "Inquadra il codice QR sullo schermo del mittente.",
   "receiveCameraDenied": "L'accesso alla fotocamera non è stato consentito. Puoi comunque digitare o incollare il codice.",
   "receiveCameraUnavailable": "Nessuna fotocamera disponibile su questo dispositivo. Digita o incolla il codice.",
-  "receiveWith": "Ricevi con TotalDrop"
+  "receiveWith": "Ricevi con TotalDrop",
+  "errorRelayLimitExceeded": "Questo trasferimento supera il limite di dimensione del relay ospitato. Disattiva la modalità privacy per un trasferimento diretto o usa un relay ospitato in proprio."
 }

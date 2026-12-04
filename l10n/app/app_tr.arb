@@ -190,5 +190,6 @@
   "receiveScanQrHint": "Kamerayı gönderenin ekranındaki QR koda tutun.",
   "receiveCameraDenied": "Kamera izni verilmedi. Kodu yine yazabilir ya da yapıştırabilirsiniz.",
   "receiveCameraUnavailable": "Bu cihazda kullanılabilir kamera yok. Bunun yerine kodu yazın ya da yapıştırın.",
-  "receiveWith": "TotalDrop ile al"
+  "receiveWith": "TotalDrop ile al",
+  "errorRelayLimitExceeded": "Bu aktarım, barındırılan aktarma sunucusunun boyut sınırını aşıyor. Doğrudan aktarım için gizlilik modunu kapatın veya kendi barındırdığınız bir aktarma sunucusu kullanın."
 }

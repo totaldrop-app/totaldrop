@@ -83,9 +83,23 @@ struct Limits {
     retry_max: Duration,
 }
 
-/// The relays' limits for one pair and key (protocol notes, item 23): the
-/// link keeps them over all its own connections too, so it stops trying once
-/// they are spent (#189, #190).
+/// The hosted relay's limits for one pair and key (ADR 0027, protocol notes
+/// item 23): the link keeps them over all its own connections to
+/// `relay.totaldrop.app`, so it stops trying once they are spent (#189, #190).
+const HOSTED_LIMITS: Limits = Limits {
+    time: Duration::from_secs(totaldrop_proto::limits::HOSTED_RELAY_MAX_SECS),
+    bytes: totaldrop_proto::limits::HOSTED_RELAY_MAX_BYTES,
+    refused: 10,
+    silence: SILENCE,
+    keepalive: KEEPALIVE,
+    retry_first: RETRY_FIRST,
+    retry_max: RETRY_MAX,
+};
+
+/// Client-side reconnect bounds for custom / self-hosted relays: kept at
+/// 32 GiB / 6 hours (protocol notes item 23, #189, #190) so self-hosted
+/// operators who configure `SESSION_BYTES` or `SESSION_TIME_MS` are not
+/// artificially capped by the client.
 const LIMITS: Limits = Limits {
     time: Duration::from_secs(6 * 60 * 60),
     bytes: 32 * 1024 * 1024 * 1024,
@@ -95,6 +109,11 @@ const LIMITS: Limits = Limits {
     retry_first: RETRY_FIRST,
     retry_max: RETRY_MAX,
 };
+
+/// Whether `url` names the project's default hosted relay (`relay.totaldrop.app`).
+pub(crate) fn is_hosted_relay(url: &str) -> bool {
+    crate::same_relay(url, DEFAULT_RELAY)
+}
 
 /// Check a relay URL the same way as a rendezvous server address:
 /// `wss://`, or `ws://` only on this machine.
@@ -395,7 +414,12 @@ pub fn spawn(
     pipes: RelayPipes,
     gate: Gate,
 ) -> Link {
-    spawn_with(url, own, peer, pipes, gate, LIMITS)
+    let limits = if is_hosted_relay(&url) {
+        HOSTED_LIMITS
+    } else {
+        LIMITS
+    };
+    spawn_with(url, own, peer, pipes, gate, limits)
 }
 
 fn spawn_with(

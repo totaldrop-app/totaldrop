@@ -46,6 +46,7 @@ import 'theme.dart';
         ErrorKind.storage => l.errorStorage,
         ErrorKind.textDamaged => l.errorTextDamaged,
         ErrorKind.other => l.errorOther,
+        ErrorKind.relayLimitExceeded => l.errorRelayLimitExceeded,
       };
       return (text, null);
   }

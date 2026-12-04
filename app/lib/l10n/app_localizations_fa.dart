@@ -703,4 +703,8 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get receiveWith => 'دریافت با TotalDrop';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'این انتقال از سقف حجم سرور رلهٔ میزبانی‌شده بیشتر است. برای انتقال مستقیم حالت حریم خصوصی را خاموش کنید یا از رلهٔ خودمیزبان استفاده کنید.';
 }

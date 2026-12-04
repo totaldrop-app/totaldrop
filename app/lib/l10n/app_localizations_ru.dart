@@ -716,4 +716,8 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get receiveWith => 'Принять через TotalDrop';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Эта передача превышает ограничение размера размещённого ретранслятора. Отключите режим конфиденциальности для прямой передачи или используйте собственный ретранслятор.';
 }

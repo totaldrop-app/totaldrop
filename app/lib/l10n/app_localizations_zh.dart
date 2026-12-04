@@ -647,6 +647,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get receiveWith => '用 TotalDrop 接收';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      '此次传输超出了托管中继的大小限制。请关闭隐私模式以进行直连传输，或使用自建中继。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -1291,6 +1295,10 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get receiveWith => '用 TotalDrop 接收';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      '此次传输超出了托管中继的大小限制。请关闭隐私模式以进行直连传输，或使用自建中继。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -1934,4 +1942,8 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get receiveWith => '以 TotalDrop 接收';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      '此次傳輸超出了託管中繼的大小限制。請關閉隱私模式以進行直連傳輸，或使用自建中繼。';
 }

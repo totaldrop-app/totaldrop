@@ -713,4 +713,8 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get receiveWith => 'Mit TotalDrop empfangen';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Diese Übertragung überschreitet das Größenlimit des gehosteten Relays. Deaktiviere den Datenschutzmodus für eine direkte Übertragung oder verwende ein selbst gehostetes Relay.';
 }

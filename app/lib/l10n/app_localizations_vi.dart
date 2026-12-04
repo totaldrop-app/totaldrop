@@ -688,4 +688,8 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get receiveWith => 'Nhận bằng TotalDrop';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Lần truyền này vượt quá giới hạn dung lượng của máy chủ chuyển tiếp được lưu trữ. Hãy tắt chế độ riêng tư để truyền trực tiếp hoặc dùng máy chủ chuyển tiếp tự lưu trữ.';
 }

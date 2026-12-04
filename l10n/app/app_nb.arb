@@ -190,5 +190,6 @@
   "receiveScanQrHint": "Rett kameraet mot QR-koden på avsenderens skjerm.",
   "receiveCameraDenied": "Kameratilgang ble ikke tillatt. Du kan fortsatt skrive eller lime inn koden.",
   "receiveCameraUnavailable": "Ingen kamera er tilgjengelig på denne enheten. Skriv eller lim inn koden i stedet.",
-  "receiveWith": "Motta med TotalDrop"
+  "receiveWith": "Motta med TotalDrop",
+  "errorRelayLimitExceeded": "Denne overføringen overstiger størrelsesgrensen for det vertsbaserte reléet. Slå av personvernmodus for direkte overføring, eller bruk et eget relé."
 }

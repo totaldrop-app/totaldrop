@@ -190,5 +190,6 @@
   "receiveScanQrHint": "送信側の画面にあるQRコードにカメラを向けてください。",
   "receiveCameraDenied": "カメラへのアクセスが許可されませんでした。コードの入力や貼り付けは引き続き使えます。",
   "receiveCameraUnavailable": "この端末ではカメラを利用できません。コードを入力するか貼り付けてください。",
-  "receiveWith": "TotalDropで受信"
+  "receiveWith": "TotalDropで受信",
+  "errorRelayLimitExceeded": "この転送はホスト型リレーのサイズ上限を超えています。直接転送するためにプライバシーモードをオフにするか、セルフホスト型リレーを使用してください。"
 }

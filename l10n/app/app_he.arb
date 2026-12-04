@@ -190,5 +190,6 @@
   "receiveScanQrHint": "כוון את המצלמה אל קוד ה-QR שעל מסך השולח.",
   "receiveCameraDenied": "הגישה למצלמה לא אושרה. עדיין אפשר להקליד או להדביק את הקוד.",
   "receiveCameraUnavailable": "אין מצלמה זמינה במכשיר זה. הקלד או הדבק את הקוד במקום זאת.",
-  "receiveWith": "קבלה עם TotalDrop"
+  "receiveWith": "קבלה עם TotalDrop",
+  "errorRelayLimitExceeded": "העברה זו חורגת ממגבלת הגודל של הממסר המתארח. כבו את מצב הפרטיות להעברה ישירה, או השתמשו בממסר באירוח עצמי."
 }

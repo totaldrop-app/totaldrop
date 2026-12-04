@@ -29,6 +29,19 @@ pub mod limits {
     pub const CHUNK_SIZE: u64 = 1 << 20;
     /// Maximum number of chunks in one file.
     pub const MAX_CHUNKS: u64 = 1 << 32;
+    /// Default hosted relay session cap in bytes (2 GiB, ADR 0027).
+    pub const HOSTED_RELAY_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+    /// Default hosted relay session cap in seconds (2 hours, ADR 0027).
+    pub const HOSTED_RELAY_MAX_SECS: u64 = 2 * 60 * 60;
+    /// Per-chunk STREAM framing overhead: 4-byte frame length plus 16-byte AEAD tag.
+    pub const CHUNK_WIRE_OVERHEAD: u64 = 20;
+    /// Conservative percentage margin (10%) covering per-datagram relay + QUIC
+    /// framing (32-byte destination key, 2-byte length, QUIC header and 16-byte
+    /// tag per ~1.2 KiB datagram ≈ 6.5%) plus ACKs and modest retransmits.
+    pub const RELAY_WIRE_OVERHEAD_PCT: u64 = 10;
+    /// Fixed per-transfer relay overhead floor (64 KiB) for QUIC/Noise
+    /// handshake, manifest, and control frames when at least one file is sent.
+    pub const RELAY_SESSION_OVERHEAD: u64 = 64 * 1024;
 }
 
 /// Number of chunks a file of `size` bytes is split into. An empty file is one
@@ -40,6 +53,30 @@ pub fn chunk_count(size: u64) -> Option<u64> {
         size.div_ceil(limits::CHUNK_SIZE)
     };
     (n <= limits::MAX_CHUNKS).then_some(n)
+}
+
+/// Conservative estimate of total relay wire bytes for a set of file sizes
+/// (excluding directories, which send zero chunks), including per-chunk STREAM
+/// framing, per-datagram relay+QUIC framing, ACKs, retransmits, and session
+/// handshake headroom. Returns `None` on overflow or if any file exceeds
+/// [`limits::MAX_CHUNKS`].
+pub fn estimated_wire_bytes(file_sizes: impl IntoIterator<Item = u64>) -> Option<u64> {
+    let mut framed = 0u64;
+    let mut any = false;
+    for size in file_sizes {
+        any = true;
+        let chunks = chunk_count(size)?;
+        let overhead = chunks.checked_mul(limits::CHUNK_WIRE_OVERHEAD)?;
+        framed = framed.checked_add(size)?.checked_add(overhead)?;
+    }
+    if !any {
+        return Some(0);
+    }
+    // `framed * 10%` rounded up without overflowing `framed * 10`.
+    let transport_margin = framed.div_ceil(100 / limits::RELAY_WIRE_OVERHEAD_PCT);
+    framed
+        .checked_add(transport_margin)?
+        .checked_add(limits::RELAY_SESSION_OVERHEAD)
 }
 
 /// Why a path was rejected.
@@ -1066,5 +1103,48 @@ mod tests {
         ] {
             assert_eq!(qr(rejected), None, "{rejected:?}");
         }
+    }
+
+    #[test]
+    fn hosted_relay_limits_and_wire_byte_estimates() {
+        assert_eq!(limits::HOSTED_RELAY_MAX_BYTES, 2 * 1024 * 1024 * 1024);
+        assert_eq!(limits::HOSTED_RELAY_MAX_SECS, 2 * 60 * 60);
+        assert_eq!(estimated_wire_bytes([]), Some(0));
+        let expected = |framed: u64| {
+            framed
+                + framed.div_ceil(100 / limits::RELAY_WIRE_OVERHEAD_PCT)
+                + limits::RELAY_SESSION_OVERHEAD
+        };
+        // Empty file sends 1 empty chunk -> CHUNK_WIRE_OVERHEAD + transport/session headroom.
+        assert_eq!(
+            estimated_wire_bytes([0]),
+            Some(expected(limits::CHUNK_WIRE_OVERHEAD))
+        );
+        // 1 MiB exact -> 1 chunk.
+        assert_eq!(
+            estimated_wire_bytes([limits::CHUNK_SIZE]),
+            Some(expected(limits::CHUNK_SIZE + limits::CHUNK_WIRE_OVERHEAD))
+        );
+        // 1 MiB + 1 -> 2 chunks.
+        assert_eq!(
+            estimated_wire_bytes([limits::CHUNK_SIZE + 1]),
+            Some(expected(
+                limits::CHUNK_SIZE + 1 + 2 * limits::CHUNK_WIRE_OVERHEAD
+            ))
+        );
+        // Multiple files accumulate cleanly.
+        assert_eq!(
+            estimated_wire_bytes([100, 200]),
+            Some(expected(300 + 2 * limits::CHUNK_WIRE_OVERHEAD))
+        );
+        // A ~1.9 GiB file would exceed the 2 GiB relay cap once per-datagram
+        // relay+QUIC framing (~6.5%) and ACKs are counted, so pre-flight rejects it.
+        let near_two_gib = 1_900 * 1024 * 1024;
+        assert!(estimated_wire_bytes([near_two_gib]).unwrap() > limits::HOSTED_RELAY_MAX_BYTES);
+        // A 1.8 GiB file still fits comfortably with transport headroom.
+        let safe_under_cap = 1_800 * 1024 * 1024;
+        assert!(estimated_wire_bytes([safe_under_cap]).unwrap() <= limits::HOSTED_RELAY_MAX_BYTES);
+        // Overflow fails closed (None).
+        assert_eq!(estimated_wire_bytes([u64::MAX]), None);
     }
 }

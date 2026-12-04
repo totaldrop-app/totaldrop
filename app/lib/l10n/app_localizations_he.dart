@@ -696,4 +696,8 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get receiveWith => 'קבלה עם TotalDrop';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'העברה זו חורגת ממגבלת הגודל של הממסר המתארח. כבו את מצב הפרטיות להעברה ישירה, או השתמשו בממסר באירוח עצמי.';
 }

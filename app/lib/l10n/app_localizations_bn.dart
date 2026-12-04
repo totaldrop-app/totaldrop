@@ -693,4 +693,8 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get receiveWith => 'TotalDrop দিয়ে গ্রহণ করুন';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'এই স্থানান্তরটি হোস্টেড রিলের আকারের সীমা ছাড়িয়ে গেছে। সরাসরি স্থানান্তরের জন্য গোপনীয়তা মোড বন্ধ করুন অথবা স্ব-হোস্টেড রিলে ব্যবহার করুন।';
 }

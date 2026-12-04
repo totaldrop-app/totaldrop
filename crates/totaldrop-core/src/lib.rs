@@ -430,12 +430,35 @@ impl core::fmt::Debug for PreparedSend {
     }
 }
 
+/// Reject transfers that exceed the hosted `relay.totaldrop.app` cap
+/// ([`totaldrop_proto::limits::HOSTED_RELAY_MAX_BYTES`]) when the transfer
+/// cannot use a direct path (ADR 0027). Direct peer-to-peer transfers and
+/// custom self-hosted `--relay` servers are never blocked.
+fn check_hosted_relay_limit(entries: &[transfer::SourceEntry], own: &PathOptions) -> Result<()> {
+    if !own.relay_url().is_some_and(relay::is_hosted_relay) {
+        return Ok(());
+    }
+    let sizes = entries
+        .iter()
+        .filter(|e| e.entry.kind == totaldrop_proto::wire::EntryKind::File)
+        .map(|e| e.entry.size);
+    let bytes = totaldrop_proto::estimated_wire_bytes(sizes).unwrap_or(u64::MAX);
+    let limit = totaldrop_proto::limits::HOSTED_RELAY_MAX_BYTES;
+    if bytes > limit {
+        return Err(Error::RelayLimitExceeded { bytes, limit });
+    }
+    Ok(())
+}
+
 impl PreparedSend {
     /// Scan and hash `paths`, reserve a nameplate and make a code.
     pub async fn new(opts: &SendOptions, paths: Vec<PathBuf>) -> Result<Self> {
         let (entries, skipped) = tokio::task::spawn_blocking(move || transfer::scan(&paths))
             .await
             .map_err(|_| Error::Protocol("scan task failed"))??;
+        if opts.paths.relay_only {
+            check_hosted_relay_limit(&entries, &opts.paths)?;
+        }
         Self::ready(opts, entries, skipped, false).await
     }
 
@@ -445,7 +468,11 @@ impl PreparedSend {
     /// [`MAX_TEXT`] bytes.
     pub async fn text(opts: &SendOptions, text: &str, name: &str) -> Result<Self> {
         let entry = transfer::text_entry(text, name)?;
-        Self::ready(opts, vec![entry], 0, true).await
+        let entries = vec![entry];
+        if opts.paths.relay_only {
+            check_hosted_relay_limit(&entries, &opts.paths)?;
+        }
+        Self::ready(opts, entries, 0, true).await
     }
 
     async fn ready(
@@ -515,6 +542,15 @@ impl PreparedSend {
             )
             .await?;
             sender_check(&paired.hints, &self.paths)?;
+            // Only enforce the hosted relay cap pre-flight when direct P2P is
+            // ruled out on both sides (either `--relay-only` or neither side
+            // announced any dialable direct address). If the sender itself has
+            // dialable addresses, the receiver can still dial directly.
+            let no_direct = self.paths.relay_only
+                || (peer_addresses(&paired.hints).is_empty() && peer_addresses(&hints).is_empty());
+            if no_direct && shares_relay(&paired.hints, &self.paths) {
+                check_hosted_relay_limit(&self.entries, &self.paths)?;
+            }
 
             let (endpoint, pipes, fallback) =
                 transport::endpoint(socket, &endpoint_key, &paired.hints.endpoint_key)?;
@@ -1367,6 +1403,56 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn hosted_relay_preflight_limit_respects_hosted_vs_self_hosted() {
+        use totaldrop_proto::limits::HOSTED_RELAY_MAX_BYTES;
+        use totaldrop_proto::wire::{Entry, EntryKind};
+
+        let make_entry = |kind: EntryKind, size: u64| transfer::SourceEntry {
+            entry: Entry {
+                path: vec!["file.bin".into()],
+                kind,
+                size,
+                hash: None,
+                mtime: None,
+            },
+            source: None,
+        };
+
+        // Hosted relay identity normalizes case, default port, and trailing slash.
+        assert!(relay::is_hosted_relay(relay::DEFAULT_RELAY));
+        assert!(relay::is_hosted_relay(
+            "WSS://RELAY.TOTALDROP.APP:443/v0/relay/"
+        ));
+        assert!(!relay::is_hosted_relay("wss://relay.example.org/v0/relay"));
+        assert!(!relay::is_hosted_relay(
+            "wss://relay.totaldrop.app:8443/v0/relay"
+        ));
+
+        let hosted = options(relay::DEFAULT_RELAY, true);
+        let self_hosted = options("wss://relay.example.org/v0/relay", true);
+        let no_relay = options("", false);
+
+        // Under cap on hosted relay passes (and directory entries send zero chunks).
+        let small = vec![
+            make_entry(EntryKind::Dir, 0),
+            make_entry(EntryKind::File, 1024 * 1024),
+        ];
+        assert!(check_hosted_relay_limit(&small, &hosted).is_ok());
+
+        // Over 2 GiB on hosted relay fails closed with RelayLimitExceeded.
+        let huge = vec![make_entry(EntryKind::File, HOSTED_RELAY_MAX_BYTES)];
+        assert!(matches!(
+            check_hosted_relay_limit(&huge, &hosted),
+            Err(Error::RelayLimitExceeded { bytes, limit })
+                if bytes > limit && limit == HOSTED_RELAY_MAX_BYTES
+        ));
+
+        // Same oversized transfer is NEVER blocked on custom self-hosted relays or no-relay direct P2P.
+        assert!(check_hosted_relay_limit(&huge, &self_hosted).is_ok());
+        assert!(check_hosted_relay_limit(&huge, &no_relay).is_ok());
     }
 
     async fn delayed_endpoints(

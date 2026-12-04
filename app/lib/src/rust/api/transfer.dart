@@ -225,6 +225,9 @@ enum ErrorKind {
 
   /// Anything else.
   other,
+
+  /// The transfer exceeds the hosted relay's session size limit (ADR 0027).
+  relayLimitExceeded,
 }
 
 /// Kinds of progress event.
