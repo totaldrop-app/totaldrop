@@ -4,13 +4,14 @@
 
 # Build one Linux package in its own container, from the working tree.
 #
-#   packaging/build.sh deb|rpm|arch      → dist/packages/
+#   packaging/build.sh deb|rpm|arch|appimage [arch]  → dist/packages/
 #
 # Each format has its own recipe (packaging/debian, packaging/rpm,
-# packaging/arch) and its own build image (packaging/containers), so they
-# never affect each other.
+# packaging/arch, packaging/appimage) and its own build image
+# (packaging/containers), so they never affect each other.
 set -eu
-format=$1
+format=${1:?usage: packaging/build.sh deb | rpm | arch | appimage [arch]}
+arg2=${2:-}
 root=$(cd "$(dirname "$0")/.." && pwd)
 "$root/packaging/check-versions.sh" >/dev/null
 ver=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/linux/Cargo.toml" | head -1)
@@ -22,11 +23,32 @@ export SOURCE_DATE_EPOCH
 # the same as this one; nothing here sets it.
 src=totaldrop-linux-v$ver
 out=$root/dist/packages; mkdir -p "$out"
-work=$root/dist/work-$format; rm -rf "$work"; mkdir -p "$work"
-image=totaldrop-build-$format
-case $format in deb) df=debian ;; rpm) df=fedora ;; arch) df=arch ;; *) echo "deb, rpm or arch" >&2; exit 2 ;; esac
 
-docker build -q -t "$image" -f "$root/packaging/containers/$df.Dockerfile" "$root/packaging/containers" >/dev/null
+target_arch=""
+host_arch=$(uname -m)
+if [ "$format" = appimage ] && [ -n "$arg2" ]; then
+  case "$arg2" in
+    x86_64|aarch64|armhf|ppc64le|riscv64|s390x) target_arch=$arg2 ;;
+    *) echo "unsupported AppImage/portable architecture: $arg2" >&2; exit 2 ;;
+  esac
+fi
+
+work=$root/dist/work-$format${target_arch:+-$target_arch}; rm -rf "$work"; mkdir -p "$work"
+image=totaldrop-build-$format
+case $format in
+  deb) df=debian ;;
+  rpm) df=fedora ;;
+  arch) df=arch ;;
+  appimage) df=appimage ;;
+  *) echo "deb, rpm, arch or appimage" >&2; exit 2 ;;
+esac
+
+if [ "$format" = appimage ] && [ -n "$target_arch" ] && [ "$target_arch" != "$host_arch" ]; then
+  docker build -q --build-arg "TARGET_ARCH=$target_arch" -t "$image" \
+    -f "$root/packaging/containers/$df.Dockerfile" "$root/packaging/containers" >/dev/null
+else
+  docker build -q -t "$image" -f "$root/packaging/containers/$df.Dockerfile" "$root/packaging/containers" >/dev/null
+fi
 tar -C "$root" --exclude=./target --exclude=./dist --exclude=./.git --exclude=./app/build \
     --exclude=./app/.dart_tool --exclude=./fuzz/target \
     --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner \
@@ -61,5 +83,17 @@ arch)
       makepkg -sf --noconfirm
     chown -R $(id -u):$(id -g) /w"
   cp "$work"/*.pkg.tar.zst "$out/" ;;
+appimage)
+  docker run --rm -u "$(id -u):$(id -g)" \
+    -e HOME=/tmp -e SOURCE_DATE_EPOCH \
+    -e "TD_SRC=$src" -e "TD_TARGET_ARCH=$target_arch" \
+    -v "$work:/w" "$image" sh -ec '
+      cd /w && tar xzf "$TD_SRC.tar.gz"
+      export RUSTUP_TOOLCHAIN=1.99.1
+      "/w/$TD_SRC/packaging/appimage/build.sh" /w/out "$TD_TARGET_ARCH"
+    '
+  for f in "$work"/out/*.AppImage "$work"/out/totaldrop-desktop-*.tar.gz; do
+    [ -e "$f" ] && cp "$f" "$out/"
+  done ;;
 esac
 ls -la "$out"
