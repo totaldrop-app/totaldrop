@@ -550,6 +550,83 @@ treated as final.
       text, and copy it as it came (#326). Look-alike letters are not
       caught.
 
+## Section 4, continued: post-quantum hybrid device certificates (v1)
+
+26. **Hybrid device certificates (`Ed25519 + ML-DSA-65`)** (#42). Protocol v1
+    adds FIPS 204 ML-DSA-65 signatures alongside Ed25519 on device
+    certificates so a future quantum computer cannot forge device identities,
+    while keeping Ed25519 assurance intact if ML-DSA-65 ever weakens.
+    - **Wire format (`Certificate`, `crates/totaldrop-proto/src/wire.rs`).**
+      Deterministic CBOR map with small integer keys:
+
+      | Key | Field | v0 (`version = 0`) | v1 (`version = 1`) |
+      | --- | --- | --- | --- |
+      | 1 | `version` | `0` | `1` |
+      | 2 | `signing_key` | Ed25519 public key (32 bytes) | Ed25519 public key (32 bytes) |
+      | 3 | `static_key` | X25519 Noise static key (32 bytes) | X25519 Noise static key (32 bytes) |
+      | 4 | `kem_key` | ML-KEM-768 encapsulation key (1184 bytes) | ML-KEM-768 encapsulation key (1184 bytes) |
+      | 5 | `created` | Unix timestamp (seconds) | Unix timestamp (seconds) |
+      | 6 | `signature` | Ed25519 signature (64 bytes) | Ed25519 hybrid signature (64 bytes) |
+      | 7 | `pq_signing_key` | Forbidden (`WireError::Field(7)`) | ML-DSA-65 verifying key (1952 bytes) |
+      | 8 | `pq_signature` | Forbidden (`WireError::Field(8)`) | ML-DSA-65 hybrid signature (3309 bytes) |
+
+      A v0 certificate encodes identically to earlier releases (6 fields). A v1
+      certificate encodes to ~6,603 bytes (~6,619 bytes sealed with a 16-byte
+      AEAD tag), fitting comfortably inside the 16 KiB `MAX_MAILBOX_BODY`
+      limit without server changes. Unknown versions (`> 1`) are rejected
+      with `WireError::Field(1)`, v0 certificates carrying keys 7 or 8 are
+      rejected so unverified PQ material cannot be smuggled, and v1
+      certificates missing key 7 or 8 fail with `WireError::Missing(7)` /
+      `WireError::Missing(8)` (or `WireError::Field` on wrong type or size).
+      The wire parser is fuzzed by `fuzz/fuzz_targets/hybrid_certificate.rs`
+      and `fuzz/fuzz_targets/wire.rs`.
+    - **Signed bytes and hybrid combiner (`crates/totaldrop-crypto/src/identity.rs`).**
+      `Certificate::signed_bytes` is always recomputed canonically from the
+      parsed body fields: keys 1–5 in v0, and keys 1–5 plus 7 (`pq_signing_key`)
+      in v1, excluding signature keys 6 and 8. In v1, both signatures are
+      domain-separated and cross-key-bound:
+      - Ed25519 signs `"totaldrop-cert-v1\0ed25519\0" || ed_public (32) || pq_public (1952) || signed_bytes`
+        and is verified with RFC 8032 strict checks (`verify_strict`).
+      - ML-DSA-65 signs `"ml-dsa-65\0" || ed_public (32) || signed_bytes`
+        using FIPS 204 deterministic `ML-DSA.Sign` (`rnd = 0^256`) with
+        explicit FIPS 204 context string `HYBRID_CERT_CONTEXT = "totaldrop-cert-v1"`
+        (FIPS 204 internally absorbs `tr = SHAKE256(pq_public, 64)` and the
+        context string).
+      - Verification (`verify_hybrid_signature`) is an AND-combiner: both
+        halves are evaluated whenever input lengths match, and verification
+        fails with `Error::Inauthentic` if either half fails. There is no
+        single-algorithm fallback.
+      - Deterministic known-answer test vectors (KATs) covering both
+        primitives and full v1 CBOR certificates live in
+        `crates/totaldrop-crypto/src/identity.rs`
+        (`hybrid_signature_known_answer_vectors`) and
+        `crates/totaldrop-core/src/pairing.rs`
+        (`deterministic_v1_certificate_kat`), together with negative tests
+        for single-half tampering, cross-key substitution, and cross-domain
+        substitution.
+    - **Compatibility rule for older devices and anti-downgrade
+      (`crates/totaldrop-core/src/pairing.rs`).**
+      - Deployed v0 devices exchange certificates in mailbox phase `"confirm"`
+        *before* `"hints"` carries `Hints.versions`, and reject any
+        certificate with `version != 0`. Accordingly, `pairing::VERSIONS`
+        remains `[0]` until the complete v1 wire protocol ships (which
+        negotiates versions before/alongside v1 certificate exchange and
+        binds the negotiated version into the v1 Noise prologue).
+      - Version negotiation (`negotiate_version`) always chooses the highest
+        version supported by both peers. Because `Hints` is AEAD-authenticated
+        under the CPace-derived mailbox key (`K_mailbox`), an unauthenticated
+        network attacker cannot strip version `1` from `Hints.versions`.
+      - When a v1-capable device talks to a v0-only device, they negotiate
+        version `0` and exchange classical Ed25519 v0 certificates. If a v1
+        certificate is nevertheless presented under negotiated version `0`,
+        `verify_certificate_for_version` still verifies *both* Ed25519 and
+        ML-DSA-65 halves and never silently ignores the post-quantum half.
+      - Whenever version `1` (or higher) is negotiated, a hybrid v1
+        (`Ed25519 + ML-DSA-65`) certificate is mandatory:
+        `verify_certificate_for_version` rejects any `version == 0`
+        certificate with `Error::WrongCode`, preventing silent downgrade to
+        classical-only device authentication.
+
 ## Known limits, to be closed before 1.0
 
 - The rendezvous server has no per-client rate limiting yet. Adding it
@@ -565,8 +642,8 @@ treated as final.
   streaming manifest for v0.1 can still remove even that 16 MiB buffer if
   future transfer sizes exceed v0's limits.
 - Secrets inside third-party library types (snow's Noise handshake state) are
-  wiped only as far as those libraries do it; `chacha20poly1305` and `ml-kem`
-  enable their `zeroize` features (#678).
+  wiped only as far as those libraries do it; `chacha20poly1305`, `ml-kem`,
+  and `ml-dsa` enable their `zeroize` features (#678, #42).
 
 ## Not in this slice yet
 
