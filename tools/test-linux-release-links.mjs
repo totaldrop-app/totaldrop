@@ -596,3 +596,46 @@ test("CLI exit codes (0/1/2), symlinked invocation, and atomic failure", () => {
     );
   });
 });
+
+test("resolvePackages accepts Universal AppImage and Portable Desktop tar.gz bundles", () => {
+  const extraAssets = [
+    "totaldrop-99.88.77-beta.1-x86_64.AppImage",
+    "totaldrop-99.88.77-beta.1-aarch64.AppImage",
+    "totaldrop-99.88.77-beta.1-armhf.AppImage",
+    "totaldrop-desktop-99.88.77-beta.1-x86_64.tar.gz",
+    "totaldrop-desktop-99.88.77-beta.1-aarch64.tar.gz",
+    "totaldrop-desktop-99.88.77-beta.1-armhf.tar.gz",
+    "totaldrop-desktop-99.88.77-beta.1-ppc64le.tar.gz",
+    "totaldrop-desktop-99.88.77-beta.1-riscv64.tar.gz",
+    "totaldrop-desktop-99.88.77-beta.1-s390x.tar.gz",
+  ];
+  const spec = resolvePackages(SAMPLE_TAG, [...SAMPLE_PACKAGES, ...extraAssets]);
+  assert.equal(spec.version, "99.88.77-beta.1");
+  assert.equal(spec.nameSet.size, 7);
+
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop-99.88.77-beta.1-mips64.AppImage",
+      ]),
+    /unexpected package/,
+  );
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop-desktop-99.88.77-beta.1-mips64.tar.gz",
+      ]),
+    /unexpected package/,
+  );
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop-99.88.77-beta.1-x86_64.AppImage",
+        "totaldrop-99.88.77-beta.1-x86_64.AppImage",
+      ]),
+    /multiple AppImage packages match x86_64/,
+  );
+});

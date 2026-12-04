@@ -1,0 +1,161 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Entrypoint for the TotalDrop Universal .AppImage and Portable Desktop
+# .tar.gz bundle (#761, #726).
+#
+# Bundled ELF binaries and Qt 6.8 libraries carry relative $ORIGIN RPATHs,
+# so this wrapper avoids exporting LD_LIBRARY_PATH (preventing Qt/library
+# conflicts in child processes such as xdg-open or file managers). On older
+# LTS systems whose host glibc or libstdc++ is older than Debian 13's Qt 6.8
+# ABI (e.g. Ubuntu 22.04 LTS, Debian 12, Rocky/Alma 9), it falls back
+# transparently to the bundled dynamic linker in usr/lib-compat/.
+set -eu
+
+# Resolve symlinks to locate the real bundle directory (handles ~/.local/bin
+# symlinks installed by install-user.sh as well as AppImage mounts), preserving
+# trailing newlines so a trailing-LF directory or symlink can never collapse
+# onto a sibling directory.
+nl='
+'
+cr=$(printf '\r')
+self=$0
+case "$self" in
+  *"$nl"*|*"$cr"*)
+    echo "AppRun: installation path must not contain newlines" >&2
+    exit 1 ;;
+esac
+if command -v readlink >/dev/null 2>&1; then
+  resolved_x=$(readlink -f -- "$self" 2>/dev/null && printf x) || resolved_x=""
+  if [ -n "$resolved_x" ]; then
+    self=${resolved_x%${nl}x}
+  fi
+fi
+case "$self" in
+  *"$nl"*|*"$cr"*)
+    echo "AppRun: installation path must not contain newlines" >&2
+    exit 1 ;;
+esac
+HERE_X=$(CDPATH= cd -- "$(dirname -- "$self")" && pwd -P && printf x)
+HERE=${HERE_X%${nl}x}
+case "$HERE" in
+  *"$nl"*|*"$cr"*)
+    echo "AppRun: installation path must not contain newlines" >&2
+    exit 1 ;;
+esac
+
+# Qt splits these lists on ':', so a bundle path containing ':' would turn
+# into relative fragments resolved against the current directory. In that
+# case leave them unset and let the bundled usr/bin/qt.conf (resolved
+# relative to the executable, never split) locate plugins and QML modules.
+case "$HERE" in
+  *:*)
+    unset QT_PLUGIN_PATH QML_IMPORT_PATH QML2_IMPORT_PATH ;;
+  *)
+    export QT_PLUGIN_PATH="$HERE/usr/lib/qt6/plugins"
+    export QML_IMPORT_PATH="$HERE/usr/lib/qt6/qml"
+    export QML2_IMPORT_PATH="$HERE/usr/lib/qt6/qml" ;;
+esac
+unset QT_QPA_PLATFORM_PLUGIN_PATH QT_STYLE_OVERRIDE
+
+# Keep the bundled Fusion style by default and override host/unbundled QML
+# styles (such as KDE Plasma's QT_QUICK_CONTROLS_STYLE=org.kde.desktop) built
+# against another Qt version so they never break QML startup in our bundled
+# Qt 6.8 runtime. TotalDrop's QML theme layer still follows Plasma, GNOME,
+# Hyprland, and Omarchy colors natively.
+case "${QT_QUICK_CONTROLS_STYLE:-}" in
+  Basic|Fusion|Imagine|Material|Universal)
+    if [ -f "$HERE/usr/lib/qt6/qml/QtQuick/Controls/${QT_QUICK_CONTROLS_STYLE}/qmldir" ]; then
+      export QT_QUICK_CONTROLS_STYLE
+    else
+      export QT_QUICK_CONTROLS_STYLE=Fusion
+    fi ;;
+  *)
+    export QT_QUICK_CONTROLS_STYLE=Fusion ;;
+esac
+
+# Only libqxdgdesktopportal.so is bundled in usr/lib/qt6/plugins/platformthemes/.
+# Override unset, unsafe (path-traversal/non-identifier), or unbundled host
+# platform themes (e.g. kde on Plasma, gtk3, qt6ct) so Qt uses the bundled
+# XDG Desktop Portal theme instead of degrading to generic.
+case "${QT_QPA_PLATFORMTHEME:-}" in
+  ""|*[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-]*)
+    export QT_QPA_PLATFORMTHEME=xdgdesktopportal ;;
+  *)
+    if [ ! -f "$HERE/usr/lib/qt6/plugins/platformthemes/libq${QT_QPA_PLATFORMTHEME}.so" ]; then
+      export QT_QPA_PLATFORMTHEME=xdgdesktopportal
+    else
+      export QT_QPA_PLATFORMTHEME
+    fi ;;
+esac
+
+case "$(basename -- "${ARGV0:-$0}")" in
+  totaldrop) bin="$HERE/usr/bin/totaldrop" ;;
+  *)         bin="$HERE/usr/bin/totaldrop-desktop" ;;
+esac
+
+# Fast path: run directly against host glibc, libstdc++, and GPU drivers
+# (Ubuntu 24.04+, Debian 13+, Fedora 40+, Arch, openSUSE, etc.).
+if LD_BIND_NOW=1 "$bin" --version >/dev/null 2>&1; then
+  exec "$bin" "$@"
+fi
+
+# Compatibility fallback for older LTS hosts (Ubuntu 22.04, Debian 12,
+# Rocky/Alma 9) using the bundled dynamic linker via --library-path (not
+# LD_LIBRARY_PATH, so child processes still inherit a clean environment).
+loader=""
+for cand in "$HERE"/usr/lib-compat/ld-linux*.so.* "$HERE"/usr/lib-compat/ld64.so.* "$HERE"/usr/lib-compat/ld.so.*; do
+  if [ -x "$cand" ]; then
+    loader=$cand
+    break
+  fi
+done
+if [ -n "$loader" ]; then
+  # glibc ld.so splits --library-path on ':' and ';' with no escape, so a
+  # bundle path containing either would become relative (CWD) segments.
+  case "$HERE" in
+    *:*|*\;*)
+      echo "AppRun: the compatibility fallback needs an installation path without ':' or ';'" >&2
+      exit 1 ;;
+  esac
+  host_libs=""
+  for d in /lib/x86_64-linux-gnu /usr/lib/x86_64-linux-gnu \
+           /lib/aarch64-linux-gnu /usr/lib/aarch64-linux-gnu \
+           /lib/arm-linux-gnueabihf /usr/lib/arm-linux-gnueabihf \
+           /lib/powerpc64le-linux-gnu /usr/lib/powerpc64le-linux-gnu \
+           /lib/riscv64-linux-gnu /usr/lib/riscv64-linux-gnu \
+           /lib/s390x-linux-gnu /usr/lib/s390x-linux-gnu \
+           /lib64 /usr/lib64 /lib /usr/lib \
+           /run/opengl-driver/lib; do
+    if [ -d "$d" ]; then
+      host_libs="${host_libs:+$host_libs:}$d"
+    fi
+  done
+  extra_libs=""
+  if [ -n "${LD_LIBRARY_PATH:-}" ]; then
+    # glibc ld.so splits --library-path on both ':' and ';'; split on both so
+    # no empty/relative segment (CWD) can reach ld.so while valid ';'-delimited
+    # absolute directories are still preserved.
+    rest="${LD_LIBRARY_PATH}:"
+    while [ -n "$rest" ]; do
+      chunk=${rest%%:*}
+      rest=${rest#*:}
+      sub="${chunk};"
+      while [ -n "$sub" ]; do
+        entry=${sub%%;*}
+        sub=${sub#*;}
+        case "$entry" in
+          /*)
+            if [ -d "$entry" ]; then
+              extra_libs="${extra_libs:+$extra_libs:}$entry"
+            fi ;;
+        esac
+      done
+    done
+  fi
+  compat_path="$HERE/usr/lib:$HERE/usr/lib-compat${host_libs:+:$host_libs}${extra_libs:+:$extra_libs}"
+  exec "$loader" --library-path "$compat_path" "$bin" "$@"
+fi
+
+exec "$bin" "$@"
