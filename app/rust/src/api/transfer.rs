@@ -333,13 +333,11 @@ impl SendSession {
     }
 }
 
-/// The paths a transfer may take. With `privacy`, only the relay (and size
-/// padding): the other device never learns this one's IP address and exact
-/// sub-MiB sizes are padded (#39).
+/// The paths a transfer may take. With `privacy`, only the relay: the
+/// other device never learns this one's IP address.
 fn route(privacy: bool) -> PathOptions {
     PathOptions {
         relay_only: privacy,
-        pad_sizes: privacy,
         ..PathOptions::default()
     }
 }

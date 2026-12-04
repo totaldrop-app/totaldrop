@@ -1656,6 +1656,8 @@ async fn cutting_one_relay_socket_mid_transfer_still_finishes() {
         stun: String::new(),
         relay_only: true,
         gateway: totaldrop_core::portmap::Gateway::Off,
+        proxy: None,
+        pad_sizes: false,
     };
     let prepared = PreparedSend::new(
         &SendOptions {
@@ -2338,11 +2340,15 @@ async fn full_privacy_transfer_over_authenticated_socks5h_onion_with_padding() {
     assert_eq!(sent.bytes, (5 + (1 << 20) + 1) as u64);
     assert_eq!(received.bytes, sent.bytes);
     same_tree(&src, &dest.join(src.file_name().unwrap()));
-    // 0B -> 1 MiB, 5B -> 1 MiB, 1 MiB + 1B -> 2 MiB => >= 4 MiB forwarded via relay!
+    // Power-of-two buckets (64 KiB..1 MiB):
+    // 0B -> 64 KiB, 5B -> 64 KiB, 1 MiB + 1B -> 1 MiB + 64 KiB => >= 1 MiB + 192 KiB
+    // forwarded via relay, and strictly < 2 MiB (avoiding flat 1 MiB amplification).
+    let expected_padded_floor = (1 << 20) + 3 * (64 << 10);
+    let forwarded = relay_srv.forwarded_bytes();
     assert!(
-        relay_srv.forwarded_bytes() >= 4 << 20,
-        "expected >= 4 MiB padded relay traffic, got {}",
-        relay_srv.forwarded_bytes()
+        forwarded >= expected_padded_floor && forwarded < (2 << 20),
+        "expected bucketed padded relay traffic in [{expected_padded_floor}, {}), got {forwarded}",
+        2 << 20
     );
 
     // 2. Padded text transfer over SOCKS5h .onion rendezvous + relay.
