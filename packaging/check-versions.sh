@@ -297,9 +297,14 @@ fi
 # The Fedora cross and openSUSE containers pin @sha256 digests and share
 # their sibling base digests; all deb/rpm/opensuse images share RUSTUP_* ARGs.
 fed_base=$(sed -n 's/^FROM \(fedora:[^ ]*\).*/\1/p' "$root/packaging/containers/fedora.Dockerfile" | head -1)
-[ -n "$fed_base" ] || fail "no fedora FROM in packaging/containers/fedora.Dockerfile"
-fed_cross_base=$(sed -n 's/^FROM \(fedora:[^ ]*\).*/\1/p' "$root/packaging/containers/fedora-cross.Dockerfile" | head -1)
-same "packaging/containers/fedora-cross.Dockerfile (base)" "$fed_cross_base" "$fed_base"
+if [ -z "$fed_base" ]; then
+  fail "no fedora FROM in packaging/containers/fedora.Dockerfile"
+else
+  printf '%s\n' "$fed_base" | grep -qE '@sha256:[0-9a-f]{64}$' ||
+    fail "packaging/containers/fedora.Dockerfile: image '$fed_base' must pin a @sha256 digest"
+  fed_cross_base=$(sed -n 's/^FROM \(fedora:[^ ]*\).*/\1/p' "$root/packaging/containers/fedora-cross.Dockerfile" | head -1)
+  same "packaging/containers/fedora-cross.Dockerfile (base)" "$fed_cross_base" "$fed_base"
+fi
 
 suse_base=$(sed -n 's/^FROM \(opensuse\/tumbleweed:[^ ]*\).*/\1/p' "$root/packaging/containers/opensuse.Dockerfile" | head -1)
 if [ -z "$suse_base" ]; then

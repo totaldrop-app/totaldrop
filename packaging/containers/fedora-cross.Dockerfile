@@ -9,8 +9,8 @@ FROM fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6
 ARG RPM_ARCH=ppc64le
 RUN set -eu; \
     case "$RPM_ARCH" in \
-      ppc64le) clang_triple=powerpc64le-redhat-linux-gnu; rust_target=powerpc64le-unknown-linux-gnu ;; \
-      s390x)   clang_triple=s390x-redhat-linux-gnu;       rust_target=s390x-unknown-linux-gnu ;; \
+      ppc64le) clang_triple=powerpc64le-redhat-linux-gnu ;; \
+      s390x)   clang_triple=s390x-redhat-linux-gnu ;; \
       *) echo "unsupported Fedora cross architecture: $RPM_ARCH" >&2; exit 1 ;; \
     esac; \
     dnf install -y rpm-build rpmdevtools gcc-c++ clang lld llvm pkgconf curl git file \
@@ -31,14 +31,14 @@ RUN set -eu; \
     done; \
     dnf clean all; \
     rm -rf "$S/var/cache" "$S/var/lib/dnf"; \
-    printf '#!/bin/sh\nunset PKG_CONFIG_PATH\nexport PKG_CONFIG_SYSROOT_DIR=%s\nexport PKG_CONFIG_LIBDIR=%s/usr/lib64/pkgconfig:%s/usr/share/pkgconfig\nexec pkgconf "$@"\n' \
+    printf '#!/bin/sh\nunset PKG_CONFIG_PATH\nexport PKG_CONFIG_SYSROOT_DIR='\''%s'\''\nexport PKG_CONFIG_LIBDIR='\''%s/usr/lib64/pkgconfig:%s/usr/share/pkgconfig'\''\nexec /usr/bin/pkgconf "$@"\n' \
       "$S" "$S" "$S" > /usr/local/bin/cross-pkg-config; \
-    printf '#!/bin/sh\nexec clang --target=%s --sysroot=%s -fuse-ld=lld "$@"\n' \
+    printf '#!/bin/sh\nexec clang --target='\''%s'\'' --sysroot='\''%s'\'' -fuse-ld=lld "$@"\n' \
       "$clang_triple" "$S" > /usr/local/bin/cross-clang; \
-    printf '#!/bin/sh\nexec clang++ --target=%s --sysroot=%s -fuse-ld=lld "$@"\n' \
+    printf '#!/bin/sh\nexec clang++ --target='\''%s'\'' --sysroot='\''%s'\'' -fuse-ld=lld "$@"\n' \
       "$clang_triple" "$S" > /usr/local/bin/cross-clang++; \
     printf '#!/bin/sh\nexec llvm-ar "$@"\n' > /usr/local/bin/cross-ar; \
-    printf '#!/bin/sh\nset -eu\n[ "${1:-}" = "-query" ] || exec /usr/lib64/qt6/bin/qmake "$@"\ncase "${2:-}" in\n  QT_INSTALL_HEADERS) echo "%s/usr/include/qt6" ;;\n  QT_INSTALL_LIBS)    echo "%s/usr/lib64" ;;\n  QT_INSTALL_PREFIX)  echo "%s/usr" ;;\n  QT_INSTALL_PLUGINS) echo "%s/usr/lib64/qt6/plugins" ;;\n  QT_VERSION)         exec /usr/local/bin/cross-pkg-config --modversion Qt6Core ;;\n  *) exec /usr/lib64/qt6/bin/qmake "$@" ;;\nesac\n' \
+    printf '#!/bin/sh\nset -eu\n[ "$#" -eq 2 ] && [ "$1" = "-query" ] || exec /usr/lib64/qt6/bin/qmake "$@"\ncase "$2" in\n  QT_INSTALL_HEADERS|QT_INSTALL_HEADERS/get) printf '\''%%s\\n'\'' '\''%s/usr/include/qt6'\'' ;;\n  QT_INSTALL_LIBS|QT_INSTALL_LIBS/get)       printf '\''%%s\\n'\'' '\''%s/usr/lib64'\'' ;;\n  QT_INSTALL_PREFIX|QT_INSTALL_PREFIX/get)   printf '\''%%s\\n'\'' '\''%s/usr'\'' ;;\n  QT_INSTALL_PLUGINS|QT_INSTALL_PLUGINS/get) printf '\''%%s\\n'\'' '\''%s/usr/lib64/qt6/plugins'\'' ;;\n  QT_VERSION)                                exec /usr/local/bin/cross-pkg-config --modversion Qt6Core ;;\n  *) exec /usr/lib64/qt6/bin/qmake "$@" ;;\nesac\n' \
       "$S" "$S" "$S" "$S" > /usr/local/bin/cross-qmake6; \
     chmod 0755 /usr/local/bin/cross-clang /usr/local/bin/cross-clang++ \
       /usr/local/bin/cross-ar /usr/local/bin/cross-qmake6 /usr/local/bin/cross-pkg-config
@@ -57,8 +57,10 @@ RUN set -eu; arch=$(uname -m); \
     case "$RPM_ARCH" in \
       ppc64le) rust_target=powerpc64le-unknown-linux-gnu ;; \
       s390x)   rust_target=s390x-unknown-linux-gnu ;; \
+      *) echo "unsupported Fedora RPM architecture: $RPM_ARCH" >&2; exit 1 ;; \
     esac; \
-    curl -sSfo /tmp/rustup-init "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$arch-unknown-linux-gnu/rustup-init"; \
+    curl -sSfo /tmp/rustup-init --proto '=https' --tlsv1.2 --connect-timeout 30 --max-time 120 \
+      "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$arch-unknown-linux-gnu/rustup-init"; \
     echo "$sum  /tmp/rustup-init" | sha256sum -c -; \
     chmod +x /tmp/rustup-init; \
     /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.99.1 -t "$rust_target"; \

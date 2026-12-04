@@ -102,6 +102,13 @@ esac
 cargo build --release --locked --target "$rust_target" -p totaldrop-linux -p totaldrop-cli
 %else
 export QMAKE=%{_qt6_bindir}/qmake
+# openSUSE aarch64 GCC 16 injects GNU ld.bfd-only --fix-cortex-a53-835769
+# while Rust 1.99.1 defaults to -fuse-ld=lld; -C linker-features=-lld is
+# unstable on aarch64-unknown-linux-gnu in Rust 1.99.1, so append
+# -C link-arg=-fuse-ld=bfd after -fuse-ld=lld to select /usr/bin/ld.bfd (#758).
+%if "%{_target_cpu}" == "aarch64"
+export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="${CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS:+$CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS }-C link-arg=-fuse-ld=bfd"
+%endif
 cargo build --release --locked -p totaldrop-linux -p totaldrop-cli
 %endif
 
@@ -127,6 +134,13 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/app.totaldrop.TotalDr
 appstream-util validate-relax --nonet %{buildroot}%{_datadir}/metainfo/app.totaldrop.TotalDrop.metainfo.xml
 %if !0%{?totaldrop_cross}
 export QMAKE=%{_qt6_bindir}/qmake
+# Match native build linker flags on aarch64: openSUSE GCC 16 injects GNU
+# ld.bfd-only --fix-cortex-a53-835769 while Rust 1.99.1 defaults to
+# -fuse-ld=lld (and keeps -C linker-features=-lld unstable on aarch64), so
+# append -C link-arg=-fuse-ld=bfd after -fuse-ld=lld to select /usr/bin/ld.bfd.
+%if "%{_target_cpu}" == "aarch64"
+export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="${CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS:+$CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS }-C link-arg=-fuse-ld=bfd"
+%endif
 cargo test --release --locked -p totaldrop-linux -p totaldrop-proto
 %endif
 

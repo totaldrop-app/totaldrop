@@ -321,6 +321,10 @@ expect fail "openSUSE spec License drift" "$suse_spec (License)" \
 expect fail "openSUSE spec %check without CXX_QT_AUTORCC_OPTIONS" \
   "$suse_spec (CXX_QT_AUTORCC_OPTIONS set in)" \
   "edit $suse_spec '/^%check/,/^%files/{/CXX_QT_AUTORCC_OPTIONS/d;}'"
+expect fail "fedora.Dockerfile without a @sha256 digest" \
+  "must pin a @sha256 digest" \
+  "edit packaging/containers/fedora.Dockerfile 's|@sha256:[0-9a-f]*||'
+   edit packaging/containers/fedora-cross.Dockerfile 's|@sha256:[0-9a-f]*||'"
 expect fail "fedora-cross.Dockerfile base digest drift" \
   "packaging/containers/fedora-cross.Dockerfile (base)" \
   "edit packaging/containers/fedora-cross.Dockerfile 's|@sha256:[0-9a-f]*|@sha256:$other_sum|'"

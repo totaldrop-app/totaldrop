@@ -32,20 +32,34 @@ rpm_cross=0
 host_arch=$(uname -m)
 if [ "$format" = rpm ] && [ -n "$arg2" ]; then
   case "$arg2" in
-    x86_64|aarch64|ppc64le|s390x) rpm_arch=$arg2 ;;
+    x86_64|aarch64)
+      if [ "$arg2" != "$host_arch" ]; then
+        echo "native $format RPM architecture '$arg2' requires a matching $arg2 host (current host: $host_arch)" >&2
+        exit 2
+      fi
+      rpm_arch=$arg2 ;;
+    ppc64le|s390x)
+      rpm_arch=$arg2
+      if [ "$rpm_arch" != "$host_arch" ]; then
+        rpm_cross=1
+      fi ;;
     *) echo "unsupported Fedora RPM architecture: $arg2" >&2; exit 2 ;;
   esac
-  if [ "$rpm_arch" != "$host_arch" ]; then
-    rpm_cross=1
-  fi
 elif [ "$format" = opensuse ] && [ -n "$arg2" ]; then
   case "$arg2" in
-    x86_64|aarch64|armv7hl|ppc64le|riscv64|s390x) rpm_arch=$arg2 ;;
+    x86_64|aarch64)
+      if [ "$arg2" != "$host_arch" ]; then
+        echo "native $format RPM architecture '$arg2' requires a matching $arg2 host (current host: $host_arch)" >&2
+        exit 2
+      fi
+      rpm_arch=$arg2 ;;
+    armv7hl|ppc64le|riscv64|s390x)
+      rpm_arch=$arg2
+      if [ "$rpm_arch" != "$host_arch" ]; then
+        rpm_cross=1
+      fi ;;
     *) echo "unsupported openSUSE RPM architecture: $arg2" >&2; exit 2 ;;
   esac
-  if [ "$rpm_arch" != "$host_arch" ]; then
-    rpm_cross=1
-  fi
 fi
 
 work=$root/dist/work-$format${rpm_arch:+-$rpm_arch}; rm -rf "$work"; mkdir -p "$work"
