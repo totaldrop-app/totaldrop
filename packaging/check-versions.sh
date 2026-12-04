@@ -59,7 +59,7 @@ rust=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$root/rust-toolchain.toml" | head -1
 [ -n "$rust" ] || fail "no channel in rust-toolchain.toml"
 for f in .github/workflows/core.yml .github/workflows/linux.yml packaging/build.sh \
   packaging/containers/arch.Dockerfile packaging/containers/debian.Dockerfile \
-  packaging/containers/fedora.Dockerfile; do
+  packaging/containers/fedora.Dockerfile packaging/containers/appimage.Dockerfile; do
   [ -f "$root/$f" ] || { fail "$f: missing"; continue; }
   # A file on this list with no pin left is a pin that was lost.
   vs=$(grep -oE "(RUSTUP_TOOLCHAIN[=:] *[\"']?|TOTALDROP_RUST=|rust-version: *[\"']?|--default-toolchain |toolchain install )[0-9]+\.[0-9]+\.[0-9]+" "$root/$f" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+$' || true)
@@ -289,11 +289,114 @@ else
   same ".github/workflows/linux.yml (flatpak container)" "$fp_job" "$fp_base"
 fi
 
-# The deb and rpm images pin the same rustup-init release and checksums.
+# The AppImage container shares debian.Dockerfile's @sha256 base digest and
+# pins an immutable type2-runtime release tag + 64-hex SHA-256 checksums.
+deb_base=$(sed -n 's/^FROM \(debian:[^ ]*\).*/\1/p' "$root/packaging/containers/debian.Dockerfile" | head -1)
+[ -n "$deb_base" ] || fail "no debian FROM in packaging/containers/debian.Dockerfile"
+appimage_base=$(sed -n 's/^FROM \(debian:[^ ]*\).*/\1/p' "$root/packaging/containers/appimage.Dockerfile" | head -1)
+same "packaging/containers/appimage.Dockerfile (base)" "$appimage_base" "$deb_base"
+
+appimage_rt_ver=$(sed -n 's/^ARG APPIMAGE_RUNTIME_VERSION=\(.*\)$/\1/p' "$root/packaging/containers/appimage.Dockerfile" | head -1)
+printf '%s' "$appimage_rt_ver" | grep -qE '^[0-9]{8}$' ||
+  fail "packaging/containers/appimage.Dockerfile: APPIMAGE_RUNTIME_VERSION '$appimage_rt_ver' must be a fixed YYYYMMDD release tag"
+for rt_arch in X86_64 AARCH64 ARMHF; do
+  rt_sha=$(sed -n "s/^ARG APPIMAGE_RUNTIME_SHA256_$rt_arch=\(.*\)\$/\1/p" "$root/packaging/containers/appimage.Dockerfile" | head -1)
+  printf '%s' "$rt_sha" | grep -qE '^[0-9a-f]{64}$' ||
+    fail "packaging/containers/appimage.Dockerfile: APPIMAGE_RUNTIME_SHA256_$rt_arch must be a 64-hex sha256"
+done
+
+# Every cross-distro AppImage smoke-test image in linux.yml must pin a 64-hex
+# @sha256 digest (multi-arch OCI index covering linux/amd64 and linux/arm64).
+#
+# Rather than parse shell, the smoke step is held to one fixed shape and
+# anything else fails closed: after joining backslash-continued lines and
+# skipping comment-only lines, the only line that may name a container CLI
+# (docker, podman, nerdctl, buildah, ctr, crictl, apptainer, singularity,
+# skopeo) outside the image list is the
+# canonical `docker run --rm [-e "VAR=$var"]... [-v "$PWD/dist/packages:/pkg:ro"]
+# "$img" sh -euc '` line (or "${img}"), exactly once; `img` may only be bound by the single
+# `for img in IMAGE...; do` line and only read as `$img` or `${img}`. This
+# keeps an accidental unpinned image out of CI; it is not a sandbox against
+# a deliberately obfuscated workflow, which code review has to catch.
+smoke_out=$(awk -v q="'" '
+  function report(msg) { print "ERR " msg; bad = 1 }
+  function check(l,   s, n, i, w, rest, norm, canon) {
+    s = l
+    if (s ~ /^[[:space:]]*for[[:space:]]+img[[:space:]]+in[[:space:]]/) {
+      nfor++
+      sub(/^[[:space:]]*for[[:space:]]+img[[:space:]]+in[[:space:]]+/, "", s)
+      if (s !~ /;[[:space:]]*do[[:space:]]*$/) { report("smoke-test step: for img in ... must end with \"; do\" on the same logical line"); return }
+      sub(/;[[:space:]]*do[[:space:]]*$/, "", s)
+      n = split(s, w, /[[:space:]]+/)
+      for (i = 1; i <= n; i++) {
+        if (w[i] ~ /^".*"$/) w[i] = substr(w[i], 2, length(w[i]) - 2)
+        if (w[i] != "") { print "IMG " w[i]; nimg++ }
+      }
+      # The image words are checked above; only the loop syntax is left.
+      l = "for img in ; do"
+      s = ""
+    }
+    rest = s
+    gsub(/\$img([^A-Za-z0-9_]|$)/, "\001", rest)
+    gsub(/\$\{img\}/, "\001", rest)
+    if (rest ~ /(^|[^A-Za-z0-9_])img([^A-Za-z0-9_]|$)/)
+      report("smoke-test step: img may only be bound by \"for img in\" and read as $img: " l)
+    if (tolower(l) ~ /docker|podman|nerdctl|buildah|crictl|apptainer|singularity|skopeo|(^|[^a-z0-9_-])ctr([^a-z0-9_-]|$)/) {
+      norm = l
+      gsub(/[[:space:]]+/, " ", norm)
+      canon = "^ ?docker run --rm( -e \"[A-Z][A-Z0-9_]*=\\$[a-z][a-z0-9_]*\"| -v \"\\$PWD/dist/packages:/pkg:ro\")* \"\\$(img|\\{img\\})\" sh -euc " q "$"
+      if (norm ~ canon) ndocker++
+      else report("smoke-test step: non-canonical container invocation: " norm)
+    }
+  }
+  /Cross-distro AppImage and portable smoke tests/ {
+    match($0, /^ */); sind = RLENGTH; in_smoke = 1; in_run = 0; nsteps++; next
+  }
+  in_smoke && $0 !~ /^[[:space:]]*(#.*)?$/ {
+    match($0, /^ */); ind = RLENGTH
+    if (ind <= sind) { in_smoke = 0; in_run = 0 }
+    else if (in_run && ind <= rind) { in_run = 0; in_smoke = 0 }
+  }
+  in_smoke && !in_run && /^[[:space:]]*run:/ {
+    if ($0 !~ /^[[:space:]]*run:[[:space:]]*\|[[:space:]]*$/) { report("smoke-test step: run: must be a plain | block scalar"); in_smoke = 0; next }
+    match($0, /^ */); rind = RLENGTH; in_run = 1; nrun++; next
+  }
+  in_smoke && in_run {
+    line = $0
+    sub(/[[:space:]]+$/, "", line)
+    # Shell never continues a comment line, so a comment-only line outside a
+    # continuation runs nothing and is skipped.
+    if (acc == "" && line ~ /^[[:space:]]*#/) next
+    if (line ~ /\\$/) { sub(/\\$/, "", line); acc = acc line " "; next }
+    check(acc line); acc = ""
+  }
+  END {
+    if (acc != "") check(acc)
+    if (nsteps != 1 || nrun != 1) report("smoke-test step: expected exactly one smoke step with one run: | block")
+    if (nfor != 1) report("smoke-test step: expected exactly one \"for img in\" line, found " nfor + 0)
+    if (ndocker != 1) report("smoke-test step: expected exactly one canonical docker run line, found " ndocker + 0)
+    if (nimg == 0) report("no AppImage smoke-test images found")
+  }
+' "$root/.github/workflows/linux.yml")
+smoke_err=$(printf '%s\n' "$smoke_out" | sed -n 's/^ERR //p' | head -1)
+[ -z "$smoke_err" ] || fail ".github/workflows/linux.yml: $smoke_err"
+smoke_imgs=$(printf '%s\n' "$smoke_out" | sed -n 's/^IMG //p')
+[ -n "$smoke_imgs" ] || fail ".github/workflows/linux.yml: no AppImage smoke-test images found"
+while IFS= read -r simg; do
+  [ -n "$simg" ] || continue
+  printf '%s' "$simg" | grep -qE '^[a-z0-9._/-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$' ||
+    fail ".github/workflows/linux.yml: smoke-test image '$simg' must pin a @sha256 digest"
+done <<EOF
+$smoke_imgs
+EOF
+
+# The deb, rpm, and appimage images pin the same rustup-init release and checksums.
 rustup_args() { grep -E '^ARG RUSTUP_(VERSION|SHA256_[A-Z0-9_]+)=' "$root/packaging/containers/$1.Dockerfile" | sort; }
 rustup_deb=$(rustup_args debian)
 [ -n "$rustup_deb" ] || fail "packaging/containers/debian.Dockerfile: no RUSTUP_* ARGs"
-same "packaging/containers/fedora.Dockerfile (RUSTUP_* ARGs)" "$(rustup_args fedora)" "$rustup_deb"
+for df in fedora appimage; do
+  same "packaging/containers/$df.Dockerfile (RUSTUP_* ARGs)" "$(rustup_args "$df")" "$rustup_deb"
+done
 
 # Qt's resource compiler stores each file's modification time, and the
 # qmldir that cxx-qt writes during the build carries the build's own time
@@ -377,6 +480,7 @@ check_rcc packaging/debian/rules "-"
 check_rcc packaging/rpm/totaldrop.spec "%build %check"
 check_rcc packaging/arch/PKGBUILD "build() check()"
 check_rcc packaging/flatpak/app.totaldrop.TotalDrop.yml "-"
+check_rcc packaging/appimage/build.sh "-"
 
 # One license, written the SPDX way: the PKGBUILD's list joined with AND.
 license=$(sed -n 's/^License:[[:space:]]*//p' "$root/packaging/rpm/totaldrop.spec" | head -1)

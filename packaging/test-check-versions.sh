@@ -309,4 +309,139 @@ expect fail "an extra @ in the Flatpak container tag before @sha256:" \
   "edit $fp_df 's|:kde-$fp_rt@sha256:|:kde-$fp_rt@extra@sha256:|'
    edit $wf/linux.yml 's|:kde-$fp_rt@sha256:|:kde-$fp_rt@extra@sha256:|'"
 
+# #761: AppImage container base digest, Rust/RUSTUP pins, runtime tag/sha256, and rcc options.
+ai_df=packaging/containers/appimage.Dockerfile
+expect fail "appimage.Dockerfile Debian base digest drift" \
+  "$ai_df (base)" \
+  "edit $ai_df 's|@sha256:[0-9a-f]*|@sha256:$other_sum|'"
+expect fail "appimage.Dockerfile Rust pin drift" \
+  "$ai_df (Rust)" \
+  "edit $ai_df 's|--default-toolchain [0-9.]*|--default-toolchain 9.99.9|g'"
+expect fail "appimage.Dockerfile RUSTUP_VERSION drift" \
+  "$ai_df (RUSTUP_* ARGs)" \
+  "edit $ai_df 's|^ARG RUSTUP_VERSION=.*|ARG RUSTUP_VERSION=0.0.1|'"
+expect fail "appimage.Dockerfile moving continuous runtime tag" \
+  "APPIMAGE_RUNTIME_VERSION 'continuous' must be a fixed YYYYMMDD release tag" \
+  "edit $ai_df 's|^ARG APPIMAGE_RUNTIME_VERSION=.*|ARG APPIMAGE_RUNTIME_VERSION=continuous|'"
+expect fail "appimage.Dockerfile truncated runtime sha256" \
+  "APPIMAGE_RUNTIME_SHA256_X86_64 must be a 64-hex sha256" \
+  "edit $ai_df 's|^ARG APPIMAGE_RUNTIME_SHA256_X86_64=.*|ARG APPIMAGE_RUNTIME_SHA256_X86_64=deadbeef|'"
+expect fail "appimage/build.sh without CXX_QT_AUTORCC_OPTIONS" \
+  "packaging/appimage/build.sh: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit packaging/appimage/build.sh '/CXX_QT_AUTORCC_OPTIONS/d'"
+expect fail "linux.yml AppImage smoke-test image without @sha256 digest" \
+  "smoke-test image 'ubuntu:22.04' must pin a @sha256 digest" \
+  "edit $wf/linux.yml 's|ubuntu:22.04@sha256:[0-9a-f]*|ubuntu:22.04|'"
+expect fail "linux.yml AppImage smoke-test image with truncated @sha256 digest" \
+  "smoke-test image 'fedora:44@sha256:deadbeef' must pin a @sha256 digest" \
+  "edit $wf/linux.yml 's|fedora:44@sha256:[0-9a-f]*|fedora:44@sha256:deadbeef|'"
+expect fail "linux.yml AppImage smoke-test image with glob wildcard is not expanded" \
+  "smoke-test image 'ubuntu:*' must pin a @sha256 digest" \
+  ": > ubuntu:matched && edit $wf/linux.yml 's|ubuntu:22.04@sha256:[0-9a-f]*|ubuntu:*|'"
+expect fail "linux.yml smoke step: stray unpinned docker run" \
+  "non-canonical container invocation" \
+  "edit $wf/linux.yml 's|for img in \\\\|docker run --rm ubuntu:22.04 true\\
+          for img in \\\\|'"
+expect fail "linux.yml smoke step: two docker runs on one line with unpinned first" \
+  "non-canonical container invocation" \
+  "edit $wf/linux.yml 's|for img in \\\\|docker run --rm ubuntu:22.04 true \\&\\& docker run --rm \"\$img\" true\\
+          for img in \\\\|'"
+expect fail "linux.yml smoke step: trailing # comment cannot mask unpinned docker run" \
+  "non-canonical container invocation" \
+  "edit $wf/linux.yml 's|for img in \\\\|docker run --rm ubuntu:22.04 true # docker run --rm \"\$img\"\\
+          for img in \\\\|'"
+expect fail "linux.yml smoke step: unpinned docker container run" \
+  "non-canonical container invocation" \
+  "edit $wf/linux.yml 's|for img in \\\\|docker container run --rm ubuntu:22.04 true\\
+          for img in \\\\|'"
+expect fail "linux.yml smoke step: unpinned docker --debug run" \
+  "non-canonical container invocation" \
+  "edit $wf/linux.yml 's|for img in \\\\|docker --debug run --rm ubuntu:22.04 true\\
+          for img in \\\\|'"
+expect fail "linux.yml smoke step: &> redirection before docker run" \
+  "non-canonical container invocation" \
+  "edit $wf/linux.yml 's|for img in \\\\|\\&>/dev/null docker run --rm ubuntu:22.04 true\\
+          for img in \\\\|'"
+expect fail "linux.yml smoke step: &> redirection between docker and run" \
+  "non-canonical container invocation" \
+  "edit $wf/linux.yml 's|for img in \\\\|docker \\&>/dev/null run --rm ubuntu:22.04 true\\
+          for img in \\\\|'"
+expect fail "linux.yml smoke step: brace group around docker run" \
+  "non-canonical container invocation" \
+  "edit $wf/linux.yml 's|for img in \\\\|{ docker run --rm ubuntu:22.04 true; }\\
+          for img in \\\\|'"
+expect fail "linux.yml smoke step: while docker run" \
+  "non-canonical container invocation" \
+  "edit $wf/linux.yml 's|for img in \\\\|while docker run --rm ubuntu:22.04 true; do break; done\\
+          for img in \\\\|'"
+expect fail "linux.yml smoke step: until docker run" \
+  "non-canonical container invocation" \
+  "edit $wf/linux.yml 's|for img in \\\\|until docker run --rm ubuntu:22.04 true; do break; done\\
+          for img in \\\\|'"
+expect fail "linux.yml smoke step: time -p docker run" \
+  "non-canonical container invocation" \
+  "edit $wf/linux.yml 's|for img in \\\\|time -p docker run --rm ubuntu:22.04 true\\
+          for img in \\\\|'"
+expect fail "linux.yml smoke step: double-quoted command substitution" \
+  "non-canonical container invocation" \
+  "edit $wf/linux.yml 's|for img in \\\\|x=\"\$(docker run --rm ubuntu:22.04 true)\"\\
+          for img in \\\\|'"
+expect fail "linux.yml smoke step: double-quoted backticks" \
+  "non-canonical container invocation" \
+  "edit $wf/linux.yml 's|for img in \\\\|x=\"\`docker run --rm ubuntu:22.04 true\`\"\\
+          for img in \\\\|'"
+expect fail "linux.yml smoke step: docker create" \
+  "non-canonical container invocation" \
+  "edit $wf/linux.yml 's|for img in \\\\|docker create ubuntu:22.04\\
+          for img in \\\\|'"
+expect fail "linux.yml smoke step: docker pull" \
+  "non-canonical container invocation" \
+  "edit $wf/linux.yml 's|for img in \\\\|docker pull ubuntu:22.04\\
+          for img in \\\\|'"
+expect fail "linux.yml smoke step: podman run" \
+  "non-canonical container invocation" \
+  "edit $wf/linux.yml 's|for img in \\\\|podman run --rm ubuntu:22.04 true\\
+          for img in \\\\|'"
+expect fail "linux.yml smoke step: alias for docker" \
+  "non-canonical container invocation" \
+  "edit $wf/linux.yml 's|for img in \\\\|alias d=docker\\
+          for img in \\\\|'"
+expect fail "linux.yml smoke step: docker run with --network-alias \$img" \
+  "non-canonical container invocation" \
+  "edit $wf/linux.yml 's|^            docker run --rm \\\\\$|            docker run --rm --network-alias \"\$img\" ubuntu:22.04 \\\\|'"
+expect fail "linux.yml smoke step: img reassigned before docker run" \
+  "img may only be bound by" \
+  "edit $wf/linux.yml 's|^            docker run --rm \\\\\$|            img=ubuntu:22.04; docker run --rm \\\\|'"
+expect fail "linux.yml smoke step: img read from stdin" \
+  "img may only be bound by" \
+  "edit $wf/linux.yml 's|echo \"=== Smoke test on|read -r img; echo \"=== Smoke test on|'"
+expect fail "linux.yml smoke step: \${img:-default} expansion" \
+  "img may only be bound by" \
+  "edit $wf/linux.yml 's|Smoke test on \$img|Smoke test on \${img:-x}|'"
+expect fail "linux.yml smoke step: second for img in loop" \
+  "expected exactly one \"for img in\" line" \
+  "edit $wf/linux.yml 's|for img in \\\\|for img in x; do\\
+          for img in \\\\|'"
+expect fail "linux.yml smoke step: run: not a plain block scalar" \
+  "run: must be a plain | block scalar" \
+  "edit $wf/linux.yml '/Cross-distro AppImage and portable smoke tests/,/run: |/s/run: |\$/run: |-/'"
+expect pass "linux.yml smoke step: extra -e variable keeps the canonical shape" \
+  "edit $wf/linux.yml 's|^              -e \"EXPECTED_CLI_VER=\$cli_ver\" \\\\\$|              -e \"EXPECTED_CLI_VER=\$cli_ver\" -e \"EXTRA_VAR=\$cli_ver\" \\\\|'"
+
+expect pass "linux.yml smoke step: fully qualified docker.io image in the list" \
+  "edit $wf/linux.yml 's|ubuntu:22.04@sha256:|docker.io/library/ubuntu:22.04@sha256:|'"
+expect pass "linux.yml smoke step: comment line mentioning docker and img" \
+  "edit $wf/linux.yml 's|^          for img in \\\\$|          # each img runs in a docker container\\
+          for img in \\\\|'"
+expect pass "linux.yml smoke step: \${img} as the image" \
+  "edit $wf/linux.yml 's|:/pkg:ro\" \"\$img\" sh -euc|:/pkg:ro\" \"\${img}\" sh -euc|'"
+expect fail "linux.yml smoke step: buildah from an unpinned image" \
+  "non-canonical container invocation" \
+  "edit $wf/linux.yml 's|for img in \\\\|buildah from archlinux:latest\\
+          for img in \\\\|'"
+expect fail "linux.yml smoke step: comment continuation cannot hide docker run" \
+  "non-canonical container invocation" \
+  "edit $wf/linux.yml 's|for img in \\\\|true \\\\\\
+          # docker run --rm ubuntu:22.04 true\\
+          for img in \\\\|'"
 exit $failed

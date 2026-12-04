@@ -185,12 +185,31 @@ export function parseSha256Sums(sumsText) {
   return names;
 }
 
+const APPIMAGE_ARCHES = ["x86_64", "aarch64", "armhf"];
+const PORTABLE_DESKTOP_ARCHES = [
+  "x86_64",
+  "aarch64",
+  "armhf",
+  "ppc64le",
+  "riscv64",
+  "s390x",
+];
+
 export function resolvePackages(tag, names) {
   const version = parseTag(tag);
   const matchers = slotMatchers(version);
+  const verEsc = escapeRegExp(version);
+  const appImageRe = new RegExp(
+    `^totaldrop-${verEsc}-(${APPIMAGE_ARCHES.join("|")})\\.AppImage$`,
+  );
+  const portableDesktopRe = new RegExp(
+    `^totaldrop-desktop-${verEsc}-(${PORTABLE_DESKTOP_ARCHES.join("|")})\\.tar\\.gz$`,
+  );
   const packages = {};
   const extras = [];
   const suffixes = {};
+  const appImages = new Map();
+  const portableDesktops = new Map();
 
   for (const name of names) {
     let matchedSlot = null;
@@ -208,7 +227,33 @@ export function resolvePackages(tag, names) {
         break;
       }
     }
-    if (!matchedSlot) extras.push(safeText(name));
+    if (matchedSlot) continue;
+
+    const am = appImageRe.exec(name);
+    if (am) {
+      const arch = am[1];
+      if (appImages.has(arch)) {
+        throw new Error(
+          `multiple AppImage packages match ${arch}: "${safeText(appImages.get(arch))}" and "${safeText(name)}"`,
+        );
+      }
+      appImages.set(arch, name);
+      continue;
+    }
+
+    const pm = portableDesktopRe.exec(name);
+    if (pm) {
+      const arch = pm[1];
+      if (portableDesktops.has(arch)) {
+        throw new Error(
+          `multiple portable desktop archives match ${arch}: "${safeText(portableDesktops.get(arch))}" and "${safeText(name)}"`,
+        );
+      }
+      portableDesktops.set(arch, name);
+      continue;
+    }
+
+    extras.push(safeText(name));
   }
 
   const missing = SLOTS.filter((s) => !packages[s]);
@@ -228,7 +273,7 @@ export function resolvePackages(tag, names) {
       `RPM release/distro mismatch between x86_64 (${safeText(packages.rpmX64)}) and aarch64 (${safeText(packages.rpmArm64)})`,
     );
   }
-  return { tag, version, packages, nameSet: new Set(names) };
+  return { tag, version, packages, nameSet: new Set(Object.values(packages)) };
 }
 
 function assertLinksMatchPackageList(fileLabel, text, spec) {
