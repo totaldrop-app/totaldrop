@@ -1,5 +1,7 @@
-- **Core, CLI:** Full privacy mode with SOCKS5h proxy and Tor v3 `.onion`
-  server support (`--proxy` / `TOTALDROP_PROXY`), 4 KiB offer padding and
-  negotiated 1 MiB final-chunk padding (`--pad`, `--full-privacy`, and
-  Android/Linux privacy mode), plus Tor hidden service deploy configs for
-  self-hosted rendezvous and relay servers (#39).
+- **Privacy & Tor routing:** Add opt-in SOCKS5h proxy (`--proxy` /
+  `TOTALDROP_PROXY`) with strict Tor v3 `.onion` validation, `--pad` /
+  `--full-privacy` CLI size padding (4 KiB offer padding and
+  deterministic `64 KiB..1 MiB` power-of-two final-chunk buckets,
+  detached from the app "Hide my address" toggle, with upfront hosted
+  relay cap check), and self-hosted Tor hidden service deployment
+  templates (#39).

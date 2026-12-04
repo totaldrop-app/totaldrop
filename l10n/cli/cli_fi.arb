@@ -78,7 +78,7 @@
   "cliHelpCommunityRelay": "Valitse välityspalvelimen tunnus nimenomaisesti vahvistetusta yhteisöhakemistosta.",
   "cliHelpRelayDirectoryMinSequence": "Pienin hyväksytty hakemiston järjestysnumero vanhaan versioon palauttamisen estämiseksi (oletus: 0).",
   "cliHelpProxy": "SOCKS5-välityspalvelin (socks5h:// tai socks5://) muodossa host:port, esimerkiksi Tor. Välityspalvelin ratkaisee isäntänimet. Ottaa käyttöön --relay-only. Tyhjä arvo poistaa sen käytöstä.",
-  "cliHelpPad": "Täytä tarjous 4 KiB:n kerrannaiseksi ja, kun molemmat laitteet tukevat sitä, kunkin tiedoston tai tekstin viimeinen osa 1 MiB:iin. Hitaampaa, mutta piilottaa tarkat koot.",
+  "cliHelpPad": "Täytä tarjous 4 KiB:n kerrannaiseksi ja, kun molemmat laitteet tukevat sitä, kunkin tiedoston tai tekstin viimeinen osa 64 KiB–1 MiB:iin. Hitaampaa, mutta piilottaa tarkat koot.",
   "cliHelpFullPrivacy": "Täysi yksityisyystila: ottaa käyttöön --relay-only ja --pad. Yhdistä --proxy (esimerkiksi Tor) kanssa piilottaaksesi IP-osoitteesi myös palvelimilta.",
   "cliProxyNeedsRelay": "--proxy vaatii välityspalvelimen",
   "cliFullPrivacyNeedsRelay": "--full-privacy vaatii välityspalvelimen",

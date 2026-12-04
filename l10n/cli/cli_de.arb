@@ -78,7 +78,7 @@
   "cliHelpCommunityRelay": "Wähle ausdrücklich eine Relay-Server-ID aus dem geprüften Community-Verzeichnis.",
   "cliHelpRelayDirectoryMinSequence": "Kleinste akzeptierte Sequenznummer des Verzeichnisses zum Schutz vor Rollback (Standard: 0).",
   "cliHelpProxy": "SOCKS5-Proxy (socks5h:// oder socks5://) als host:port, zum Beispiel Tor. Hostnamen werden vom Proxy aufgelöst. Aktiviert --relay-only. Ein leerer Wert schaltet ihn ab.",
-  "cliHelpPad": "Angebot auf ein Vielfaches von 4 KiB auffüllen und, wenn beide Geräte es unterstützen, den letzten Block jeder Datei oder jedes Texts auf 1 MiB. Langsamer, verbirgt aber genaue Größen.",
+  "cliHelpPad": "Angebot auf ein Vielfaches von 4 KiB auffüllen und, wenn beide Geräte es unterstützen, den letzten Block jeder Datei oder jedes Texts auf 64 KiB–1 MiB. Langsamer, verbirgt aber genaue Größen.",
   "cliHelpFullPrivacy": "Voller Datenschutzmodus: aktiviert --relay-only und --pad. Mit --proxy (zum Beispiel Tor) kombinieren, um Ihre IP-Adresse auch vor den Servern zu verbergen.",
   "cliProxyNeedsRelay": "--proxy benötigt einen Relay-Server",
   "cliFullPrivacyNeedsRelay": "--full-privacy benötigt einen Relay-Server",
