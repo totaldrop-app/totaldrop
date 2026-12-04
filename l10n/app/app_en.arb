@@ -299,5 +299,7 @@
   "openLinkConfirm": "Open",
   "@openLinkConfirm": {"description": "Confirmation dialog button that opens the shown URL in the browser (#53)"},
   "openLinkFailed": "No app on this device could open the link.",
-  "@openLinkFailed": {"description": "Shown when no browser or app handles opening the received web link (#53)"}
+  "@openLinkFailed": {"description": "Shown when no browser or app handles opening the received web link (#53)"},
+  "errorRelayLimitExceeded": "This transfer is larger than the hosted relay limit. Turn off privacy mode for a direct transfer, or use a self-hosted relay.",
+  "@errorRelayLimitExceeded": {"description": "Error shown when a transfer requires the hosted relay (e.g. privacy mode or no direct path) and exceeds the hosted relay size limit (ADR 0027)"}
 }

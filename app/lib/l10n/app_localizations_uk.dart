@@ -733,4 +733,8 @@ class AppLocalizationsUk extends AppLocalizations {
   @override
   String get openLinkFailed =>
       'Жодна програма на цьому пристрої не змогла відкрити посилання.';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Ця передача перевищує обмеження розміру розміщеного ретранслятора. Вимкніть режим конфіденційності для прямої передачі або скористайтеся власним ретранслятором.';
 }

@@ -713,4 +713,8 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get openLinkFailed =>
       'Tiada aplikasi pada peranti ini dapat membuka pautan tersebut.';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Pemindahan ini melebihi had saiz geganti yang dihoskan. Matikan mod privasi untuk pemindahan terus, atau gunakan geganti hos sendiri.';
 }

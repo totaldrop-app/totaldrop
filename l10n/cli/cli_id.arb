@@ -76,5 +76,6 @@
   "cliHelpRelayDirectory": "Jalur ke direktori server relai komunitas CBOR bertanda tangan (mati secara baku).",
   "cliHelpRelayDirectoryKey": "Kunci publik Ed25519 32-byte tepercaya dalam heksadesimal (64 karakter; dapat diulang untuk rotasi kunci).",
   "cliHelpCommunityRelay": "Pilih ID server relai secara eksplisit dari direktori komunitas yang telah diverifikasi.",
-  "cliHelpRelayDirectoryMinSequence": "Nomor urut direktori minimum yang diterima untuk mencegah penurunan versi (baku: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Nomor urut direktori minimum yang diterima untuk mencegah penurunan versi (baku: 0).",
+  "cliErrRelayLimit": "Transfer ini melebihi batas ukuran relai yang dihosting. Izinkan koneksi langsung (tanpa --relay-only), atau gunakan --relay yang dihosting sendiri."
 }

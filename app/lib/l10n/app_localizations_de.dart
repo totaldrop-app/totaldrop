@@ -733,4 +733,8 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get openLinkFailed =>
       'Keine App auf diesem Gerät konnte den Link öffnen.';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Diese Übertragung überschreitet das Größenlimit des gehosteten Relays. Deaktiviere den Datenschutzmodus für eine direkte Übertragung oder verwende ein selbst gehostetes Relay.';
 }

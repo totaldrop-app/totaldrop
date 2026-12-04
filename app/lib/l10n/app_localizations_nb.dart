@@ -724,4 +724,8 @@ class AppLocalizationsNb extends AppLocalizations {
 
   @override
   String get openLinkFailed => 'Ingen app på denne enheten kunne åpne lenken.';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Denne overføringen overstiger størrelsesgrensen for det vertsbaserte reléet. Slå av personvernmodus for direkte overføring, eller bruk et eget relé.';
 }

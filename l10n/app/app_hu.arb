@@ -196,5 +196,6 @@
   "openLinkTitle": "Megnyitja ezt a hivatkozást?",
   "openLinkBody": "Az alábbi cím a böngészőben nyílik meg.",
   "openLinkConfirm": "Megnyitás",
-  "openLinkFailed": "Egyetlen alkalmazás sem tudta megnyitni a hivatkozást ezen az eszközön."
+  "openLinkFailed": "Egyetlen alkalmazás sem tudta megnyitni a hivatkozást ezen az eszközön.",
+  "errorRelayLimitExceeded": "Ez az átvitel meghaladja a hosztolt továbbító méretkorlátját. Közvetlen átvitelhez kapcsold ki az adatvédelmi módot, vagy használj saját továbbítót."
 }

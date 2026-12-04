@@ -196,5 +196,6 @@
   "openLinkTitle": "Buka tautan ini?",
   "openLinkBody": "Alamat di bawah ini akan dibuka di peramban Anda.",
   "openLinkConfirm": "Buka",
-  "openLinkFailed": "Tidak ada aplikasi di perangkat ini yang dapat membuka tautan."
+  "openLinkFailed": "Tidak ada aplikasi di perangkat ini yang dapat membuka tautan.",
+  "errorRelayLimitExceeded": "Transfer ini melebihi batas ukuran relai yang dihosting. Matikan mode privasi untuk transfer langsung, atau gunakan relai yang dihosting sendiri."
 }

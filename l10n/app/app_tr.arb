@@ -196,5 +196,6 @@
   "openLinkTitle": "Bu bağlantı açılsın mı?",
   "openLinkBody": "Aşağıdaki adres tarayıcınızda açılır.",
   "openLinkConfirm": "Aç",
-  "openLinkFailed": "Bu cihazda bağlantıyı açabilecek bir uygulama bulunamadı."
+  "openLinkFailed": "Bu cihazda bağlantıyı açabilecek bir uygulama bulunamadı.",
+  "errorRelayLimitExceeded": "Bu aktarım, barındırılan aktarma sunucusunun boyut sınırını aşıyor. Doğrudan aktarım için gizlilik modunu kapatın veya kendi barındırdığınız bir aktarma sunucusu kullanın."
 }

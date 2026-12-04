@@ -196,5 +196,6 @@
   "openLinkTitle": "Ouvrir ce lien ?",
   "openLinkBody": "L'adresse ci-dessous s'ouvrira dans votre navigateur.",
   "openLinkConfirm": "Ouvrir",
-  "openLinkFailed": "Aucune application sur cet appareil n'a pu ouvrir le lien."
+  "openLinkFailed": "Aucune application sur cet appareil n'a pu ouvrir le lien.",
+  "errorRelayLimitExceeded": "Ce transfert dépasse la limite de taille du relais hébergé. Désactivez le mode confidentialité pour un transfert direct ou utilisez un relais auto-hébergé."
 }

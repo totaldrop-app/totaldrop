@@ -698,4 +698,8 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get openLinkFailed => 'ไม่มีแอปใดในอุปกรณ์นี้ที่เปิดลิงก์ได้';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'การถ่ายโอนนี้เกินขีดจำกัดขนาดของรีเลย์ที่โฮสต์ไว้ ปิดโหมดความเป็นส่วนตัวเพื่อถ่ายโอนโดยตรง หรือใช้รีเลย์ที่โฮสต์เอง';
 }

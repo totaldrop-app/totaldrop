@@ -196,5 +196,6 @@
   "openLinkTitle": "Åpne denne lenken?",
   "openLinkBody": "Adressen nedenfor åpnes i nettleseren din.",
   "openLinkConfirm": "Åpne",
-  "openLinkFailed": "Ingen app på denne enheten kunne åpne lenken."
+  "openLinkFailed": "Ingen app på denne enheten kunne åpne lenken.",
+  "errorRelayLimitExceeded": "Denne overføringen overstiger størrelsesgrensen for det vertsbaserte reléet. Slå av personvernmodus for direkte overføring, eller bruk et eget relé."
 }

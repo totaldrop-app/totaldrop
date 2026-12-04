@@ -76,5 +76,6 @@
   "cliHelpRelayDirectory": "İmzalı CBOR topluluk aktarma sunucusu dizininin yolu (varsayılan olarak kapalı).",
   "cliHelpRelayDirectoryKey": "Onaltılık biçimde güvenilir 32 baytlık Ed25519 açık anahtarı (64 karakter; anahtar döndürme için yinelenebilir).",
   "cliHelpCommunityRelay": "Doğrulanmış topluluk aktarma sunucusu dizininden açıkça bir aktarma sunucusu kimliği seç.",
-  "cliHelpRelayDirectoryMinSequence": "Geri almayı önlemek için kabul edilen en düşük dizin sıra numarası (varsayılan: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Geri almayı önlemek için kabul edilen en düşük dizin sıra numarası (varsayılan: 0).",
+  "cliErrRelayLimit": "Bu aktarım, barındırılan aktarma sunucusunun boyut sınırını aşıyor. Doğrudan bağlantıya izin verin (--relay-only olmadan) veya kendi barındırdığınız bir --relay kullanın."
 }

@@ -196,5 +196,6 @@
   "openLinkTitle": "Buka pautan ini?",
   "openLinkBody": "Alamat di bawah akan dibuka dalam pelayar anda.",
   "openLinkConfirm": "Buka",
-  "openLinkFailed": "Tiada aplikasi pada peranti ini dapat membuka pautan tersebut."
+  "openLinkFailed": "Tiada aplikasi pada peranti ini dapat membuka pautan tersebut.",
+  "errorRelayLimitExceeded": "Pemindahan ini melebihi had saiz geganti yang dihoskan. Matikan mod privasi untuk pemindahan terus, atau gunakan geganti hos sendiri."
 }

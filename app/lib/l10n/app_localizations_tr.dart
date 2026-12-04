@@ -709,4 +709,8 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get openLinkFailed =>
       'Bu cihazda bağlantıyı açabilecek bir uygulama bulunamadı.';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Bu aktarım, barındırılan aktarma sunucusunun boyut sınırını aşıyor. Doğrudan aktarım için gizlilik modunu kapatın veya kendi barındırdığınız bir aktarma sunucusu kullanın.';
 }

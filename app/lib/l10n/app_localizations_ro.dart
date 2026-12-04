@@ -735,4 +735,8 @@ class AppLocalizationsRo extends AppLocalizations {
   @override
   String get openLinkFailed =>
       'Nicio aplicație de pe acest dispozitiv nu a putut deschide linkul.';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Acest transfer depășește limita de dimensiune a releului găzduit. Dezactivează modul de confidențialitate pentru un transfer direct sau folosește un releu găzduit propriu.';
 }

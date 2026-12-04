@@ -722,4 +722,8 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get openLinkFailed => 'اس آلے پر کوئی ایپ لنک نہیں کھول سکی۔';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'یہ منتقلی ہوسٹ شدہ ریلے کی حجم کی حد سے زیادہ ہے۔ براہِ راست منتقلی کے لیے رازداری کا موڈ بند کریں، یا خود ہوسٹ کردہ ریلے استعمال کریں۔';
 }

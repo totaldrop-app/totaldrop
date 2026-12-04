@@ -735,4 +735,8 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get openLinkFailed =>
       'Ни одно приложение на этом устройстве не смогло открыть ссылку.';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Эта передача превышает ограничение размера размещённого ретранслятора. Отключите режим конфиденциальности для прямой передачи или используйте собственный ретранслятор.';
 }

@@ -196,5 +196,6 @@
   "openLinkTitle": "Deze link openen?",
   "openLinkBody": "Het onderstaande adres wordt geopend in uw browser.",
   "openLinkConfirm": "Openen",
-  "openLinkFailed": "Geen enkele app op dit apparaat kon de link openen."
+  "openLinkFailed": "Geen enkele app op dit apparaat kon de link openen.",
+  "errorRelayLimitExceeded": "Deze overdracht overschrijdt de groottelimiet van de gehoste relay. Schakel de privacymodus uit voor een directe overdracht of gebruik een zelfgehoste relay."
 }

@@ -711,4 +711,8 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get openLinkFailed => 'এই ডিভাইসের কোনো অ্যাপ লিঙ্কটি খুলতে পারেনি।';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'এই স্থানান্তরটি হোস্টেড রিলের আকারের সীমা ছাড়িয়ে গেছে। সরাসরি স্থানান্তরের জন্য গোপনীয়তা মোড বন্ধ করুন অথবা স্ব-হোস্টেড রিলে ব্যবহার করুন।';
 }

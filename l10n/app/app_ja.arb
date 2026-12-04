@@ -196,5 +196,6 @@
   "openLinkTitle": "このリンクを開きますか？",
   "openLinkBody": "下のアドレスがブラウザーで開きます。",
   "openLinkConfirm": "開く",
-  "openLinkFailed": "この端末にはリンクを開けるアプリがありません。"
+  "openLinkFailed": "この端末にはリンクを開けるアプリがありません。",
+  "errorRelayLimitExceeded": "この転送はホスト型リレーのサイズ上限を超えています。直接転送するためにプライバシーモードをオフにするか、セルフホスト型リレーを使用してください。"
 }
