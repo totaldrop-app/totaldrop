@@ -352,6 +352,19 @@ impl Park {
     }
 }
 
+/// Handle that parks an already-running [`Link`] once its connection moves
+/// onto a direct path (#32), without owning the link's lifetime.
+#[derive(Debug, Clone)]
+pub(crate) struct Parker(Arc<Park>);
+
+impl Parker {
+    pub(crate) fn park(&self, fallback: &Fallback) {
+        if self.0.fallback.set(fallback.clone()).is_ok() {
+            self.0.notify.notify_one();
+        }
+    }
+}
+
 impl Link {
     /// Keep the link for `fallback`'s direct connection (#185): close any
     /// connection to the relay now, and from then on connect only while
@@ -359,9 +372,12 @@ impl Link {
     /// meanwhile (such as the closing of a connection that lost the race)
     /// are dropped. Calling it again does nothing.
     pub fn park(&self, fallback: &Fallback) {
-        if self.park.fallback.set(fallback.clone()).is_ok() {
-            self.park.notify.notify_one();
-        }
+        self.parker().park(fallback);
+    }
+
+    /// Return a handle that can park this link later (#32).
+    pub(crate) fn parker(&self) -> Parker {
+        Parker(self.park.clone())
     }
 }
 
@@ -469,6 +485,11 @@ fn spawn_with(
             match ended {
                 // The endpoint is gone, or the time is up.
                 Ok(Ok(Ended::Outgoing)) | Err(_) => return,
+                Ok(Ok(Ended::Parked)) => {
+                    refused = 0;
+                    pause = RETRY_FIRST;
+                    continue;
+                }
                 Ok(Ok(Ended::Relay) | Err(_)) => {}
             }
             refused = if signed_in {
@@ -490,6 +511,8 @@ fn spawn_with(
 enum Ended {
     /// This side has nothing more to send: the endpoint was dropped.
     Outgoing,
+    /// The link was parked because the connection is on a direct path (#32).
+    Parked,
     /// The relay closed the connection.
     Relay,
 }
@@ -541,6 +564,9 @@ async fn run(url: &str, own: &EndpointKey, peer: [u8; 32], c: Conn<'_>) -> Resul
         first,
         park,
     } = c;
+    if !park.carries() {
+        return Ok(Ended::Parked);
+    }
     // Both sides meet under the name of their two keys.
     let url = format!(
         "{}/{}",
@@ -568,6 +594,10 @@ async fn run(url: &str, own: &EndpointKey, peer: [u8; 32], c: Conn<'_>) -> Resul
     .await
     .map_err(|_| Error::Connect("relay: timed out".into()))??;
     *signed_in = true;
+    if !park.carries() {
+        close(&mut ws, silence).await;
+        return Ok(Ended::Parked);
+    }
     if let Some(d) = first {
         let message = wire::frame(&peer, &d);
         *sent = sent.saturating_add(u64::try_from(message.len()).unwrap_or(u64::MAX));
@@ -603,6 +633,11 @@ async fn run(url: &str, own: &EndpointKey, peer: [u8; 32], c: Conn<'_>) -> Resul
                     close(&mut ws, silence).await;
                     return Ok(Ended::Outgoing);
                 };
+                if !park.carries() {
+                    // Already on a direct path: drop stale datagrams that
+                    // were queued before the switch (#32).
+                    continue;
+                }
                 // Send whatever else is already queued in the same message.
                 let mut batch = wire::Batch::new(&peer);
                 batch.push(&first);
@@ -668,13 +703,13 @@ async fn run(url: &str, own: &EndpointKey, peer: [u8; 32], c: Conn<'_>) -> Resul
             () = park.notify.notified() => {
                 if !park.carries() {
                     close(&mut ws, silence).await;
-                    return Ok(Ended::Relay);
+                    return Ok(Ended::Parked);
                 }
             }
             _ = idle.tick(), if park.fallback.get().is_some() => {
                 if !park.carries() && last_out.elapsed() >= PARKED_IDLE {
                     close(&mut ws, silence).await;
-                    return Ok(Ended::Relay);
+                    return Ok(Ended::Parked);
                 }
             }
             _ = ping.tick() => {
@@ -1473,5 +1508,92 @@ mod tests {
         }
         let after = tokio::time::timeout(Duration::from_secs(4), relay.accept()).await;
         assert!(after.is_err(), "the link kept trying a relay that refuses");
+    }
+
+    /// #32: once a relayed connection migrates onto a direct path, parking the
+    /// active link via [`Link::parker`] closes the relay WebSocket immediately,
+    /// drops stale queued datagrams without contacting the relay, and still
+    /// lets the link reconnect if the migrated direct path later falls back.
+    #[tokio::test]
+    async fn parker_closes_active_link_and_drops_queued_datagrams_until_fallback() {
+        let relay = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}/v0/relay", relay.local_addr().unwrap());
+        let (own, peer) = (
+            Arc::new(EndpointKey::generate().unwrap()),
+            EndpointKey::generate().unwrap(),
+        );
+        let (out, pipes) = pipes();
+        let gate = Gate::default();
+        gate.open();
+        let link = spawn_with(url, own, peer.public(), pipes, gate, LIMITS);
+        let parker = link.parker();
+        let mut ws = sign_in(&relay).await;
+
+        out.send(vec![1; 64]).await.unwrap();
+        let frame = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                match ws.next().await {
+                    Some(Ok(Message::Binary(b))) => break b,
+                    Some(Ok(_)) => {}
+                    other => panic!("no pre-migration datagram: {other:?}"),
+                }
+            }
+        })
+        .await
+        .expect("pre-migration datagram was not forwarded");
+        let (_, datagrams) = wire::parse_frame(&frame).unwrap();
+        assert_eq!(datagrams, vec![&[1u8; 64][..]]);
+
+        let fallback = Fallback::new(tokio::sync::mpsc::channel(1).0);
+        let direct_peer: SocketAddr = "192.0.2.55:4433".parse().unwrap();
+        fallback.start_relay();
+        assert!(fallback.accept_direct_upgrade(
+            direct_peer,
+            crate::path::MainDcids::from_slice(&[[0x11; 8]])
+        ));
+        assert!(fallback.finish_direct_upgrade(direct_peer));
+        parker.park(&fallback);
+
+        let closed = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                match ws.next().await {
+                    Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
+                    Some(Ok(Message::Binary(_))) => {
+                        panic!("relay received a datagram after migration parked the link");
+                    }
+                    Some(Ok(_)) => {}
+                }
+            }
+        })
+        .await;
+        assert!(closed.is_ok(), "parker left the relay WebSocket open");
+
+        // Stale datagrams queued while on the migrated direct path are dropped
+        // and never reopen the relay WebSocket.
+        out.send(vec![2; 64]).await.unwrap();
+        let reopened = tokio::time::timeout(Duration::from_millis(500), relay.accept()).await;
+        assert!(
+            reopened.is_err(),
+            "parked link reconnected while on migrated direct path"
+        );
+
+        // If the migrated direct path later falls back onto the relay, the
+        // parked link reconnects immediately and carries traffic again.
+        fallback.set_moved(true);
+        out.send(vec![3; 64]).await.unwrap();
+        let mut ws2 = sign_in(&relay).await;
+        let frame2 = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                match ws2.next().await {
+                    Some(Ok(Message::Binary(b))) => break b,
+                    Some(Ok(_)) => {}
+                    other => panic!("no post-fallback datagram: {other:?}"),
+                }
+            }
+        })
+        .await
+        .expect("fallback datagram was not forwarded");
+        let (_, datagrams2) = wire::parse_frame(&frame2).unwrap();
+        assert_eq!(datagrams2, vec![&[3u8; 64][..]]);
     }
 }
