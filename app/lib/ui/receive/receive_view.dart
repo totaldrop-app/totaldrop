@@ -96,13 +96,14 @@ class _ReceiveViewState extends State<ReceiveView> {
             }
             if (vm.stage == ReceiveStage.offered) {
               await vm.decline();
+              if (!context.mounted || vm.stage != ReceiveStage.declined) return;
               vm.reset();
-              if (context.mounted) Navigator.pop(context);
+              Navigator.pop(context);
               return;
             }
-            if (await _confirmStop(context) && vm.busy) {
+            if (await _confirmStop(context) && context.mounted && vm.busy) {
               vm.reset();
-              if (context.mounted) Navigator.pop(context);
+              Navigator.pop(context);
             }
           },
           child: Scaffold(
@@ -249,6 +250,7 @@ class _EnteringState extends State<_Entering> {
             icon: const Icon(Icons.content_paste),
             onPressed: () async {
               final data = await Clipboard.getData(Clipboard.kTextPlain);
+              if (!mounted || widget.vm.stage != ReceiveStage.entering) return;
               final text = data?.text;
               if (text == null) return;
               final value = codeFromPaste(text);
