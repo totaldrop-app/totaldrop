@@ -15,8 +15,9 @@ import { fileURLToPath } from "node:url";
 
 const AGENT_FILE_PATTERNS = [
   /(^|\/)(CLAUDE(\.local)?\.md|AGENTS\.md|GEMINI\.md|\.cursorrules|\.clinerules|\.roomodes|\.mcp\.json)$/i,
-  /(^|\/)(\.claude|\.cursor|\.windsurf\/rules|\.roo\/rules|\.gemini)\//i,
-  /^\.github\/(copilot-instructions\.md|CODEOWNERS|(instructions|prompts)\/)/i,
+  /(^|\/)(\.agents|\.claude|\.cursor|\.windsurf\/rules|\.roo\/rules|\.gemini)\//i,
+  /^((\.github|docs)\/)?CODEOWNERS$/i,
+  /^\.github\/(copilot-instructions\.md|(instructions|prompts)\/)/i,
 ];
 
 /** Whether a repo-relative path is an agent instruction or governance file. */

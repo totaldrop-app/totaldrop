@@ -26,8 +26,13 @@ test("matches agent instruction and governance files only", () => {
     "AGENTS.md",
     "GEMINI.md",
     "sub/CLAUDE.md",
+    ".agents/skills/sec/SKILL.md",
+    "sub/.agents/rules.md",
     ".claude/skills/foo/SKILL.md",
     ".claude/settings.json",
+    "CODEOWNERS",
+    "docs/CODEOWNERS",
+    "docs\\CODEOWNERS",
     ".github/copilot-instructions.md",
     ".github/CODEOWNERS",
     ".github/instructions/rust.instructions.md",
@@ -46,6 +51,11 @@ test("matches agent instruction and governance files only", () => {
   for (const skip of [
     "README.md",
     "docs/ARCHITECTURE.md",
+    "sub/CODEOWNERS",
+    "docs/sub/CODEOWNERS",
+    "docs/CODEOWNERS.md",
+    ".agents.md",
+    "foo/.agents_backup/rule.md",
     "crates/totaldrop-core/src/lib.rs",
     "site/tools/test-team.mjs",
     "l10n/ar/messages.ftl",
@@ -97,6 +107,29 @@ test("checkFiles fails closed when zero files match and reports poisoned files",
   assert.deepEqual(res.matched, [".claude/skills/demo/SKILL.md", "CLAUDE.md"]);
   assert.deepEqual(res.errors, [
     ".claude/skills/demo/SKILL.md:2:7: U+E0061 (unicode tag character)",
+  ]);
+
+  mkdirSync(join(dir, ".agents", "skills", "demo"), { recursive: true });
+  mkdirSync(join(dir, "docs"), { recursive: true });
+  writeFileSync(join(dir, ".agents", "skills", "demo", "SKILL.md"), "rule\u200B\n");
+  writeFileSync(join(dir, "CODEOWNERS"), "* @ozdil\u202E\n");
+  writeFileSync(join(dir, "docs", "CODEOWNERS"), "* @sadikkuzu\u2066\n");
+
+  const extended = checkFiles(dir, [
+    ".agents/skills/demo/SKILL.md",
+    "CODEOWNERS",
+    "docs/CODEOWNERS",
+    "sub/CODEOWNERS",
+  ]);
+  assert.deepEqual(extended.matched, [
+    ".agents/skills/demo/SKILL.md",
+    "CODEOWNERS",
+    "docs/CODEOWNERS",
+  ]);
+  assert.deepEqual(extended.errors, [
+    ".agents/skills/demo/SKILL.md:1:5: U+200B (zero-width or directional mark)",
+    "CODEOWNERS:1:9: U+202E (bidi override)",
+    "docs/CODEOWNERS:1:13: U+2066 (invisible format or bidi isolate)",
   ]);
 });
 
