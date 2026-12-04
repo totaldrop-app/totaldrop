@@ -72,6 +72,12 @@ rust.ShownText shownText(String text) {
 
 (String, rust.ShownText)? _lastShown;
 
+/// Drops the cached shown text so plaintext secrets are not retained after
+/// leaving or resetting a transfer (#757).
+void clearShownTextCache() {
+  _lastShown = null;
+}
+
 /// The locale for numbers: the device's region (its first locale, so a
 /// device set to en-DE writes "1,5 MB"), or the app language when intl
 /// does not know the device's locale.

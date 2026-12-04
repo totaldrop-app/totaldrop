@@ -14,6 +14,7 @@ import '../../data/launch_source.dart';
 import '../../data/transfer_keep_alive.dart';
 import '../../data/transfer_repository.dart';
 import '../../src/rust/api/transfer.dart';
+import '../core/l10n.dart';
 
 export '../../data/file_source.dart' show PickedFile;
 
@@ -108,6 +109,10 @@ class SendViewModel extends ChangeNotifier {
   // Bumped by every start and reset, so a call that returns after the
   // person moved on changes nothing.
   int _generation = 0;
+
+  /// Monotonic token for the current session, so post-await UI confirmations
+  /// only act on the session that opened them (#757).
+  int get sessionId => _generation;
   // Bumped by every reset only: a pick that returns after one belongs to
   // no selection.
   int _resets = 0;
@@ -321,6 +326,7 @@ class SendViewModel extends ChangeNotifier {
       _text = '';
       _textBytes = null;
     }
+    clearShownTextCache();
     notifyListeners();
   }
 
@@ -431,6 +437,7 @@ class SendViewModel extends ChangeNotifier {
         .listen(
           _onEvent,
           onError: (Object e) {
+            if (generation != _generation) return;
             _fail(
               e is TransferError
                   ? e
@@ -439,6 +446,16 @@ class SendViewModel extends ChangeNotifier {
                       detail: '$e',
                       cause: '',
                     ),
+            );
+          },
+          onDone: () {
+            if (generation != _generation || !busy) return;
+            _fail(
+              const TransferError(
+                kind: ErrorKind.other,
+                detail: 'transfer stream closed unexpectedly',
+                cause: '',
+              ),
             );
           },
         );
@@ -545,6 +562,7 @@ class SendViewModel extends ChangeNotifier {
     textMode = false;
     _text = '';
     _textBytes = null;
+    clearShownTextCache();
     textNotice = TextNotice.none;
     addFailed = false;
     // The picker keeps copies of picked files in the app cache, and shares
@@ -573,6 +591,7 @@ class SendViewModel extends ChangeNotifier {
     _resets++;
     _sub?.cancel();
     _release();
+    clearShownTextCache();
     super.dispose();
   }
 }

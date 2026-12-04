@@ -47,7 +47,12 @@ class _SettingsViewState extends State<SettingsView> {
       setState(() => _invalid = true);
       return;
     }
-    await widget.settings.setServer(v);
+    try {
+      await widget.settings.setServer(v);
+    } catch (_) {
+      // Not saved: keep the setting in force.
+      return;
+    }
     if (!mounted) return;
     setState(() {
       if (_server.text != v) _server.text = v;
@@ -123,7 +128,12 @@ class _SettingsViewState extends State<SettingsView> {
         alignment: AlignmentDirectional.centerStart,
         child: TextButton(
           onPressed: () async {
-            await widget.settings.resetServer();
+            try {
+              await widget.settings.resetServer();
+            } catch (_) {
+              // Not saved: keep the setting in force.
+              return;
+            }
             if (!mounted) return;
             setState(() {
               _server.text = widget.settings.server;

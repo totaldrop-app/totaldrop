@@ -107,7 +107,11 @@ class _ReceiveViewState extends State<ReceiveView> {
               Navigator.pop(context);
               return;
             }
-            if (await _confirmStop(context) && context.mounted && vm.busy) {
+            final session = vm.sessionId;
+            if (await _confirmStop(context) &&
+                context.mounted &&
+                vm.busy &&
+                vm.sessionId == session) {
               vm.reset();
               Navigator.pop(context);
             }
@@ -161,8 +165,11 @@ class _ReceiveViewState extends State<ReceiveView> {
                     ReceiveStage.transferring => _Transferring(
                       vm: vm,
                       onStop: () async {
+                        final session = vm.sessionId;
                         if (await _confirmStop(context) &&
-                            vm.stage == ReceiveStage.transferring) {
+                            context.mounted &&
+                            vm.stage == ReceiveStage.transferring &&
+                            vm.sessionId == session) {
                           vm.reset();
                         }
                       },
@@ -824,7 +831,11 @@ class _TextDone extends StatelessWidget {
     final actions = <Widget>[
       OutlinedButton.icon(
         onPressed: () async {
-          await Clipboard.setData(ClipboardData(text: text));
+          try {
+            await Clipboard.setData(ClipboardData(text: text));
+          } catch (_) {
+            return;
+          }
           if (context.mounted) {
             ScaffoldMessenger.of(context)
                 .showSnackBar(SnackBar(content: Text(l.textCopied)));

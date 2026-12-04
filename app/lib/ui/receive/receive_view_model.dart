@@ -50,6 +50,10 @@ class ReceiveViewModel extends ChangeNotifier {
   // person moved on changes nothing.
   int _generation = 0;
 
+  /// Monotonic token for the current session, so post-await UI confirmations
+  /// only act on the session that opened them (#757).
+  int get sessionId => _generation;
+
   ReceiveStage stage = ReceiveStage.entering;
   String input = '';
   bool showInvalid = false;
@@ -145,16 +149,22 @@ class ReceiveViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       final o = await _repo.connect(code, stopper);
-      if (generation != _generation) {
+      if (generation != _generation || _stopper != stopper) {
         // Arrived just after a stop: tell the sender, do not keep it open.
         unawaited(_repo.decline(o).catchError((Object _) {}));
+        if (generation == _generation && stage == ReceiveStage.connecting) {
+          stopConnecting();
+        }
         return;
       }
       // A text is shown, not saved: it needs no folder, and a folder that
       // cannot be made does not stand in its way.
       final f = o.isText ? null : await _repo.receiveFolder();
-      if (generation != _generation) {
+      if (generation != _generation || _stopper != stopper) {
         unawaited(_repo.decline(o).catchError((Object _) {}));
+        if (generation == _generation && stage == ReceiveStage.connecting) {
+          stopConnecting();
+        }
         return;
       }
       offer = o;
@@ -185,6 +195,7 @@ class ReceiveViewModel extends ChangeNotifier {
     if (stage != ReceiveStage.offered) return;
     if (o == null || stopper == null) return;
     if (dest == null && !o.isText) return;
+    final generation = _generation;
     stage = ReceiveStage.transferring;
     total = o.totalBytes;
     // The manifest size is known now; update the running UIDT job's download
@@ -197,10 +208,23 @@ class ReceiveViewModel extends ChangeNotifier {
     _sub = events.listen(
       _onEvent,
       onError: (Object e) {
+        if (generation != _generation) return;
         _fail(
           e is TransferError
               ? e
               : TransferError(kind: ErrorKind.other, detail: '$e', cause: ''),
+        );
+      },
+      onDone: () {
+        if (generation != _generation || stage != ReceiveStage.transferring) {
+          return;
+        }
+        _fail(
+          const TransferError(
+            kind: ErrorKind.other,
+            detail: 'transfer stream closed unexpectedly',
+            cause: '',
+          ),
         );
       },
     );
@@ -217,7 +241,7 @@ class ReceiveViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       await _repo.decline(o);
-    } on TransferError {
+    } catch (_) {
       // Declining is best effort; the sender times out either way.
     }
   }
@@ -264,10 +288,13 @@ class ReceiveViewModel extends ChangeNotifier {
   }
 
   /// Stop on the notification. While an offer waits for an answer no
-  /// transfer runs yet, so it is declined instead.
+  /// transfer runs yet, so it is declined instead; while connecting, return
+  /// to code entry so an in-flight receiveFolder() cannot reopen a dead offer.
   void _stoppedFromNotice() {
     if (stage == ReceiveStage.offered) {
       unawaited(decline());
+    } else if (stage == ReceiveStage.connecting) {
+      stopConnecting();
     } else {
       cancel();
     }
@@ -308,6 +335,7 @@ class ReceiveViewModel extends ChangeNotifier {
   /// `ErrorKind.connect` happens only after the mailbox is claimed and PAKE
   /// starts, so its code is already spent and cleared.
   void retry() {
+    if (stage != ReceiveStage.failed) return;
     final keepCode = switch (error?.kind) {
       ErrorKind.invalidCode ||
       ErrorKind.codeNotInUse ||
@@ -326,6 +354,7 @@ class ReceiveViewModel extends ChangeNotifier {
     _sub?.cancel();
     _sub = null;
     _release();
+    clearShownTextCache();
     stage = ReceiveStage.entering;
     input = '';
     showInvalid = false;
@@ -348,6 +377,7 @@ class ReceiveViewModel extends ChangeNotifier {
     _generation++;
     _sub?.cancel();
     _release();
+    clearShownTextCache();
     super.dispose();
   }
 }
