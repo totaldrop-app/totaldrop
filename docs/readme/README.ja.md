@@ -1,4 +1,4 @@
-<!-- Translated from README.md a23318fee089. -->
+<!-- Translated from README.md ed2154336f1e. -->
 <div align="center">
 
 <picture>
@@ -8,17 +8,21 @@
 
 ### どんなファイルでも、誰にでも、どこへでも。
 
-無料のオープンソース。エンドツーエンドで暗号化。メールアドレスも電話番号もアカウントも不要です。
-
-[![Linux](https://img.shields.io/github/v/release/totaldrop-app/totaldrop?filter=linux-v*&include_prereleases&label=Linux&color=6D4AE0)](https://github.com/totaldrop-app/totaldrop/releases?q=linux&expanded=true)
-[![Android](https://img.shields.io/badge/Android-closed%20beta-6D4AE0)](https://totaldrop.app/download/)
-[![CI](https://img.shields.io/github/actions/workflow/status/totaldrop-app/totaldrop/ci.yml?branch=main&event=push&label=CI)](https://github.com/totaldrop-app/totaldrop/actions/workflows/ci.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/totaldrop-app/totaldrop/badge)](https://scorecard.dev/viewer/?uri=github.com/totaldrop-app/totaldrop)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16332/badge)](https://www.bestpractices.dev/projects/16332)
-[![License](https://img.shields.io/badge/license-GPL--3.0%20%C2%B7%20MIT%2FApache--2.0-22184F)](../../LICENSING.md)
-[![Sponsor](https://img.shields.io/github/sponsors/ozdil?label=Sponsor&logo=githubsponsors&color=EA4AAA)](https://github.com/sponsors/ozdil)
+*無料のオープンソース。エンドツーエンドで暗号化。メールアドレスも電話番号もアカウントも不要です。*
 
 **[ウェブサイト](https://totaldrop.app)** · **[ダウンロード](https://totaldrop.app/download/)** · [ロードマップ](https://totaldrop.app/roadmap/) · [寄付](https://totaldrop.app/donate/) · [リリース](https://github.com/totaldrop-app/totaldrop/releases) · [X](https://x.com/totaldropapp) · [Instagram](https://www.instagram.com/totaldropapp/) · [Threads](https://www.threads.com/@totaldropapp)
+
+[![CI](https://img.shields.io/github/actions/workflow/status/totaldrop-app/totaldrop/ci.yml?branch=main&event=push&style=flat-square&label=CI)](https://github.com/totaldrop-app/totaldrop/actions/workflows/ci.yml)
+[![Linux](https://img.shields.io/github/v/release/totaldrop-app/totaldrop?filter=linux-v*&include_prereleases&style=flat-square&label=Linux&color=6D4AE0)](https://github.com/totaldrop-app/totaldrop/releases?q=linux&expanded=true)
+[![Android](https://img.shields.io/badge/Android-closed%20beta-6D4AE0?style=flat-square)](https://totaldrop.app/download/)
+[![Core](https://img.shields.io/badge/Core-Rust%20%7C%20unsafe%20forbidden-dea584?style=flat-square)](../../crates/)
+[![Formal Proofs](https://img.shields.io/badge/Tamarin-Formal%20Proofs-00756b?style=flat-square)](../../formal/README.md)
+[![Languages](https://img.shields.io/badge/Interface-35%20Languages%20%284%20RTL%29-1E47B8?style=flat-square)](../../l10n/)
+[![License](https://img.shields.io/badge/License-GPL--3.0%20%C2%B7%20MIT%2FApache--2.0%20%C2%B7%20AGPL--3.0-22184F?style=flat-square)](../../LICENSING.md)
+
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/totaldrop-app/totaldrop/badge)](https://scorecard.dev/viewer/?uri=github.com/totaldrop-app/totaldrop)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16332/badge)](https://www.bestpractices.dev/projects/16332)
+[![Sponsor](https://img.shields.io/github/sponsors/ozdil?style=flat-square&label=Sponsor&logo=githubsponsors&color=EA4AAA)](https://github.com/sponsors/ozdil)
 
 <!-- languages -->
 <sub>[العربية](README.ar.md) · [বাংলা](README.bn.md) · [Čeština](README.cs.md) · [Dansk](README.da.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [English](../../README.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Suomi](README.fi.md) · [Français](README.fr.md) · [עברית](README.he.md) · [हिन्दी](README.hi.md) · [Magyar](README.hu.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · **日本語** · [한국어](README.ko.md) · [Bahasa Melayu](README.ms.md) · [Norsk bokmål](README.nb.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português (Brasil)](README.pt-BR.md) · [Português (Portugal)](README.pt-PT.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · [Kiswahili](README.sw.md) · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)</sub>
@@ -33,19 +37,25 @@
 > [!NOTE]
 > この翻訳は下書きで、現在確認中です。基準となるのは [英語版](../../README.md) です。
 
+---
+
 ## TotalDrop を選ぶ理由
 
-- **短いコードがあれば十分です。** ファイルを選ぶと、`7-harbor-rocket` のようなコードが表示されます。読み上げるか QR コードを見せれば、相手がそれを入力してファイルが届きます。
-- **エンドツーエンドで暗号化され、それを自分で確かめられます。** 何かが送られる前に、両方の画面に同じ4つの単語が表示されます。違っていたら、中止してください。
-- **登録するものは何もありません。** アカウントもメールアドレスも電話番号も不要です。任意のアカウントは、サーバーがアカウントを一切保持しない形で計画しています。アカウントはお使いのデバイスが保持し、IDを入力することはありません（[設計](../../docs/hesap.md)）。
-- **どこにいても、デバイスからデバイスへ直接。** 仲介サーバーは2台のデバイスを引き合わせるだけで、自身ではログを残しません。どのサーバーでも同じですが、2台の IP アドレスは見え、サーバーを運用する Cloudflare はリクエストのサンプルを少なくとも 31 日間保持します。デバイスはインターネット越しに、可能な限り直接つながります。ルーターやファイアウォールが妨げになる場合は、中身を読めないリレーが通信を運びます。
-- **お使いのシステムになじみます。** アプリは、システムのライト／ダークのテーマ、アクセントカラー、言語、動きを減らす設定に従います。Linux アプリは Wayland 上で動くネイティブの Qt 6 アプリで、KDE Plasma、Hyprland、Omarchy のテーマからフォント、角の形、アイコンもリアルタイムで取り込みます。
-- **ずっと無料です。** オープンソースで、寄付によって運営されています。広告なし、追跡なし、基本機能の有料プランもありません。
+| | |
+| :--- | :--- |
+| **短いコードがあれば十分です。** | ファイルを選ぶと、`7-harbor-rocket` のようなコードが表示されます。読み上げるか QR コードを見せれば、相手がそれを入力してファイルが届きます。 |
+| **エンドツーエンドで暗号化され、それを自分で確かめられます。** | 何かが送られる前に、両方の画面に同じ4つの単語が表示されます。違っていたら、中止してください。 |
+| **登録するものは何もありません。** | アカウントもメールアドレスも電話番号も不要です。任意のアカウントは、サーバーがアカウントを一切保持しない形で計画しています。アカウントはお使いのデバイスが保持し、IDを入力することはありません（[設計](../../docs/hesap.md)）。 |
+| **どこにいても、デバイスからデバイスへ直接。** | 仲介サーバーは2台のデバイスを引き合わせるだけで、自身ではログを残しません。どのサーバーでも同じですが、2台の IP アドレスは見え、サーバーを運用する Cloudflare はリクエストのサンプルを少なくとも 31 日間保持します。デバイスはインターネット越しに、可能な限り直接つながります。ルーターやファイアウォールが妨げになる場合は、中身を読めないリレーが通信を運びます。 |
+| **お使いのシステムになじみます。** | アプリは、システムのライト／ダークのテーマ、アクセントカラー、言語、動きを減らす設定に従います。Linux アプリは Wayland 上で動くネイティブの Qt 6 アプリで、KDE Plasma、Hyprland、Omarchy のテーマからフォント、角の形、アイコンもリアルタイムで取り込みます。 |
+| **ずっと無料です。** | オープンソースで、寄付によって運営されています。広告なし、追跡なし、基本機能の有料プランもありません。 |
 
 <p align="center">
   <img src="../../docs/assets/linux.png" alt="Omarchy 上の Linux アプリ。デスクトップの配色、フォント、アイコンで表示されている" width="560">
   <br><sub>Omarchy 上の Linux アプリ：配色、角の丸み、フォント、アイコンはデスクトップから取り込まれます。</sub>
 </p>
+
+---
 
 ## ダウンロード
 
@@ -68,7 +78,18 @@ gh attestation verify totaldrop_0.3.0.beta.7-1_amd64.deb --repo totaldrop-app/to
 > [!NOTE]
 > **ベータ版です。** コードはまだ独立したセキュリティレビューを受けていません。機密性の高いファイルには頼らないでください。
 
+---
+
 ## 仕組み
+
+```mermaid
+flowchart LR
+    A["短いコード<br/>(7-harbor-rocket / QR)"] --> B["仲介サーバー<br/>(紹介のみ)"]
+    B --> C["CPace PAKE<br/>(転送ごとに1回のみ)"]
+    C --> D["直接 QUIC<br/>(または暗号化リレー)"]
+    D --> E["Noise XXpsk3<br/>+ ML-KEM-768"]
+    E --> F["4語の確認<br/>と STREAM BLAKE3"]
+```
 
 1. 送信者が仲介サーバーに短いコードを求めます。このコードが、2人が共有する唯一の秘密です。
 2. 両方のデバイスが、**CPace** によってコードを強力な鍵に変えます。攻撃者が推測できるのは転送1回につき1回だけで、オフラインでコードを試すことはできません。
@@ -77,23 +98,30 @@ gh attestation verify totaldrop_0.3.0.beta.7-1_amd64.deb --repo totaldrop-app/to
 
 プロトコルは *TotalDrop Protocol v0* に記述されています。実装中に下した判断は [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md) に、各サーバーが何を見られて何を見られないかは [脅威モデル](../../docs/tehdit-modeli.md)（トルコ語）と [プライバシーポリシー](https://totaldrop.app/privacy) にまとめています。
 
+---
+
 ## あなたの言語で
 
 TotalDrop は35の言語に対応し、地域の数値形式に従います。英語とトルコ語は確認済みです。残りの33言語はネイティブスピーカーが確認中の下書きのため、アプリでは言語の確認が済むまで、セキュリティに関わる文言（検証、コードの誤り、承認と拒否）を英語のまま表示します。サイトとアプリは、Android と Linux の 0.3.0-beta.1 からすべての言語に対応しています。
 
 ぎこちない文を見つけましたか？[翻訳に協力する](../../docs/ceviri.md)
 
+---
+
 ## プロジェクトを支援する
 
 TotalDrop が無料であり続けられるのは、支えてくれる人がいるからです。寄付は、リレー、macOS と iOS のコード署名に必要な Apple Developer Program、そして 1.0 の前に行う独立したセキュリティ監査に使われます。すべての費用の明細と、これまでに集まった額はこちら：[totaldrop.app/donate](https://totaldrop.app/donate/)
 
-<a href="https://github.com/sponsors/ozdil"><img src="https://img.shields.io/badge/Sponsor%20on%20GitHub-EA4AAA?logo=githubsponsors&logoColor=white&style=for-the-badge" alt="GitHub でスポンサーになる"></a>
+<a href="https://github.com/sponsors/ozdil"><img src="https://img.shields.io/badge/Sponsor%20on%20GitHub-EA4AAA?logo=githubsponsors&logoColor=white&style=flat-square" alt="GitHub でスポンサーになる"></a>
 
 [バグの報告](https://github.com/totaldrop-app/totaldrop/issues/new/choose)、翻訳、デスクトップでのテストでも協力できます。
 
+---
+
 ## 開発者向け
 
-### リポジトリの構成
+<details>
+<summary><strong>リポジトリの構成</strong></summary>
 
 | パス | 内容 | ライセンス |
 | --- | --- | --- |
@@ -115,7 +143,10 @@ TotalDrop が無料であり続けられるのは、支えてくれる人がい�
 
 各プラットフォームには独自のバージョン、タグ（`linux-v…`、`android-v…`）、CI ワークフローがあるため、ほかに手を加えずに1つだけをリリースできます。ブランチとリリースの運用：[docs/gelistirme.md](../../docs/gelistirme.md)（トルコ語）と [docs/versioning.md](../../docs/versioning.md)。デザインのルール：[docs/tasarim.md](../../docs/tasarim.md)、アーキテクチャの決定：[docs/kararlar](../../docs/kararlar/README.md)（トルコ語）。
 
-### ビルド
+</details>
+
+<details>
+<summary><strong>ビルド</strong></summary>
 
 ```bash
 cargo test
@@ -145,6 +176,8 @@ TOTALDROP_SERVER=ws://127.0.0.1:4000 ./target/release/totaldrop receive 3-harbor
 cargo run --release -p totaldrop-linux
 packaging/build.sh arch   # or deb, rpm: a package in dist/packages/, built in a container
 ```
+
+</details>
 
 ### コントリビューションとセキュリティ
 

@@ -1,4 +1,4 @@
-<!-- Translated from README.md a23318fee089. -->
+<!-- Translated from README.md ed2154336f1e. -->
 <div align="center">
 
 <picture>
@@ -8,17 +8,21 @@
 
 ### 任何文件，发给任何人，送到任何地方。
 
-免费开源。端到端加密。无需邮箱、手机号码或账号。
-
-[![Linux](https://img.shields.io/github/v/release/totaldrop-app/totaldrop?filter=linux-v*&include_prereleases&label=Linux&color=6D4AE0)](https://github.com/totaldrop-app/totaldrop/releases?q=linux&expanded=true)
-[![Android](https://img.shields.io/badge/Android-closed%20beta-6D4AE0)](https://totaldrop.app/download/)
-[![CI](https://img.shields.io/github/actions/workflow/status/totaldrop-app/totaldrop/ci.yml?branch=main&event=push&label=CI)](https://github.com/totaldrop-app/totaldrop/actions/workflows/ci.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/totaldrop-app/totaldrop/badge)](https://scorecard.dev/viewer/?uri=github.com/totaldrop-app/totaldrop)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16332/badge)](https://www.bestpractices.dev/projects/16332)
-[![License](https://img.shields.io/badge/license-GPL--3.0%20%C2%B7%20MIT%2FApache--2.0-22184F)](../../LICENSING.md)
-[![Sponsor](https://img.shields.io/github/sponsors/ozdil?label=Sponsor&logo=githubsponsors&color=EA4AAA)](https://github.com/sponsors/ozdil)
+*免费开源。端到端加密。无需邮箱、手机号码或账号。*
 
 **[网站](https://totaldrop.app)** · **[下载](https://totaldrop.app/download/)** · [路线图](https://totaldrop.app/roadmap/) · [捐赠](https://totaldrop.app/donate/) · [发行版](https://github.com/totaldrop-app/totaldrop/releases) · [X](https://x.com/totaldropapp) · [Instagram](https://www.instagram.com/totaldropapp/) · [Threads](https://www.threads.com/@totaldropapp)
+
+[![CI](https://img.shields.io/github/actions/workflow/status/totaldrop-app/totaldrop/ci.yml?branch=main&event=push&style=flat-square&label=CI)](https://github.com/totaldrop-app/totaldrop/actions/workflows/ci.yml)
+[![Linux](https://img.shields.io/github/v/release/totaldrop-app/totaldrop?filter=linux-v*&include_prereleases&style=flat-square&label=Linux&color=6D4AE0)](https://github.com/totaldrop-app/totaldrop/releases?q=linux&expanded=true)
+[![Android](https://img.shields.io/badge/Android-closed%20beta-6D4AE0?style=flat-square)](https://totaldrop.app/download/)
+[![Core](https://img.shields.io/badge/Core-Rust%20%7C%20unsafe%20forbidden-dea584?style=flat-square)](../../crates/)
+[![Formal Proofs](https://img.shields.io/badge/Tamarin-Formal%20Proofs-00756b?style=flat-square)](../../formal/README.md)
+[![Languages](https://img.shields.io/badge/Interface-35%20Languages%20%284%20RTL%29-1E47B8?style=flat-square)](../../l10n/)
+[![License](https://img.shields.io/badge/License-GPL--3.0%20%C2%B7%20MIT%2FApache--2.0%20%C2%B7%20AGPL--3.0-22184F?style=flat-square)](../../LICENSING.md)
+
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/totaldrop-app/totaldrop/badge)](https://scorecard.dev/viewer/?uri=github.com/totaldrop-app/totaldrop)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16332/badge)](https://www.bestpractices.dev/projects/16332)
+[![Sponsor](https://img.shields.io/github/sponsors/ozdil?style=flat-square&label=Sponsor&logo=githubsponsors&color=EA4AAA)](https://github.com/sponsors/ozdil)
 
 <!-- languages -->
 <sub>[العربية](README.ar.md) · [বাংলা](README.bn.md) · [Čeština](README.cs.md) · [Dansk](README.da.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [English](../../README.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Suomi](README.fi.md) · [Français](README.fr.md) · [עברית](README.he.md) · [हिन्दी](README.hi.md) · [Magyar](README.hu.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Bahasa Melayu](README.ms.md) · [Norsk bokmål](README.nb.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português (Brasil)](README.pt-BR.md) · [Português (Portugal)](README.pt-PT.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · [Kiswahili](README.sw.md) · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · **简体中文** · [繁體中文](README.zh-Hant.md)</sub>
@@ -33,19 +37,25 @@
 > [!NOTE]
 > 此翻译为草稿，正在审校。请以 [英文版](../../README.md) 为准。
 
+---
+
 ## 为什么选择 TotalDrop
 
-- **只需一个简短的代码。** 选择文件后，你会得到一个类似 `7-harbor-rocket` 的代码。把它念给对方，或出示二维码；对方输入代码后，文件就会送达。
-- **端到端加密，而且你可以亲自核对。** 在传输任何内容之前，两块屏幕会显示同样的四个单词。如果不一致，请停止。
-- **无需注册任何东西。** 没有账号、邮箱或手机号码。可选账号的设计目标是服务器完全不保存任何账号：账号由你的设备自己保存，你也无需输入任何 ID（[设计](../../docs/hesap.md)）。
-- **设备直连，身在何处都可以。** 中介服务器只负责为两台设备牵线，自身不保留日志；和任何服务器一样，它能看到两台设备的 IP 地址，而运行它的 Cloudflare 会将请求样本保留至少 31 天。设备会尽可能通过互联网直接连接。如果路由器或防火墙阻挡，流量会由中继服务器转发，而中继无法读取其内容。
-- **在你的系统上自然融入。** 应用遵循系统的浅色或深色主题、强调色、语言和减少动态效果设置。Linux 应用是运行在 Wayland 上的原生 Qt 6 应用，还会实时从 KDE Plasma、Hyprland 和 Omarchy 的主题中获取字体、圆角和图标。
-- **永久免费。** 开源，由捐赠支持。没有广告，没有追踪，基本功能也没有付费版。
+| | |
+| :--- | :--- |
+| **只需一个简短的代码。** | 选择文件后，你会得到一个类似 `7-harbor-rocket` 的代码。把它念给对方，或出示二维码；对方输入代码后，文件就会送达。 |
+| **端到端加密，而且你可以亲自核对。** | 在传输任何内容之前，两块屏幕会显示同样的四个单词。如果不一致，请停止。 |
+| **无需注册任何东西。** | 没有账号、邮箱或手机号码。可选账号的设计目标是服务器完全不保存任何账号：账号由你的设备自己保存，你也无需输入任何 ID（[设计](../../docs/hesap.md)）。 |
+| **设备直连，身在何处都可以。** | 中介服务器只负责为两台设备牵线，自身不保留日志；和任何服务器一样，它能看到两台设备的 IP 地址，而运行它的 Cloudflare 会将请求样本保留至少 31 天。设备会尽可能通过互联网直接连接。如果路由器或防火墙阻挡，流量会由中继服务器转发，而中继无法读取其内容。 |
+| **在你的系统上自然融入。** | 应用遵循系统的浅色或深色主题、强调色、语言和减少动态效果设置。Linux 应用是运行在 Wayland 上的原生 Qt 6 应用，还会实时从 KDE Plasma、Hyprland 和 Omarchy 的主题中获取字体、圆角和图标。 |
+| **永久免费。** | 开源，由捐赠支持。没有广告，没有追踪，基本功能也没有付费版。 |
 
 <p align="center">
   <img src="../../docs/assets/linux.png" alt="Omarchy 上的 Linux 应用，使用桌面的配色、字体和图标" width="560">
   <br><sub>Omarchy 上的 Linux 应用：配色、圆角、字体和图标都来自桌面。</sub>
 </p>
+
+---
 
 ## 下载
 
@@ -68,7 +78,18 @@ gh attestation verify totaldrop_0.3.0.beta.7-1_amd64.deb --repo totaldrop-app/to
 > [!NOTE]
 > **测试版。** 代码尚未经过独立的安全审查，因此请不要依赖它传输敏感文件。
 
+---
+
 ## 工作原理
+
+```mermaid
+flowchart LR
+    A["短代码<br/>(7-harbor-rocket / QR)"] --> B["会合服务器<br/>(仅介绍双方)"]
+    B --> C["CPace PAKE<br/>(每次传输限猜 1 次)"]
+    C --> D["QUIC 直连<br/>(或加密中继)"]
+    D --> E["Noise XXpsk3<br/>+ ML-KEM-768"]
+    E --> F["4 词验证<br/>与 STREAM BLAKE3"]
+```
 
 1. 发送方向中介服务器请求一个简短的代码。这个代码是双方共享的唯一秘密。
 2. 两台设备用 **CPace** 将代码转换为强密钥。攻击者每次传输只有一次猜测机会，也无法离线测试代码。
@@ -77,23 +98,30 @@ gh attestation verify totaldrop_0.3.0.beta.7-1_amd64.deb --repo totaldrop-app/to
 
 协议记载于 *TotalDrop Protocol v0*。实现过程中做出的决定见 [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md)，每台服务器能看到什么、不能看到什么，见 [威胁模型](../../docs/tehdit-modeli.md)（土耳其语）和 [隐私政策](https://totaldrop.app/privacy)。
 
+---
+
 ## 使用你的语言
 
 TotalDrop 支持 35 种语言，并遵循你所在地区的数字格式。英语和土耳其语已经过审校；其余 33 种语言是母语者正在检查的草稿，因此在某种语言审校完成之前，应用会将安全相关的文字（验证、代码错误、接受和拒绝）保留为英文。从 Android 和 Linux 0.3.0-beta.1 起，网站和应用均已提供全部语言。
 
 发现了别扭的句子？[帮助翻译](../../docs/ceviri.md)。
 
+---
+
 ## 支持本项目
 
 TotalDrop 能保持免费，是因为大家出手相助。捐款用于支付中继服务器、macOS 和 iOS 代码签名所需的 Apple Developer Program，以及 1.0 之前的独立安全审计。每一项费用的明细，以及目前已筹得的金额：[totaldrop.app/donate](https://totaldrop.app/donate/)。
 
-<a href="https://github.com/sponsors/ozdil"><img src="https://img.shields.io/badge/Sponsor%20on%20GitHub-EA4AAA?logo=githubsponsors&logoColor=white&style=for-the-badge" alt="在 GitHub 上赞助"></a>
+<a href="https://github.com/sponsors/ozdil"><img src="https://img.shields.io/badge/Sponsor%20on%20GitHub-EA4AAA?logo=githubsponsors&logoColor=white&style=flat-square" alt="在 GitHub 上赞助"></a>
 
 你也可以通过 [报告错误](https://github.com/totaldrop-app/totaldrop/issues/new/choose)、翻译或在桌面上测试来提供帮助。
 
+---
+
 ## 面向开发者
 
-### 仓库结构
+<details>
+<summary><strong>仓库结构</strong></summary>
 
 | 路径 | 说明 | 许可证 |
 | --- | --- | --- |
@@ -115,7 +143,10 @@ TotalDrop 能保持免费，是因为大家出手相助。捐款用于支付中�
 
 每个平台都有自己的版本、标签（`linux-v…`、`android-v…`）和 CI 工作流，因此一个平台可以单独发布，而不影响其他平台。分支和发布的流程：[docs/gelistirme.md](../../docs/gelistirme.md)（土耳其语）和 [docs/versioning.md](../../docs/versioning.md)。设计规则：[docs/tasarim.md](../../docs/tasarim.md)，架构决策：[docs/kararlar](../../docs/kararlar/README.md)（土耳其语）。
 
-### 构建
+</details>
+
+<details>
+<summary><strong>构建</strong></summary>
 
 ```bash
 cargo test
@@ -145,6 +176,8 @@ TOTALDROP_SERVER=ws://127.0.0.1:4000 ./target/release/totaldrop receive 3-harbor
 cargo run --release -p totaldrop-linux
 packaging/build.sh arch   # or deb, rpm: a package in dist/packages/, built in a container
 ```
+
+</details>
 
 ### 贡献与安全
 

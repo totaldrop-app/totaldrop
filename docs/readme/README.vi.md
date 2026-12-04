@@ -1,4 +1,4 @@
-<!-- Translated from README.md a23318fee089. -->
+<!-- Translated from README.md ed2154336f1e. -->
 <div align="center">
 
 <picture>
@@ -8,17 +8,21 @@
 
 ### Mọi tệp, cho bất kỳ ai, ở bất cứ đâu.
 
-Miễn phí và mã nguồn mở. Mã hóa đầu cuối. Không cần email, số điện thoại hay tài khoản.
-
-[![Linux](https://img.shields.io/github/v/release/totaldrop-app/totaldrop?filter=linux-v*&include_prereleases&label=Linux&color=6D4AE0)](https://github.com/totaldrop-app/totaldrop/releases?q=linux&expanded=true)
-[![Android](https://img.shields.io/badge/Android-closed%20beta-6D4AE0)](https://totaldrop.app/download/)
-[![CI](https://img.shields.io/github/actions/workflow/status/totaldrop-app/totaldrop/ci.yml?branch=main&event=push&label=CI)](https://github.com/totaldrop-app/totaldrop/actions/workflows/ci.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/totaldrop-app/totaldrop/badge)](https://scorecard.dev/viewer/?uri=github.com/totaldrop-app/totaldrop)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16332/badge)](https://www.bestpractices.dev/projects/16332)
-[![License](https://img.shields.io/badge/license-GPL--3.0%20%C2%B7%20MIT%2FApache--2.0-22184F)](../../LICENSING.md)
-[![Sponsor](https://img.shields.io/github/sponsors/ozdil?label=Sponsor&logo=githubsponsors&color=EA4AAA)](https://github.com/sponsors/ozdil)
+*Miễn phí và mã nguồn mở. Mã hóa đầu cuối. Không cần email, số điện thoại hay tài khoản.*
 
 **[Trang web](https://totaldrop.app)** · **[Tải xuống](https://totaldrop.app/download/)** · [Lộ trình](https://totaldrop.app/roadmap/) · [Quyên góp](https://totaldrop.app/donate/) · [Các bản phát hành](https://github.com/totaldrop-app/totaldrop/releases) · [X](https://x.com/totaldropapp) · [Instagram](https://www.instagram.com/totaldropapp/) · [Threads](https://www.threads.com/@totaldropapp)
+
+[![CI](https://img.shields.io/github/actions/workflow/status/totaldrop-app/totaldrop/ci.yml?branch=main&event=push&style=flat-square&label=CI)](https://github.com/totaldrop-app/totaldrop/actions/workflows/ci.yml)
+[![Linux](https://img.shields.io/github/v/release/totaldrop-app/totaldrop?filter=linux-v*&include_prereleases&style=flat-square&label=Linux&color=6D4AE0)](https://github.com/totaldrop-app/totaldrop/releases?q=linux&expanded=true)
+[![Android](https://img.shields.io/badge/Android-closed%20beta-6D4AE0?style=flat-square)](https://totaldrop.app/download/)
+[![Core](https://img.shields.io/badge/Core-Rust%20%7C%20unsafe%20forbidden-dea584?style=flat-square)](../../crates/)
+[![Formal Proofs](https://img.shields.io/badge/Tamarin-Formal%20Proofs-00756b?style=flat-square)](../../formal/README.md)
+[![Languages](https://img.shields.io/badge/Interface-35%20Languages%20%284%20RTL%29-1E47B8?style=flat-square)](../../l10n/)
+[![License](https://img.shields.io/badge/License-GPL--3.0%20%C2%B7%20MIT%2FApache--2.0%20%C2%B7%20AGPL--3.0-22184F?style=flat-square)](../../LICENSING.md)
+
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/totaldrop-app/totaldrop/badge)](https://scorecard.dev/viewer/?uri=github.com/totaldrop-app/totaldrop)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16332/badge)](https://www.bestpractices.dev/projects/16332)
+[![Sponsor](https://img.shields.io/github/sponsors/ozdil?style=flat-square&label=Sponsor&logo=githubsponsors&color=EA4AAA)](https://github.com/sponsors/ozdil)
 
 <!-- languages -->
 <sub>[العربية](README.ar.md) · [বাংলা](README.bn.md) · [Čeština](README.cs.md) · [Dansk](README.da.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [English](../../README.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Suomi](README.fi.md) · [Français](README.fr.md) · [עברית](README.he.md) · [हिन्दी](README.hi.md) · [Magyar](README.hu.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Bahasa Melayu](README.ms.md) · [Norsk bokmål](README.nb.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português (Brasil)](README.pt-BR.md) · [Português (Portugal)](README.pt-PT.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · [Kiswahili](README.sw.md) · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · **Tiếng Việt** · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)</sub>
@@ -33,19 +37,25 @@ Miễn phí và mã nguồn mở. Mã hóa đầu cuối. Không cần email, s�
 > [!NOTE]
 > Bản dịch này là bản nháp và đang được xem lại. Bản [tiếng Anh](../../README.md) là bản tham chiếu.
 
+---
+
 ## Vì sao chọn TotalDrop
 
-- **Chỉ cần một mã ngắn.** Chọn tệp và nhận một mã như `7-harbor-rocket`. Đọc mã cho người kia nghe hoặc cho xem mã QR; người kia nhập mã và tệp sẽ đến.
-- **Mã hóa đầu cuối, và bạn tự kiểm tra được.** Cả hai màn hình hiện cùng bốn từ trước khi bất cứ thứ gì được truyền đi. Nếu chúng khác nhau, hãy dừng lại.
-- **Không cần đăng ký gì cả.** Không tài khoản, email hay số điện thoại. Tài khoản tùy chọn đang được thiết kế để máy chủ hoàn toàn không lưu tài khoản nào: thiết bị của bạn tự giữ tài khoản, và bạn không bao giờ phải nhập ID ([thiết kế](../../docs/hesap.md)).
-- **Thẳng từ thiết bị đến thiết bị, ở bất cứ đâu.** Máy chủ điểm hẹn chỉ giới thiệu hai thiết bị với nhau và bản thân nó không lưu nhật ký; như mọi máy chủ khác, nó thấy địa chỉ IP của hai thiết bị, còn Cloudflare, nơi vận hành nó, lưu giữ một mẫu các yêu cầu trong ít nhất 31 ngày. Thiết bị kết nối trực tiếp qua internet ở bất cứ nơi nào có thể. Khi bộ định tuyến hoặc tường lửa cản trở, máy chủ chuyển tiếp sẽ chuyển lưu lượng mà nó không thể đọc được.
-- **Hòa hợp với hệ thống của bạn.** Các ứng dụng theo chủ đề sáng hoặc tối, màu nhấn, ngôn ngữ và cài đặt giảm chuyển động của hệ thống. Ứng dụng Linux là Qt 6 gốc trên Wayland và còn lấy phông chữ, góc bo và biểu tượng từ chủ đề của KDE Plasma, Hyprland và Omarchy ngay lập tức.
-- **Miễn phí, mãi mãi.** Mã nguồn mở và được duy trì bằng quyên góp. Không quảng cáo, không theo dõi, không có gói trả phí cho các tính năng cơ bản.
+| | |
+| :--- | :--- |
+| **Chỉ cần một mã ngắn.** | Chọn tệp và nhận một mã như `7-harbor-rocket`. Đọc mã cho người kia nghe hoặc cho xem mã QR; người kia nhập mã và tệp sẽ đến. |
+| **Mã hóa đầu cuối, và bạn tự kiểm tra được.** | Cả hai màn hình hiện cùng bốn từ trước khi bất cứ thứ gì được truyền đi. Nếu chúng khác nhau, hãy dừng lại. |
+| **Không cần đăng ký gì cả.** | Không tài khoản, email hay số điện thoại. Tài khoản tùy chọn đang được thiết kế để máy chủ hoàn toàn không lưu tài khoản nào: thiết bị của bạn tự giữ tài khoản, và bạn không bao giờ phải nhập ID ([thiết kế](../../docs/hesap.md)). |
+| **Thẳng từ thiết bị đến thiết bị, ở bất cứ đâu.** | Máy chủ điểm hẹn chỉ giới thiệu hai thiết bị với nhau và bản thân nó không lưu nhật ký; như mọi máy chủ khác, nó thấy địa chỉ IP của hai thiết bị, còn Cloudflare, nơi vận hành nó, lưu giữ một mẫu các yêu cầu trong ít nhất 31 ngày. Thiết bị kết nối trực tiếp qua internet ở bất cứ nơi nào có thể. Khi bộ định tuyến hoặc tường lửa cản trở, máy chủ chuyển tiếp sẽ chuyển lưu lượng mà nó không thể đọc được. |
+| **Hòa hợp với hệ thống của bạn.** | Các ứng dụng theo chủ đề sáng hoặc tối, màu nhấn, ngôn ngữ và cài đặt giảm chuyển động của hệ thống. Ứng dụng Linux là Qt 6 gốc trên Wayland và còn lấy phông chữ, góc bo và biểu tượng từ chủ đề của KDE Plasma, Hyprland và Omarchy ngay lập tức. |
+| **Miễn phí, mãi mãi.** | Mã nguồn mở và được duy trì bằng quyên góp. Không quảng cáo, không theo dõi, không có gói trả phí cho các tính năng cơ bản. |
 
 <p align="center">
   <img src="../../docs/assets/linux.png" alt="Ứng dụng Linux trên Omarchy, theo màu sắc, phông chữ và biểu tượng của màn hình nền" width="560">
   <br><sub>Ứng dụng Linux trên Omarchy: màu sắc, góc bo, phông chữ và biểu tượng đều lấy từ màn hình nền.</sub>
 </p>
+
+---
 
 ## Tải xuống
 
@@ -68,7 +78,18 @@ gh attestation verify totaldrop_0.3.0.beta.7-1_amd64.deb --repo totaldrop-app/to
 > [!NOTE]
 > **Beta.** Mã nguồn chưa qua đợt kiểm định bảo mật độc lập nào, vì vậy xin đừng dựa vào nó cho các tệp nhạy cảm.
 
+---
+
 ## Cách hoạt động
+
+```mermaid
+flowchart LR
+    A["Mã ngắn<br/>(7-harbor-rocket / QR)"] --> B["Máy chủ kết nối<br/>(chỉ giới thiệu)"]
+    B --> C["CPace PAKE<br/>(1 lần đoán / lượt gửi)"]
+    C --> D["QUIC trực tiếp<br/>(hoặc chuyển tiếp mã hóa)"]
+    D --> E["Noise XXpsk3<br/>+ ML-KEM-768"]
+    E --> F["Xác minh 4 từ<br/>và STREAM BLAKE3"]
+```
 
 1. Người gửi xin máy chủ điểm hẹn một mã ngắn. Mã này là bí mật duy nhất mà hai người cùng biết.
 2. Cả hai thiết bị biến mã thành một khóa mạnh bằng **CPace**. Kẻ tấn công chỉ được đoán một lần cho mỗi lần truyền và không thể thử mã ngoại tuyến.
@@ -77,23 +98,30 @@ gh attestation verify totaldrop_0.3.0.beta.7-1_amd64.deb --repo totaldrop-app/to
 
 Giao thức được mô tả trong *TotalDrop Protocol v0*. Các quyết định đưa ra khi triển khai nằm trong [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), còn những gì mỗi máy chủ có thể và không thể thấy nằm trong [mô hình mối đe dọa](../../docs/tehdit-modeli.md) (tiếng Thổ Nhĩ Kỳ) và [chính sách quyền riêng tư](https://totaldrop.app/privacy).
 
+---
+
 ## Bằng ngôn ngữ của bạn
 
 TotalDrop có 35 ngôn ngữ và theo định dạng số của khu vực bạn. Tiếng Anh và tiếng Thổ Nhĩ Kỳ đã được xem lại; 33 ngôn ngữ còn lại là bản nháp đang được người bản ngữ kiểm tra, vì vậy các ứng dụng giữ các văn bản bảo mật (xác minh, mã sai, chấp nhận và từ chối) bằng tiếng Anh cho đến khi ngôn ngữ đó được xem lại. Trang web và các ứng dụng đã có đủ tất cả, từ Android và Linux 0.3.0-beta.1.
 
 Thấy một câu vụng về? [Giúp dịch](../../docs/ceviri.md).
 
+---
+
 ## Ủng hộ dự án
 
 TotalDrop vẫn miễn phí nhờ mọi người cùng góp sức. Tiền quyên góp chi trả cho máy chủ chuyển tiếp, Apple Developer Program để ký mã trên macOS và iOS, và một đợt kiểm định bảo mật độc lập trước phiên bản 1.0. Mọi khoản chi, từng dòng một, và số tiền quyên góp được đến nay: [totaldrop.app/donate](https://totaldrop.app/donate/).
 
-<a href="https://github.com/sponsors/ozdil"><img src="https://img.shields.io/badge/Sponsor%20on%20GitHub-EA4AAA?logo=githubsponsors&logoColor=white&style=for-the-badge" alt="Tài trợ trên GitHub"></a>
+<a href="https://github.com/sponsors/ozdil"><img src="https://img.shields.io/badge/Sponsor%20on%20GitHub-EA4AAA?logo=githubsponsors&logoColor=white&style=flat-square" alt="Tài trợ trên GitHub"></a>
 
 Bạn cũng có thể giúp bằng cách [báo lỗi](https://github.com/totaldrop-app/totaldrop/issues/new/choose), dịch thuật, hoặc thử nghiệm trên máy tính của mình.
 
+---
+
 ## Dành cho nhà phát triển
 
-### Cấu trúc kho mã
+<details>
+<summary><strong>Cấu trúc kho mã</strong></summary>
 
 | Đường dẫn | Là gì | Giấy phép |
 | --- | --- | --- |
@@ -115,7 +143,10 @@ Các thư viện dùng giấy phép dễ dãi để bất kỳ ai cũng có th�
 
 Mỗi nền tảng có phiên bản, thẻ (`linux-v…`, `android-v…`) và quy trình CI riêng, nên một nền tảng có thể phát hành mà không ảnh hưởng đến các nền tảng khác. Cách hoạt động của nhánh và bản phát hành: [docs/gelistirme.md](../../docs/gelistirme.md) (tiếng Thổ Nhĩ Kỳ) và [docs/versioning.md](../../docs/versioning.md). Quy tắc thiết kế: [docs/tasarim.md](../../docs/tasarim.md) và các quyết định kiến trúc: [docs/kararlar](../../docs/kararlar/README.md) (tiếng Thổ Nhĩ Kỳ).
 
-### Xây dựng
+</details>
+
+<details>
+<summary><strong>Xây dựng</strong></summary>
 
 ```bash
 cargo test
@@ -145,6 +176,8 @@ Dự án luôn nhắm tới phiên bản Rust ổn định mới nhất (đượ
 cargo run --release -p totaldrop-linux
 packaging/build.sh arch   # or deb, rpm: a package in dist/packages/, built in a container
 ```
+
+</details>
 
 ### Đóng góp và bảo mật
 
