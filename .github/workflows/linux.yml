@@ -70,9 +70,10 @@ jobs:
       - name: Nautilus extension
         run: python3 -I packaging/linux/file-managers/test_totaldrop_nautilus.py
 
-  # ARM64 (Snapdragon X, RTX Spark) on GitHub's free ARM runner, #86. Arch
-  # has no official ARM64 Docker image; the PKGBUILD lists aarch64 for
-  # Arch Linux ARM users to build, untested in CI.
+  # Native x86_64 and ARM64 packages plus Fedora 44 cross-builds (ppc64le,
+  # s390x) and openSUSE Tumbleweed builds (x86_64, aarch64, armv7hl,
+  # ppc64le, riscv64, s390x; #86, #758). openSUSE i586 Qt 6 GUI is deferred
+  # due to upstream cxx-qt-lib 0.10.0 QVariant ABI mismatch on Linux x86-32.
   package:
     name: Package (${{ matrix.format }}, ${{ matrix.arch }})
     needs: check
@@ -83,14 +84,22 @@ jobs:
         include:
           - { format: arch, arch: x86_64, runner: ubuntu-latest }
           - { format: deb, arch: x86_64, runner: ubuntu-latest }
-          - { format: rpm, arch: x86_64, runner: ubuntu-latest }
+          - { format: rpm, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
           - { format: deb, arch: aarch64, runner: ubuntu-24.04-arm }
-          - { format: rpm, arch: aarch64, runner: ubuntu-24.04-arm }
+          - { format: rpm, arch: aarch64, target_arch: aarch64, runner: ubuntu-24.04-arm }
+          - { format: rpm, arch: ppc64le, target_arch: ppc64le, runner: ubuntu-latest }
+          - { format: rpm, arch: s390x, target_arch: s390x, runner: ubuntu-latest }
+          - { format: opensuse, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
+          - { format: opensuse, arch: aarch64, target_arch: aarch64, runner: ubuntu-24.04-arm }
+          - { format: opensuse, arch: armv7hl, target_arch: armv7hl, runner: ubuntu-latest }
+          - { format: opensuse, arch: ppc64le, target_arch: ppc64le, runner: ubuntu-latest }
+          - { format: opensuse, arch: riscv64, target_arch: riscv64, runner: ubuntu-latest }
+          - { format: opensuse, arch: s390x, target_arch: s390x, runner: ubuntu-latest }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: packaging/build.sh ${{ matrix.format }}
+      - run: packaging/build.sh ${{ matrix.format }} ${{ matrix.target_arch }}
       # The file-manager menus are in the package and Nautilus's Python
       # bindings only suggested (#319), read with the distribution's own
       # tools in the image build.sh just used.
@@ -98,7 +107,7 @@ jobs:
         env:
           FORMAT: ${{ matrix.format }}
         run: |
-          case $FORMAT in arch) ext=pkg.tar.zst ;; *) ext=$FORMAT ;; esac
+          case $FORMAT in arch) ext=pkg.tar.zst ;; opensuse) ext=rpm ;; *) ext=$FORMAT ;; esac
           packaging/check-package-contents.sh dist/packages/*."$ext"
       # Uploaded even when the check fails, to look inside the package.
       - if: ${{ !cancelled() }}

@@ -46,6 +46,10 @@ same "packaging/rpm/totaldrop.spec (Version)" \
   "$(sed -n 's/^Version:[[:space:]]*\(.*\)$/\1/p' "$root/packaging/rpm/totaldrop.spec" | head -1)" "$tilde"
 same "packaging/rpm/totaldrop.spec (upstream_version)" \
   "$(sed -n 's/^%global upstream_version[[:space:]]*\(.*\)$/\1/p' "$root/packaging/rpm/totaldrop.spec" | head -1)" "$cargo"
+same "packaging/rpm/totaldrop-opensuse.spec (Version)" \
+  "$(sed -n 's/^Version:[[:space:]]*\(.*\)$/\1/p' "$root/packaging/rpm/totaldrop-opensuse.spec" | head -1)" "$tilde"
+same "packaging/rpm/totaldrop-opensuse.spec (upstream_version)" \
+  "$(sed -n 's/^%global upstream_version[[:space:]]*\(.*\)$/\1/p' "$root/packaging/rpm/totaldrop-opensuse.spec" | head -1)" "$cargo"
 same packaging/debian/changelog \
   "$(sed -n '1s/^[^(]*(\([^)]*\)).*/\1/p' "$root/packaging/debian/changelog" | sed 's/-[0-9][0-9]*$//')" "$tilde"
 same packaging/linux/app.totaldrop.TotalDrop.metainfo.xml \
@@ -59,7 +63,8 @@ rust=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$root/rust-toolchain.toml" | head -1
 [ -n "$rust" ] || fail "no channel in rust-toolchain.toml"
 for f in .github/workflows/core.yml .github/workflows/linux.yml packaging/build.sh \
   packaging/containers/arch.Dockerfile packaging/containers/debian.Dockerfile \
-  packaging/containers/fedora.Dockerfile; do
+  packaging/containers/fedora.Dockerfile packaging/containers/fedora-cross.Dockerfile \
+  packaging/containers/opensuse.Dockerfile packaging/containers/opensuse-cross.Dockerfile; do
   [ -f "$root/$f" ] || { fail "$f: missing"; continue; }
   # A file on this list with no pin left is a pin that was lost.
   vs=$(grep -oE "(RUSTUP_TOOLCHAIN[=:] *[\"']?|TOTALDROP_RUST=|rust-version: *[\"']?|--default-toolchain |toolchain install )[0-9]+\.[0-9]+\.[0-9]+" "$root/$f" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+$' || true)
@@ -289,11 +294,29 @@ else
   same ".github/workflows/linux.yml (flatpak container)" "$fp_job" "$fp_base"
 fi
 
-# The deb and rpm images pin the same rustup-init release and checksums.
+# The Fedora cross and openSUSE containers pin @sha256 digests and share
+# their sibling base digests; all deb/rpm/opensuse images share RUSTUP_* ARGs.
+fed_base=$(sed -n 's/^FROM \(fedora:[^ ]*\).*/\1/p' "$root/packaging/containers/fedora.Dockerfile" | head -1)
+[ -n "$fed_base" ] || fail "no fedora FROM in packaging/containers/fedora.Dockerfile"
+fed_cross_base=$(sed -n 's/^FROM \(fedora:[^ ]*\).*/\1/p' "$root/packaging/containers/fedora-cross.Dockerfile" | head -1)
+same "packaging/containers/fedora-cross.Dockerfile (base)" "$fed_cross_base" "$fed_base"
+
+suse_base=$(sed -n 's/^FROM \(opensuse\/tumbleweed:[^ ]*\).*/\1/p' "$root/packaging/containers/opensuse.Dockerfile" | head -1)
+if [ -z "$suse_base" ]; then
+  fail "no opensuse/tumbleweed FROM in packaging/containers/opensuse.Dockerfile"
+else
+  printf '%s' "$suse_base" | grep -qE '@sha256:[0-9a-f]{64}$' ||
+    fail "packaging/containers/opensuse.Dockerfile: image '$suse_base' must pin a @sha256 digest"
+  suse_cross_base=$(sed -n 's/^FROM \(opensuse\/tumbleweed:[^ ]*\).*/\1/p' "$root/packaging/containers/opensuse-cross.Dockerfile" | head -1)
+  same "packaging/containers/opensuse-cross.Dockerfile (base)" "$suse_cross_base" "$suse_base"
+fi
+
 rustup_args() { grep -E '^ARG RUSTUP_(VERSION|SHA256_[A-Z0-9_]+)=' "$root/packaging/containers/$1.Dockerfile" | sort; }
 rustup_deb=$(rustup_args debian)
 [ -n "$rustup_deb" ] || fail "packaging/containers/debian.Dockerfile: no RUSTUP_* ARGs"
-same "packaging/containers/fedora.Dockerfile (RUSTUP_* ARGs)" "$(rustup_args fedora)" "$rustup_deb"
+for df in fedora fedora-cross opensuse opensuse-cross; do
+  same "packaging/containers/$df.Dockerfile (RUSTUP_* ARGs)" "$(rustup_args "$df")" "$rustup_deb"
+done
 
 # Qt's resource compiler stores each file's modification time, and the
 # qmldir that cxx-qt writes during the build carries the build's own time
@@ -375,12 +398,15 @@ EOF
 }
 check_rcc packaging/debian/rules "-"
 check_rcc packaging/rpm/totaldrop.spec "%build %check"
+check_rcc packaging/rpm/totaldrop-opensuse.spec "%build %check"
 check_rcc packaging/arch/PKGBUILD "build() check()"
 check_rcc packaging/flatpak/app.totaldrop.TotalDrop.yml "-"
 
 # One license, written the SPDX way: the PKGBUILD's list joined with AND.
 license=$(sed -n 's/^License:[[:space:]]*//p' "$root/packaging/rpm/totaldrop.spec" | head -1)
 [ -n "$license" ] || fail "packaging/rpm/totaldrop.spec: no License"
+suse_license=$(sed -n 's/^License:[[:space:]]*//p' "$root/packaging/rpm/totaldrop-opensuse.spec" | head -1)
+same "packaging/rpm/totaldrop-opensuse.spec (License)" "$suse_license" "$license"
 meta_license=$(sed -n 's/.*<project_license>\(.*\)<\/project_license>.*/\1/p' \
   "$root/packaging/linux/app.totaldrop.TotalDrop.metainfo.xml" | head -1)
 same "packaging/linux/app.totaldrop.TotalDrop.metainfo.xml (project_license)" "$meta_license" "$license"

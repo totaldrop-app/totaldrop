@@ -4,13 +4,17 @@
 
 # Build one Linux package in its own container, from the working tree.
 #
-#   packaging/build.sh deb|rpm|arch      → dist/packages/
+#   packaging/build.sh deb                 → dist/packages/
+#   packaging/build.sh rpm [arch]          → dist/packages/
+#   packaging/build.sh opensuse [arch]     → dist/packages/
+#   packaging/build.sh arch                → dist/packages/
 #
 # Each format has its own recipe (packaging/debian, packaging/rpm,
 # packaging/arch) and its own build image (packaging/containers), so they
 # never affect each other.
 set -eu
-format=$1
+format=${1:?usage: packaging/build.sh deb | rpm [arch] | opensuse [arch] | arch}
+arg2=${2:-}
 root=$(cd "$(dirname "$0")/.." && pwd)
 "$root/packaging/check-versions.sh" >/dev/null
 ver=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/linux/Cargo.toml" | head -1)
@@ -22,11 +26,44 @@ export SOURCE_DATE_EPOCH
 # the same as this one; nothing here sets it.
 src=totaldrop-linux-v$ver
 out=$root/dist/packages; mkdir -p "$out"
-work=$root/dist/work-$format; rm -rf "$work"; mkdir -p "$work"
-image=totaldrop-build-$format
-case $format in deb) df=debian ;; rpm) df=fedora ;; arch) df=arch ;; *) echo "deb, rpm or arch" >&2; exit 2 ;; esac
 
-docker build -q -t "$image" -f "$root/packaging/containers/$df.Dockerfile" "$root/packaging/containers" >/dev/null
+rpm_arch=""
+rpm_cross=0
+host_arch=$(uname -m)
+if [ "$format" = rpm ] && [ -n "$arg2" ]; then
+  case "$arg2" in
+    x86_64|aarch64|ppc64le|s390x) rpm_arch=$arg2 ;;
+    *) echo "unsupported Fedora RPM architecture: $arg2" >&2; exit 2 ;;
+  esac
+  if [ "$rpm_arch" != "$host_arch" ]; then
+    rpm_cross=1
+  fi
+elif [ "$format" = opensuse ] && [ -n "$arg2" ]; then
+  case "$arg2" in
+    x86_64|aarch64|armv7hl|ppc64le|riscv64|s390x) rpm_arch=$arg2 ;;
+    *) echo "unsupported openSUSE RPM architecture: $arg2" >&2; exit 2 ;;
+  esac
+  if [ "$rpm_arch" != "$host_arch" ]; then
+    rpm_cross=1
+  fi
+fi
+
+work=$root/dist/work-$format${rpm_arch:+-$rpm_arch}; rm -rf "$work"; mkdir -p "$work"
+image=totaldrop-build-$format
+case $format in
+  deb) df=debian ;;
+  rpm) df=fedora ;;
+  opensuse) df=opensuse ;;
+  arch) df=arch ;;
+  *) echo "deb, rpm, opensuse or arch" >&2; exit 2 ;;
+esac
+
+if [ "$rpm_cross" -eq 1 ]; then
+  docker build -q --build-arg "RPM_ARCH=$rpm_arch" -t "$image" \
+    -f "$root/packaging/containers/$df-cross.Dockerfile" "$root/packaging/containers" >/dev/null
+else
+  docker build -q -t "$image" -f "$root/packaging/containers/$df.Dockerfile" "$root/packaging/containers" >/dev/null
+fi
 tar -C "$root" --exclude=./target --exclude=./dist --exclude=./.git --exclude=./app/build \
     --exclude=./app/.dart_tool --exclude=./fuzz/target \
     --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner \
@@ -41,15 +78,29 @@ deb)
     dpkg-buildpackage -b -us -uc
     lintian --no-tag-display-limit ../*.deb || true"
   cp "$work"/*.deb "$out/" ;;
-rpm)
-  docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e SOURCE_DATE_EPOCH -v "$work:/w" "$image" sh -ec "
-    mkdir -p /tmp/rpm/SOURCES && cp /w/$src.tar.gz /tmp/rpm/SOURCES/
-    tar xzf /w/$src.tar.gz -C /tmp $src/packaging/rpm/totaldrop.spec
-    export RUSTUP_TOOLCHAIN=1.99.1
-    rpmbuild --define '_topdir /tmp/rpm' --define 'use_source_date_epoch_as_buildtime 1' \
-      --define '_buildhost reproducible' \
-      --define 'clamp_mtime_to_source_date_epoch 1' -bb /tmp/$src/packaging/rpm/totaldrop.spec
-    cp /tmp/rpm/RPMS/*/*.rpm /w/"
+rpm|opensuse)
+  spec=totaldrop.spec
+  [ "$format" = opensuse ] && spec=totaldrop-opensuse.spec
+  docker run --rm -u "$(id -u):$(id -g)" \
+    -e HOME=/tmp -e SOURCE_DATE_EPOCH \
+    -e "TD_SRC=$src" -e "TD_SPEC=$spec" \
+    -e "TD_CROSS=$rpm_cross" -e "TD_RPM_ARCH=$rpm_arch" \
+    -v "$work:/w" "$image" sh -ec '
+      mkdir -p /tmp/rpm/SOURCES && cp "/w/$TD_SRC.tar.gz" /tmp/rpm/SOURCES/
+      tar xzf "/w/$TD_SRC.tar.gz" -C /tmp "$TD_SRC/packaging/rpm/$TD_SPEC"
+      export RUSTUP_TOOLCHAIN=1.99.1
+      set -- --define "_topdir /tmp/rpm" \
+        --define "use_source_date_epoch_as_buildtime 1" \
+        --define "_buildhost reproducible" \
+        --define "clamp_mtime_to_source_date_epoch 1"
+      if [ "$TD_CROSS" = "1" ]; then
+        set -- --target="$TD_RPM_ARCH" --define "totaldrop_cross 1" \
+          --define "__strip /usr/bin/llvm-strip" \
+          --define "__objdump /usr/bin/llvm-objdump" "$@"
+      fi
+      rpmbuild "$@" -bb "/tmp/$TD_SRC/packaging/rpm/$TD_SPEC"
+      cp /tmp/rpm/RPMS/*/*.rpm /w/
+    '
   cp "$work"/*.rpm "$out/" ;;
 arch)
   cp "$root/packaging/arch/PKGBUILD" "$work/"

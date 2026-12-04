@@ -149,16 +149,17 @@ Each format is built from a separate recipe and in a separate container:
 | --- | --- | --- | --- |
 | Arch | `packaging/arch/PKGBUILD` | `archlinux:latest` | Arch, Omarchy, EndeavourOS, Manjaro; AUR |
 | Debian | `packaging/debian/` | `debian:trixie` (Qt 6.8) | Debian 13+, Ubuntu 25.04+ and derivatives |
-| RPM | `packaging/rpm/totaldrop.spec` | `fedora:44` (Qt 6.11) | Fedora 44+ (openSUSE needs a separate recipe) |
+| RPM (Fedora) | `packaging/rpm/totaldrop.spec` | `fedora:44` (Qt 6.11) + `fedora-cross` | Fedora 44+ (`x86_64`, `aarch64`, `ppc64le`, `s390x`) |
+| RPM (openSUSE) | `packaging/rpm/totaldrop-opensuse.spec` | `opensuse/tumbleweed` (Qt 6.12) + `opensuse-cross` | openSUSE Tumbleweed (`x86_64`, `aarch64`, `armv7hl`, `ppc64le`, `riscv64`, `s390x`) |
 
 Shared files (`.desktop`, AppStream, icons, install script) live under
-`packaging/linux/`. All three packages install the same files to the same
+`packaging/linux/`. All packages install the same files to the same
 locations.
 
 To build a package locally (requires Docker):
 
 ```bash
-packaging/build.sh arch   # or deb, rpm
+packaging/build.sh arch   # or deb, rpm [arch], opensuse [arch]
 ls dist/packages/
 ```
 

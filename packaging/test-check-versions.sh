@@ -228,6 +228,7 @@ expect fail "the PKGBUILD with another license" "$arch (license)" \
   "edit $arch \"s|'MIT OR Apache-2.0'|'MIT'|\""
 expect pass "a license added everywhere" \
   "edit $spec 's|^License:.*|& AND OFL-1.1|'
+   edit packaging/rpm/totaldrop-opensuse.spec 's|^License:.*|& AND OFL-1.1|'
    edit $meta 's|</project_license>| AND OFL-1.1&|'
    edit $arch \"s|'MIT OR Apache-2.0')|'MIT OR Apache-2.0' 'OFL-1.1')|\""
 
@@ -308,5 +309,34 @@ expect fail "an extra @ in the Flatpak container tag before @sha256:" \
   "$fp_df (tag) says 'kde-$fp_rt@extra', expected 'kde-$fp_rt'" \
   "edit $fp_df 's|:kde-$fp_rt@sha256:|:kde-$fp_rt@extra@sha256:|'
    edit $wf/linux.yml 's|:kde-$fp_rt@sha256:|:kde-$fp_rt@extra@sha256:|'"
+
+# #758: openSUSE spec version/license/rcc and Fedora-cross/openSUSE container pins.
+suse_spec=packaging/rpm/totaldrop-opensuse.spec
+expect fail "openSUSE spec Version drift" "$suse_spec (Version)" \
+  "edit $suse_spec 's|^Version:.*|Version:        0.0.1|'"
+expect fail "openSUSE spec upstream_version drift" "$suse_spec (upstream_version)" \
+  "edit $suse_spec 's|^%global upstream_version.*|%global upstream_version 0.0.1|'"
+expect fail "openSUSE spec License drift" "$suse_spec (License)" \
+  "edit $suse_spec 's|^License:.*|License:        GPL-3.0-or-later|'"
+expect fail "openSUSE spec %check without CXX_QT_AUTORCC_OPTIONS" \
+  "$suse_spec (CXX_QT_AUTORCC_OPTIONS set in)" \
+  "edit $suse_spec '/^%check/,/^%files/{/CXX_QT_AUTORCC_OPTIONS/d;}'"
+expect fail "fedora-cross.Dockerfile base digest drift" \
+  "packaging/containers/fedora-cross.Dockerfile (base)" \
+  "edit packaging/containers/fedora-cross.Dockerfile 's|@sha256:[0-9a-f]*|@sha256:$other_sum|'"
+expect fail "opensuse.Dockerfile without a @sha256 digest" \
+  "must pin a @sha256 digest" \
+  "edit packaging/containers/opensuse.Dockerfile 's|@sha256:[0-9a-f]*||'"
+expect fail "opensuse-cross.Dockerfile base digest drift" \
+  "packaging/containers/opensuse-cross.Dockerfile (base)" \
+  "edit packaging/containers/opensuse-cross.Dockerfile 's|@sha256:[0-9a-f]*|@sha256:$other_sum|'"
+for df in fedora-cross opensuse opensuse-cross; do
+  expect fail "$df.Dockerfile RUSTUP_VERSION drift" \
+    "packaging/containers/$df.Dockerfile (RUSTUP_* ARGs)" \
+    "edit packaging/containers/$df.Dockerfile 's|^ARG RUSTUP_VERSION=.*|ARG RUSTUP_VERSION=0.0.0|'"
+  expect fail "$df.Dockerfile Rust pin drift" \
+    "packaging/containers/$df.Dockerfile (Rust)" \
+    "edit packaging/containers/$df.Dockerfile 's|--default-toolchain [0-9.]*|--default-toolchain 1.0.0|'"
+done
 
 exit $failed
