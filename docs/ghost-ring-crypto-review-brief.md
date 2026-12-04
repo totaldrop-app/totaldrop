@@ -30,7 +30,8 @@ membership chain backed by an anonymous multi-valued verifiable map log,
 independent inclusion-enforcing witnesses, daily rotating mailboxes, and
 Privacy Pass ARC abuse prevention.
 
-Symbolic protocol verification (`#251`, PR `#620`) and the byte-level Stage 2
+Symbolic protocol verification (`#251`; pieces `A1`–`A4b` on `main`, `A4c`/`A5`
+pending PR `#620`) and the byte-level Stage 2
 wire specification (`docs/ghost-ring-protocol-spec.md`) are now complete. This
 brief equips an independent human cryptographer to audit:
 
@@ -48,7 +49,7 @@ brief equips an independent human cryptographer to audit:
 
 ---
 
-## 2. Complete Formal Verification Suite Index (`formal/` + PR `#620`)
+## 2. Complete Formal Verification Suite Index (`formal/` + Pending PR `#620`)
 
 ### 2.1 Tamarin Prover Suite (Tamarin `1.12.0` + Maude `3.5.1`)
 
@@ -64,10 +65,10 @@ unbroken-model controls (`formal/mutants.py`).**
 | **A3b** | `formal/hayalet-halka-gizlilik.spthy` | Merged (`main`) | **14** (`4` / `10` / `3`) | **5** (`contact_sends_without_freshness`, `receive_without_freshness`, `rotator_follows_own_rotate_at_once`, `send_offer_no_recheck`, `receive_signature_not_checked`) | **P3:** Post-removal secrecy of `pk(r_e)`, send/receive freshness, and rotator self-wait (`D_device = 6h`). |
 | **A4a** | `formal/hayalet-halka-kurtarma.spthy` | Merged (`main`) | **13** (`7` / `6` / `1`) | **4** (`recovery_without_wait`, `recovery_beats_ak_record`, `contact_skips_words`, `recoveries_not_a_fork`) | **P7:** Recovery period `m` isolation, `AK` priority over `recovery_add`, mandatory out-of-band `!Words`, competing recoveries fork. |
 | **A4b** | `formal/hayalet-halka-sikimod.spthy` | Merged (`main`) | **14** (`6` / `8` / `2`) | **6** (`strict_immediate_accept`, `proposal_without_wait`, `veto_ignored`, `rk_remove_by_phrase_alone`, `exemption_only_in_veto`, `changes_not_a_fork`) | **K3b & P7:** Unified strict queue `H("log prop", m)`, targeted `reject_pending(H(v))`, `rk_remove(x)` requires staying `AK` and exempts `x`, first-writer-wins. |
-| **A4c** | `formal/ghost-ring-fork.spthy` | PR `#620` (CI green) | **19** (`8` / `11` / `3`) | **6** (`resolve_without_reverify`, `old_rk_accepted_after_change_phrase`, `late_fork_overwrites_head`, `fork_allows_two_resolutions`, `resolve_unlogged_branch`, `strict_policy_downgrade_single_ak`) + **6** unbroken controls | **P1, P2, P7:** 3-device ring, mutual removal, late forks fail closed, `resolve_fork` lineage + Rule 7 override + `!Reverify`, `change_phrase` invalidates old `RK`, undisputed `recovery_reject` revokes `RK`, 2-AK strict `policy` downgrade. |
-| **Total** | **7 models** | A1–A4b `main`, A4c `#620` | **80 lemmas** (`36` / `44` / `11` reuse) | **33 mutants** (+ 6 controls) | P1, P2, P3, P7, K3b |
+| **A4c** | `formal/ghost-ring-fork.spthy` | Pending PR `#620` (CI green) | **19** (`8` / `11` / `3`) | **6** (`resolve_without_reverify`, `old_rk_accepted_after_change_phrase`, `late_fork_overwrites_head`, `fork_allows_two_resolutions`, `resolve_unlogged_branch`, `strict_policy_downgrade_single_ak`) + **6** unbroken controls | **P1, P2, P7:** 3-device ring, mutual removal, late forks fail closed, `resolve_fork` lineage + Rule 7 override + `!Reverify`, `change_phrase` invalidates old `RK`, undisputed `recovery_reject` revokes `RK`, 2-AK strict `policy` downgrade. |
+| **Total** | **7 models** | A1–A4b `main`, A4c pending `#620` | **80 lemmas** (`36` / `44` / `11` reuse) | **33 mutants** (+ 6 controls) | P1, P2, P3, P7, K3b |
 
-### 2.2 TLA+ Exhaustive Timing Evaluation (Piece A5, PR `#620`)
+### 2.2 TLA+ Exhaustive Timing Evaluation (Piece A5, Pending PR `#620`)
 
 - **Files:** `formal/GhostRingTiming.tla` (432 lines) and `formal/GhostRingTiming.cfg` (23 lines).
 - **Checker:** TLC `2.19` (`tla2tools.jar` v1.7.4, OpenJDK 17, 2 workers).
@@ -117,7 +118,7 @@ unmodeled boundaries:
 
 Aligned with `docs/tehdit-modeli.md` (Attackers 1 = Network observer/MITM,
 2 = Malicious/compromised server, 8 = Stolen or removed ring device, 9 = Holder
-of stolen recovery phrase, 10 = Malicious known contact) and PR `#620` deltas:
+of stolen recovery phrase, 10 = Malicious known contact) and pending PR `#620` deltas:
 
 | ID | Threat | Attacker(s) | Designed Countermeasure | Residual Risk & Reviewer Audit Question |
 | --- | --- | --- | --- | --- |
@@ -140,7 +141,7 @@ of stolen recovery phrase, 10 = Malicious known contact) and PR `#620` deltas:
 Reviewers are asked to evaluate and provide written findings on each item:
 
 1. **Hybrid Signature Combiner (`Ed25519 + ML-DSA-65`):**
-   - Confirm cross-domain separation between `totaldrop-cert-v1` (PR `#721`),
+   - Confirm cross-domain separation between `totaldrop-cert-v1` (pending PR `#721`),
      `totaldrop-ghost-ring-v1-ik`, `totaldrop-ghost-ring-v1-ak`, and
      `totaldrop-ghost-ring-v1-rk`.
    - Confirm `verify_strict` on Ed25519 + deterministic FIPS 204 signing (`rnd = 0`)
@@ -202,7 +203,7 @@ and avoid unnecessary transitive bloat.
 
 | Component | Candidate / Baseline | Audit Status & Exact Criteria for Reviewer Sign-Off |
 | --- | --- | --- |
-| **Hybrid Signing (`Ed25519 + ML-DSA-65`)** | **Reuse PR `#721` (`#42`):** `ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc", "zeroize"] }` + existing `ed25519-dalek = "3.0.0"` | `Apache-2.0 OR MIT`; adds **zero** new transitive crates to `Cargo.lock`; `PQ_SIGNING_PUBLIC_SIZE = 1952`, `PQ_SIGNATURE_SIZE = 3309`; FIPS 204 KAT verified in PR `#721`. Confirm suitability of `ml-dsa 0.1.x` pre-1.0 maturity vs ADR 0013 review condition (re-evaluate when an audited 1.0 release ships). |
+| **Hybrid Signing (`Ed25519 + ML-DSA-65`)** | **Reuse pending PR `#721` (`#42`):** `ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc", "zeroize"] }` + existing `ed25519-dalek = "3.0.0"` | `Apache-2.0 OR MIT`; adds **zero** new transitive crates to `Cargo.lock`; `PQ_SIGNING_PUBLIC_SIZE = 1952`, `PQ_SIGNATURE_SIZE = 3309`; FIPS 204 KAT verified in pending PR `#721`. Confirm suitability of `ml-dsa 0.1.x` pre-1.0 maturity vs ADR 0013 review condition (re-evaluate when an audited 1.0 release ships). |
 | **X-Wing + RFC 9180 HPKE** | Evaluate RustCrypto `x-wing` / `hpke` vs thin audited TotalDrop composition over existing `ml-kem = "0.3.3"` (`zeroize`), `curve25519-dalek = "5.1.0"`, `sha2 = "0.11.1"`, `chacha20poly1305 = "0.11.0"`, plus `sha3` + `hkdf` | Verify exact `draft-connolly-cfrg-xwing-kem-09` KAT compliance (`tests/vectors/xwing-draft-09.json`), constant-time X25519 clamping & zero-output rejection, and `ZeroizeOnDrop` on `DecapsulationKey` + HPKE key schedule state. |
 | **Privacy Pass ARC (`draft-yun-privacypass-arc`)** | Evaluate emerging Rust/JS crates vs minimal audited Ristretto255 ARC issuer/verifier shared between Rust client and Cloudflare Worker (WASM or JS) | **High maturity risk:** no audited 1.0 Rust crate exists today. Reviewer MUST assess group choice (Ristretto255 vs P-256), zero-knowledge proof soundness, Worker CPU budget, and constant-time scalar verification. |
 | **Anonymous Multi-Valued Verifiable Map** | Evaluate Meta's `akd` (Parakeet, NDSS 2023) vs custom Sparse Merkle Tree map over `SHA-256` | **Critical architectural mismatch in `akd`:** `akd` assumes single-owner versioned keys, whereas Ghost Ring requires **anonymous multi-valued keys with NO per-key value cap** (`docs/hesap.md`). Reviewer MUST confirm custom verifiable multi-valued map proof format (`LogInclusionProof` / `LogAbsenceProof`) and compaction/storage bounds. |
