@@ -589,13 +589,10 @@ impl qobject::Transfer {
         self.server().to_string()
     }
 
-    /// The paths a transfer may take: the relay only (with size padding) in
-    /// privacy mode (#39).
+    /// The paths a transfer may take: the relay only in privacy mode.
     fn route(&self) -> PathOptions {
-        let privacy = *self.privacy_mode();
         PathOptions {
-            relay_only: privacy,
-            pad_sizes: privacy,
+            relay_only: *self.privacy_mode(),
             ..PathOptions::default()
         }
     }

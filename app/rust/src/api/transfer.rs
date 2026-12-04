@@ -375,7 +375,6 @@ fn route_with(privacy: bool, gateway: Option<std::net::Ipv4Addr>) -> PathOptions
         relay_only: privacy,
         gateway,
         network_change: Some(NETWORK_CHANGE.clone()),
-        pad_sizes: privacy,
         ..PathOptions::default()
     }
 }

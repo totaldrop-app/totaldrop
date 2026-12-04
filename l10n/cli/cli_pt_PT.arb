@@ -78,7 +78,7 @@
   "cliHelpCommunityRelay": "Escolha explicitamente um ID de retransmissão do diretório comunitário verificado.",
   "cliHelpRelayDirectoryMinSequence": "Número de sequência mínimo aceite do diretório contra reversão (predefinição: 0).",
   "cliHelpProxy": "Proxy SOCKS5 (socks5h:// ou socks5://) como host:port, por exemplo Tor. Os nomes de anfitrião são resolvidos pelo proxy. Implica --relay-only. Um valor vazio desativa-o.",
-  "cliHelpPad": "Preencher a oferta até um múltiplo de 4 KiB e, quando ambos os dispositivos suportam, o último bloco de cada ficheiro ou texto até 1 MiB. Mais lento, mas oculta os tamanhos exatos.",
+  "cliHelpPad": "Preencher a oferta até um múltiplo de 4 KiB e, quando ambos os dispositivos suportam, o último bloco de cada ficheiro ou texto até 64 KiB–1 MiB. Mais lento, mas oculta os tamanhos exatos.",
   "cliHelpFullPrivacy": "Modo de privacidade total: implica --relay-only e --pad. Combine com --proxy (por exemplo Tor) para ocultar o seu endereço IP também dos servidores.",
   "cliProxyNeedsRelay": "--proxy precisa de um servidor de retransmissão",
   "cliFullPrivacyNeedsRelay": "--full-privacy precisa de um servidor de retransmissão",

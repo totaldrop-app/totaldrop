@@ -692,7 +692,7 @@ mod tests {
                 .unwrap();
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
         });
-        let mut ws = open(&url).await.unwrap();
+        let mut ws = open_via(&url, None).await.unwrap();
         let started = tokio::time::Instant::now();
         let err = recv_with_keepalive(&mut ws, std::time::Duration::from_millis(60))
             .await

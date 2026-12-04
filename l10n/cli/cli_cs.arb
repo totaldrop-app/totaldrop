@@ -78,7 +78,7 @@
   "cliHelpCommunityRelay": "Výslovně vyberte ID zprostředkujícího serveru z ověřeného komunitního adresáře.",
   "cliHelpRelayDirectoryMinSequence": "Nejmenší přijímané pořadové číslo adresáře proti návratu ke starší verzi (výchozí: 0).",
   "cliHelpProxy": "SOCKS5 proxy (socks5h:// nebo socks5://) jako host:port, například Tor. Názvy hostitelů překládá proxy. Zapíná --relay-only. Prázdná hodnota jej vypne.",
-  "cliHelpPad": "Doplnit nabídku na násobek 4 KiB a, pokud to podporují obě zařízení, poslední část každého souboru či textu na 1 MiB. Pomalejší, ale skrývá přesné velikosti.",
+  "cliHelpPad": "Doplnit nabídku na násobek 4 KiB a, pokud to podporují obě zařízení, poslední část každého souboru či textu na 64 KiB–1 MiB. Pomalejší, ale skrývá přesné velikosti.",
   "cliHelpFullPrivacy": "Režim plného soukromí: zapíná --relay-only a --pad. Zkombinujte s --proxy (například Tor), abyste před servery skryli i svou IP adresu.",
   "cliProxyNeedsRelay": "--proxy vyžaduje přenosový server",
   "cliFullPrivacyNeedsRelay": "--full-privacy vyžaduje přenosový server",

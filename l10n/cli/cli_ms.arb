@@ -78,7 +78,7 @@
   "cliHelpCommunityRelay": "Pilih ID pelayan geganti secara eksplisit daripada direktori komuniti yang disahkan.",
   "cliHelpRelayDirectoryMinSequence": "Nombor jujukan direktori minimum yang diterima untuk pencegahan undur versi (lalai: 0).",
   "cliHelpProxy": "Proksi SOCKS5 (socks5h:// atau socks5://) sebagai host:port, contohnya Tor. Nama hos diselesaikan oleh proksi. Mengaktifkan --relay-only. Nilai kosong mematikannya.",
-  "cliHelpPad": "Isi tawaran kepada gandaan 4 KiB dan, apabila kedua-dua peranti menyokongnya, bahagian terakhir setiap fail atau teks kepada 1 MiB. Lebih perlahan, tetapi menyembunyikan saiz tepat.",
+  "cliHelpPad": "Isi tawaran kepada gandaan 4 KiB dan, apabila kedua-dua peranti menyokongnya, bahagian terakhir setiap fail atau teks kepada 64 KiB–1 MiB. Lebih perlahan, tetapi menyembunyikan saiz tepat.",
   "cliHelpFullPrivacy": "Mod privasi penuh: mengaktifkan --relay-only dan --pad. Gabungkan dengan --proxy (contohnya Tor) untuk menyembunyikan alamat IP anda daripada pelayan juga.",
   "cliProxyNeedsRelay": "--proxy memerlukan geganti",
   "cliFullPrivacyNeedsRelay": "--full-privacy memerlukan geganti",
