@@ -70,3 +70,12 @@ test("every donate page key is translated in all 35 locales and removed goal key
     }
   }
 });
+
+test("monthly donation ledger includes November 2026 in sync with docs/bagis-dokumu.md (#738)", () => {
+  const repoLedger = readFileSync(new URL("../../docs/bagis-dokumu.md", import.meta.url), "utf8");
+  assert.match(html, /data-i18n="don\.ledger\.m2">November 2026<\/th><td data-i18n="don\.free">0 USD<\/td><td data-i18n="don\.free">0 USD<\/td><td data-i18n="don\.ledger\.m2\.w">/);
+  assert.match(html, /data-i18n="don\.ledger\.m1">October 2026<\/th>/);
+  assert.match(repoLedger, /\|\s*November 2026\s*\|\s*0 USD\s*\|\s*0 USD\s*\|/);
+  assert.match(repoLedger, /\|\s*October 2026\s*\|\s*0 USD\s*\|\s*39\.20 USD\s*\|/);
+});
+
