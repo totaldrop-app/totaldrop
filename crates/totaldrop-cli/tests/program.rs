@@ -28,6 +28,8 @@ fn totaldrop(server: &str) -> Command {
         "TOTALDROP_STUN",
         "TOTALDROP_TEST_GATEWAY",
         "TOTALDROP_TEST_CATCH_HUP",
+        "TOTALDROP_STORE",
+        "TOTALDROP_DELETE_TOKEN",
         "LANGUAGE",
         "LC_MESSAGES",
         "LC_NUMERIC",

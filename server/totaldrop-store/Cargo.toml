@@ -1,0 +1,24 @@
+[package]
+name = "totaldrop-store"
+description = "TotalDrop store server: encrypted containers for offline link delivery"
+license = "AGPL-3.0-or-later"
+# The servers have their own version (docs/versioning.md).
+version = "0.1.0-beta.1"
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+bytes = "1.12.1"
+getrandom = "0.4.3"
+hmac = "0.13.0"
+http = "1.5.0"
+httparse = "1.10.1"
+sha2 = "0.11.1"
+subtle = { version = "2.6.1", default-features = false }
+tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+totaldrop-proto = { version = "0.2.0-beta.6", path = "../../crates/totaldrop-proto" }
+
+[lints]
+workspace = true
