@@ -676,6 +676,67 @@ test("chosen language is carried between totaldrop.app and download.totaldrop.ap
   assert.deepEqual(badQuery.calls, []);
 });
 
+test("/download/ marks the visitor platform card in place without post-paint DOM reordering or flow shift (#730)", () => {
+  const platforms = ["android", "cli", "linux", "windows", "macos", "ios"];
+  const cases = [
+    { name: "linux", ua: "Mozilla/5.0 (X11; Linux x86_64) Chrome/135.0", hint: "Linux", want: "linux" },
+    { name: "windows", ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/135.0", hint: "Windows", want: "windows" },
+    { name: "macos", ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0) Chrome/135.0", hint: "macOS", want: "macos" },
+    { name: "android", ua: "Mozilla/5.0 (Linux; Android 15) Mobile Chrome/135.0", hint: "Android", want: "android" },
+    { name: "ios", ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", hint: "", want: "ios" },
+  ];
+  for (const c of cases) {
+    const prepends = [];
+    const parent = { prepend: (node) => prepends.push(node.dataset.platform) };
+    const cards = platforms.map((p) => {
+      const classes = new Set();
+      return {
+        dataset: { platform: p },
+        classList: { add: (cls) => classes.add(cls), has: (cls) => classes.has(cls) },
+        parentElement: parent,
+      };
+    });
+    const el = () => ({ dataset: {}, hidden: true, value: "", append() {}, prepend() {}, setAttribute() {}, removeAttribute() {}, hasAttribute: () => false, getAttribute: () => "", addEventListener() {} });
+    const w = {
+      Intl, URL, decodeURIComponent,
+      history: { replaceState() {} },
+      document: {
+        currentScript: null,
+        body: { dataset: { page: "download" } },
+        documentElement: {},
+        title: "",
+        querySelectorAll: (sel) => (sel === "[data-platform]" ? cards : []),
+        querySelector: (sel) => {
+          const m = /^\[data-platform="([^"]+)"\]$/.exec(sel);
+          return m ? (cards.find((card) => card.dataset.platform === m[1]) || null) : null;
+        },
+        getElementById: () => el(),
+        createElement: el,
+      },
+      location: { hostname: "download.totaldrop.app", origin: "https://download.totaldrop.app", pathname: "/", search: "", hash: "", replace() {}, assign() {}, reload() {} },
+      navigator: { languages: ["en-US"], userAgent: c.ua, userAgentData: c.hint ? { platform: c.hint } : undefined },
+      localStorage: { getItem: () => null, setItem() {} },
+      fetch: async () => ({ ok: true, json: async () => ({}) }),
+      matchMedia: () => ({ matches: false }),
+      addEventListener() {},
+    };
+    w.window = w;
+    vm.createContext(w);
+    vm.runInContext(read(pub, "lang.js"), w);
+    vm.runInContext(read(pub, "app.js"), w);
+
+    const marked = cards.filter((card) => card.classList.has("is-yours")).map((card) => card.dataset.platform);
+    assert.deepEqual(marked, [c.want], `${c.name}: marks only the visitor platform card`);
+    assert.deepEqual(prepends, [], `${c.name}: must not reorder cards with prepend() after first paint`);
+  }
+
+  const css = read(pub, "styles.css");
+  const platformRule = /(?:^|\n)\.platform\s*\{([^}]+)\}/.exec(css);
+  const yoursRule = /(?:^|\n)\.yours\s*\{([^}]+)\}/.exec(css);
+  assert.ok(platformRule && /position:\s*relative/.test(platformRule[1]), ".platform must set position: relative for out-of-flow .yours legend");
+  assert.ok(yoursRule && /position:\s*absolute/.test(yoursRule[1]), ".yours must be position: absolute so showing it adds zero layout shift");
+});
+
 test("changing #lang-select on /r re-syncs cross-host and storage-blocked links", async () => {
   // 1. Empty localStorage on /r: picking "de" then "en" updates the Download link each time.
   const firstVisit = open("receive", "/r", {
