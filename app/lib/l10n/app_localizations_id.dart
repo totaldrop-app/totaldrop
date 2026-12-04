@@ -740,4 +740,8 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'Desktop ini tidak mengatur pintasan aplikasi dari sini. Tetapkan tombol di pengaturan desktop atau pengelola jendela Anda ke:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Transfer ini melebihi batas ukuran relai yang dihosting. Matikan mode privasi untuk transfer langsung, atau gunakan relai yang dihosting sendiri.';
 }

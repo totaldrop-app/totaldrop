@@ -736,4 +736,8 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'Môi trường màn hình này không đặt phím tắt ứng dụng từ đây. Hãy gán một phím trong cài đặt màn hình hoặc trình quản lý cửa sổ cho lệnh:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Lần truyền này vượt quá giới hạn dung lượng của máy chủ chuyển tiếp được lưu trữ. Hãy tắt chế độ riêng tư để truyền trực tiếp hoặc dùng máy chủ chuyển tiếp tự lưu trữ.';
 }

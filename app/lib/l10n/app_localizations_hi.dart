@@ -751,4 +751,8 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'यह डेस्कटॉप यहाँ से ऐप शॉर्टकट सेट नहीं करता। अपने डेस्कटॉप या विंडो मैनेजर की सेटिंग में इस कमांड के लिए कोई कुंजी जोड़ें:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'यह ट्रांसफ़र होस्टेड रिले की आकार सीमा से बड़ा है। सीधे ट्रांसफ़र के लिए गोपनीयता मोड बंद करें, या स्व-होस्टेड रिले का उपयोग करें।';
 }

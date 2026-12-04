@@ -773,4 +773,8 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'Ce bureau ne configure pas les raccourcis d\'application d\'ici. Associez une touche dans les paramètres de votre bureau ou gestionnaire de fenêtres à :';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Ce transfert dépasse la limite de taille du relais hébergé. Désactivez le mode confidentialité pour un transfert direct ou utilisez un relais auto-hébergé.';
 }

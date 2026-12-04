@@ -761,4 +761,8 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'Toto prostředí nenastavuje zkratky aplikací odtud. Přiřaďte klávesu v nastavení prostředí nebo správce oken příkazu:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Tento přenos překračuje limit velikosti hostovaného přenašeče. Pro přímý přenos vypněte režim soukromí nebo použijte vlastní přenašeč.';
 }

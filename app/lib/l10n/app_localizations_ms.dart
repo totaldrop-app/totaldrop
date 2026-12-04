@@ -741,4 +741,8 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'Desktop ini tidak menetapkan pintasan aplikasi dari sini. Ikat kekunci dalam tetapan desktop atau pengurus tetingkap anda kepada:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Pemindahan ini melebihi had saiz geganti yang dihoskan. Matikan mod privasi untuk pemindahan terus, atau gunakan geganti hos sendiri.';
 }

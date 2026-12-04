@@ -763,4 +763,8 @@ class AppLocalizationsRo extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'Acest mediu desktop nu setează scurtături de aplicații de aici. Asociați o tastă în setările mediului desktop sau ale gestionarului de ferestre cu:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Acest transfer depășește limita de dimensiune a releului găzduit. Dezactivează modul de confidențialitate pentru un transfer direct sau folosește un releu găzduit propriu.';
 }

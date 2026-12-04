@@ -25,7 +25,7 @@ async fn main() -> std::process::ExitCode {
         eprintln!("usage: totaldrop-relay [WEBSOCKET_ADDRESS:PORT] [DISCOVERY_ADDRESS:PORT]");
         return std::process::ExitCode::from(2);
     };
-    match totaldrop_relay::spawn(ws, udp, totaldrop_relay::Config::default()).await {
+    match totaldrop_relay::spawn(ws, udp, totaldrop_relay::Config::from_env()).await {
         Ok((ws, udp, _relay, task)) => {
             // The only things ever printed: where we listen. Nothing about
             // clients is logged.

@@ -204,5 +204,6 @@
   "settingsShortcutUnset": "Inte inställt",
   "settingsShortcutSet": "Ange kortkommando",
   "settingsShortcutChange": "Ändra kortkommando",
-  "settingsShortcutManual": "Det här skrivbordet ställer inte in programgenvägar härifrån. Knyt en tangent i inställningarna för ditt skrivbord eller din fönsterhanterare till:"
+  "settingsShortcutManual": "Det här skrivbordet ställer inte in programgenvägar härifrån. Knyt en tangent i inställningarna för ditt skrivbord eller din fönsterhanterare till:",
+  "errorRelayLimitExceeded": "Den här överföringen överskrider storleksgränsen för det värdbaserade reläet. Stäng av integritetsläget för direktöverföring eller använd ett eget relä."
 }

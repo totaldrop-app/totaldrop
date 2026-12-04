@@ -737,4 +737,8 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'Bu masaüstü uygulama kısayollarını buradan ayarlamaz. Masaüstü veya pencere yöneticisi ayarlarınızda bir tuşu şu komuta bağlayın:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Bu aktarım, barındırılan aktarma sunucusunun boyut sınırını aşıyor. Doğrudan aktarım için gizlilik modunu kapatın veya kendi barındırdığınız bir aktarma sunucusu kullanın.';
 }

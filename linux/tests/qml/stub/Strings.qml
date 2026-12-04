@@ -146,7 +146,8 @@ QtObject {
         settingsShortcutUnset: "Not set",
         settingsShortcutSet: "Set shortcut",
         settingsShortcutChange: "Change shortcut",
-        settingsShortcutManual: "This desktop does not set app shortcuts from here. Bind a key in your desktop or window manager settings to:"
+        settingsShortcutManual: "This desktop does not set app shortcuts from here. Bind a key in your desktop or window manager settings to:",
+        errorRelayLimitExceeded: "This transfer is larger than the hosted relay limit. Turn off privacy mode for a direct transfer, or use a self-hosted relay."
     })
 
     function f(key, args) {

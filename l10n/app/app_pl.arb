@@ -204,5 +204,6 @@
   "settingsShortcutUnset": "Nie ustawiono",
   "settingsShortcutSet": "Ustaw skrót",
   "settingsShortcutChange": "Zmień skrót",
-  "settingsShortcutManual": "To środowisko nie ustawia tutaj skrótów aplikacji. Przypisz klawisz w ustawieniach środowiska lub menedżera okien do polecenia:"
+  "settingsShortcutManual": "To środowisko nie ustawia tutaj skrótów aplikacji. Przypisz klawisz w ustawieniach środowiska lub menedżera okien do polecenia:",
+  "errorRelayLimitExceeded": "Ten transfer przekracza limit rozmiaru hostowanego przekaźnika. Wyłącz tryb prywatności, aby przesyłać bezpośrednio, lub użyj własnego przekaźnika."
 }

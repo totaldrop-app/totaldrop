@@ -704,4 +704,8 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'このデスクトップではここからアプリのショートカットを設定できません。デスクトップまたはウィンドウマネージャーの設定でキーを次のコマンドに割り当ててください：';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'この転送はホスト型リレーのサイズ上限を超えています。直接転送するためにプライバシーモードをオフにするか、セルフホスト型リレーを使用してください。';
 }

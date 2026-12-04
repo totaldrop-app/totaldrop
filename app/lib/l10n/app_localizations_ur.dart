@@ -750,4 +750,8 @@ class AppLocalizationsUr extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'یہ ڈیسک ٹاپ یہاں سے ایپ شارٹ کٹ مقرر نہیں کرتا۔ اپنے ڈیسک ٹاپ یا ونڈو مینیجر کی ترتیبات میں کوئی کلید اس کمانڈ سے جوڑیں:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'یہ منتقلی ہوسٹ شدہ ریلے کی حجم کی حد سے زیادہ ہے۔ براہِ راست منتقلی کے لیے رازداری کا موڈ بند کریں، یا خود ہوسٹ کردہ ریلے استعمال کریں۔';
 }

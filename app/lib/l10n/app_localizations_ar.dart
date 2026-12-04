@@ -756,4 +756,8 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'لا تضبط بيئة سطح المكتب هذه اختصارات التطبيقات من هنا. اربط مفتاحًا في إعدادات سطح المكتب أو مدير النوافذ بالأمر:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'يتجاوز هذا النقل حد الحجم لخادم الترحيل المستضاف. أوقف وضع الخصوصية للاتصال المباشر أو استخدم خادم ترحيل مستضافًا ذاتيًا.';
 }

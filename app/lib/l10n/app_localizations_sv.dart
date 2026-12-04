@@ -753,4 +753,8 @@ class AppLocalizationsSv extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'Det här skrivbordet ställer inte in programgenvägar härifrån. Knyt en tangent i inställningarna för ditt skrivbord eller din fönsterhanterare till:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Den här överföringen överskrider storleksgränsen för det värdbaserade reläet. Stäng av integritetsläget för direktöverföring eller använd ett eget relä.';
 }

@@ -749,4 +749,8 @@ class AppLocalizationsSw extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'Eneo-kazi hili haliweki njia za mkato za programu kutokea hapa. Unganisha kitufe katika mipangilio ya eneo-kazi au kidhibiti madirisha na amri:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Uhamisho huu unazidi kikomo cha ukubwa cha kipokezi kilichopangishwa. Zima hali ya faragha kwa uhamisho wa moja kwa moja, au tumia kipokezi unachopangisha mwenyewe.';
 }

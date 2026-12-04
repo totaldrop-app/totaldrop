@@ -691,6 +691,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsShortcutManual => '当前桌面不支持在此处设置应用快捷键。请在桌面或窗口管理器设置中将按键绑定到：';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      '此次传输超出了托管中继的大小限制。请关闭隐私模式以进行直连传输，或使用自建中继。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -1379,6 +1383,10 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get settingsShortcutManual => '当前桌面不支持在此处设置应用快捷键。请在桌面或窗口管理器设置中将按键绑定到：';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      '此次传输超出了托管中继的大小限制。请关闭隐私模式以进行直连传输，或使用自建中继。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -2067,4 +2075,8 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get settingsShortcutManual =>
       '目前桌面不支援在此處設定應用程式快捷鍵。請在桌面或視窗管理員設定中將按鍵綁定到：';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      '此次傳輸超出了託管中繼的大小限制。請關閉隱私模式以進行直連傳輸，或使用自建中繼。';
 }

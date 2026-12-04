@@ -36,10 +36,15 @@ and cannot reach each other directly. The relay server does two jobs:
   can get in between.
 - The server keeps no record of addresses or traffic; the self-hosted relay
   writes nothing to disk, and the Cloudflare relay keeps only each pair's
-  start time and per-key byte counts in its object storage until the 6-hour
+  start time and per-key byte counts in its object storage until the pair's
   limit window ends.
-- Every transfer is limited: at most 32 GiB sent per key and 6 hours per
-  pair, counted across reconnects.
+- Every relayed transfer is limited per pair and key across reconnects:
+  both servers default to at most 32 GiB sent per key and 6 hours per pair in
+  code and accept `SESSION_BYTES` / `SESSION_TIME_MS` overrides; under
+  [ADR 0027](kararlar/0027-transfer-size-and-hosted-limits.md), the hosted
+  `relay.totaldrop.app` early-stage cap is **2 GiB and 2 hours** (activated
+  via those Worker variables once a client release carrying the upfront
+  pre-flight check ships). Direct peer-to-peer transfers are unlimited.
 - The receiver uses the relay server that the sender reported in `HINTS`.
   This address can only be `wss://`.
 

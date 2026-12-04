@@ -761,4 +761,8 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'Diese Arbeitsumgebung richtet App-Tastenkürzel nicht von hier aus ein. Weisen Sie in den Einstellungen Ihrer Arbeitsumgebung oder Ihres Fenstermanagers diesem Befehl eine Taste zu:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Diese Übertragung überschreitet das Größenlimit des gehosteten Relays. Deaktiviere den Datenschutzmodus für eine direkte Übertragung oder verwende ein selbst gehostetes Relay.';
 }

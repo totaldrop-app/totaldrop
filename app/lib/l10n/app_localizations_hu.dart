@@ -743,4 +743,8 @@ class AppLocalizationsHu extends AppLocalizations {
   @override
   String get settingsShortcutManual =>
       'Ez az asztali környezet nem állít be innen alkalmazás-gyorsbillentyűket. Rendeljen billentyűt az asztali környezet vagy az ablakkezelő beállításaiban ehhez:';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Ez az átvitel meghaladja a hosztolt továbbító méretkorlátját. Közvetlen átvitelhez kapcsold ki az adatvédelmi módot, vagy használj saját továbbítót.';
 }

@@ -1642,6 +1642,7 @@ impl SseDecode for crate::api::transfer::ErrorKind {
             13 => crate::api::transfer::ErrorKind::Storage,
             14 => crate::api::transfer::ErrorKind::TextDamaged,
             15 => crate::api::transfer::ErrorKind::Other,
+            16 => crate::api::transfer::ErrorKind::RelayLimitExceeded,
             _ => unreachable!("Invalid variant for ErrorKind: {}", inner),
         };
     }
@@ -1965,6 +1966,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::transfer::ErrorKind {
             Self::Storage => 13.into_dart(),
             Self::TextDamaged => 14.into_dart(),
             Self::Other => 15.into_dart(),
+            Self::RelayLimitExceeded => 16.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -2220,6 +2222,7 @@ impl SseEncode for crate::api::transfer::ErrorKind {
                 crate::api::transfer::ErrorKind::Storage => 13,
                 crate::api::transfer::ErrorKind::TextDamaged => 14,
                 crate::api::transfer::ErrorKind::Other => 15,
+                crate::api::transfer::ErrorKind::RelayLimitExceeded => 16,
                 _ => {
                     unimplemented!("");
                 }

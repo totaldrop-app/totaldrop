@@ -204,5 +204,6 @@
   "settingsShortcutUnset": "Nincs megadva",
   "settingsShortcutSet": "Gyorsbillentyű megadása",
   "settingsShortcutChange": "Gyorsbillentyű módosítása",
-  "settingsShortcutManual": "Ez az asztali környezet nem állít be innen alkalmazás-gyorsbillentyűket. Rendeljen billentyűt az asztali környezet vagy az ablakkezelő beállításaiban ehhez:"
+  "settingsShortcutManual": "Ez az asztali környezet nem állít be innen alkalmazás-gyorsbillentyűket. Rendeljen billentyűt az asztali környezet vagy az ablakkezelő beállításaiban ehhez:",
+  "errorRelayLimitExceeded": "Ez az átvitel meghaladja a hosztolt továbbító méretkorlátját. Közvetlen átvitelhez kapcsold ki az adatvédelmi módot, vagy használj saját továbbítót."
 }

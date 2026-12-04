@@ -1339,6 +1339,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This desktop does not set app shortcuts from here. Bind a key in your desktop or window manager settings to:'**
   String get settingsShortcutManual;
+
+  /// Error shown when a transfer requires the hosted relay (e.g. privacy mode or no direct path) and exceeds the hosted relay size limit (ADR 0027)
+  ///
+  /// In en, this message translates to:
+  /// **'This transfer is larger than the hosted relay limit. Turn off privacy mode for a direct transfer, or use a self-hosted relay.'**
+  String get errorRelayLimitExceeded;
 }
 
 class _AppLocalizationsDelegate

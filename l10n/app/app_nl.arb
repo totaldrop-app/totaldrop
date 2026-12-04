@@ -204,5 +204,6 @@
   "settingsShortcutUnset": "Niet ingesteld",
   "settingsShortcutSet": "Sneltoets instellen",
   "settingsShortcutChange": "Sneltoets wijzigen",
-  "settingsShortcutManual": "Deze werkomgeving stelt hier geen programmasneltoetsen in. Koppel in de instellingen van je werkomgeving of vensterbeheerder een toets aan:"
+  "settingsShortcutManual": "Deze werkomgeving stelt hier geen programmasneltoetsen in. Koppel in de instellingen van je werkomgeving of vensterbeheerder een toets aan:",
+  "errorRelayLimitExceeded": "Deze overdracht overschrijdt de groottelimiet van de gehoste relay. Schakel de privacymodus uit voor een directe overdracht of gebruik een zelfgehoste relay."
 }
