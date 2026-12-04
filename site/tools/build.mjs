@@ -5,12 +5,14 @@
 //   node site/tools/build.mjs                 site/public → site/dist
 //   node site/tools/build.mjs --out <folder>  another folder under site/
 //
-// site/public is copied as it is, so every address that worked keeps its
-// content. Then each of PAGES is written once per language under /<tag>/,
-// from the English page and site/public/i18n/<tag>.json, with the language
-// in the HTML the server sends: lang, dir, title, description, og: tags,
-// its own canonical. Every version of a page, English included, lists all
-// of them with hreflang, and the sitemap lists every address.
+// site/public is copied as it is, so every static asset keeps its content.
+// Then each of PAGES is written once per language under /<tag>/ from the
+// English page and site/public/i18n/<tag>.json, all 35 privacy policy pages
+// (/privacy, /privacy/<tag>) are rendered from site/privacy/<tag>.html, and
+// /styles.css, /lang.js, /app.js references are stamped with ?v=<hash> across
+// all 247 built HTML pages (including /r and 404.html). Every version of an
+// addressed page, English included, lists all 35 versions with hreflang, and
+// site/dist/sitemap.xml lists all 245 addresses (210 addressed + 35 privacy).
 //
 // A search engine indexes what an address returns. Before this, every
 // address returned English and the browser swapped the text in place, so
@@ -23,8 +25,10 @@
 // Tested by: node --test site/tools/test-build.mjs
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import { loadAssetHashes, stampAssetVersions, builtProblems } from "./asset-versions.mjs";
+import { renderPrivacyPages, privacyAddresses } from "./privacy.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const siteRoot = realpathSync(resolve(here, ".."));
@@ -71,10 +75,12 @@ function canonicalTarget(out) {
   }
 }
 
-// The pages that get an address per language. Not here: the privacy policy
-// (its own pages, site/tools/privacy.mjs), /r (the code after "#" must keep
-// working from every link ever shared) and the 404 page.
+// The pages that get an address per language. Privacy policy pages are
+// rendered separately via site/tools/privacy.mjs (/privacy, /privacy/<tag>);
+// /r (the code after "#" must keep working from every link ever shared) and
+// the 404 page stay single-address and receive build-time ?v= asset versions.
 export const PAGES = ["index.html", "download/index.html", "roadmap/index.html", "donate/index.html", "team/index.html", "brand/index.html"];
+export const SINGLE_PAGES = ["r/index.html", "404.html"];
 
 // The language list and the address rules, loaded the way a browser would.
 const box = { Intl };
@@ -195,7 +201,7 @@ export function translate(html, tag, dict) {
       (_, appIndent, appTag) => `${appIndent}<script src="${attr(langSrc)}" defer></script>\n${appIndent}${appTag}`,
     );
   } else if (html.includes("/lang.js") || html.includes("data-redirect")) {
-    throw new Error(`${page}: expected head lang.js script in canonical <script src="/lang.js?v=..." data-redirect></script> form`);
+    throw new Error(`${page}: expected head lang.js script in canonical <script src="/lang.js" data-redirect></script> form`);
   }
 
   return html;
@@ -240,12 +246,38 @@ export function addedAddresses(canonicals) {
   return canonicals.flatMap((c) => TAGS.filter((t) => t !== "en").map((t) => addressIn(c, t)));
 }
 
-// Every /path a page asks for must exist in the published folder.
+const isFile = (p) => {
+  try {
+    return statSync(p).isFile();
+  } catch {
+    return false;
+  }
+};
+
+function listHtmlFiles(dir, base = dir) {
+  const out = [];
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) out.push(...listHtmlFiles(p, base));
+    else if (e.isFile() && e.name.endsWith(".html")) out.push(relative(base, p).split("\\").join("/"));
+  }
+  return out.sort();
+}
+
+// Every /path a page asks for must exist as a regular file inside the published folder.
 export function missingFiles(html, out) {
+  const rootReal = realpathSync(out);
   const bad = [];
   for (const m of html.matchAll(/(?:href|src)="\/([^"#?]*)[^"]*"/g)) {
     const ref = m[1];
-    if (ref === "" || existsSync(join(out, ref)) || existsSync(join(out, ref, "index.html")) || existsSync(join(out, ref + ".html"))) continue;
+    if (ref === "") continue;
+    const candidate = resolve(rootReal, ref);
+    if (
+      within(rootReal, candidate) &&
+      (isFile(candidate) || isFile(join(candidate, "index.html")) || isFile(candidate + ".html"))
+    ) {
+      continue;
+    }
     bad.push("/" + ref);
   }
   return bad;
@@ -274,27 +306,69 @@ export function build(out) {
   for (const tag of TAGS) {
     if (tag !== "en" && existsSync(join(pub, tag))) throw new Error(`site/public/${tag} would be hidden by the language ${tag}`);
   }
+  if (existsSync(join(pub, "privacy.html")) || existsSync(join(pub, "privacy"))) {
+    throw new Error("site/public/privacy* must not be committed; site/tools/build.mjs generates privacy pages into site/dist/");
+  }
+  const sourceHtmls = listHtmlFiles(pub);
+  const expectedSourceHtmls = [...PAGES, ...SINGLE_PAGES].sort();
+  if (JSON.stringify(sourceHtmls) !== JSON.stringify(expectedSourceHtmls)) {
+    throw new Error(`unexpected HTML set in site/public/: got [${sourceHtmls.join(", ")}], expected [${expectedSourceHtmls.join(", ")}]`);
+  }
+
   const enDict = JSON.parse(readFileSync(join(pub, "i18n", "en.json"), "utf8"));
   const dicts = new Map(TAGS.map((t) => [t, t === "en" ? enDict : JSON.parse(readFileSync(join(pub, "i18n", t + ".json"), "utf8"))]));
+  const assetHashes = loadAssetHashes(pub);
   const canonicals = [];
   const rendered = [];
   const errors = [];
+
+  // 1. Addressed pages (6 pages × 35 languages = 210 HTML files).
   for (const page of PAGES) {
     const english = readFileSync(join(pub, page), "utf8");
     const canonical = canonicalOf(english);
     canonicals.push(canonical);
     for (const tag of TAGS) {
-      const relFile = tag === "en" ? page : join(tag, page);
+      const relFile = tag === "en" ? page : `${tag}/${page}`;
       const translated = translate(english, tag, dicts.get(tag));
-      const html = withLanguages(withAlternates(translated, canonical), canonical, tag, dicts.get(tag), enDict);
+      const html = stampAssetVersions(
+        withLanguages(withAlternates(translated, canonical), canonical, tag, dicts.get(tag), enDict),
+        assetHashes,
+      );
       rendered.push({ relFile, html });
     }
   }
+
+  // 2. Privacy policy pages (35 HTML files: privacy.html + 34 privacy/<tag>.html).
+  const privacyPages = renderPrivacyPages();
+  for (const { relFile, html } of privacyPages) {
+    rendered.push({ relFile, html: stampAssetVersions(html, assetHashes) });
+  }
+
+  // 3. Single-address pages (r/index.html, 404.html = 2 HTML files).
+  for (const page of SINGLE_PAGES) {
+    const raw = readFileSync(join(pub, page), "utf8");
+    rendered.push({ relFile: page, html: stampAssetVersions(raw, assetHashes) });
+  }
+
+  // Fail closed on asset versions across all 247 rendered HTML pages before wiping target.
+  for (const { relFile, html } of rendered) {
+    for (const problem of builtProblems(html, assetHashes)) {
+      errors.push(`${relFile}: ${problem}`);
+    }
+  }
+
+  // Build dist/sitemap.xml: 6 English base URLs + 35 privacy URLs + 204 translated addressed URLs = 245.
   const sitemap = readFileSync(join(pub, "sitemap.xml"), "utf8");
   if (!sitemap.includes("</urlset>")) throw new Error("sitemap.xml: no </urlset>");
   for (const c of canonicals) if (!sitemap.includes(`<loc>${c}</loc>`)) errors.push(`sitemap.xml: ${c} missing`);
-  const added = addedAddresses(canonicals).map((a) => `  <url><loc>${a}</loc></url>\n`).join("");
-  const builtSitemap = sitemap.replace("</urlset>", added + "</urlset>");
+  for (const m of sitemap.matchAll(/<loc>(https:\/\/totaldrop\.app\/privacy(?:\/[^<]*)?)<\/loc>/g)) {
+    errors.push(`site/public/sitemap.xml: ${m[1]} must not be committed`);
+  }
+  const added = [...privacyAddresses(TAGS), ...addedAddresses(canonicals)].map((a) => `  <url><loc>${a}</loc></url>\n`).join("");
+  const builtSitemap = sitemap.replace("</urlset>", () => added + "</urlset>");
+  const builtLocs = [...builtSitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  if (new Set(builtLocs).size !== builtLocs.length) errors.push("sitemap.xml: duplicate <loc> entries");
+  if (errors.length) throw new Error(errors.join("\n"));
 
   rmSync(target, { recursive: true, force: true });
   cpSync(pub, target, { recursive: true });
@@ -309,8 +383,19 @@ export function build(out) {
   for (const { relFile, html } of rendered) {
     for (const ref of missingFiles(html, target)) errors.push(`${relFile} → ${ref} missing`);
   }
+  const writtenHtmls = listHtmlFiles(target);
+  const expectedWrittenHtmls = rendered.map((r) => r.relFile).sort();
+  if (JSON.stringify(writtenHtmls) !== JSON.stringify(expectedWrittenHtmls)) {
+    errors.push(`built HTML set mismatch: got ${writtenHtmls.length} files, expected ${expectedWrittenHtmls.length}`);
+  }
   if (errors.length) throw new Error(errors.join("\n"));
-  return { written: rendered.length, languages: TAGS.length };
+  return {
+    written: rendered.length,
+    addressed: PAGES.length * TAGS.length,
+    privacy: privacyPages.length,
+    single: SINGLE_PAGES.length,
+    languages: TAGS.length,
+  };
 }
 
 export function parseCliOut(args) {
@@ -335,11 +420,15 @@ export function parseCliOut(args) {
   return out ?? join(siteRoot, "dist");
 }
 
-if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  existsSync(process.argv[1]) &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+) {
   try {
     const out = parseCliOut(process.argv.slice(2));
-    const { written, languages } = build(out);
-    console.log(`site: ${written} pages in ${languages} languages written to ${out}`);
+    const { written, addressed, privacy, single, languages } = build(out);
+    console.log(`site: ${written} pages (${addressed} addressed, ${privacy} privacy, ${single} single) in ${languages} languages written to ${out}`);
   } catch (e) {
     console.error(e.message);
     process.exit(1);

@@ -16,7 +16,10 @@ import { join, parse } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import * as buildMod from "./build.mjs";
-import { build, pub, PAGES, TAGS, REVIEWED, translate, withAlternates, addressIn, canonicalOf, isRtl } from "./build.mjs";
+import { build, pub, PAGES, SINGLE_PAGES, TAGS, REVIEWED, translate, withAlternates, addressIn, canonicalOf, isRtl, missingFiles } from "./build.mjs";
+import { loadAssetHashes, assetRef, stampAssetVersions, builtProblems } from "./asset-versions.mjs";
+import { privacyRelFile, privacyUrl, privacyAddresses } from "./privacy.mjs";
+import { LINKS as FAVICON_LINKS } from "./favicons.mjs";
 import * as middlewareMod from "../functions/_middleware.js";
 import { onRequest } from "../functions/_middleware.js";
 
@@ -30,6 +33,7 @@ const read = (...p) => readFileSync(join(...p), "utf8");
 const dict = (tag) => JSON.parse(read(pub, "i18n", tag + ".json"));
 const others = TAGS.filter((t) => t !== "en");
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const escAttr = (s) => esc(s).replace(/"/g, "&quot;");
 // The file that answers an address: download.totaldrop.app/tr/ is
 // tr/download/index.html (the middleware picks it on that host name).
 function fileOf(address) {
@@ -38,10 +42,29 @@ function fileOf(address) {
   return join(out, path, "index.html");
 }
 
-test("35 languages, six pages each", () => {
+const assetHashes = loadAssetHashes(pub);
+const expectedWritten = 35 * PAGES.length + TAGS.length + SINGLE_PAGES.length;
+
+function listHtmlFiles(dir, base = dir) {
+  const files = [];
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) files.push(...listHtmlFiles(p, base));
+    else if (e.isFile() && e.name.endsWith(".html")) files.push(p.slice(base.length + 1).split("\\").join("/"));
+  }
+  return files.sort();
+}
+
+test("35 languages, six addressed pages each, 35 privacy pages, and two single-address pages (247 HTML files)", () => {
   assert.equal(TAGS.length, 35);
-  assert.equal(built.written, 35 * PAGES.length);
+  assert.equal(built.written, expectedWritten);
+  assert.equal(built.addressed, 35 * PAGES.length);
+  assert.equal(built.privacy, 35);
+  assert.equal(built.single, SINGLE_PAGES.length);
   for (const tag of others) for (const page of PAGES) assert.ok(existsSync(join(out, tag, page)), `${tag}/${page}`);
+  for (const tag of TAGS) assert.ok(existsSync(join(out, privacyRelFile(tag))), privacyRelFile(tag));
+  for (const single of SINGLE_PAGES) assert.ok(existsSync(join(out, single)), single);
+  assert.equal(listHtmlFiles(out).length, expectedWritten);
 });
 
 test("the HTML says its language and direction without a script", () => {
@@ -120,14 +143,26 @@ test("addresses that existed before answer as before", () => {
       .split("\n")
       .filter((l) => !l.includes('<link rel="alternate" hreflang="'))
       .join("\n");
-    assert.equal(withoutGenerated, source, `${page}: only hreflang and #languages are generated`);
+    assert.equal(withoutGenerated, stampAssetVersions(source, assetHashes), `${page}: only hreflang, #languages, and ?v= versions are generated`);
   }
-  // Everything else, /r, the 404 page and the privacy pages among it, is
-  // copied as it is.
+  // Generated privacy HTMLs are no longer committed in site/public/, and live in site/dist/.
+  assert.ok(!existsSync(join(pub, "privacy.html")), "site/public/privacy.html is not committed");
+  assert.ok(!existsSync(join(pub, "privacy")), "site/public/privacy/ is not committed");
+  assert.ok(existsSync(join(out, "privacy.html")) && existsSync(join(out, "privacy", "tr.html")));
+
+  // /r and 404.html receive build-time ?v= asset versions; every non-HTML static asset is copied byte-for-byte.
   const files = readdirSync(pub, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name).slice(pub.length + 1));
-  assert.ok(files.includes(join("r", "index.html")) && files.includes("404.html") && files.includes(join("privacy", "tr.html")));
+  assert.ok(files.includes(join("r", "index.html")) && files.includes("404.html"));
   for (const same of files) {
-    if (PAGES.includes(same.split("\\").join("/")) || same === "sitemap.xml") continue;
+    const posix = same.split("\\").join("/");
+    if (PAGES.includes(posix) || posix === "sitemap.xml") continue;
+    if (SINGLE_PAGES.includes(posix)) {
+      const source = read(pub, same);
+      const distHtml = read(out, same);
+      assert.equal(distHtml, stampAssetVersions(source, assetHashes), `${posix} gets stamped ?v= asset versions`);
+      assert.notEqual(distHtml, source, `${posix} source template stays bare while dist is stamped`);
+      continue;
+    }
     assert.ok(readFileSync(join(out, same)).equals(readFileSync(join(pub, same))), `${same} is copied as it is`);
   }
 });
@@ -238,10 +273,13 @@ test("the build refuses paths outside site/, tracked paths, symlinks, or non-emp
       rmSync(outsideTarget, { recursive: true, force: true });
     }
 
-    // A ..* folder directly under site/ (not overlapping tracked files) is allowed, and rebuilding succeeds.
+    // A ..* folder directly under site/ (not overlapping tracked files) is allowed, and rebuilding wipes stale leftovers.
     const dotdotOut = join(scratch, "..preview");
-    assert.equal(build(dotdotOut).written, 35 * PAGES.length);
-    assert.equal(build(dotdotOut).written, 35 * PAGES.length);
+    assert.equal(build(dotdotOut).written, expectedWritten);
+    writeFileSync(join(dotdotOut, "stale-leftover.html"), "<!doctype html><p>stale</p>");
+    assert.ok(existsSync(join(dotdotOut, "stale-leftover.html")));
+    assert.equal(build(dotdotOut).written, expectedWritten);
+    assert.ok(!existsSync(join(dotdotOut, "stale-leftover.html")), "rebuild removes stale files");
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -297,11 +335,33 @@ test("text is escaped, and a missing sentence stays English and says so", () => 
   assert.equal(translate(page, "en", {}), page);
 });
 
-test("the sitemap lists every address once", () => {
+test("the sitemap lists every address once (6 source base URLs -> 245 built URLs)", () => {
+  const pubLocs = [...read(pub, "sitemap.xml").matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  assert.equal(pubLocs.length, PAGES.length, "committed site/public/sitemap.xml keeps only the 6 English addressed base URLs");
+  assert.ok(!pubLocs.some((loc) => loc.includes("/privacy")), "committed site/public/sitemap.xml omits generated privacy URLs");
   const locs = [...read(out, "sitemap.xml").matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
   assert.equal(new Set(locs).size, locs.length);
-  for (const page of PAGES) for (const tag of TAGS) assert.ok(locs.includes(addressIn(canonicalOf(read(pub, page)), tag)));
-  assert.equal(locs.length, [...read(pub, "sitemap.xml").matchAll(/<loc>/g)].length + 34 * PAGES.length);
+  assert.equal(locs.length, TAGS.length * (PAGES.length + 1), "245 URLs: 210 addressed + 35 privacy");
+  for (const page of PAGES) {
+    for (const tag of TAGS) {
+      const addr = addressIn(canonicalOf(read(pub, page)), tag);
+      assert.ok(locs.includes(addr), `${addr} in dist/sitemap.xml`);
+      assert.ok(existsSync(fileOf(addr)), `${addr} maps to a built file`);
+    }
+  }
+  for (const tag of TAGS) {
+    const addr = privacyUrl(tag);
+    assert.ok(locs.includes(addr), `${addr} in dist/sitemap.xml`);
+    assert.ok(existsSync(join(out, privacyRelFile(tag))), `${addr} maps to ${privacyRelFile(tag)}`);
+  }
+  assert.deepEqual(
+    locs.slice(PAGES.length, PAGES.length + TAGS.length),
+    privacyAddresses(TAGS),
+    "privacy URLs appear immediately after the 6 base URLs in deterministic order",
+  );
+  for (const excluded of ["https://totaldrop.app/privacy/en", "https://totaldrop.app/r", "https://totaldrop.app/404.html"]) {
+    assert.ok(!locs.includes(excluded), `${excluded} excluded from sitemap.xml`);
+  }
 });
 
 // The address rules, as the browser loads them.
@@ -567,19 +627,26 @@ test("/r and the 404 page keep their address and are translated in place", () =>
   assert.deepEqual(open("receive", "/r", { languages: ["en-US"] }).calls, []);
 });
 
-test("every public page declares the social preview image and omits cancelled browser-receive cards", () => {
+test("every public and privacy page declares the social preview image and omits cancelled browser-receive cards", () => {
   const repoRoot = join(siteDir, "..");
   const canonical = readFileSync(join(repoRoot, "docs", "assets", "social-preview.png"));
   const published = readFileSync(join(out, "social-preview.png"));
   assert.ok(published.equals(canonical), "site/public/social-preview.png matches docs/assets/social-preview.png");
+  const assertSocialPreview = (html, label) => {
+    assert.ok(html.includes('<meta property="og:image" content="https://totaldrop.app/social-preview.png">'), `${label} og:image`);
+    assert.ok(html.includes('<meta property="og:image:type" content="image/png">'), `${label} og:image:type`);
+    assert.ok(html.includes('<meta property="og:image:width" content="1280">'), `${label} og:image:width`);
+    assert.ok(html.includes('<meta property="og:image:height" content="640">'), `${label} og:image:height`);
+    assert.ok(html.includes('<meta name="twitter:card" content="summary_large_image">'), `${label} twitter:card`);
+    assert.ok(!html.includes('property="og:image:alt"'), `${label} has no untranslated og:image:alt`);
+  };
   for (const tag of TAGS) {
     for (const page of PAGES) {
       const html = read(out, tag === "en" ? page : join(tag, page));
-      assert.ok(html.includes('<meta property="og:image" content="https://totaldrop.app/social-preview.png">'), `${tag}/${page} og:image`);
-      assert.ok(html.includes('<meta property="og:image:type" content="image/png">'), `${tag}/${page} og:image:type`);
-      assert.ok(html.includes('<meta name="twitter:card" content="summary_large_image">'), `${tag}/${page} twitter:card`);
-      assert.ok(!html.includes('property="og:image:alt"'), `${tag}/${page} has no untranslated og:image:alt`);
+      assertSocialPreview(html, `${tag}/${page}`);
     }
+    const privacyHtml = read(out, privacyRelFile(tag));
+    assertSocialPreview(privacyHtml, privacyRelFile(tag));
     const dl = read(out, tag === "en" ? "download/index.html" : join(tag, "download/index.html"));
     assert.ok(!dl.includes('data-platform="web"') && !dl.includes('data-i18n="dl.web"'), `${tag}/download omits cancelled web card`);
     const rm = read(out, tag === "en" ? "roadmap/index.html" : join(tag, "roadmap/index.html"));
@@ -765,28 +832,41 @@ test("English addressed pages run lang.js with data-redirect in <head> after sty
     return { head: head[1], body: body[1] };
   };
 
-  let expectedLangSrc = null;
-  let expectedAppSrc = null;
+  const expectedCssSrc = assetRef("styles.css", assetHashes);
+  const expectedLangSrc = assetRef("lang.js", assetHashes);
+  const expectedAppSrc = assetRef("app.js", assetHashes);
+
   for (const page of PAGES) {
-    for (const [label, html] of [[`public/${page}`, read(pub, page)], [`dist/${page}`, read(out, page)]]) {
-      assertNoInlineScripts(html, label);
-      const { head, body } = splitParts(html, label);
-      const cssMatch = /<link rel="stylesheet" href="\/styles\.css\?v=[0-9a-f]{10}">/.exec(head);
-      const langMatch = /<script src="(\/lang\.js\?v=[0-9a-f]{10})" data-redirect><\/script>/.exec(head);
-      assert.ok(cssMatch, `${label}: stylesheet in <head>`);
-      assert.ok(langMatch, `${label}: non-deferred lang.js with data-redirect in <head>`);
-      assert.ok(langMatch.index > cssMatch.index, `${label}: lang.js comes after styles.css in <head>`);
-      assert.equal((head.match(/<script\b/gi) || []).length, 1, `${label}: only lang.js script in <head>`);
-      assert.ok(!/\bdefer\b/.test(langMatch[0]), `${label}: head lang.js is not deferred`);
-      assert.ok(!body.includes("lang.js"), `${label}: no duplicate lang.js in <body>`);
-      assert.ok(!body.includes("data-redirect"), `${label}: no data-redirect in <body>`);
-      const appMatch = /<script src="(\/app\.js\?v=[0-9a-f]{10})" defer><\/script>/.exec(body);
-      assert.ok(appMatch, `${label}: deferred app.js in <body>`);
-      expectedLangSrc ??= langMatch[1];
-      expectedAppSrc ??= appMatch[1];
-      assert.equal(langMatch[1], expectedLangSrc, `${label}: consistent lang.js version`);
-      assert.equal(appMatch[1], expectedAppSrc, `${label}: consistent app.js version`);
-    }
+    // Committed source templates keep bare asset URLs without ?v=.
+    const pubLabel = `public/${page}`;
+    const pubHtml = read(pub, page);
+    assertNoInlineScripts(pubHtml, pubLabel);
+    const pubParts = splitParts(pubHtml, pubLabel);
+    const pubCss = /<link rel="stylesheet" href="\/styles\.css">/.exec(pubParts.head);
+    const pubLang = /<script src="\/lang\.js" data-redirect><\/script>/.exec(pubParts.head);
+    assert.ok(pubCss, `${pubLabel}: bare stylesheet in <head>`);
+    assert.ok(pubLang, `${pubLabel}: bare non-deferred lang.js with data-redirect in <head>`);
+    assert.ok(pubLang.index > pubCss.index, `${pubLabel}: lang.js comes after styles.css in <head>`);
+    assert.equal((pubParts.head.match(/<script\b/gi) || []).length, 1, `${pubLabel}: only lang.js script in <head>`);
+    assert.ok(!pubParts.body.includes("lang.js"), `${pubLabel}: no duplicate lang.js in <body>`);
+    assert.ok(!pubParts.body.includes("data-redirect"), `${pubLabel}: no data-redirect in <body>`);
+    assert.ok(pubParts.body.includes('<script src="/app.js" defer></script>'), `${pubLabel}: bare deferred app.js in <body>`);
+    assert.ok(!pubHtml.includes("?v="), `${pubLabel}: no committed ?v= version string`);
+
+    // Built English pages in site/dist/ carry stamped ?v=<10hex> versions.
+    const distLabel = `dist/${page}`;
+    const distHtml = read(out, page);
+    assertNoInlineScripts(distHtml, distLabel);
+    const distParts = splitParts(distHtml, distLabel);
+    const distCssIdx = distParts.head.indexOf(`<link rel="stylesheet" href="${expectedCssSrc}">`);
+    const distLangIdx = distParts.head.indexOf(`<script src="${expectedLangSrc}" data-redirect></script>`);
+    assert.notEqual(distCssIdx, -1, `${distLabel}: stamped stylesheet in <head>`);
+    assert.notEqual(distLangIdx, -1, `${distLabel}: stamped non-deferred lang.js with data-redirect in <head>`);
+    assert.ok(distLangIdx > distCssIdx, `${distLabel}: lang.js comes after styles.css in <head>`);
+    assert.equal((distParts.head.match(/<script\b/gi) || []).length, 1, `${distLabel}: only lang.js script in <head>`);
+    assert.ok(!distParts.body.includes("lang.js"), `${distLabel}: no duplicate lang.js in <body>`);
+    assert.ok(!distParts.body.includes("data-redirect"), `${distLabel}: no data-redirect in <body>`);
+    assert.ok(distParts.body.includes(`<script src="${expectedAppSrc}" defer></script>`), `${distLabel}: stamped deferred app.js in <body>`);
   }
 
   for (const tag of others) {
@@ -795,6 +875,7 @@ test("English addressed pages run lang.js with data-redirect in <head> after sty
       const html = read(out, tag, page);
       assertNoInlineScripts(html, label);
       const { head, body } = splitParts(html, label);
+      assert.ok(head.includes(`<link rel="stylesheet" href="${expectedCssSrc}">`), `${label}: stamped stylesheet in <head>`);
       assert.ok(!head.includes("<script"), `${label}: no head-blocking scripts on translated page`);
       assert.ok(!html.includes("data-redirect"), `${label}: no data-redirect on translated page`);
       assert.ok(
@@ -804,17 +885,31 @@ test("English addressed pages run lang.js with data-redirect in <head> after sty
     }
   }
 
-  for (const single of ["r/index.html", "404.html"]) {
-    for (const [label, html] of [[`public/${single}`, read(pub, single)], [`dist/${single}`, read(out, single)]]) {
-      assertNoInlineScripts(html, label);
-      const { head, body } = splitParts(html, label);
-      assert.ok(!head.includes("<script"), `${label}: no scripts in <head>`);
-      assert.ok(!html.includes("data-redirect"), `${label}: no data-redirect`);
-      assert.ok(
-        body.includes(`<script src="${expectedLangSrc}" defer></script>\n  <script src="${expectedAppSrc}" defer></script>`),
-        `${label}: deferred lang.js before app.js in <body>`,
-      );
-    }
+  for (const single of SINGLE_PAGES) {
+    const pubLabel = `public/${single}`;
+    const pubHtml = read(pub, single);
+    assertNoInlineScripts(pubHtml, pubLabel);
+    const pubParts = splitParts(pubHtml, pubLabel);
+    assert.ok(pubParts.head.includes('<link rel="stylesheet" href="/styles.css">'), `${pubLabel}: bare stylesheet in <head>`);
+    assert.ok(!pubParts.head.includes("<script"), `${pubLabel}: no scripts in <head>`);
+    assert.ok(!pubHtml.includes("data-redirect"), `${pubLabel}: no data-redirect`);
+    assert.ok(!pubHtml.includes("?v="), `${pubLabel}: no committed ?v= version string`);
+    assert.ok(
+      pubParts.body.includes('<script src="/lang.js" defer></script>\n  <script src="/app.js" defer></script>'),
+      `${pubLabel}: bare deferred lang.js before app.js in <body>`,
+    );
+
+    const distLabel = `dist/${single}`;
+    const distHtml = read(out, single);
+    assertNoInlineScripts(distHtml, distLabel);
+    const distParts = splitParts(distHtml, distLabel);
+    assert.ok(distParts.head.includes(`<link rel="stylesheet" href="${expectedCssSrc}">`), `${distLabel}: stamped stylesheet in <head>`);
+    assert.ok(!distParts.head.includes("<script"), `${distLabel}: no scripts in <head>`);
+    assert.ok(!distHtml.includes("data-redirect"), `${distLabel}: no data-redirect`);
+    assert.ok(
+      distParts.body.includes(`<script src="${expectedLangSrc}" defer></script>\n  <script src="${expectedAppSrc}" defer></script>`),
+      `${distLabel}: stamped deferred lang.js before app.js in <body>`,
+    );
   }
 });
 
@@ -1067,3 +1162,100 @@ test("data-i18n-label translates non-empty img alt attributes and marks missing 
   assert.ok(ar.includes('<a href="/ar/download/" aria-label="Linux x86-64" data-i18n-label="dl.linux.arch.label" data-i18n="dl.linux.arch">لينكس</a>'), "translated anchor text must keep page direction when label is missing");
 });
 
+test("all 247 built HTML files carry stamped ?v= asset versions and zero unversioned assets", () => {
+  const expectedCss = assetRef("styles.css", assetHashes);
+  const expectedLang = assetRef("lang.js", assetHashes);
+  const expectedApp = assetRef("app.js", assetHashes);
+  const privacySet = new Set(TAGS.map((t) => privacyRelFile(t)));
+  const htmlFiles = listHtmlFiles(out);
+  assert.equal(htmlFiles.length, expectedWritten);
+
+  for (const rel of htmlFiles) {
+    const html = read(out, rel);
+    assert.deepEqual(builtProblems(html, assetHashes), [], `${rel}: zero builtProblems`);
+    assert.ok(html.includes(`href="${expectedCss}"`), `${rel}: stamped styles.css`);
+    if (privacySet.has(rel)) {
+      assert.ok(!/<script\b/i.test(html), `${rel}: privacy page has zero <script> tags`);
+    } else {
+      assert.ok(html.includes(`src="${expectedLang}"`), `${rel}: stamped lang.js`);
+      assert.ok(html.includes(`src="${expectedApp}"`), `${rel}: stamped app.js`);
+    }
+  }
+});
+
+test("all 35 built privacy pages carry localized metadata, reciprocal hreflang, favicons, Mineral meta tags, and RTL bidi isolation", () => {
+  const expectedCss = assetRef("styles.css", assetHashes);
+  let hreflangBlock = null;
+  for (const tag of TAGS) {
+    const rel = privacyRelFile(tag);
+    const url = privacyUrl(tag);
+    const html = read(out, rel);
+    const d = dict(tag);
+    const dir = isRtl(tag) ? "rtl" : "ltr";
+
+    assert.ok(html.includes(`<!-- Generated by site/tools/build.mjs from site/privacy/${tag}.html; edit site/privacy/ instead. -->`), `${rel}: generator comment`);
+    assert.ok(html.includes(`<html lang="${tag}" dir="${dir}">`), `${rel}: html lang/dir`);
+    assert.ok(html.includes(`<title>${esc(d["meta.privacy.title"])}</title>`), `${rel}: title`);
+    assert.ok(html.includes(`<meta name="description" content="${escAttr(d["meta.privacy.desc"])}">`), `${rel}: description`);
+    assert.ok(html.includes(`<meta property="og:title" content="${escAttr(d["meta.privacy.title"])}">`), `${rel}: og:title`);
+    assert.ok(html.includes(`<meta property="og:description" content="${escAttr(d["meta.privacy.desc"])}">`), `${rel}: og:description`);
+    assert.ok(html.includes(`<meta property="og:url" content="${url}">`), `${rel}: og:url`);
+    assert.ok(html.includes(`<link rel="canonical" href="${url}">`), `${rel}: canonical`);
+    assert.ok(html.includes(`<link rel="stylesheet" href="${expectedCss}">`), `${rel}: stamped stylesheet`);
+    assert.ok(!/<script\b/i.test(html), `${rel}: zero scripts`);
+    for (const link of FAVICON_LINKS) assert.ok(html.includes(link), `${rel}: ${link}`);
+    assert.ok(html.includes('<meta name="color-scheme" content="light dark">'), `${rel}: color-scheme`);
+    assert.ok(html.includes('<meta name="text-scale" content="scale">'), `${rel}: text-scale`);
+
+    const links = [...html.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">/g)].map((m) => [m[1], m[2]]);
+    assert.deepEqual(links.map((l) => l[0]), [...TAGS, "x-default"], `${rel}: 35 hreflang + x-default`);
+    hreflangBlock ??= JSON.stringify(links);
+    assert.equal(JSON.stringify(links), hreflangBlock, `${rel}: reciprocal hreflang list`);
+
+    assert.ok(html.includes(`href="${tag === "en" ? "/privacy" : `/privacy/${tag}`}" lang="${tag}" hreflang="${tag}" aria-current="page"`), `${rel}: aria-current in #languages`);
+    if (tag === "en") {
+      assert.ok(!html.includes('class="lang-note"'), "en privacy page omits lang-note");
+    } else if (REVIEWED.includes(tag)) {
+      assert.ok(html.includes('class="lang-note"'), `${rel}: reviewed non-English page shows official English note`);
+      assert.ok(!html.includes(esc(d["lang.draft"])), `${rel}: reviewed non-English page omits draft warning`);
+    } else {
+      assert.ok(html.includes('class="lang-note"'), `${rel}: unreviewed page shows draft + official note`);
+      assert.ok(html.includes(esc(d["lang.draft"])), `${rel}: unreviewed page includes draft notice`);
+    }
+    if (dir === "rtl") {
+      assert.ok(html.includes('<bdi dir="ltr">'), `${rel}: RTL privacy page wraps Latin version/code runs in <bdi dir="ltr">`);
+      assert.ok(html.includes('<em dir="ltr">'), `${rel}: RTL privacy page isolates Linux paths in <em dir="ltr">`);
+    }
+  }
+});
+
+test("missingFiles resolves regular files with ?v=/# stripping, rejects directory-only /privacy, and blocks path traversal", () => {
+  const dir = mkdtempSync(join(tmpdir(), "td-missing-files-"));
+  try {
+    mkdirSync(join(dir, "privacy"), { recursive: true });
+    mkdirSync(join(dir, "tr", "roadmap"), { recursive: true });
+    writeFileSync(join(dir, "styles.css"), "body {}");
+    writeFileSync(join(dir, "privacy", "tr.html"), "<!doctype html>");
+    writeFileSync(join(dir, "tr", "roadmap", "index.html"), "<!doctype html>");
+
+    // Query strings and fragments resolve to regular files and clean folder index.html / .html files.
+    assert.deepEqual(
+      missingFiles(
+        '<link rel="stylesheet" href="/styles.css?v=0123456789"><a href="/privacy/tr#top">TR</a><a href="/tr/roadmap/?a=1#x">R</a><a href="/">H</a>',
+        dir,
+      ),
+      [],
+    );
+
+    // Regression: existing privacy/ directory WITHOUT privacy.html must NOT pass /privacy!
+    assert.deepEqual(missingFiles('<a href="/privacy">Privacy</a>', dir), ["/privacy"]);
+    writeFileSync(join(dir, "privacy.html"), "<!doctype html>");
+    assert.deepEqual(missingFiles('<a href="/privacy">Privacy</a>', dir), []);
+
+    // Path traversal outside out directory must be rejected even if the target exists on disk.
+    assert.deepEqual(missingFiles('<a href="/../etc/hosts">bad</a>', dir), ["/../etc/hosts"]);
+    assert.deepEqual(missingFiles('<a href="//evil.example/x">bad</a>', dir), ["//evil.example/x"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

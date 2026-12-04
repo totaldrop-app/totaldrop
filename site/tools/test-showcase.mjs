@@ -8,6 +8,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { renderPrivacyPages } from "./privacy.mjs";
 
 const root = new URL("../../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf8");
@@ -40,7 +41,7 @@ test("hero.source links directly to totaldrop-app/totaldrop", () => {
 });
 
 test("every HTML page sets Mineral theme-color, color-scheme, and text-scale meta tags", () => {
-  const pages = [
+  const sourcePages = [
     "index.html",
     "download/index.html",
     "donate/index.html",
@@ -49,10 +50,14 @@ test("every HTML page sets Mineral theme-color, color-scheme, and text-scale met
     "team/index.html",
     "r/index.html",
     "404.html",
-    "privacy.html",
   ];
-  for (const page of pages) {
-    const html = read(`site/public/${page}`);
+  const privacyPages = renderPrivacyPages();
+  assert.equal(privacyPages.length, 35, "expected 35 rendered privacy pages");
+  const entries = [
+    ...sourcePages.map((page) => [page, read(`site/public/${page}`)]),
+    ...privacyPages.map(({ relFile, html }) => [relFile, html]),
+  ];
+  for (const [page, html] of entries) {
     assert.match(
       html,
       /<meta name="color-scheme" content="light dark">/,

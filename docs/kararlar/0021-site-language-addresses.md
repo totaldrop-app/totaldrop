@@ -2,7 +2,8 @@
 
 - **Status:** Accepted, 14 November 2026 (proposed by Ozan on 13 November
   2026, approved by Sadık on 14 November 2026; #513). Updated 27 November
-  2026 (#610), approved by Sadık.
+  2026 (#610), approved by Sadık. Updated 2 December 2026 (#513 Step 3:
+  privacy pages and `?v=` asset versions moved into the build).
 - **Context:** The site was written in English and translated in the
   browser: `app.js` chose a language from the browser's settings, fetched
   `/i18n/<tag>.json` and replaced the text at the same address. Checked on
@@ -44,11 +45,16 @@
 
 - **Decision:** Option 2.
 
-  - `site/tools/build.mjs` copies `site/public` to `site/dist` and writes
-    six pages (home, download, roadmap, donate, team, brand) once per
-    language under `/<tag>/`. Cloudflare Pages publishes `site/dist`. CI
-    runs the same command on every pull request; the deploy runs it before
-    uploading. The tool uses only Node's standard library.
+  - `site/tools/build.mjs` copies `site/public` to `site/dist`, writes six
+    addressed pages (home, download, roadmap, donate, team, brand) once per
+    language under `/<tag>/`, renders all 35 privacy policy pages (`/privacy`
+    and `/privacy/<tag>`, with `og:image`/`twitter:card` metadata) from
+    `site/privacy/*.html`, stamps content-hashed `?v=<hash>` asset versions
+    onto all 247 built HTML pages (including `/r` and `404.html`), and writes
+    all 245 addresses (210 addressed + 35 privacy) into `site/dist/sitemap.xml`.
+    Cloudflare Pages publishes `site/dist`. CI runs the same command on every
+    pull request; the deploy runs it before uploading. The tool uses only
+    Node's standard library.
   - English stays at the addresses it had and is `x-default`. The tag is
     the translation file's name (`/pt-BR/`, `/zh-Hans/`), as on the privacy
     pages. The download page is `download.totaldrop.app/<tag>/`; the
@@ -73,10 +79,12 @@
     or slash variants of supported language tags redirect with `301` to
     their canonical address. The choice is still remembered only in the
     browser.
-  - `/r`, the 404 page and the privacy pages do not change. `/r` keeps one
-    address and is translated in the browser as before, so every receive
-    link ever shared keeps working and the code after `#` still never
-    reaches the server.
+  - `/r` and the 404 page stay single-address and are translated in the
+    browser as before (receiving only build-time `?v=` asset versions in
+    `site/dist`), so every receive link ever shared keeps working and the
+    code after `#` still never reaches the server. The 35 privacy policy
+    pages keep their `/privacy` and `/privacy/<tag>` addresses while moving
+    from committed `site/public/` files into `site/dist/`.
   - No new user-facing text: titles, descriptions and the `Language`
     heading were already translated (`meta.<page>.title`,
     `meta.<page>.desc`, `lang.label`).
@@ -91,11 +99,15 @@
 - **Consequences:**
 
   - The site now has a build step. What is published is not in the
-    repository; the tests in `site/tools/test-build.mjs` check its shape
-    (language and direction, no translated text left in English, self
-    canonical, reciprocal `hreflang`, the 35-language `#languages` list,
-    links that exist, the old addresses unchanged), and anyone can write
-    the same folder with one command.
+    repository (source templates in `site/public/` keep bare asset URLs and
+    no generated `privacy*.html` files are committed); the tests in
+    `site/tools/test-build.mjs`, `site/tools/test-privacy.mjs`, and
+    `site/tools/test-asset-versions.mjs` check its shape (language and
+    direction, no translated text left in English, self canonical, reciprocal
+    `hreflang`, social-preview tags, the 35-language `#languages` list,
+    stamped `?v=` asset versions across all 247 pages, links that exist, the
+    old addresses unchanged), and anyone can write the same folder with one
+    command.
   - Translations that no native speaker has reviewed (all but English and
     Turkish today) become pages a search can find. They carry the draft
     note in the page, as they did when shown by the script.
@@ -117,8 +129,13 @@
     saved language preference in `localStorage`; this is intentional and
     low impact because the value is validated against the 35 built-in tags,
     stays strictly in browser storage, and never reaches a server.
-  - Still tracked in #513: moving the `?v=` asset versions and the privacy
-    pages into the build so that generated files leave the repository.
+  - Completed in #513 (Step 3): `?v=` asset-version stamping and all 35
+    privacy pages now run inside `site/tools/build.mjs`; the 35 generated
+    `site/public/privacy*.html` files and committed `?v=` query strings have
+    left the repository, and `.github/workflows/deploy.yml` watches
+    `site/privacy/**`, `site/tools/privacy.mjs`, and
+    `site/tools/asset-versions.mjs`. Only post-deploy Search Console / Bing
+    Webmaster measurement remains in #513.
   - Not decided here: `og:locale`. Its values name a territory
     (`tr_TR`), which a language tag such as `ar` does not give.
 

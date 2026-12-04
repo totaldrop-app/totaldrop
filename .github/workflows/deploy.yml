@@ -17,8 +17,11 @@ on:
     # manually after a toolchain update (#706).
     paths:
       - site/public/**
+      - site/privacy/**
       - site/functions/**
       - site/tools/build.mjs
+      - site/tools/privacy.mjs
+      - site/tools/asset-versions.mjs
       - site/wrangler.toml
       - server/rendezvous-worker/src/**
       - server/rendezvous-worker/wrangler.jsonc
@@ -77,7 +80,7 @@ jobs:
             files=$(printf '%s\n' site/public/ server/rendezvous-worker/src/ server/relay-worker/src/ server/mail-worker/src/)
           fi
           list=$(printf '%s\n' "$files" | awk '
-            /^site\/(public|functions)\// || /^site\/wrangler\.toml$/ || /^site\/tools\/build\.mjs$/ { t["site"] = 1 }
+            /^site\/(public|privacy|functions)\// || /^site\/wrangler\.toml$/ || /^site\/tools\/(build|privacy|asset-versions)\.mjs$/ { t["site"] = 1 }
             /^server\/rendezvous-worker\/(src\/|wrangler\.jsonc$|tsconfig\.json$)/ { t["rendezvous"] = 1 }
             /^server\/relay-worker\/(src\/|wrangler\.jsonc$|tsconfig\.json$)/      { t["relay"] = 1 }
             /^server\/mail-worker\/(src\/|wrangler\.jsonc$|tsconfig\.json$)/       { t["mail"] = 1 }
@@ -189,8 +192,8 @@ jobs:
             const fs = require("node:fs");
             fs.writeFileSync(process.argv[1], JSON.stringify({ FORWARD_TO: process.env.MAIL_FORWARD_TO }), { mode: 0o600 });' "$secrets"
           npx wrangler deploy --message "$GITHUB_SHA" --secrets-file "$secrets"
-      # What is published is site/dist: site/public as it is, plus every
-      # page in every language (ADR 0021). Written here, without the token.
+      # What is published is site/dist: site/public plus every language's
+      # pages, privacy pages, and ?v= asset versions (ADR 0021), without token.
       - name: Write the pages for every language
         if: matrix.target == 'site'
         run: node site/tools/build.mjs
