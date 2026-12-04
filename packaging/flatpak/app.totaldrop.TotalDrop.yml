@@ -25,14 +25,17 @@ finish-args:
   - --filesystem=xdg-download/TotalDrop:create
   # Desktop notifications when a transfer ends (linux/src/desktop.rs).
   - --talk-name=org.freedesktop.Notifications
-  # The desktop's theme, read only (linux/src/theme): Plasma's kdeglobals,
-  # Omarchy's theme folder, the person's GTK settings and themes, and
-  # Hyprland's socket for its corner rounding. Flathub's linter calls the
-  # GTK and Omarchy ones unnecessary, because GTK apps theme themselves
-  # through the runtime; TotalDrop is a Qt app that copies the desktop's
-  # colours (docs/tasarim.md), so it reads them. The reasons are in
-  # lint-exceptions.json. Legacy ~/.themes is not read in the sandbox.
-  - --filesystem=xdg-config/kdeglobals:ro
+  # The desktop's theme, read only (linux/src/theme): Omarchy's theme folder,
+  # the person's GTK settings and themes, and Hyprland's socket for its corner
+  # rounding. Plasma's kdeglobals values arrive live through the Settings portal
+  # (org.kde.kdeglobals.*) without a kdeglobals bind mount (#299). Flathub's
+  # linter calls the GTK and Omarchy ones unnecessary, because GTK apps theme
+  # themselves through the runtime; TotalDrop is a Qt app that copies the
+  # desktop's colours (docs/tasarim.md), so it reads them. Installed Flathub
+  # org.gtk.Gtk3theme.* runtime extensions are discovered automatically via
+  # XDG_DATA_DIRS (/usr/share/runtime/share/themes); host /usr/share/themes and
+  # legacy ~/.themes are not exposed to the sandbox. The reasons are in
+  # lint-exceptions.json.
   - --filesystem=xdg-config/omarchy:ro
   - --filesystem=xdg-data/omarchy:ro
   # Flatpak has no xdg-state location: the XDG default.
