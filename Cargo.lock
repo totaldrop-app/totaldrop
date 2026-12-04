@@ -3021,8 +3021,10 @@ dependencies = [
  "curve25519-dalek",
  "ed25519-dalek",
  "getrandom 0.4.3",
+ "hmac",
  "ml-kem",
  "sha2",
+ "subtle",
  "zeroize",
 ]
 
