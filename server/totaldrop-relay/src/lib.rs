@@ -58,12 +58,42 @@ impl Default for Config {
         Self {
             max_clients: 2_000,
             rate: 8 * 1024 * 1024,
-            session_bytes: 32 * 1024 * 1024 * 1024,
-            session_time: Duration::from_secs(6 * 60 * 60),
+            session_bytes: totaldrop_proto::limits::HOSTED_RELAY_MAX_BYTES,
+            session_time: Duration::from_secs(totaldrop_proto::limits::HOSTED_RELAY_MAX_SECS),
             idle: Duration::from_secs(60),
             queue: 1_024,
         }
     }
+}
+
+impl Config {
+    /// Default limits with optional `RELAY_SESSION_BYTES` (bytes) and
+    /// `RELAY_SESSION_MS` (milliseconds) overrides from the process
+    /// environment (ADR 0027). Missing, zero, or invalid values keep the
+    /// defaults.
+    #[must_use]
+    pub fn from_env() -> Self {
+        Self::from_env_with(|key| std::env::var(key).ok())
+    }
+
+    fn from_env_with(mut get: impl FnMut(&str) -> Option<String>) -> Self {
+        let mut cfg = Self::default();
+        if let Some(bytes) = get("RELAY_SESSION_BYTES").and_then(|v| parse_positive_u64(&v)) {
+            cfg.session_bytes = bytes;
+        }
+        if let Some(ms) = get("RELAY_SESSION_MS").and_then(|v| parse_positive_u64(&v)) {
+            cfg.session_time = Duration::from_millis(ms);
+        }
+        cfg
+    }
+}
+
+fn parse_positive_u64(raw: &str) -> Option<u64> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || !trimmed.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    trimmed.parse::<u64>().ok().filter(|&n| n > 0)
 }
 
 type Outbox = mpsc::Sender<Vec<u8>>;
@@ -667,5 +697,26 @@ mod tests {
         }
         // 300 KB at 100 KB/s with one second of burst: about two seconds.
         assert!(start.elapsed() >= Duration::from_millis(1_800));
+    }
+
+    #[test]
+    fn config_defaults_and_env_overrides() {
+        let def = Config::default();
+        assert_eq!(def.session_bytes, 2 * 1024 * 1024 * 1024);
+        assert_eq!(def.session_time, Duration::from_secs(2 * 60 * 60));
+
+        let custom = Config::from_env_with(|k| match k {
+            "RELAY_SESSION_BYTES" => Some("4294967296".into()),
+            "RELAY_SESSION_MS" => Some(" 14400000 ".into()),
+            _ => None,
+        });
+        assert_eq!(custom.session_bytes, 4 * 1024 * 1024 * 1024);
+        assert_eq!(custom.session_time, Duration::from_secs(4 * 60 * 60));
+
+        for bad in ["", "  ", "0", "-5", "1.5", "2GiB", "999999999999999999999"] {
+            let fallback = Config::from_env_with(|_| Some(bad.into()));
+            assert_eq!(fallback.session_bytes, def.session_bytes, "bytes: {bad}");
+            assert_eq!(fallback.session_time, def.session_time, "time: {bad}");
+        }
     }
 }

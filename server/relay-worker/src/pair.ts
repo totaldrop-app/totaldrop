@@ -7,6 +7,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { PROBE_STEP, give, restore } from "./count";
 import type { Env } from "./index";
+import { sessionLimits } from "./limits";
 
 const MAGIC = new TextEncoder().encode("TDR0");
 const AUTH_CONTEXT = new TextEncoder().encode("totaldrop relay v0 auth");
@@ -19,10 +20,6 @@ const PROBE_LENGTH = PROBE.length + 16;
 const MAX_MESSAGE = 64 * 1024;
 /** Time to sign in after connecting. */
 const SIGN_IN_TIMEOUT = 10_000;
-/** How long one transfer may use the relay. */
-const SESSION_TIME = 6 * 60 * 60 * 1000;
-/** Bytes one side may send in total. */
-const SESSION_BYTES = 32 * 1024 * 1024 * 1024;
 /** The count of bytes sent is written to the socket's attachment, which
  * survives hibernation, each time it passes another step of this size; a
  * datagram costs no extra write, and waking loses less than one step. */
@@ -245,7 +242,8 @@ export class Pair extends DurableObject<Env> {
     if (hex(m.subarray(0, 32)) !== other) return this.fail(ws, own, "bad destination");
     const before = this.sent.get(ws) ?? attachment(ws)?.sent ?? 0;
     const total = before + m.length;
-    if (total > SESSION_BYTES) return this.fail(ws, own, "limit reached");
+    const { bytes: maxBytes } = sessionLimits(this.env);
+    if (total > maxBytes) return this.fail(ws, own, "limit reached");
     this.sent.set(ws, total);
     if (Math.floor(total / SENT_STEP) > Math.floor(before / SENT_STEP)) {
       const att = attachment(ws);
@@ -316,7 +314,7 @@ export class Pair extends DurableObject<Env> {
 
   /** A probe came back: everything given before it was read. Only a nonce
    * this object sent counts; any other answer is ignored, and none is
-   * forwarded or counted against SESSION_BYTES. */
+   * forwarded or counted against the session byte cap. */
   private answered(ws: WebSocket, m: Uint8Array): void {
     const att = attachment(ws);
     const probes = att?.probes ?? [];
@@ -377,8 +375,9 @@ export class Pair extends DurableObject<Env> {
   }
 
   /** When `ws` must have signed in, or must leave. */
-  private static deadline(att: Attachment): number {
-    return att.key === null ? att.since + SIGN_IN_TIMEOUT : att.since + SESSION_TIME;
+  private deadline(att: Attachment): number {
+    const { time: maxTime } = sessionLimits(this.env);
+    return att.key === null ? att.since + SIGN_IN_TIMEOUT : att.since + maxTime;
   }
 
   /** Set the one alarm to the earliest deadline of any socket, so a sign-in
@@ -387,7 +386,7 @@ export class Pair extends DurableObject<Env> {
     let next = Infinity;
     for (const ws of this.live()) {
       const att = attachment(ws);
-      if (att) next = Math.min(next, Pair.deadline(att));
+      if (att) next = Math.min(next, this.deadline(att));
     }
     if (next === Infinity) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(next);
@@ -400,7 +399,7 @@ export class Pair extends DurableObject<Env> {
     for (const ws of this.live()) {
       const att = attachment(ws);
       if (!att) continue;
-      const deadline = Pair.deadline(att);
+      const deadline = this.deadline(att);
       if (now >= deadline) {
         if (att.key === null) this.shut(ws, 1008, "sign-in timeout");
         else this.fail(ws, att.key, "session over");

@@ -76,5 +76,6 @@
   "cliHelpRelayDirectory": "署名済み CBOR コミュニティリレーディレクトリのパス（既定では無効）。",
   "cliHelpRelayDirectoryKey": "信頼された 32 バイトの Ed25519 公開鍵の 16 進表記（64 文字、鍵ローテーションのため複数指定可）。",
   "cliHelpCommunityRelay": "検証済みコミュニティリレーディレクトリからリレー ID を明示的に選択する。",
-  "cliHelpRelayDirectoryMinSequence": "ロールバック防止のために受け入れる最小ディレクトリシーケンス番号（既定: 0）。"
+  "cliHelpRelayDirectoryMinSequence": "ロールバック防止のために受け入れる最小ディレクトリシーケンス番号（既定: 0）。",
+  "cliErrRelayLimit": "この転送はホスト型リレーのサイズ上限を超えています。--relay-only なしで直接送信するか、セルフホストの --relay を使用してください。"
 }

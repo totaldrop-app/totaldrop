@@ -156,7 +156,7 @@ impl From<totaldrop_core::Error> for TransferError {
             E::Rendezvous(_) if e.is_bad_server_address() => ErrorKind::BadServer,
             E::Rendezvous(_) if e.is_rate_limited() => ErrorKind::RateLimited,
             E::Rendezvous(_) => ErrorKind::Server,
-            E::Connect(_) => ErrorKind::Connect,
+            E::Connect(_) | E::RelayLimitExceeded { .. } => ErrorKind::Connect,
             E::InvalidOffer(_) => ErrorKind::InvalidOffer,
             E::Io(_) => ErrorKind::Storage,
             _ => ErrorKind::Other,

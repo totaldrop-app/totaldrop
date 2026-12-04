@@ -76,5 +76,6 @@
   "cliHelpRelayDirectory": "Pad naar een ondertekende CBOR-directory met community-relayservers (standaard uit).",
   "cliHelpRelayDirectoryKey": "Vertrouwde publieke Ed25519-sleutel van 32 byte in hex (64 tekens; herhaalbaar voor sleutelrotatie).",
   "cliHelpCommunityRelay": "Kies uitdrukkelijk een relayserver-ID uit de geverifieerde community-directory.",
-  "cliHelpRelayDirectoryMinSequence": "Laagst aanvaarde volgnummer van de directory tegen terugdraaien (standaard: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Laagst aanvaarde volgnummer van de directory tegen terugdraaien (standaard: 0).",
+  "cliErrRelayLimit": "Deze overdracht overschrijdt de groottelimiet van de gehoste relay. Verstuur rechtstreeks zonder --relay-only of gebruik een zelfgehoste --relay."
 }

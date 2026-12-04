@@ -76,5 +76,6 @@
   "cliHelpRelayDirectory": "Ścieżka do podpisanego katalogu CBOR społecznościowych serwerów pośredniczących (domyślnie wyłączone).",
   "cliHelpRelayDirectoryKey": "Zaufany 32-bajtowy klucz publiczny Ed25519 w zapisie szesnastkowym (64 znaki; można powtórzyć przy rotacji kluczy).",
   "cliHelpCommunityRelay": "Jawnie wybierz identyfikator serwera pośredniczącego ze zweryfikowanego katalogu społecznościowego.",
-  "cliHelpRelayDirectoryMinSequence": "Minimalny akceptowany numer sekwencji katalogu chroniący przed cofnięciem wersji (domyślnie: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Minimalny akceptowany numer sekwencji katalogu chroniący przed cofnięciem wersji (domyślnie: 0).",
+  "cliErrRelayLimit": "Ten transfer przekracza limit rozmiaru hostowanego przekaźnika. Wyślij bezpośrednio bez --relay-only lub użyj własnego --relay."
 }

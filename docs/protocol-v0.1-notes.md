@@ -468,14 +468,21 @@ treated as final.
       the keep-alive ping and the closing of the connection included: a
       relay that stopped reading would otherwise hold the link in a write
       with a full send buffer, where it cannot notice anything (#424).
-23. **Relay limits.** Per connection: 32 GiB and 6 hours; ten seconds to
-    sign in. Both refuse an upgrade that carries `Origin` with HTTP 403
-    (#450), accept only the pair path `/v0/relay/<key A>-<key B>` and
-    forward only to the other key of that pair. The self-hosted relay also
-    caps each connection at 8 MiB/s and closes it after 60 seconds without
-    datagrams (pings do not count), which ends the other side too. The
-    Cloudflare relay drops datagrams for a connection with 32 MiB
-    unanswered (item 20). Neither keeps anything on disk or logs client
+23. **Relay limits.** Per connection: 2 GiB and 2 hours by default on hosted
+    and self-hosted relays (ADR 0027; operators may override both via
+    `RELAY_SESSION_BYTES` and `RELAY_SESSION_MS`); ten seconds to sign in.
+    Direct peer-to-peer transfers carry no byte or duration cap from TotalDrop.
+    When a sender uses `--relay-only` (or the peer announces no direct
+    addresses) against the default hosted `relay.totaldrop.app`, the client
+    checks the estimated wire size upfront against `HOSTED_RELAY_MAX_BYTES`
+    (2 GiB) before connecting; custom self-hosted `--relay` addresses are not
+    blocked by this pre-flight check. Both relays refuse an upgrade that carries
+    `Origin` with HTTP 403 (#450), accept only the pair path
+    `/v0/relay/<key A>-<key B>` and forward only to the other key of that pair.
+    The self-hosted relay also caps each connection at 8 MiB/s and closes it
+    after 60 seconds without datagrams (pings do not count), which ends the
+    other side too. The Cloudflare relay drops datagrams for a connection with
+    32 MiB unanswered (item 20). Neither keeps anything on disk or logs client
     data.
 
 ## Section 8, continued: progress

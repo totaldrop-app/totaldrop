@@ -135,5 +135,7 @@
   "cliHelpCommunityRelay": "Explicitly choose a relay ID from the verified community relay directory.",
   "@cliHelpCommunityRelay": {"description": "Help: --community-relay"},
   "cliHelpRelayDirectoryMinSequence": "Minimum accepted directory sequence number for anti-rollback (default: 0).",
-  "@cliHelpRelayDirectoryMinSequence": {"description": "Help: --relay-directory-min-sequence"}
+  "@cliHelpRelayDirectoryMinSequence": {"description": "Help: --relay-directory-min-sequence"},
+  "cliErrRelayLimit": "This transfer exceeds the hosted relay size limit. Send directly without --relay-only, or use a self-hosted --relay.",
+  "@cliErrRelayLimit": {"description": "Error shown when a relay-only transfer exceeds the hosted relay.totaldrop.app size limit (ADR 0027). Keep --relay-only and --relay in English"}
 }

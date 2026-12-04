@@ -76,5 +76,6 @@
   "cliHelpRelayDirectory": "Sti til en signeret CBOR-fortegnelse over fællesskabets relæservere (slået fra som standard).",
   "cliHelpRelayDirectoryKey": "Betroet 32-byte offentlig Ed25519-nøgle i hex (64 tegn; kan gentages ved nøglerotation).",
   "cliHelpCommunityRelay": "Vælg udtrykkeligt et relæserver-id fra den bekræftede fællesskabsfortegnelse.",
-  "cliHelpRelayDirectoryMinSequence": "Mindste tilladte sekvensnummer for fortegnelsen mod tilbagerulning (standard: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Mindste tilladte sekvensnummer for fortegnelsen mod tilbagerulning (standard: 0).",
+  "cliErrRelayLimit": "Denne overførsel overstiger størrelsesgrænsen for det hostede relæ. Send direkte uden --relay-only, eller brug et selvhostet --relay."
 }

@@ -407,7 +407,7 @@ fn kind(e: &totaldrop_core::Error) -> &'static str {
         E::Rendezvous(_) if e.is_bad_server_address() => "BadServer",
         E::Rendezvous(_) if e.is_rate_limited() => "RateLimited",
         E::Rendezvous(_) => "Server",
-        E::Connect(_) => "Connect",
+        E::Connect(_) | E::RelayLimitExceeded { .. } => "Connect",
         E::InvalidOffer(_) => "InvalidOffer",
         E::Io(_) => "Storage",
         _ => "Other",

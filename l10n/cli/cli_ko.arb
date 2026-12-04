@@ -76,5 +76,6 @@
   "cliHelpRelayDirectory": "서명된 CBOR 커뮤니티 릴레이 디렉터리 경로(기본값: 꺼짐).",
   "cliHelpRelayDirectoryKey": "16진수로 표기된 신뢰할 수 있는 32바이트 Ed25519 공개 키(64자; 키 교체를 위해 반복 지정 가능).",
   "cliHelpCommunityRelay": "검증된 커뮤니티 릴레이 디렉터리에서 릴레이 ID를 명시적으로 선택합니다.",
-  "cliHelpRelayDirectoryMinSequence": "롤백 방지를 위해 허용되는 최소 디렉터리 시퀀스 번호(기본값: 0)."
+  "cliHelpRelayDirectoryMinSequence": "롤백 방지를 위해 허용되는 최소 디렉터리 시퀀스 번호(기본값: 0).",
+  "cliErrRelayLimit": "이 전송은 호스팅 릴레이 크기 제한을 초과합니다. --relay-only 없이 직접 전송하거나 자체 호스팅 --relay를 사용하세요."
 }

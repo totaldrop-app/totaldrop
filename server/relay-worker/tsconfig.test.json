@@ -7,5 +7,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["src/count.ts", "test"]
+  "include": ["src/count.ts", "src/limits.ts", "test"]
 }

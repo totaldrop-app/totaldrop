@@ -36,7 +36,10 @@ and cannot reach each other directly. The relay server does two jobs:
   can get in between.
 - The server keeps no record of addresses, keys or traffic; it writes
   nothing to disk.
-- Every transfer is limited: at most 32 GiB and 6 hours.
+- Every relayed transfer is limited: at most **2 GiB and 2 hours** by default
+  on `relay.totaldrop.app` ([ADR 0027](kararlar/0027-transfer-size-and-hosted-limits.md);
+  self-hosted relays can override both via `RELAY_SESSION_BYTES` and
+  `RELAY_SESSION_MS`). Direct peer-to-peer transfers are unlimited.
 - The receiver uses the relay server that the sender reported in `HINTS`.
   This address can only be `wss://`.
 

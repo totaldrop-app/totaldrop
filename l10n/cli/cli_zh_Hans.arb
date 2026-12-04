@@ -76,5 +76,6 @@
   "cliHelpRelayDirectory": "已签名的 CBOR 社区中继服务器目录路径（默认关闭）。",
   "cliHelpRelayDirectoryKey": "十六进制表示的受信任 32 字节 Ed25519 公钥（64 个字符；可重复指定以支持密钥轮换）。",
   "cliHelpCommunityRelay": "从已验证的社区中继服务器目录中显式选择一个中继 ID。",
-  "cliHelpRelayDirectoryMinSequence": "防回滚所接受的最小目录序列号（默认：0）。"
+  "cliHelpRelayDirectoryMinSequence": "防回滚所接受的最小目录序列号（默认：0）。",
+  "cliErrRelayLimit": "此次传输超过了托管中继的大小限制。请去掉 --relay-only 直接发送，或使用自托管的 --relay。"
 }
