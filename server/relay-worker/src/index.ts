@@ -19,6 +19,8 @@ export { Pair };
 
 export interface Env {
   PAIR: DurableObjectNamespace<Pair>;
+  RELAY_SESSION_BYTES?: string;
+  RELAY_SESSION_MS?: string;
 }
 
 const PREFIX = "/v0/relay/";

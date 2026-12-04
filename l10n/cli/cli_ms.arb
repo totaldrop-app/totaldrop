@@ -76,5 +76,6 @@
   "cliHelpRelayDirectory": "Laluan ke direktori pelayan geganti komuniti CBOR bertandatangan (dimatikan secara lalai).",
   "cliHelpRelayDirectoryKey": "Kunci awam Ed25519 32-bait yang dipercayai dalam heksadesimal (64 aksara; boleh diulang untuk penggiliran kunci).",
   "cliHelpCommunityRelay": "Pilih ID pelayan geganti secara eksplisit daripada direktori komuniti yang disahkan.",
-  "cliHelpRelayDirectoryMinSequence": "Nombor jujukan direktori minimum yang diterima untuk pencegahan undur versi (lalai: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Nombor jujukan direktori minimum yang diterima untuk pencegahan undur versi (lalai: 0).",
+  "cliErrRelayLimit": "Pemindahan ini melebihi had saiz geganti yang dihoskan. Hantar terus tanpa --relay-only, atau gunakan --relay yang dihoskan sendiri."
 }

@@ -76,5 +76,6 @@
   "cliHelpRelayDirectory": "Percorso di una directory CBOR firmata di server di inoltro della comunità (disattivata per impostazione predefinita).",
   "cliHelpRelayDirectoryKey": "Chiave pubblica Ed25519 affidabile da 32 byte in esadecimale (64 caratteri; ripetibile per la rotazione delle chiavi).",
   "cliHelpCommunityRelay": "Scegli esplicitamente un ID del server di inoltro dalla directory della comunità verificata.",
-  "cliHelpRelayDirectoryMinSequence": "Numero di sequenza minimo accettato per la directory contro il rollback (predefinito: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Numero di sequenza minimo accettato per la directory contro il rollback (predefinito: 0).",
+  "cliErrRelayLimit": "Questo trasferimento supera il limite di dimensione del relay ospitato. Invia direttamente senza --relay-only oppure usa un --relay self-hosted."
 }

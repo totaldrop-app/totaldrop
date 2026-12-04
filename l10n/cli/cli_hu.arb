@@ -76,5 +76,6 @@
   "cliHelpRelayDirectory": "Aláírt CBOR közösségi továbbítószerver-jegyzék elérési útja (alapértelmezés szerint kikapcsolva).",
   "cliHelpRelayDirectoryKey": "Megbízható, 32 bájtos Ed25519 nyilvános kulcs hexadecimális formában (64 karakter; kulcscseréhez ismételhető).",
   "cliHelpCommunityRelay": "Továbbító szerver azonosítójának kifejezett kiválasztása az ellenőrzött közösségi jegyzékből.",
-  "cliHelpRelayDirectoryMinSequence": "A visszagörgetés ellen elfogadott legkisebb jegyzék-sorszám (alapértelmezett: 0)."
+  "cliHelpRelayDirectoryMinSequence": "A visszagörgetés ellen elfogadott legkisebb jegyzék-sorszám (alapértelmezett: 0).",
+  "cliErrRelayLimit": "Ez az átvitel meghaladja a kiszolgált relé méretkorlátját. Küldje közvetlenül --relay-only nélkül, vagy használjon saját üzemeltetésű --relay szervert."
 }

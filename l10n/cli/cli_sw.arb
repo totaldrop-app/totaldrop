@@ -76,5 +76,6 @@
   "cliHelpRelayDirectory": "Njia ya orodha iliyosainiwa ya CBOR ya seva za kati za jamii (imezimwa kwa chaguo-msingi).",
   "cliHelpRelayDirectoryKey": "Ufunguo wa umma wa kuaminika wa Ed25519 wa baiti 32 katika heksadesimali (herufi 64; unaweza kurudiwa kwa mabadiliko ya funguo).",
   "cliHelpCommunityRelay": "Chagua waziwazi kitambulisho cha seva ya kati kutoka kwenye orodha ya jamii iliyothibitishwa.",
-  "cliHelpRelayDirectoryMinSequence": "Nambari ya chini ya mfuatano wa orodha inayokubaliwa kuzuia kurudishwa nyuma (chaguo-msingi: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Nambari ya chini ya mfuatano wa orodha inayokubaliwa kuzuia kurudishwa nyuma (chaguo-msingi: 0).",
+  "cliErrRelayLimit": "Uhamisho huu unazidi kikomo cha ukubwa cha relay inayopangishwa. Tuma moja kwa moja bila --relay-only, au tumia --relay inayopangishwa nawe."
 }

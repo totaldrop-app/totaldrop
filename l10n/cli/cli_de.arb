@@ -76,5 +76,6 @@
   "cliHelpRelayDirectory": "Pfad zu einem signierten CBOR-Verzeichnis von Community-Relay-Servern (standardmäßig aus).",
   "cliHelpRelayDirectoryKey": "Vertrauenswürdiger öffentlicher 32-Byte-Ed25519-Schlüssel in Hex (64 Zeichen; für Schlüsselrotation wiederholbar).",
   "cliHelpCommunityRelay": "Wähle ausdrücklich eine Relay-Server-ID aus dem geprüften Community-Verzeichnis.",
-  "cliHelpRelayDirectoryMinSequence": "Kleinste akzeptierte Sequenznummer des Verzeichnisses zum Schutz vor Rollback (Standard: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Kleinste akzeptierte Sequenznummer des Verzeichnisses zum Schutz vor Rollback (Standard: 0).",
+  "cliErrRelayLimit": "Diese Übertragung überschreitet das Größenlimit des gehosteten Relays. Senden Sie direkt ohne --relay-only oder nutzen Sie ein selbst gehostetes --relay."
 }

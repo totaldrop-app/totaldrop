@@ -29,6 +29,12 @@ pub mod limits {
     pub const CHUNK_SIZE: u64 = 1 << 20;
     /// Maximum number of chunks in one file.
     pub const MAX_CHUNKS: u64 = 1 << 32;
+    /// Default hosted relay session cap in bytes (2 GiB, ADR 0027).
+    pub const HOSTED_RELAY_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+    /// Default hosted relay session cap in seconds (2 hours, ADR 0027).
+    pub const HOSTED_RELAY_MAX_SECS: u64 = 2 * 60 * 60;
+    /// Per-chunk wire overhead: 4-byte frame length plus 16-byte AEAD tag.
+    pub const CHUNK_WIRE_OVERHEAD: u64 = 20;
 }
 
 /// Number of chunks a file of `size` bytes is split into. An empty file is one
@@ -40,6 +46,19 @@ pub fn chunk_count(size: u64) -> Option<u64> {
         size.div_ceil(limits::CHUNK_SIZE)
     };
     (n <= limits::MAX_CHUNKS).then_some(n)
+}
+
+/// Conservative estimate of encrypted payload wire bytes for a set of file
+/// sizes (excluding directories, which send zero chunks). Returns `None` on
+/// overflow or if any file exceeds [`limits::MAX_CHUNKS`].
+pub fn estimated_wire_bytes(file_sizes: impl IntoIterator<Item = u64>) -> Option<u64> {
+    let mut total = 0u64;
+    for size in file_sizes {
+        let chunks = chunk_count(size)?;
+        let overhead = chunks.checked_mul(limits::CHUNK_WIRE_OVERHEAD)?;
+        total = total.checked_add(size)?.checked_add(overhead)?;
+    }
+    Some(total)
 }
 
 /// Why a path was rejected.
@@ -951,5 +970,31 @@ mod tests {
             assert_eq!(classified, ReceiveLink::Invalid, "{s:?}");
             assert_eq!(TransferCode::from_link(s), None, "{s:?}");
         }
+    }
+
+    #[test]
+    fn hosted_relay_limits_and_wire_byte_estimates() {
+        assert_eq!(limits::HOSTED_RELAY_MAX_BYTES, 2 * 1024 * 1024 * 1024);
+        assert_eq!(limits::HOSTED_RELAY_MAX_SECS, 2 * 60 * 60);
+        assert_eq!(estimated_wire_bytes([]), Some(0));
+        // Empty file sends 1 empty chunk -> CHUNK_WIRE_OVERHEAD bytes.
+        assert_eq!(estimated_wire_bytes([0]), Some(limits::CHUNK_WIRE_OVERHEAD));
+        // 1 MiB exact -> 1 chunk.
+        assert_eq!(
+            estimated_wire_bytes([limits::CHUNK_SIZE]),
+            Some(limits::CHUNK_SIZE + limits::CHUNK_WIRE_OVERHEAD)
+        );
+        // 1 MiB + 1 -> 2 chunks.
+        assert_eq!(
+            estimated_wire_bytes([limits::CHUNK_SIZE + 1]),
+            Some(limits::CHUNK_SIZE + 1 + 2 * limits::CHUNK_WIRE_OVERHEAD)
+        );
+        // Multiple files accumulate cleanly.
+        assert_eq!(
+            estimated_wire_bytes([100, 200]),
+            Some(300 + 2 * limits::CHUNK_WIRE_OVERHEAD)
+        );
+        // Overflow fails closed (None).
+        assert_eq!(estimated_wire_bytes([u64::MAX]), None);
     }
 }

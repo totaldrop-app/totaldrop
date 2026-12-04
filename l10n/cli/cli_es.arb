@@ -76,5 +76,6 @@
   "cliHelpRelayDirectory": "Ruta a un directorio CBOR firmado de servidores de retransmisión comunitarios (desactivado por defecto).",
   "cliHelpRelayDirectoryKey": "Clave pública Ed25519 de 32 bytes de confianza en hexadecimal (64 caracteres; repetible para rotación de claves).",
   "cliHelpCommunityRelay": "Elige explícitamente un ID de retransmisión del directorio comunitario verificado.",
-  "cliHelpRelayDirectoryMinSequence": "Número de secuencia mínimo aceptado del directorio para evitar reversiones (por defecto: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Número de secuencia mínimo aceptado del directorio para evitar reversiones (por defecto: 0).",
+  "cliErrRelayLimit": "Esta transferencia supera el límite de tamaño del retransmisor alojado. Envía directamente sin --relay-only o usa un --relay autoalojado."
 }

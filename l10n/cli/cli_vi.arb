@@ -76,5 +76,6 @@
   "cliHelpRelayDirectory": "Đường dẫn tới danh mục CBOR đã ký của các máy chủ chuyển tiếp cộng đồng (tắt theo mặc định).",
   "cliHelpRelayDirectoryKey": "Khóa công khai Ed25519 32 byte tin cậy ở dạng thập lục phân (64 ký tự; có thể lặp lại để xoay vòng khóa).",
   "cliHelpCommunityRelay": "Chọn rõ ràng một mã máy chủ chuyển tiếp từ danh mục cộng đồng đã xác minh.",
-  "cliHelpRelayDirectoryMinSequence": "Số thứ tự danh mục tối thiểu được chấp nhận để chống quay lui phiên bản (mặc định: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Số thứ tự danh mục tối thiểu được chấp nhận để chống quay lui phiên bản (mặc định: 0).",
+  "cliErrRelayLimit": "Lượt gửi này vượt quá giới hạn dung lượng của máy chủ chuyển tiếp được lưu trữ. Hãy gửi trực tiếp không dùng --relay-only, hoặc dùng --relay tự lưu trữ."
 }
