@@ -69,7 +69,7 @@ class AndroidBackgroundAccess implements BackgroundAccess {
         maker: maker is String && maker.isNotEmpty ? maker : null,
         autostart: m?['autostart'] == true,
       );
-    } on PlatformException {
+    } catch (_) {
       // Unknown: offer the settings rather than hide them.
       return const BackgroundState(exempt: false);
     }
@@ -79,7 +79,7 @@ class AndroidBackgroundAccess implements BackgroundAccess {
   Future<bool> open(BackgroundPage page) async {
     try {
       return await _channel.invokeMethod<bool>('open', page.name) ?? false;
-    } on PlatformException {
+    } catch (_) {
       return false;
     }
   }
