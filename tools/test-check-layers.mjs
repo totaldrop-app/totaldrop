@@ -103,6 +103,7 @@ test("the servers are allowed in the CLI's tests, not in the CLI itself", () => 
         ...base,
         { crate: "totaldrop-relay", dev: false },
         { crate: "totaldrop-rendezvous", dev: true },
+        { crate: "totaldrop-store", dev: true },
       ]),
     ),
     [
