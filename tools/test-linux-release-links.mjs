@@ -596,3 +596,48 @@ test("CLI exit codes (0/1/2), symlinked invocation, and atomic failure", () => {
     );
   });
 });
+
+test("resolvePackages accepts additional Fedora and openSUSE RPM packages", () => {
+  const expanded = [
+    ...SAMPLE_PACKAGES,
+    "totaldrop-99.88.77.beta.1-1.fc99.ppc64le.rpm",
+    "totaldrop-99.88.77.beta.1-1.fc99.s390x.rpm",
+    "totaldrop-99.88.77.beta.1-1.opensuse.x86_64.rpm",
+    "totaldrop-99.88.77.beta.1-1.opensuse.aarch64.rpm",
+    "totaldrop-99.88.77.beta.1-1.opensuse.armv7hl.rpm",
+    "totaldrop-99.88.77.beta.1-1.opensuse.ppc64le.rpm",
+    "totaldrop-99.88.77.beta.1-1.opensuse.riscv64.rpm",
+    "totaldrop-99.88.77.beta.1-1.opensuse.s390x.rpm",
+  ];
+  const resolved = resolvePackages(SAMPLE_TAG, expanded);
+  assert.equal(resolved.nameSet.size, 7);
+  assert.equal(resolved.packages.rpmX64, "totaldrop-99.88.77.beta.1-1.fc99.x86_64.rpm");
+
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop-99.88.77.beta.1-1.fc98.ppc64le.rpm",
+      ]),
+    /RPM release\/distro mismatch between x86_64.*and ppc64le/,
+  );
+
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop-99.88.77.beta.1-1.opensuse.x86_64.rpm",
+        "totaldrop-99.88.77.beta.1-2.opensuse.aarch64.rpm",
+      ]),
+    /openSUSE RPM release mismatch in SHA256SUMS/,
+  );
+
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop-99.88.77.beta.1-1.opensuse.mips64.rpm",
+      ]),
+    /unexpected package/,
+  );
+});

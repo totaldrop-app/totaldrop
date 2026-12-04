@@ -54,7 +54,7 @@ the final release:
 | --- | --- |
 | Arch (`PKGBUILD`) | `pkgver=0.1.0_beta.2` |
 | Debian (`debian/changelog`) | `0.1.0~beta.2-1` |
-| RPM (`totaldrop.spec`) | `Version: 0.1.0~beta.2` |
+| RPM (`totaldrop.spec`, `totaldrop-opensuse.spec`) | `Version: 0.1.0~beta.2` |
 | AppStream | `0.1.0~beta.2` |
 
 ## Build numbers
