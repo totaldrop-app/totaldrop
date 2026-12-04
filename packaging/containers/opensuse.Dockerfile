@@ -4,12 +4,18 @@
 # Build environment for native openSUSE Tumbleweed (Qt 6.12) .rpm packages
 # (x86_64, aarch64; #758).
 FROM opensuse/tumbleweed:latest@sha256:733d0aa60a8495a4e68c3e67dd0384a762d852b5a00812714dd1f187efed8dd4
-RUN zypper --non-interactive refresh && \
-    zypper --non-interactive install --no-recommends -y \
-      rpm-build gcc-c++ lld pkgconf pkgconf-pkg-config curl git tar gzip findutils \
-      ca-certificates ca-certificates-mozilla \
-      qt6-macros qt6-base-devel qt6-declarative-devel qt6-quickcontrols2-devel \
-      qt6-declarative-tools desktop-file-utils appstream-glib && \
+RUN set -eu; \
+    zypper --non-interactive mr -d repo-openh264 repo-non-oss || true; \
+    for attempt in 1 2 3; do \
+      zypper --non-interactive --gpg-auto-import-keys refresh && \
+      zypper --non-interactive install --no-recommends -y \
+        rpm-build gcc-c++ lld pkgconf pkgconf-pkg-config curl git tar gzip findutils \
+        ca-certificates ca-certificates-mozilla \
+        qt6-macros qt6-base-devel qt6-declarative-devel qt6-quickcontrols2-devel \
+        qt6-declarative-tools desktop-file-utils appstream-glib && break; \
+      [ "$attempt" -lt 3 ] || exit 1; \
+      sleep 5; \
+    done; \
     zypper --non-interactive clean --all
 ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH
 # rustup-init from a fixed rustup release, checked against its sha256
