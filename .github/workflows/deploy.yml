@@ -30,6 +30,7 @@ on:
       - server/mail-worker/wrangler.jsonc
       - server/mail-worker/tsconfig.json
       - server/tools/probe.mjs
+      - server/tools/tls-audit.mjs
   workflow_dispatch:
     inputs:
       target:
@@ -81,7 +82,7 @@ jobs:
             /^server\/rendezvous-worker\/(src\/|wrangler\.jsonc$|tsconfig\.json$)/ { t["rendezvous"] = 1 }
             /^server\/relay-worker\/(src\/|wrangler\.jsonc$|tsconfig\.json$)/      { t["relay"] = 1 }
             /^server\/mail-worker\/(src\/|wrangler\.jsonc$|tsconfig\.json$)/       { t["mail"] = 1 }
-            /^server\/tools\/probe\.mjs$/                                          { t["site"] = t["rendezvous"] = t["relay"] = 1 }
+            /^server\/tools\/(probe|tls-audit)\.mjs$/                              { t["site"] = t["rendezvous"] = t["relay"] = 1 }
             END { s = ""; for (k in t) s = s (s ? "," : "") "\"" k "\""; print "[" s "]" }')
           echo "targets: $list"
           {

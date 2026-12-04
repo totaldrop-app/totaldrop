@@ -18,11 +18,28 @@
 // most about three minutes. Exits 1 if the target never answers, 2 on a
 // usage error.
 import { randomBytes } from "node:crypto";
+import { auditTlsEndpoint, formatSummary } from "./tls-audit.mjs";
 
 const target = process.argv[2];
 const tries = 12;
 const timeout = 10_000;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function verifyTls(host) {
+  const report = await auditTlsEndpoint({
+    host,
+    timeoutMs: timeout,
+    checkTls12Rejection: true,
+  });
+  console.log(`tls: ${formatSummary(report)}`);
+  if (!report.passed) {
+    const errors = report.findings
+      .filter((f) => f.severity === "error")
+      .map((f) => `${f.code}: ${f.message}`)
+      .join("; ");
+    throw new Error(`TLS policy check failed for ${host}: ${errors}`);
+  }
+}
 
 // Opens a WebSocket and resolves once it is open, or, with `expect`, once a
 // message whose bytes contain `expect` arrives.
@@ -84,8 +101,12 @@ const checks = {
   rendezvous: async () => {
     await socket("wss://rendezvous.totaldrop.app/v0/allocate");
     await socket("wss://rendezvous.totaldrop.app/v0/mailbox/4294967295", "unknown nameplate");
+    await verifyTls("rendezvous.totaldrop.app");
   },
-  relay: () => socket(`wss://relay.totaldrop.app/v0/relay/${pairName()}`),
+  relay: async () => {
+    await socket(`wss://relay.totaldrop.app/v0/relay/${pairName()}`);
+    await verifyTls("relay.totaldrop.app");
+  },
   site: async () => {
     await page("https://totaldrop.app/", "TotalDrop");
     await page("https://totaldrop.app/download/", "releases/download/");
@@ -95,6 +116,7 @@ const checks = {
     await page("https://totaldrop.app/ar/roadmap/", '<html lang="ar" dir="rtl">');
     await page("https://download.totaldrop.app/tr/", "releases/download/");
     await assetLinks("https://totaldrop.app/.well-known/assetlinks.json");
+    await verifyTls("totaldrop.app");
   },
 };
 
