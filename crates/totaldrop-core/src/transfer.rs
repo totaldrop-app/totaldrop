@@ -627,14 +627,19 @@ fn check_entries<'a>(entries: impl Iterator<Item = &'a Entry>) -> Result<Vec<Saf
     Ok(safe)
 }
 
-/// Validate a decrypted chunk's length and, when 1 MiB final-chunk padding
-/// was negotiated (#39), verify all trailing bytes are zero and return the
-/// exact `want`-byte payload slice.
+/// Validate a decrypted chunk's length and, when final-chunk padding was
+/// negotiated (#39), verify the plaintext matches the deterministic
+/// power-of-two bucket (`64 KiB..1 MiB`) with all trailing bytes zero and
+/// return the exact `want`-byte payload slice.
 fn unpad_chunk(plain: &[u8], want: u64, last: bool, pad_chunks: bool) -> Result<&[u8]> {
+    if want > limits::CHUNK_SIZE {
+        return Err(Error::Protocol("chunk has the wrong length"));
+    }
     let want_len =
         usize::try_from(want).map_err(|_| Error::Protocol("chunk has the wrong length"))?;
     if pad_chunks && last {
-        if plain.len() != CHUNK_SIZE {
+        let expected = totaldrop_proto::wire::padded_chunk_len(want);
+        if plain.len() != expected {
             return Err(Error::Protocol("chunk has the wrong length"));
         }
         let (data, pad) = plain
@@ -698,13 +703,14 @@ async fn send_entry(
         file.read_exact(slot).await?;
         let last = i.saturating_add(1) == chunks;
         let idx = u32::try_from(i).map_err(|_| Error::Protocol("chunk index"))?;
-        let plain: &[u8] = if pad_chunks && last && len < CHUNK_SIZE {
+        let plain: &[u8] = if pad_chunks && last {
+            let target = totaldrop_proto::wire::padded_chunk_len(len as u64);
             // Explicitly wipe the reused buffer tail so bytes from previous
             // chunks can never leak into final-chunk zero padding (#39).
-            if let Some(tail) = buf.get_mut(len..CHUNK_SIZE) {
+            if let Some(tail) = buf.get_mut(len..target) {
                 tail.fill(0);
             }
-            buf.as_slice()
+            buf.get(..target).ok_or(Error::Protocol("chunk size"))?
         } else {
             buf.get(..len).ok_or(Error::Protocol("chunk size"))?
         };
@@ -4538,6 +4544,7 @@ mod tests {
 
     #[test]
     fn unpad_chunk_validates_lengths_and_zero_padding() {
+        const KIB: usize = 1024;
         // Unpadded cases.
         assert_eq!(unpad_chunk(b"hello", 5, true, false).unwrap(), b"hello");
         assert_eq!(unpad_chunk(b"hello", 5, false, true).unwrap(), b"hello");
@@ -4546,39 +4553,58 @@ mod tests {
             Err(Error::Protocol("chunk has the wrong length"))
         ));
 
-        // Padded last chunk: exact 1 MiB with all-zero tail succeeds.
-        let all_zero = vec![0u8; CHUNK_SIZE];
-        assert_eq!(unpad_chunk(&all_zero, 0, true, true).unwrap(), b"");
-        let mut padded = vec![0u8; CHUNK_SIZE];
-        padded.get_mut(..5).unwrap().copy_from_slice(b"hello");
-        assert_eq!(unpad_chunk(&padded, 5, true, true).unwrap(), b"hello");
+        // Padded last chunk: exact power-of-two bucket (64 KiB..1 MiB) with all-zero tail succeeds.
+        let all_zero_64k = vec![0u8; 64 * KIB];
+        assert_eq!(unpad_chunk(&all_zero_64k, 0, true, true).unwrap(), b"");
+        let mut padded_64k = vec![0u8; 64 * KIB];
+        padded_64k.get_mut(..5).unwrap().copy_from_slice(b"hello");
+        assert_eq!(unpad_chunk(&padded_64k, 5, true, true).unwrap(), b"hello");
         assert!(matches!(
-            unpad_chunk(&padded, 0, true, true),
+            unpad_chunk(&padded_64k, 0, true, true),
             Err(Error::Protocol("invalid chunk padding"))
         ));
+
+        // 100 KiB payload rounds up to 128 KiB bucket.
+        let mut padded_128k = vec![0u8; 128 * KIB];
+        padded_128k.get_mut(..100 * KIB).unwrap().fill(0x5A);
         assert_eq!(
-            unpad_chunk(&padded, CHUNK_SIZE as u64, true, true)
+            unpad_chunk(&padded_128k, (100 * KIB) as u64, true, true)
+                .unwrap()
+                .len(),
+            100 * KIB
+        );
+
+        // Full 1 MiB chunk stays 1 MiB.
+        let padded_1m = vec![0x33u8; CHUNK_SIZE];
+        assert_eq!(
+            unpad_chunk(&padded_1m, CHUNK_SIZE as u64, true, true)
                 .unwrap()
                 .len(),
             CHUNK_SIZE
         );
 
         // Non-zero byte at start or end of padding tail fails closed.
-        *padded.get_mut(5).unwrap() = 1;
+        *padded_64k.get_mut(5).unwrap() = 1;
         assert!(matches!(
-            unpad_chunk(&padded, 5, true, true),
+            unpad_chunk(&padded_64k, 5, true, true),
             Err(Error::Protocol("invalid chunk padding"))
         ));
-        *padded.get_mut(5).unwrap() = 0;
-        *padded.last_mut().unwrap() = 0x80;
+        *padded_64k.get_mut(5).unwrap() = 0;
+        *padded_64k.last_mut().unwrap() = 0x80;
         assert!(matches!(
-            unpad_chunk(&padded, 5, true, true),
+            unpad_chunk(&padded_64k, 5, true, true),
             Err(Error::Protocol("invalid chunk padding"))
         ));
 
-        // Padded last chunk shorter than CHUNK_SIZE fails closed.
+        // Wrong bucket length (unpadded or oversized bucket for want=5) fails closed.
         assert!(matches!(
             unpad_chunk(b"hello", 5, true, true),
+            Err(Error::Protocol("chunk has the wrong length"))
+        ));
+        let mut wrong_bucket = vec![0u8; CHUNK_SIZE];
+        wrong_bucket.get_mut(..5).unwrap().copy_from_slice(b"hello");
+        assert!(matches!(
+            unpad_chunk(&wrong_bucket, 5, true, true),
             Err(Error::Protocol("chunk has the wrong length"))
         ));
         // Want larger than CHUNK_SIZE fails closed.
@@ -4596,10 +4622,12 @@ mod tests {
         std::fs::create_dir_all(&src).unwrap();
         std::fs::create_dir_all(&dest).unwrap();
 
-        // Cover every critical boundary: 0B, 5B, exact 1 MiB, 1 MiB + 1B (buffer-reuse leak check!),
-        // and exact 2 MiB.
+        // Cover every critical bucket boundary: 0B (64 KiB), 5B (64 KiB),
+        // 100 KiB (128 KiB), exact 1 MiB (1 MiB), 1 MiB + 1B (1 MiB + 64 KiB,
+        // buffer-reuse leak check!), and exact 2 MiB.
         let data_empty: Vec<u8> = Vec::new();
         let data_small = b"hello".to_vec();
+        let data_100k = vec![0x7Au8; 100 * 1024];
         let data_exact_1m = vec![0x42u8; CHUNK_SIZE];
         let mut data_1m_plus_1 = vec![0xABu8; CHUNK_SIZE];
         data_1m_plus_1.push(0xCD);
@@ -4607,17 +4635,23 @@ mod tests {
 
         std::fs::write(src.join("empty.bin"), &data_empty).unwrap();
         std::fs::write(src.join("small.bin"), &data_small).unwrap();
+        std::fs::write(src.join("mid100k.bin"), &data_100k).unwrap();
         std::fs::write(src.join("exact1m.bin"), &data_exact_1m).unwrap();
         std::fs::write(src.join("one_over.bin"), &data_1m_plus_1).unwrap();
         std::fs::write(src.join("exact2m.bin"), &data_exact_2m).unwrap();
 
-        // 1. Inspect raw wire Offer (4 KiB multiple) and raw wire chunk ciphertexts (1 MiB + TAG_SIZE)
-        //    directly on a padded 1 MiB + 1B file and 0B file.
+        // 1. Inspect raw wire Offer (4 KiB multiple) and raw wire chunk ciphertexts
+        //    (power-of-two bucket 64 KiB..1 MiB + TAG_SIZE) on 0B, 100 KiB, and 1 MiB + 1B files.
         {
             let direct = crate::transport::testing::over_cuttable_direct().await;
             let (sender, receiver) = (direct.sender_conn.clone(), direct.receiver_conn.clone());
             let (schan, mut rchan, skeys, _scert) = secure_pair(&sender, &receiver).await;
-            let (entries, _) = scan(&[src.join("empty.bin"), src.join("one_over.bin")]).unwrap();
+            let (entries, _) = scan(&[
+                src.join("empty.bin"),
+                src.join("mid100k.bin"),
+                src.join("one_over.bin"),
+            ])
+            .unwrap();
             let send = {
                 let sender = sender.clone();
                 tokio::spawn(async move {
@@ -4665,7 +4699,7 @@ mod tests {
                 &mut rchan.send,
                 &Control::Accept {
                     transfer_id: tid,
-                    wanted: vec![(0, Vec::new()), (1, Vec::new())],
+                    wanted: vec![(0, Vec::new()), (1, Vec::new()), (2, Vec::new())],
                     progress: false,
                     padded_chunks: true,
                 },
@@ -4673,7 +4707,7 @@ mod tests {
             .await
             .unwrap();
 
-            for _ in 0..2 {
+            for _ in 0..3 {
                 let mut uni = receiver.accept_uni().await.unwrap();
                 let hdr = DataHeader::decode(&expect_frame(&mut uni, 1024).await.unwrap()).unwrap();
                 let entry = manifest
@@ -4685,17 +4719,21 @@ mod tests {
                 let mut remaining = entry.size;
                 for i in 0..chunks {
                     let ct = expect_frame(&mut uni, MAX_FRAME).await.unwrap();
-                    // EVERY chunk (including 0B file and 1-byte final chunk!) MUST be 1 MiB + TAG_SIZE.
+                    let last = i + 1 == chunks;
+                    let want = remaining.min(limits::CHUNK_SIZE);
+                    let expected_plain = if last {
+                        totaldrop_proto::wire::padded_chunk_len(want)
+                    } else {
+                        CHUNK_SIZE
+                    };
                     assert_eq!(
                         ct.len(),
-                        CHUNK_SIZE + TAG_SIZE,
-                        "entry {} chunk {i} ciphertext len was {}",
+                        expected_plain + TAG_SIZE,
+                        "entry {} chunk {i} (want={want}) ciphertext len was {}",
                         hdr.entry,
                         ct.len()
                     );
-                    let last = i + 1 == chunks;
                     let plain = cipher.open(u32::try_from(i).unwrap(), last, &ct).unwrap();
-                    let want = remaining.min(limits::CHUNK_SIZE);
                     let data = unpad_chunk(&plain, want, last, true).unwrap();
                     assert_eq!(data.len() as u64, want);
                     remaining -= want;
@@ -4713,8 +4751,11 @@ mod tests {
                 .unwrap();
             }
             let report = send.await.unwrap().unwrap();
-            assert_eq!(report.files_ok, 2);
-            assert_eq!(report.bytes, data_1m_plus_1.len() as u64);
+            assert_eq!(report.files_ok, 3);
+            assert_eq!(
+                report.bytes,
+                (data_100k.len() + data_1m_plus_1.len()) as u64
+            );
         }
 
         // 2. Full high-level padded transfer of all 5 boundary files via receive_offer + accept.
@@ -4753,8 +4794,9 @@ mod tests {
             .await
             .unwrap();
             let sent = send.await.unwrap().unwrap();
-            assert_eq!((sent.files_ok, rec.files_ok), (5, 5));
+            assert_eq!((sent.files_ok, rec.files_ok), (6, 6));
             let expected_total = (data_small.len()
+                + data_100k.len()
                 + data_exact_1m.len()
                 + data_1m_plus_1.len()
                 + data_exact_2m.len()) as u64;
@@ -4767,6 +4809,10 @@ mod tests {
             assert_eq!(
                 std::fs::read(dest.join("src/small.bin")).unwrap(),
                 data_small
+            );
+            assert_eq!(
+                std::fs::read(dest.join("src/mid100k.bin")).unwrap(),
+                data_100k
             );
             assert_eq!(
                 std::fs::read(dest.join("src/exact1m.bin")).unwrap(),
@@ -4948,16 +4994,17 @@ mod tests {
                     };
                     write_frame(&mut uni, &hdr.encode()).await.unwrap();
                     let cipher = EntryCipher::new(&ck, &tid, 0);
+                    let bucket = totaldrop_proto::wire::padded_chunk_len(payload.len() as u64);
                     let plain = match bad_case {
                         "short" => payload.to_vec(),
                         "nonzero_start" => {
-                            let mut p = vec![0u8; CHUNK_SIZE];
+                            let mut p = vec![0u8; bucket];
                             p.get_mut(..payload.len()).unwrap().copy_from_slice(payload);
                             *p.get_mut(payload.len()).unwrap() = 0x01;
                             p
                         }
                         "nonzero_end" => {
-                            let mut p = vec![0u8; CHUNK_SIZE];
+                            let mut p = vec![0u8; bucket];
                             p.get_mut(..payload.len()).unwrap().copy_from_slice(payload);
                             *p.last_mut().unwrap() = 0xFF;
                             p

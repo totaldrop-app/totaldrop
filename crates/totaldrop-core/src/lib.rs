@@ -456,6 +456,63 @@ impl core::fmt::Debug for PreparedSend {
     }
 }
 
+/// Early-stage hosted relay byte cap (2 GiB, ADR 0027 / #39) enforced up front
+/// before sending a padded transfer over the default hosted relay so a folder
+/// of many small files fails fast instead of wasting gigabytes of bandwidth.
+const HOSTED_PADDED_RELAY_CAP: u64 = 2 * 1024 * 1024 * 1024;
+/// Per-chunk AEAD tag + 4-byte length prefix wire overhead.
+const PADDED_CHUNK_WIRE_OVERHEAD: u64 = 20;
+
+/// Conservative upper bound on the ciphertext bytes a padded transfer will
+/// emit on the wire (`64 KiB..1 MiB` power-of-two final-chunk buckets).
+fn estimated_padded_wire_bytes(entries: &[transfer::SourceEntry]) -> u64 {
+    let chunk_size = totaldrop_proto::limits::CHUNK_SIZE;
+    let mut total = 0u64;
+    for src in entries {
+        if src.entry.kind != totaldrop_proto::wire::EntryKind::File {
+            continue;
+        }
+        let size = src.entry.size;
+        let full_chunks = size / chunk_size;
+        let rem = size % chunk_size;
+        let full_wire =
+            full_chunks.saturating_mul(chunk_size.saturating_add(PADDED_CHUNK_WIRE_OVERHEAD));
+        // Empty files still send one final chunk; exact multiples of CHUNK_SIZE
+        // have their last chunk already counted in `full_chunks` (1 MiB bucket).
+        let last_wire = if size == 0 || rem > 0 {
+            let bucket = totaldrop_proto::wire::padded_chunk_len(rem) as u64;
+            bucket.saturating_add(PADDED_CHUNK_WIRE_OVERHEAD)
+        } else {
+            0
+        };
+        total = total.saturating_add(full_wire).saturating_add(last_wire);
+    }
+    total
+}
+
+fn check_padded_hosted_relay_cap(
+    entries: &[transfer::SourceEntry],
+    paths: &PathOptions,
+    relay_only: bool,
+) -> Result<()> {
+    if !paths.pad_sizes || !relay_only {
+        return Ok(());
+    }
+    let Some(relay) = paths.relay_url() else {
+        return Ok(());
+    };
+    if !same_relay(relay, relay::DEFAULT_RELAY) {
+        return Ok(());
+    }
+    let estimated = estimated_padded_wire_bytes(entries);
+    if estimated > HOSTED_PADDED_RELAY_CAP {
+        return Err(Error::Connect(format!(
+            "relay limit exceeded: padded transfer ({estimated} bytes) exceeds 2 GiB hosted relay cap"
+        )));
+    }
+    Ok(())
+}
+
 impl PreparedSend {
     /// Scan and hash `paths`, reserve a nameplate and make a code.
     pub async fn new(opts: &SendOptions, paths: Vec<PathBuf>) -> Result<Self> {
@@ -480,6 +537,7 @@ impl PreparedSend {
         skipped: usize,
         text: bool,
     ) -> Result<Self> {
+        check_padded_hosted_relay_cap(&entries, &opts.paths, opts.paths.effective_relay_only())?;
         let keys = DeviceKeys::generate()?;
         let proxy = opts.paths.proxy.as_ref();
         let allocation = rendezvous::allocate_via(&opts.server, proxy).await?;
@@ -543,6 +601,11 @@ impl PreparedSend {
             )
             .await?;
             sender_check(&paired.hints, &self.paths)?;
+            let no_direct =
+                self.paths.effective_relay_only() || peer_addresses(&paired.hints).is_empty();
+            if no_direct && shares_relay(&paired.hints, &self.paths) {
+                check_padded_hosted_relay_cap(&self.entries, &self.paths, true)?;
+            }
 
             let (endpoint, pipes, fallback) =
                 transport::endpoint(socket, &endpoint_key, &paired.hints.endpoint_key)?;
@@ -1684,5 +1747,77 @@ mod tests {
             matches!(err, Error::Connect(ref m) if m == crate::error::msg::PRIVACY_NEEDS_RELAY),
             "{err:?}"
         );
+    }
+
+    #[test]
+    fn padded_hosted_relay_cap_blocks_amplified_folders_on_hosted_relay_only() {
+        let make_file = |size: u64| transfer::SourceEntry {
+            entry: totaldrop_proto::wire::Entry {
+                path: vec!["f.bin".into()],
+                kind: totaldrop_proto::wire::EntryKind::File,
+                size,
+                hash: None,
+                mtime: None,
+            },
+            source: Some(transfer::Source::Bytes(Vec::new().into())),
+        };
+        let make_dir = || transfer::SourceEntry {
+            entry: totaldrop_proto::wire::Entry {
+                path: vec!["d".into()],
+                kind: totaldrop_proto::wire::EntryKind::Dir,
+                size: 0,
+                hash: None,
+                mtime: None,
+            },
+            source: None,
+        };
+
+        // 0B and 5B files pad to 64 KiB + 20B overhead; 100 KiB pads to 128 KiB + 20B;
+        // exact 1 MiB stays 1 MiB + 20B; directories add 0 wire bytes.
+        assert_eq!(
+            estimated_padded_wire_bytes(&[make_dir(), make_file(0)]),
+            64 * 1024 + PADDED_CHUNK_WIRE_OVERHEAD
+        );
+        assert_eq!(
+            estimated_padded_wire_bytes(&[make_file(100 * 1024)]),
+            128 * 1024 + PADDED_CHUNK_WIRE_OVERHEAD
+        );
+        assert_eq!(
+            estimated_padded_wire_bytes(&[make_file(1 << 20)]),
+            (1 << 20) + PADDED_CHUNK_WIRE_OVERHEAD
+        );
+        assert_eq!(
+            estimated_padded_wire_bytes(&[make_file((1 << 20) + 1)]),
+            (1 << 20) + 64 * 1024 + 2 * PADDED_CHUNK_WIRE_OVERHEAD
+        );
+
+        // 33,000 tiny 1-byte files (~33 KiB raw) amplify to ~2.16 GiB at 64 KiB/file ->
+        // blocked up front on hosted relay_only, allowed on direct P2P and custom --relay.
+        let many_tiny: Vec<_> = (0..33_000).map(|_| make_file(1)).collect();
+        let hosted = PathOptions {
+            relay: relay::DEFAULT_RELAY.into(),
+            relay_only: true,
+            pad_sizes: true,
+            ..PathOptions::default()
+        };
+        let err = check_padded_hosted_relay_cap(&many_tiny, &hosted, true).unwrap_err();
+        assert!(
+            matches!(err, Error::Connect(ref m) if m.contains("relay limit exceeded")),
+            "{err:?}"
+        );
+        // Direct P2P (relay_only = false) is never blocked.
+        assert!(check_padded_hosted_relay_cap(&many_tiny, &hosted, false).is_ok());
+        // Padding off is not blocked by this padded-specific guard.
+        let unpadded = PathOptions {
+            pad_sizes: false,
+            ..hosted.clone()
+        };
+        assert!(check_padded_hosted_relay_cap(&many_tiny, &unpadded, true).is_ok());
+        // Self-hosted custom --relay is never blocked by hosted cap.
+        let custom = PathOptions {
+            relay: "wss://relay.example.org/v0/relay".into(),
+            ..hosted
+        };
+        assert!(check_padded_hosted_relay_cap(&many_tiny, &custom, true).is_ok());
     }
 }

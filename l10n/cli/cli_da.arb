@@ -78,7 +78,7 @@
   "cliHelpCommunityRelay": "Vælg udtrykkeligt et relæserver-id fra den bekræftede fællesskabsfortegnelse.",
   "cliHelpRelayDirectoryMinSequence": "Mindste tilladte sekvensnummer for fortegnelsen mod tilbagerulning (standard: 0).",
   "cliHelpProxy": "SOCKS5-proxy (socks5h:// eller socks5://) som host:port, for eksempel Tor. Værtsnavne slås op af proxyen. Medfører --relay-only. En tom værdi slår den fra.",
-  "cliHelpPad": "Udfyld tilbuddet til et multiplum af 4 KiB og, når begge enheder understøtter det, den sidste del af hver fil eller tekst til 1 MiB. Langsommere, men skjuler nøjagtige størrelser.",
+  "cliHelpPad": "Udfyld tilbuddet til et multiplum af 4 KiB og, når begge enheder understøtter det, den sidste del af hver fil eller tekst til 64 KiB–1 MiB. Langsommere, men skjuler nøjagtige størrelser.",
   "cliHelpFullPrivacy": "Fuld privatlivstilstand: medfører --relay-only og --pad. Kombiner med --proxy (for eksempel Tor) for også at skjule din IP-adresse for serverne.",
   "cliProxyNeedsRelay": "--proxy kræver et relæ",
   "cliFullPrivacyNeedsRelay": "--full-privacy kræver et relæ",

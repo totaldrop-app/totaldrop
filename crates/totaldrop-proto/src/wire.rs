@@ -1768,6 +1768,25 @@ mod tests {
     }
 
     #[test]
+    fn padded_chunk_len_uses_power_of_two_buckets_64k_to_1m() {
+        const KIB: u64 = 1024;
+        assert_eq!(padded_chunk_len(0), 64 * 1024);
+        assert_eq!(padded_chunk_len(1), 64 * 1024);
+        assert_eq!(padded_chunk_len(64 * KIB - 1), 64 * 1024);
+        assert_eq!(padded_chunk_len(64 * KIB), 64 * 1024);
+        assert_eq!(padded_chunk_len(64 * KIB + 1), 128 * 1024);
+        assert_eq!(padded_chunk_len(100 * KIB), 128 * 1024);
+        assert_eq!(padded_chunk_len(128 * KIB), 128 * 1024);
+        assert_eq!(padded_chunk_len(128 * KIB + 1), 256 * 1024);
+        assert_eq!(padded_chunk_len(256 * KIB), 256 * 1024);
+        assert_eq!(padded_chunk_len(256 * KIB + 1), 512 * 1024);
+        assert_eq!(padded_chunk_len(512 * KIB), 512 * 1024);
+        assert_eq!(padded_chunk_len(512 * KIB + 1), 1024 * 1024);
+        assert_eq!(padded_chunk_len(1024 * KIB), 1024 * 1024);
+        assert_eq!(padded_chunk_len(u64::MAX), 1024 * 1024);
+    }
+
+    #[test]
     fn pad_offer_hits_exact_4kib_across_all_4096_residue_classes() {
         let mut seen_residues = vec![false; MANIFEST_PAD_BYTES];
         // Start with 20 entries whose names are 24 bytes each (2-byte CBOR tstr
@@ -2103,6 +2122,7 @@ mod tests {
             signature,
             progress,
             text: is_text,
+            ..
         } = offer
         else {
             unreachable!()
@@ -2212,6 +2232,7 @@ mod tests {
                 transfer_id: [0x44; 16],
                 wanted: vec![(0, vec![0x03])],
                 progress: false,
+                padded_chunks: false,
             }
         );
 

@@ -580,8 +580,10 @@ treated as final.
       clearnet hosts still require TLS 1.3 `wss://` with SNI and certificate
       verification against the target URL host.
 
-27. **Offer and final-chunk size padding** (#39). Privacy mode can hide
-    exact manifest and sub-MiB entry sizes without breaking older peers.
+27. **Offer and final-chunk size padding** (#39). Opt-in CLI size padding
+    (`--pad` / `--full-privacy`; detached from the app "Hide my address"
+    setting) hides exact manifest and sub-MiB entry sizes without breaking
+    older peers or inflating small-file folders by 10×.
     - `offer` field 9 (`padding`): optional byte string of all `0x00`
       bytes, outside the signed manifest fields 1–4 and protected by the
       session keys. When enabled, the sender chooses the length so the
@@ -590,17 +592,21 @@ treated as final.
       cross 16 MiB fail closed. Receivers reject non-bytes or any non-zero
       byte in field 9 with `WireError::Field(9)`.
     - `offer` field 10 (`padded_chunks`, boolean, absent means `false`,
-      outside fields 1–4) advertises 1 MiB final-chunk zero padding. A
-      receiver that supports it echoes `accept` field 4 (`padded_chunks:
-      true`) whenever the offer set field 10.
+      outside fields 1–4) advertises power-of-two bucket final-chunk zero
+      padding (`padded_chunk_len(want)` in `[64 KiB, 1 MiB]`: `64 KiB`,
+      `128 KiB`, `256 KiB`, `512 KiB`, `1 MiB`). A receiver that supports
+      it echoes `accept` field 4 (`padded_chunks: true`) whenever the offer
+      set field 10.
     - Negotiated `pad_chunks = offer.padded_chunks && accept.padded_chunks`:
-      when true, the sender zero-fills the tail of the reused 1 MiB chunk
-      buffer and seals a full 1 MiB plaintext for the final chunk of every
-      file (including 0-byte files) and every text before `EntryCipher::seal`.
-      Progress counts only real payload bytes.
+      when true, the sender zero-fills the tail of the reused chunk buffer
+      up to `padded_chunk_len(len)` and seals that bucketed plaintext for
+      the final chunk of every file (including 0-byte files -> `64 KiB`)
+      and every text before `EntryCipher::seal`. Progress counts only real
+      payload bytes. Because both peers know `want` from the encrypted
+      manifest, no extra wire field is needed.
     - When `pad_chunks` is active, the receiver requires the decrypted
-      final chunk to be exactly `CHUNK_SIZE` (1 MiB), verifies every byte
-      after the entry's real remaining length is `0x00` (failing closed
+      final chunk to be exactly `padded_chunk_len(want)`, verifies every
+      byte after the entry's real remaining length is `0x00` (failing closed
       with a protocol error and discarding any `.part` file otherwise), and
       hashes and writes only the real payload slice.
     - Older versions: an old receiver ignores `offer` fields 9 and 10

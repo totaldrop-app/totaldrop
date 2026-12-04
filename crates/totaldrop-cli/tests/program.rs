@@ -20,12 +20,13 @@ use std::process::{Child, ChildStdout, Command, Output, Stdio};
 /// The program under test, with no setting from the person's environment:
 /// English, the given server, and no relay or STUN, so that nothing leaves
 /// this machine.
-fn totaldrop(server: &str) -> Command {
+fn totaldrop_with_relay(server: &str, relay: &str) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_totaldrop"));
     for var in [
         "TOTALDROP_SERVER",
         "TOTALDROP_RELAY",
         "TOTALDROP_STUN",
+        "TOTALDROP_PROXY",
         "LANGUAGE",
         "LC_MESSAGES",
         "LC_NUMERIC",
@@ -34,8 +35,12 @@ fn totaldrop(server: &str) -> Command {
     }
     cmd.env("LC_ALL", "en_US.UTF-8")
         .env("LANG", "en_US.UTF-8")
-        .args(["--server", server, "--relay", "", "--stun", ""]);
+        .args(["--server", server, "--relay", relay, "--stun", ""]);
     cmd
+}
+
+fn totaldrop(server: &str) -> Command {
+    totaldrop_with_relay(server, "")
 }
 
 async fn server() -> String {
@@ -707,10 +712,11 @@ async fn full_privacy_cli_transfer_over_socks5h_onion_proxy_succeeds() {
         std::fs::read(dest.join("tiny.txt")).unwrap(),
         b"hello via tor"
     );
-    // 13-byte file padded to 1 MiB chunk MUST produce > 1 MiB forwarded through the relay!
+    // 13-byte file padded to the 64 KiB bucket MUST produce >= 64 KiB (and stay
+    // well below the old 1 MiB flat floor) forwarded through the relay!
+    let forwarded = relay_srv.forwarded_bytes();
     assert!(
-        relay_srv.forwarded_bytes() >= 1 << 20,
-        "expected >= 1 MiB padded traffic over relay, got {}",
-        relay_srv.forwarded_bytes()
+        (65_536..262_144).contains(&forwarded),
+        "expected 64 KiB bucket padded traffic over relay (65536..262144), got {forwarded}"
     );
 }

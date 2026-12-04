@@ -1430,7 +1430,9 @@ mod tests {
         .unwrap();
         assert!(resolved.is_none());
         assert_eq!(
-            paths(resolved, None, false).relay,
+            paths(resolved, None, false, None, false, false)
+                .unwrap()
+                .relay,
             totaldrop_core::relay::DEFAULT_RELAY
         );
 
@@ -1492,7 +1494,7 @@ mod tests {
             resolved.as_deref(),
             Some("wss://nyc1.relay.example.org:8443/v0/relay")
         );
-        let route = paths(resolved, None, cli.relay_only);
+        let route = paths(resolved, None, cli.relay_only, None, false, false).unwrap();
         assert_eq!(route.relay, "wss://nyc1.relay.example.org:8443/v0/relay");
         assert!(route.relay_only);
     }

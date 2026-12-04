@@ -45,6 +45,8 @@ fn build_offer(count: usize) -> Control {
         signature: [0x33; 64],
         progress: true,
         text: false,
+        padding: Vec::new(),
+        padded_chunks: false,
     }
 }
 
@@ -139,6 +141,7 @@ fn near_max_manifest_memory_is_linear_and_bounded() {
         signature,
         progress,
         text,
+        ..
     } = decoded
     else {
         panic!("expected Offer");
