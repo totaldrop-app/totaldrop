@@ -125,7 +125,7 @@ test("addresses that existed before answer as before", () => {
   // Everything else, /r, the 404 page and the privacy pages among it, is
   // copied as it is.
   const files = readdirSync(pub, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name).slice(pub.length + 1));
-  assert.ok(files.includes(join("r", "index.html")) && files.includes("404.html") && files.includes(join("privacy", "tr.html")));
+  assert.ok(files.includes(join("r", "index.html")) && files.includes(join("l", "index.html")) && files.includes("404.html") && files.includes(join("privacy", "tr.html")));
   for (const same of files) {
     if (PAGES.includes(same.split("\\").join("/")) || same === "sitemap.xml") continue;
     assert.ok(readFileSync(join(out, same)).equals(readFileSync(join(pub, same))), `${same} is copied as it is`);
@@ -312,7 +312,7 @@ const { locate, address, redirect, ADDRESSED } = box.TDLang;
 test("the pages the build writes are the pages the script treats as having addresses", () => {
   const names = PAGES.map((page) => (/data-page="([^"]+)"/.exec(read(pub, page)) || [])[1] || "home");
   assert.deepEqual(names.sort(), [...ADDRESSED].sort());
-  for (const other of ["r/index.html", "404.html"]) assert.ok(!ADDRESSED.includes(/data-page="([^"]+)"/.exec(read(pub, other))[1]), other);
+  for (const other of ["r/index.html", "l/index.html", "404.html"]) assert.ok(!ADDRESSED.includes(/data-page="([^"]+)"/.exec(read(pub, other))[1]), other);
 });
 
 test("an address names its language; English keeps the address it had", () => {
@@ -559,12 +559,14 @@ test("with localStorage throwing, a visitor can still pick English and stay on E
   assert.deepEqual(onEn.calls, ["assign:/de/"]);
 });
 
-test("/r and the 404 page keep their address and are translated in place", () => {
+test("/r, /l and the 404 page keep their address and are translated in place", () => {
   assert.deepEqual(open("receive", "/r", { languages: ["tr-TR"], hash: "#7-harbor-rocket" }).calls, ["fetch:/i18n/tr.json"]);
+  assert.deepEqual(open("link", "/l", { languages: ["tr-TR"], hash: "#AAAAAAAAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }).calls, ["fetch:/i18n/tr.json"]);
   assert.deepEqual(open("notfound", "/tr/nope", { languages: ["tr-TR"] }).calls, ["fetch:/i18n/tr.json"]);
   assert.deepEqual(open("notfound", "/ja/nope", { languages: ["tr-TR"], saved: "tr" }).calls, ["fetch:/i18n/ja.json"], "404 under /<tag>/ uses the address language");
   assert.deepEqual(open("notfound", "/nope", { languages: ["tr-TR"] }).calls, ["fetch:/i18n/tr.json"]);
   assert.deepEqual(open("receive", "/r", { languages: ["en-US"] }).calls, []);
+  assert.deepEqual(open("link", "/l", { languages: ["en-US"] }).calls, []);
 });
 
 test("every public page declares the social preview image and omits cancelled browser-receive cards", () => {
@@ -804,7 +806,7 @@ test("English addressed pages run lang.js with data-redirect in <head> after sty
     }
   }
 
-  for (const single of ["r/index.html", "404.html"]) {
+  for (const single of ["r/index.html", "l/index.html", "404.html"]) {
     for (const [label, html] of [[`public/${single}`, read(pub, single)], [`dist/${single}`, read(out, single)]]) {
       assertNoInlineScripts(html, label);
       const { head, body } = splitParts(html, label);

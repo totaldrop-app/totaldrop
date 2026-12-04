@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        worker: [rendezvous-worker, relay-worker, mail-worker]
+        worker: [rendezvous-worker, relay-worker, mail-worker, store-worker]
     defaults:
       run:
         working-directory: server/${{ matrix.worker }}
@@ -69,9 +69,10 @@ jobs:
         run: |
           npm ci --ignore-scripts --prefix server/rendezvous-worker
           npm ci --ignore-scripts --prefix server/relay-worker
+          npm ci --ignore-scripts --prefix server/store-worker
       # Build first, so the Workers are not waiting through a compile.
       - name: Build the tests
-        run: cargo test -p totaldrop-cli --test end_to_end --locked --no-run
+        run: cargo test -p totaldrop-cli --test end_to_end --test store_end_to_end --locked --no-run
       # All run on this machine (--local, no Cloudflare account) and listen
       # on loopback only. Two inspectors cannot share a port. Ready means the
       # Worker answers; a Worker that exits fails the step at once.
@@ -93,6 +94,11 @@ jobs:
           cd ../relay-worker
           nohup npx wrangler dev --local --ip 127.0.0.1 --port 8788 --inspector-port 9230 >"$RUNNER_TEMP/relay.log" 2>&1 &
           echo "relay $! 8788" >>"$RUNNER_TEMP/workers"
+          cd ../store-worker
+          nohup npx wrangler dev --local --ip 127.0.0.1 --port 8790 --inspector-port 9232 \
+            --persist-to "$RUNNER_TEMP/store-state" \
+            --var RATE_BURST:1000 --var POW_DIFFICULTY:8 >"$RUNNER_TEMP/store.log" 2>&1 &
+          echo "store $! 8790" >>"$RUNNER_TEMP/workers"
           while read -r name pid port; do
             for _ in $(seq 120); do
               curl -fs -o /dev/null "http://127.0.0.1:$port/" && continue 2
@@ -109,10 +115,14 @@ jobs:
           TOTALDROP_TEST_SERVER_LIMITED: ws://127.0.0.1:8789
           TOTALDROP_TEST_RELAY: ws://127.0.0.1:8788/v0/relay
         run: cargo test -p totaldrop-cli --test end_to_end --locked
+      - name: Test store
+        env:
+          TOTALDROP_TEST_STORE: http://127.0.0.1:8790
+        run: cargo test -p totaldrop-cli --test store_end_to_end --locked
       - name: Worker logs
         if: always()
         run: |
-          for name in rendezvous rendezvous-limited relay; do
+          for name in rendezvous rendezvous-limited relay store; do
             echo "::group::$name"
             cat "$RUNNER_TEMP/$name.log" || true
             echo "::endgroup::"

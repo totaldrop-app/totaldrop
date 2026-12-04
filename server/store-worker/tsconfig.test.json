@@ -1,0 +1,17 @@
+{
+  // The unit tests run on Node, so they see Node's types, not the Workers
+  // runtime's; only the pure modules they test are included from src.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  },
+  "include": [
+    "src/cbor.ts",
+    "src/limit.ts",
+    "src/pow.ts",
+    "src/store_logic.ts",
+    "test"
+  ]
+}
