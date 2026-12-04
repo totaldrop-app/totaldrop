@@ -590,7 +590,7 @@ pub struct Entry {
 }
 
 impl Entry {
-    fn encode_into(&self, enc: &mut Encoder) {
+    pub(crate) fn encode_into(&self, enc: &mut Encoder) {
         let len = 3usize
             .saturating_add(usize::from(self.hash.is_some()))
             .saturating_add(usize::from(self.mtime.is_some()));
@@ -617,7 +617,7 @@ impl Entry {
         }
     }
 
-    fn decode_from(dec: &mut Decoder<'_>, depth: usize) -> Result<Self, WireError> {
+    pub(crate) fn decode_from(dec: &mut Decoder<'_>, depth: usize) -> Result<Self, WireError> {
         let f = MapIndex::decode_from(dec, depth)?;
         let mut p_dec = Decoder::new(f.require(1)?);
         let path = match p_dec.read_array_header(1)? {
