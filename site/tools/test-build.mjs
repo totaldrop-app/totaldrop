@@ -451,6 +451,56 @@ test("middleware redirects /en/ and non-canonical language tags with 301 without
   }
 });
 
+test("middleware redirects /privacy/en and non-canonical /privacy/<tag> variants with 301 (#732)", async () => {
+  const redirects = [
+    ["https://totaldrop.app/privacy/", "https://totaldrop.app/privacy"],
+    ["https://totaldrop.app/privacy.html", "https://totaldrop.app/privacy"],
+    ["https://totaldrop.app/privacy/en", "https://totaldrop.app/privacy"],
+    ["https://totaldrop.app/privacy/EN", "https://totaldrop.app/privacy"],
+    ["https://totaldrop.app/privacy/en/", "https://totaldrop.app/privacy"],
+    ["https://totaldrop.app/privacy/en.html", "https://totaldrop.app/privacy"],
+    ["https://totaldrop.app/privacy/tr/", "https://totaldrop.app/privacy/tr"],
+    ["https://totaldrop.app/privacy/tr.html", "https://totaldrop.app/privacy/tr"],
+    ["https://totaldrop.app/privacy/TR", "https://totaldrop.app/privacy/tr"],
+    ["https://totaldrop.app/privacy/pt-br", "https://totaldrop.app/privacy/pt-BR"],
+    ["https://totaldrop.app/privacy/PT-BR/", "https://totaldrop.app/privacy/pt-BR"],
+    ["https://totaldrop.app/privacy/pt-pt.html", "https://totaldrop.app/privacy/pt-PT"],
+    ["https://totaldrop.app/privacy/zh-hans", "https://totaldrop.app/privacy/zh-Hans"],
+    ["https://totaldrop.app/privacy/zh-hant/", "https://totaldrop.app/privacy/zh-Hant"],
+    ["https://totaldrop.app/privacy/ZH-HANS.html?k=1", "https://totaldrop.app/privacy/zh-Hans?k=1"],
+    ["https://www.totaldrop.app/privacy/pt-br?a=1", "https://totaldrop.app/privacy/pt-BR?a=1"],
+    ["https://www.totaldrop.app/privacy/en/", "https://totaldrop.app/privacy"],
+  ];
+  for (const [from, to] of redirects) {
+    const { res } = await ask(from);
+    assert.equal(res.status, 301, `${from} status`);
+    assert.equal(res.headers.get("location"), to, `${from} -> ${to}`);
+  }
+
+  // Canonical privacy URLs, unknown tags, double slashes, and extra segments pass through.
+  const passthrough = [
+    "https://totaldrop.app/privacy",
+    "https://totaldrop.app/privacy/tr",
+    "https://totaldrop.app/privacy/pt-BR",
+    "https://totaldrop.app/privacy/zh-Hans",
+    "https://totaldrop.app/privacy/zh-Hant",
+    "https://totaldrop.app/privacy/nope",
+    "https://totaldrop.app/privacy/nope/",
+    "https://totaldrop.app/privacy/nope.html",
+    "https://totaldrop.app/privacy/tr/extra",
+    "https://totaldrop.app/privacy/tr.html/",
+    "https://totaldrop.app/privacy//tr",
+    "https://totaldrop.app/privacy//",
+    "https://totaldrop.app//privacy/en",
+    "https://download.totaldrop.app/privacy/en",
+  ];
+  for (const url of passthrough) {
+    const { res, body } = await ask(url);
+    assert.equal(res.status, 200, `${url} falls through`);
+    assert.equal(body, "next", `${url} body`);
+  }
+});
+
 // app.js itself, with just enough of a browser around it to see where it
 // sends the visitor and what it asks the server for.
 function open(page, pathname, { hostname, languages = ["en-US"], saved = null, langJs = true, dataRedirect = false, search = "?a=1", hash = "", storageThrows = false, hrefs = [], langLinks = [] } = {}) {

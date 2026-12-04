@@ -69,7 +69,7 @@ tools/check-layout-320.mjs Checks in CI that none of the 9 pages scrolls horizon
 tools/wordmark.py     Extracts the outlines of "TotalDrop" from the site's display font
 functions/
   _middleware.js      www -> root redirect; download subdomain -> /download/ and
-                      /<tag>/download/; /en/ and non-canonical language tags -> 301
+                      /<tag>/download/; /en/, /privacy/en and non-canonical tags -> 301
 wrangler.toml         Cloudflare Pages project "totaldrop"
 ```
 
