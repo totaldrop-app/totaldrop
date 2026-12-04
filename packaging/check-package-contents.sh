@@ -5,9 +5,9 @@
 # Check that a built package carries the file-manager menus (#303) and
 # only suggests the Nautilus Python bindings, never requires them (#319).
 #
-#   packaging/check-package-contents.sh dist/packages/totaldrop-….deb|.rpm|.pkg.tar.zst …
+#   packaging/check-package-contents.sh dist/packages/totaldrop-….deb|.rpm|.pkg.tar.zst|.AppImage|.tar.gz …
 #   packaging/check-package-contents.sh --flatpak DIR
-#   packaging/check-package-contents.sh --check deb|rpm|arch|flatpak FILES DEPS
+#   packaging/check-package-contents.sh --check deb|rpm|arch|flatpak|appimage FILES DEPS
 #
 # The first form reads the package with its own distribution's tools, in
 # the image packaging/build.sh built it in (totaldrop-build-…), so it runs
@@ -21,6 +21,33 @@ set -eu
 menus="usr/share/kio/servicemenus/app.totaldrop.TotalDrop.send.desktop
 usr/share/nemo/actions/app.totaldrop.TotalDrop.nemo_action
 usr/share/nautilus-python/extensions/totaldrop_nautilus.py"
+
+appimage_required="AppRun
+totaldrop
+totaldrop-desktop
+install-user.sh
+uninstall-user.sh
+app.totaldrop.TotalDrop.desktop
+app.totaldrop.TotalDrop.svg
+.DirIcon
+usr/bin/totaldrop
+usr/bin/totaldrop-desktop
+usr/bin/qt.conf
+usr/share/applications/app.totaldrop.TotalDrop.desktop
+usr/share/metainfo/app.totaldrop.TotalDrop.metainfo.xml
+usr/lib/libQt6Core.so.6
+usr/lib/libQt6Qml.so.6
+usr/lib/libQt6QuickControls2.so.6
+usr/lib/qt6/plugins/platforms/libqxcb.so
+usr/lib/qt6/plugins/platforms/libqwayland-generic.so
+usr/lib/qt6/plugins/platformthemes/libqxdgdesktopportal.so
+usr/lib/qt6/qml/QtQuick/Controls/Fusion/qmldir
+usr/lib-compat/libc.so.6
+usr/lib-compat/libstdc++.so.6
+LICENSES/GPL-3.0-or-later.txt
+LICENSES/MIT.txt
+LICENSES/Apache-2.0.txt
+LICENSING.md"
 
 # check FORMAT FILES DEPS: FILES lists the package's paths, DEPS holds its
 # dependency fields, one "field: value" per line, field names lowercase:
@@ -45,6 +72,25 @@ check() {
   rpm) bindings=nautilus-python; weak='recommends|suggests'; hard=depends ;;
   arch) bindings=nautilus-python; weak=optdepend; hard=depend ;;
   flatpak) [ "$bad" = 0 ] && echo "no file-manager menus, as expected"; return "$bad" ;;
+  appimage)
+    for req in $appimage_required; do
+      if ! printf '%s\n' "$paths" | grep -qxF "$req"; then
+        echo "missing $req" >&2; bad=1
+      fi
+    done
+    if ! printf '%s\n' "$paths" | grep -Eq '^usr/lib-compat/(ld-linux[^/]*\.so\.|ld64\.so\.|ld\.so\.)'; then
+      echo "missing dynamic linker in usr/lib-compat/" >&2; bad=1
+    fi
+    # Host GPU/windowing/system libraries and core glibc/libstdc++ must stay out
+    # of usr/lib/ (glibc/libstdc++ belong strictly in usr/lib-compat/ for LTS
+    # fallback). The alternation is COMPAT_SONAME_PATTERNS + HOST_ONLY_PATTERNS
+    # from packaging/appimage/bundle_runtime.py translated 1:1 (fnmatch '*' as
+    # [^/]*); test_bundle_runtime.py fails if the two drift apart.
+    if printf '%s\n' "$paths" | grep -Eq '^usr/lib/(ld-linux[^/]*\.so\.[^/]*|ld64\.so\.[^/]*|ld\.so\.[^/]*|libc\.so\.[^/]*|libm\.so\.[^/]*|libmvec\.so\.[^/]*|libdl\.so\.[^/]*|libpthread\.so\.[^/]*|librt\.so\.[^/]*|libresolv\.so\.[^/]*|libanl\.so\.[^/]*|libutil\.so\.[^/]*|libstdc\+\+\.so\.[^/]*|libgcc_s\.so\.[^/]*|libGL\.so[^/]*|libGLX\.so[^/]*|libGLdispatch\.so[^/]*|libEGL\.so[^/]*|libvulkan\.so[^/]*|libdrm\.so[^/]*|libdrm_[^/]*\.so[^/]*|libgbm\.so[^/]*|libwayland-client\.so[^/]*|libwayland-cursor\.so[^/]*|libwayland-egl\.so[^/]*|libwayland-server\.so[^/]*|libX11\.so[^/]*|libX11-xcb\.so[^/]*|libxcb\.so\.1[^/]*|libXau\.so[^/]*|libXdmcp\.so[^/]*|libICE\.so[^/]*|libSM\.so[^/]*|libdbus-1\.so[^/]*|libfontconfig\.so[^/]*|libfreetype\.so[^/]*|libexpat\.so[^/]*|libz\.so\.1[^/]*|libuuid\.so[^/]*|libcap\.so[^/]*|libsystemd\.so[^/]*|libudev\.so[^/]*|libnss_[^/]*\.so[^/]*|libasound\.so[^/]*|libpipewire-[^/]*\.so[^/]*|libpulse[^/]*\.so[^/]*)$'; then
+      echo "forbidden host-only or compat library leaked into usr/lib/" >&2; bad=1
+    fi
+    [ "$bad" = 0 ] && echo "portable/AppImage layout, Qt 6 runtime, compat fallback, and file-manager menus ok"
+    return "$bad" ;;
   *) echo "unknown format $format" >&2; return 2 ;;
   esac
   # The package name as a whole word: python3-nautilus must not match
@@ -90,7 +136,7 @@ run() {
     "$image" sh -ec "$1" sh "/pkg/$name"
 }
 
-[ $# -ge 1 ] || { echo "one or more .deb, .rpm or .pkg.tar.zst packages" >&2; exit 2; }
+[ $# -ge 1 ] || { echo "one or more .deb, .rpm, .pkg.tar.zst, .AppImage or portable .tar.gz packages" >&2; exit 2; }
 failed=0
 for arg in "$@"; do
   [ -f "$arg" ] || { echo "not a file: $arg" >&2; exit 2; }
@@ -98,6 +144,7 @@ for arg in "$@"; do
   name=$(basename "$pkg")
   # The commands are single-quoted on purpose: "$1" is the container's.
   # shellcheck disable=SC2016
+  strip=""
   case $name in
   *.deb) format=deb image=totaldrop-build-deb
     list='dpkg-deb --fsys-tarfile "$1" | tar -t'
@@ -113,9 +160,23 @@ for arg in "$@"; do
     list='bsdtar -tf "$1"'
     # .PKGINFO says "depend = …" and "optdepend = …: why".
     fields='bsdtar -xOf "$1" .PKGINFO | sed -n "s/^\(depend\|optdepend\) = /\1: /p"' ;;
+  *.AppImage) format=appimage image=totaldrop-build-appimage
+    list='off=$(python3 -I -c "import struct,sys; f=open(sys.argv[1],\"rb\"); h=f.read(64); assert h[:4]==b\"\x7fELF\"; c=h[4]; e=\"<\" if h[5]==1 else \">\"; shoff,shent,shnum=(struct.unpack(e+\"IHH\",h[32:36]+h[46:50]) if c==1 else struct.unpack(e+\"QHH\",h[40:48]+h[58:62])); off=shoff+shent*shnum; f.seek(off); assert f.read(4)==b\"hsqs\"; print(off)" "$1")
+      unsquashfs -o "$off" -l "$1"'
+    strip='s|^squashfs-root/||p'
+    fields=':' ;;
+  totaldrop-desktop-*.tar.gz) format=appimage image=totaldrop-build-appimage
+    list='tar -tzf "$1"'
+    strip='s|^[^/]*/||p'
+    fields=':' ;;
   *) echo "unknown package type: $name" >&2; exit 2 ;;
   esac
-  run "$list" > "$tmp/files"
+  run "$list" > "$tmp/files.raw"
+  if [ -n "$strip" ]; then
+    sed -n "$strip" "$tmp/files.raw" > "$tmp/files"
+  else
+    mv "$tmp/files.raw" "$tmp/files"
+  fi
   run "$fields" > "$tmp/deps"
   echo "--- $name"
   check "$format" "$tmp/files" "$tmp/deps" || failed=1

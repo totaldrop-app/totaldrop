@@ -136,6 +136,89 @@ else
   echo "ok   --flatpak with the Nemo action"
 fi
 
+# AppImage and portable desktop .tar.gz bundles (#761).
+appimage_files='AppRun
+totaldrop
+totaldrop-desktop
+install-user.sh
+uninstall-user.sh
+app.totaldrop.TotalDrop.desktop
+app.totaldrop.TotalDrop.svg
+.DirIcon
+usr/bin/totaldrop
+usr/bin/totaldrop-desktop
+usr/bin/qt.conf
+usr/share/applications/app.totaldrop.TotalDrop.desktop
+usr/share/metainfo/app.totaldrop.TotalDrop.metainfo.xml
+usr/share/kio/servicemenus/app.totaldrop.TotalDrop.send.desktop
+usr/share/nemo/actions/app.totaldrop.TotalDrop.nemo_action
+usr/share/nautilus-python/extensions/totaldrop_nautilus.py
+usr/lib/libQt6Core.so.6
+usr/lib/libQt6Qml.so.6
+usr/lib/libQt6QuickControls2.so.6
+usr/lib/qt6/plugins/platforms/libqxcb.so
+usr/lib/qt6/plugins/platforms/libqwayland-generic.so
+usr/lib/qt6/plugins/platformthemes/libqxdgdesktopportal.so
+usr/lib/qt6/qml/QtQuick/Controls/Fusion/qmldir
+usr/lib-compat/ld-linux-x86-64.so.2
+usr/lib-compat/libc.so.6
+usr/lib-compat/libstdc++.so.6
+LICENSES/GPL-3.0-or-later.txt
+LICENSES/MIT.txt
+LICENSES/Apache-2.0.txt
+LICENSING.md'
+expect pass "appimage/portable as built" appimage "$appimage_files" ""
+expect fail "appimage without AppRun" appimage \
+  "$(printf '%s\n' "$appimage_files" | grep -v '^AppRun$')" ""
+expect fail "appimage without bundled Qt6Core" appimage \
+  "$(printf '%s\n' "$appimage_files" | grep -v '^usr/lib/libQt6Core.so.6$')" ""
+expect fail "appimage without compat libc" appimage \
+  "$(printf '%s\n' "$appimage_files" | grep -v '^usr/lib-compat/libc.so.6$')" ""
+expect fail "appimage without compat dynamic linker" appimage \
+  "$(printf '%s\n' "$appimage_files" | grep -v '^usr/lib-compat/ld-linux-x86-64.so.2$')" ""
+expect fail "appimage with host libGL leaked into usr/lib" appimage \
+  "$(printf '%s\nusr/lib/libGL.so.1\n' "$appimage_files")" ""
+expect fail "appimage with host libGLdispatch leaked into usr/lib" appimage \
+  "$(printf '%s\nusr/lib/libGLdispatch.so.0\n' "$appimage_files")" ""
+expect fail "appimage with host libwayland-client leaked into usr/lib" appimage \
+  "$(printf '%s\nusr/lib/libwayland-client.so.0\n' "$appimage_files")" ""
+expect fail "appimage with libc leaked into usr/lib" appimage \
+  "$(printf '%s\nusr/lib/libc.so.6\n' "$appimage_files")" ""
+expect fail "appimage with libm leaked into usr/lib" appimage \
+  "$(printf '%s\nusr/lib/libm.so.6\n' "$appimage_files")" ""
+expect fail "appimage with libmvec leaked into usr/lib" appimage \
+  "$(printf '%s\nusr/lib/libmvec.so.1\n' "$appimage_files")" ""
+expect fail "appimage with libdbus-1 leaked into usr/lib" appimage \
+  "$(printf '%s\nusr/lib/libdbus-1.so.3\n' "$appimage_files")" ""
+expect fail "appimage with libresolv leaked into usr/lib" appimage \
+  "$(printf '%s\nusr/lib/libresolv.so.2\n' "$appimage_files")" ""
+expect fail "appimage with libX11-xcb leaked into usr/lib" appimage \
+  "$(printf '%s\nusr/lib/libX11-xcb.so.1\n' "$appimage_files")" ""
+expect fail "appimage with libxcb.so.1 leaked into usr/lib" appimage \
+  "$(printf '%s\nusr/lib/libxcb.so.1\n' "$appimage_files")" ""
+expect fail "appimage with libfontconfig leaked into usr/lib" appimage \
+  "$(printf '%s\nusr/lib/libfontconfig.so.1\n' "$appimage_files")" ""
+expect fail "appimage with libfreetype leaked into usr/lib" appimage \
+  "$(printf '%s\nusr/lib/libfreetype.so.6\n' "$appimage_files")" ""
+expect fail "appimage with libdrm_amdgpu leaked into usr/lib" appimage \
+  "$(printf '%s\nusr/lib/libdrm_amdgpu.so.1\n' "$appimage_files")" ""
+expect pass "appimage with bundled libxcb-cursor in usr/lib" appimage \
+  "$(printf '%s\nusr/lib/libxcb-cursor.so.0\n' "$appimage_files")" ""
+# Every COMPAT_SONAME_PATTERNS / HOST_ONLY_PATTERNS entry of bundle_runtime.py
+# is refused in usr/lib/, while near-miss names stay allowed.
+for leak in libanl.so.1 libutil.so.1 libXau.so.6 libXdmcp.so.6 libICE.so.6 \
+            libSM.so.6 libexpat.so.1 libz.so.1 libuuid.so.1 libcap.so.2 \
+            libsystemd.so.0 libudev.so.1 libnss_files.so.2 libasound.so.2 \
+            libpipewire-0.3.so.0 libpulse.so.0 libpulse-simple.so.0 \
+            libpulsecommon-16.1.so libGL.so libvulkan.so; do
+  expect fail "appimage with $leak leaked into usr/lib" appimage \
+    "$(printf '%s\nusr/lib/%s\n' "$appimage_files" "$leak")" ""
+done
+for ok in libzstd.so.1 libcap-ng.so.0 libSMtest.so.1; do
+  expect pass "appimage with near-miss $ok in usr/lib" appimage \
+    "$(printf '%s\nusr/lib/%s\n' "$appimage_files" "$ok")" ""
+done
+
 # Wrong use stops with an explanation, not a pass.
 if sh "$check" --check deb "$tmp/missing" "$tmp/missing" > /dev/null 2>&1; then
   echo "FAIL missing listing passed"; failed=1

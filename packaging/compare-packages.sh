@@ -35,14 +35,45 @@ if [ "$(names "$tmp/first.sums")" != "$(names "$tmp/second.sums")" ]; then
 fi
 
 extract() { # package, folder
-  mkdir -p "$2"
-  case $1 in
-  *.deb) dpkg-deb -x "$1" "$2" ;;
-  *.rpm | *.pkg.tar.zst) bsdtar -xf "$1" -C "$2" ;;
-  *) echo "::error::unknown package type: $1"; exit 1 ;;
+  pkg_in=$1 dst_dir=$2
+  mkdir -p "$dst_dir"
+  case $pkg_in in
+  *.deb) dpkg-deb -x "$pkg_in" "$dst_dir" ;;
+  *.rpm | *.pkg.tar.zst) bsdtar -xf "$pkg_in" -C "$dst_dir" ;;
+  *.tar.gz) tar -xzpf "$pkg_in" -C "$dst_dir" ;;
+  *.AppImage)
+    bounds=$(python3 -I -c 'import struct,sys
+f=open(sys.argv[1],"rb"); h=f.read(64); assert h[:4]==b"\x7fELF"
+c=h[4]; e="<" if h[5]==1 else ">"
+shoff,shent,shnum=(struct.unpack(e+"IHH",h[32:36]+h[46:50]) if c==1 else struct.unpack(e+"QHH",h[40:48]+h[58:62]))
+off=shoff+shent*shnum; f.seek(off); sb=f.read(96); assert len(sb)==96 and sb[:4]==b"hsqs"
+bytes_used=struct.unpack("<Q",sb[40:48])[0]
+assert bytes_used>=96
+padded=(bytes_used+4095)&~4095
+f.seek(off+bytes_used); slack=f.read(padded-bytes_used)
+assert slack==b"\x00"*(padded-bytes_used), "non-zero or truncated SquashFS padding bytes"
+print(off, off+padded)' "$pkg_in")
+    off=${bounds%% *}
+    end=${bounds#* }
+    head -c "$off" "$pkg_in" > "$dst_dir/.appimage-runtime"
+    tail -c "+$((end + 1))" "$pkg_in" > "$dst_dir/.appimage-tail"
+    unsquashfs -o "$off" -d "$dst_dir/squashfs-root" "$pkg_in" >/dev/null ;;
+  *) echo "::error::unknown package type: $pkg_in"; exit 1 ;;
   esac
   # Arch's own metadata (.PKGINFO, .BUILDINFO, .MTREE) records checksums.
-  rm -f "$2/.PKGINFO" "$2/.BUILDINFO" "$2/.MTREE"
+  rm -f "$dst_dir/.PKGINFO" "$dst_dir/.BUILDINFO" "$dst_dir/.MTREE"
+}
+
+entry_type() {
+  if [ -L "$1" ]; then
+    echo symlink
+  elif [ -d "$1" ]; then
+    echo dir
+  elif [ -f "$1" ]; then
+    echo file
+  else
+    echo other
+  fi
 }
 
 section() { # binary, section, output
@@ -69,10 +100,35 @@ for pkg in $(names "$tmp/first.sums"); do
     status=1
     continue
   fi
-  while read -r f; do
+  pkg_diff=0
+  allowed_diff=0
+  while IFS= read -r f; do
     one=$tmp/1/$pkg/$f two=$tmp/2/$pkg/$f
-    [ -f "$one" ] && [ ! -L "$one" ] || continue
-    cmp -s "$one" "$two" && continue
+    t1=$(entry_type "$one")
+    t2=$(entry_type "$two")
+    if [ "$t1" != "$t2" ]; then
+      echo "::error::$pkg: $f type differs ($t1 vs $t2)"
+      pkg_diff=1
+      status=1
+      continue
+    fi
+    if [ "$t1" = symlink ]; then
+      if [ "$(readlink -- "$one")" != "$(readlink -- "$two")" ]; then
+        echo "::error::$pkg: $f symlink target differs"
+        pkg_diff=1
+        status=1
+      fi
+      continue
+    fi
+    m1=$(stat -c '%a' -- "$one")
+    m2=$(stat -c '%a' -- "$two")
+    if [ "$m1" != "$m2" ]; then
+      echo "::error::$pkg: $f permissions differ ($m1 vs $m2)"
+      pkg_diff=1
+      status=1
+    fi
+    [ "$t1" = file ] || continue
+    cmp -s -- "$one" "$two" && continue
     case $f in
     */usr/bin/totaldrop-desktop)
       section "$one" .rodata "$tmp/ro1"
@@ -81,14 +137,21 @@ for pkg in $(names "$tmp/first.sums"); do
         [ "$(needed "$one")" = "$(needed "$two")" ] &&
         [ "$(text_size "$one")" = "$(text_size "$two")" ]; then
         echo "::warning::$pkg: $f differs only in the Qt link order (#256)"
+        allowed_diff=1
       else
         echo "::error::$pkg: $f differs beyond the Qt link order (#256)"
+        pkg_diff=1
         status=1
       fi ;;
     *)
       echo "::error::$pkg: $f differs"
+      pkg_diff=1
       status=1 ;;
     esac
   done < "$tmp/files1"
+  if [ "$pkg_diff" = 0 ] && [ "$allowed_diff" = 0 ]; then
+    echo "::error::$pkg: archives differ in metadata, compression, or trailing bytes"
+    status=1
+  fi
 done
 exit $status
