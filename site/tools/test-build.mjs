@@ -1011,3 +1011,59 @@ test("lang.js with data-redirect redirects early and preserves app.js ?lang= cle
     "translate() must throw on non-canonical head lang.js tag",
   );
 });
+
+test("data-i18n-label translates non-empty img alt attributes and marks missing img labels English without flipping containers", () => {
+  const attrEsc = (s) => esc(s).replace(/"/g, "&quot;");
+  for (const tag of others) {
+    const d = dict(tag);
+    const html = read(out, tag, "index.html");
+    const imgs = [...html.matchAll(/<img\b[^>]*\bdata-i18n-label="([^"]+)"[^>]*>/g)];
+    assert.ok(imgs.length >= 2, `${tag}/index.html has labelled showcase images`);
+    for (const m of imgs) {
+      const key = m[1];
+      const want = attrEsc(d[key]);
+      assert.ok(m[0].includes(`aria-label="${want}"`), `${tag}/index.html ${key} aria-label`);
+      assert.ok(m[0].includes(`alt="${want}"`), `${tag}/index.html ${key} alt`);
+    }
+  }
+
+  // Unit check: missing img label marks the <img> English, decorative alt="" stays empty,
+  // and missing labels on container <nav> or dual data-i18n anchors never inject dir="ltr" or duplicate attributes.
+  const sample = [
+    "<!doctype html>",
+    '<html lang="en">',
+    "<head>",
+    "  <title>T</title>",
+    '  <meta name="description" content="D">',
+    '  <link rel="canonical" href="https://totaldrop.app/">',
+    '  <meta property="og:title" content="T">',
+    '  <meta property="og:description" content="D">',
+    '  <meta property="og:url" content="https://totaldrop.app/">',
+    '  <script src="/lang.js" data-redirect></script>',
+    "</head>",
+    "<body>",
+    '  <nav aria-label="Main" data-i18n-label="nav.label">',
+    '    <a href="/download/" aria-label="Linux x86-64" data-i18n-label="dl.linux.arch.label" data-i18n="dl.linux.arch">Linux</a>',
+    "  </nav>",
+    '  <main id="main">',
+    '    <img src="/assets/android.png" alt="Android shot" data-i18n-label="apps.android.alt" aria-label="Android shot">',
+    '    <img src="/assets/linux.png" alt="Linux shot" data-i18n-label="apps.linux.alt" aria-label="Linux shot">',
+    '    <img src="/assets/dec.png" alt="" data-i18n-label="apps.dec.alt" aria-label="Decorative">',
+    "  </main>",
+    '  <script src="/app.js" defer></script>',
+    "</body>",
+    "</html>",
+    "",
+  ].join("\n");
+  const ar = translate(sample, "ar", {
+    "apps.android.alt": "لقطة أندرويد",
+    "apps.dec.alt": "زخرفي",
+    "dl.linux.arch": "لينكس",
+  });
+  assert.ok(ar.includes('<img src="/assets/android.png" alt="لقطة أندرويد" data-i18n-label="apps.android.alt" aria-label="لقطة أندرويد">'));
+  assert.ok(ar.includes('<img src="/assets/linux.png" alt="Linux shot" data-i18n-label="apps.linux.alt" aria-label="Linux shot" lang="en" dir="ltr">'));
+  assert.ok(ar.includes('<img src="/assets/dec.png" alt="" data-i18n-label="apps.dec.alt" aria-label="زخرفي">'));
+  assert.ok(ar.includes('<nav aria-label="Main" data-i18n-label="nav.label">'), "missing label on <nav> must not flip container direction to ltr");
+  assert.ok(ar.includes('<a href="/ar/download/" aria-label="Linux x86-64" data-i18n-label="dl.linux.arch.label" data-i18n="dl.linux.arch">لينكس</a>'), "translated anchor text must keep page direction when label is missing");
+});
+

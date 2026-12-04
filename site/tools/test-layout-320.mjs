@@ -208,7 +208,7 @@ test("styles.css guards prevent 320 px horizontal overflow without regressing de
   assert.equal(mobileHeadings["hyphens"], "auto");
 
   const h1 = declarations("h1");
-  assert.equal(h1["font-size"], "clamp(2.6rem, 6.4vw, 4.75rem)");
+  assert.equal(h1["font-size"], "clamp(2.15rem, 1.1rem + 4.4vw, 4.4rem)");
 
   assert.equal(declarations(".prose")["grid-template-columns"], "minmax(0, 1fr)");
   assert.equal(declarations(".prose article")["grid-template-columns"], "minmax(0, 1fr)");
