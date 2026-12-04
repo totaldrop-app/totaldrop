@@ -61,6 +61,10 @@ jobs:
       - run: dash packaging/test-check-cli-version.sh
       - name: Package contents check works
         run: dash packaging/test-check-package-contents.sh
+      - name: Arch namcap and AUR staging scripts work
+        run: |
+          dash packaging/arch/test-check-namcap.sh
+          dash packaging/arch/test-prepare-aur.sh
       - name: Flatpak crate list
         run: node --test tools/test-flatpak-cargo-sources.mjs
       # The desktop entry and the file-manager menus are written from
@@ -100,6 +104,26 @@ jobs:
         run: |
           case $FORMAT in arch) ext=pkg.tar.zst ;; *) ext=$FORMAT ;; esac
           packaging/check-package-contents.sh dist/packages/*."$ext"
+      # Arch PKGBUILD, built package, and staged AUR recipes (totaldrop and
+      # totaldrop-bin) pass namcap and makepkg --printsrcinfo (#34).
+      - name: Arch PKGBUILD, package, and AUR staging pass namcap
+        if: matrix.format == 'arch'
+        run: |
+          set -- dist/packages/*.pkg.tar.zst
+          [ $# -eq 1 ] && [ -f "$1" ] || { echo "expected one Arch package" >&2; exit 1; }
+          pkg=$1
+          packaging/arch/check-namcap.sh packaging/arch/PKGBUILD "$pkg"
+          ver=$(sed -n 's/^version = "\(.*\)"/\1/p' linux/Cargo.toml | head -1)
+          bin_sha=$(sha256sum "$pkg" | awk '{print $1}')
+          aur_dir=$(mktemp -d)
+          trap 'rm -rf "$aur_dir"' EXIT
+          packaging/arch/prepare-aur.sh \
+            --tag "linux-v$ver" \
+            --source-sha256 0000000000000000000000000000000000000000000000000000000000000000 \
+            --bin-sha256 "$bin_sha" \
+            --docker \
+            --verify-bin-pkg "$pkg" \
+            --out "$aur_dir"
       # Uploaded even when the check fails, to look inside the package.
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -162,6 +162,21 @@ packaging/build.sh arch   # or deb, rpm
 ls dist/packages/
 ```
 
+For Arch and the AUR ([decision 0015](kararlar/0015-paket-yoneticileri.md),
+#34), `packaging/arch/check-namcap.sh` lints `packaging/arch/PKGBUILD` and
+the built `.pkg.tar.zst` inside the `totaldrop-build-arch` container (or
+natively on Arch with `--local`). `packaging/arch/prepare-aur.sh` stamps
+the real tag-archive SHA-256 into `totaldrop/PKGBUILD` (replacing `SKIP`),
+derives `totaldrop-bin/PKGBUILD` from the same metadata and `SHA256SUMS`,
+generates `.SRCINFO` via `makepkg --printsrcinfo`, and checks both recipes
+with `namcap`:
+
+```bash
+packaging/arch/check-namcap.sh packaging/arch/PKGBUILD dist/packages/*.pkg.tar.zst
+packaging/arch/prepare-aur.sh --tag linux-v<version> \
+  --source-sha256 <src-sha256> --sha256sums SHA256SUMS --out /tmp/aur
+```
+
 The Flatpak recipe lives under `packaging/flatpak/`
 ([decision 0014](kararlar/0014-steam-deck.md)). The build runs offline:
 every crate in `Cargo.lock` is a source in the recipe. That list is not
