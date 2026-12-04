@@ -61,3 +61,17 @@ path = "fuzz_targets/relay_directory.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "store"
+path = "fuzz_targets/store.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "offline_link"
+path = "fuzz_targets/offline_link.rs"
+test = false
+doc = false
+bench = false
