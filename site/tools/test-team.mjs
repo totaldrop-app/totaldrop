@@ -6,7 +6,7 @@
 //   node --test site/tools/test-team.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -215,3 +215,59 @@ test("only a person with a coffee page gets the coffee button on their card, las
   assert.equal(cardLinks({ login: "a", coffee: "a" }, pr).at(-1), coffeeLink("a"));
   assert.equal(cardLinks({ login: "c", coffee: "c" }, { website: "https://example.com" }).length, 3);
 });
+
+test("team page #join section lists all seven open contributor roles outside generated markers (#737)", () => {
+  const pub = fileURLToPath(new URL("../public/", import.meta.url));
+  const html = readFileSync(join(pub, "team/index.html"), "utf8");
+  const css = readFileSync(join(pub, "styles.css"), "utf8");
+
+  // Generated regions must not enclose #join, so team.mjs --write preserves it.
+  const stripped = html.replace(/<!-- team:([a-z]+) -->[\s\S]*?<!-- \/team:\1 -->/g, "");
+  const sec = /<section class="block" id="join">([\s\S]*?)<\/section>/.exec(stripped);
+  assert.ok(sec, "expected <section class=\"block\" id=\"join\"> outside <!-- team:* --> regions");
+
+  const expectedIds = [
+    "join-security",
+    "join-linux",
+    "join-windows",
+    "join-macos",
+    "join-ios",
+    "join-android",
+    "join-l10n",
+  ];
+  const cards = [...sec[1].matchAll(/<article class="open-role" id="([^"]+)">([\s\S]*?)<\/article>/g)];
+  assert.deepEqual(cards.map((m) => m[1]), expectedIds, "expected all seven open contributor role cards");
+
+  // Every action link must disambiguate its accessible name via aria-labelledby.
+  const seenNames = new Set();
+  for (const [, id, body] of cards) {
+    const links = [...body.matchAll(/<a\s+[^>]*aria-labelledby="([^"]+)"[^>]*><span\s+id="([^"]+)"/g)];
+    assert.equal(links.length, 2, `${id}: expected two action links with aria-labelledby`);
+    for (const [, refs, spanId] of links) {
+      const ids = refs.trim().split(/\s+/);
+      assert.equal(ids[0], spanId, `${id}: accessible name must start with visible label #${spanId}`);
+      assert.ok(ids.length >= 2, `${id}: aria-labelledby must append role context`);
+      for (const ref of ids) assert.ok(html.includes(`id="${ref}"`), `${id}: missing referenced id #${ref}`);
+      assert.ok(!seenNames.has(refs), `duplicate aria-labelledby target set ${refs}`);
+      seenNames.add(refs);
+    }
+  }
+
+  // Every tm.open.* key on the page must be translated in all 35 locales.
+  const keys = new Set([...html.matchAll(/\bdata-i18n="(tm\.open\.[^"]+)"/g)].map((m) => m[1]));
+  assert.ok(keys.size >= 20, `expected tm.open.* keys, found ${keys.size}`);
+  const i18nDir = join(pub, "i18n");
+  const files = readdirSync(i18nDir).filter((f) => f.endsWith(".json")).sort();
+  assert.equal(files.length, 35, "expected 35 locale catalogs");
+  for (const file of files) {
+    const data = JSON.parse(readFileSync(join(i18nDir, file), "utf8"));
+    for (const k of keys) {
+      assert.equal(typeof data[k], "string", `${file}: missing ${k}`);
+      assert.ok(data[k].trim().length > 0, `${file}: empty ${k}`);
+    }
+  }
+
+  // Subgrid cards must declare a same-cascade explicit row-track fallback.
+  assert.match(css, /\.open-role\s*\{[^}]*grid-template-rows:\s*auto 1fr auto auto;\s*grid-template-rows:\s*subgrid;/);
+});
+
