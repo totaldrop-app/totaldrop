@@ -4,6 +4,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:totaldrop/l10n/app_localizations.dart';
+import 'package:totaldrop/src/rust/frb_generated.dart';
 import 'package:totaldrop/ui/core/theme.dart';
 import 'package:totaldrop/ui/home/home_view.dart';
 import 'package:totaldrop/ui/receive/receive_view.dart';
@@ -13,6 +14,14 @@ import 'package:totaldrop/ui/send/send_view_model.dart';
 
 import 'fakes.dart';
 
+class _Rust implements RustLibApi {
+  @override
+  String crateApiL10NRevealControls({required String name}) => name;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 /// Icon buttons follow Material 3 Expressive (ADR 0011, #257): round at
 /// rest and a rounded square while pressed, as on Android 16's own
 /// interface on Pixel. Size, tap target and label stay those of Material 3.
@@ -21,6 +30,8 @@ import 'fakes.dart';
 /// back arrow of a pushed screen. The code field and the file row
 /// rebuild the icon button theme in material_ui 1.8.0 (#259).
 void main() {
+  setUpAll(() => RustLib.initMock(api: _Rust()));
+
   Widget app(Widget home, {bool reduced = false, Brightness? brightness}) =>
       MediaQuery(
         data: MediaQueryData(disableAnimations: reduced),

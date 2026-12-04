@@ -551,7 +551,11 @@ class _Picking extends StatelessWidget {
                 Icons.insert_drive_file_outlined,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
-              title: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              title: Text(
+                revealControls(f.name),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
               subtitle: Text(
                 formatBytes(l, f.size),
                 style: const TextStyle(

@@ -125,6 +125,10 @@ class ReceiveViewModel extends ChangeNotifier {
   }
 
   Future<void> connect() async {
+    // Only from the code-entry stage: a rapid double-tap or Enter+tap during
+    // the stage switcher fade must not overwrite _stopper or race a second
+    // connect for the same single-use code (#757).
+    if (busy || stage != ReceiveStage.entering) return;
     final code = normalized;
     if (code == null) {
       showInvalid = true;
