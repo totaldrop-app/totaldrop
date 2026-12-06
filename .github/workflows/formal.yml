@@ -15,6 +15,8 @@ env:
   TAMARIN_SHA256: 201be06f469e47cff554df6ca93db8366fc2c69d70c61fcbd1370a1074b469c6
   MAUDE_VERSION: "3.5.1"
   MAUDE_SHA256: 72ed1ca87e3b3d0dfc6ee1436baf154bf04c45ff97d521bec040c5e8dfc8f92c
+  TLA_VERSION: "v1.7.4"
+  TLA_SHA256: 936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
 
 jobs:
   # One job per model, so each stays well under the time limit and a new
@@ -37,6 +39,32 @@ jobs:
           list=$(cd formal && ls *.spthy | jq -R -s -c 'split("\n") | map(select(length > 0))')
           echo "list=$list" >> "$GITHUB_OUTPUT"
           echo "$list"
+
+  tla:
+    name: TLA+ (GhostRingTiming.tla)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install TLC (tla2tools.jar)
+        run: |
+          set -eu
+          dir="$RUNNER_TEMP/tla"
+          mkdir -p "$dir"
+          curl --proto '=https' --tlsv1.2 -fsSL -o "$dir/tla2tools.jar" \
+            "https://github.com/tlaplus/tlaplus/releases/download/${TLA_VERSION}/tla2tools.jar"
+          printf '%s  %s\n' "$TLA_SHA256" "$dir/tla2tools.jar" | sha256sum -c -
+      - name: Model-check GhostRingTiming.tla
+        run: |
+          set -eu
+          java -XX:+UseParallelGC -cp "$RUNNER_TEMP/tla/tla2tools.jar" tlc2.TLC \
+            -metadir "$RUNNER_TEMP/tla/states" \
+            -deadlock -workers auto \
+            -config formal/GhostRingTiming.cfg formal/GhostRingTiming.tla
+      - name: Verify GhostRingTiming.tla tightness counterexamples
+        run: formal/check-tla-tightness.sh "$RUNNER_TEMP/tla/tla2tools.jar"
 
   tamarin:
     name: Tamarin (${{ matrix.model }})
