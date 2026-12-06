@@ -41,12 +41,17 @@ jobs:
       - name: Clippy
         shell: bash
         run: cargo clippy --workspace $EXCLUDE --all-targets --locked -- -D warnings
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
       - name: Test
         shell: bash
-        # Every runner has IPv6 loopback: the dual-stack tests must run
-        # there, not fall back to IPv4 (#403).
+        # Every runner has IPv6 loopback and Node 24 (OpenSSL 3.5): dual-stack
+        # tests and RFC 10024 Rust <-> OpenSSL 3.5 interop tests must run, not
+        # silently skip (#403, #723).
         env:
           TOTALDROP_REQUIRE_IPV6: "1"
+          TOTALDROP_REQUIRE_PQC_INTEROP: "1"
         run: cargo test --workspace $EXCLUDE --locked
 
   # Line coverage of the hand-written crates and the Rust servers, measured

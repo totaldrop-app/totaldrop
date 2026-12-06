@@ -52,6 +52,14 @@
       "owner": "Core Maintainers (@ozdil, @sadikkuzu)"
     },
     {
+      "name": "ml-dsa",
+      "manifest": "crates/totaldrop-crypto/Cargo.toml",
+      "role": "NIST FIPS 204 ML-DSA-65 post-quantum hybrid device certificates alongside Ed25519 (#42, #721)",
+      "algorithms": ["ML-DSA-65"],
+      "zeroize_enabled": true,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)"
+    },
+    {
       "name": "sha2",
       "manifest": "crates/totaldrop-crypto/Cargo.toml",
       "role": "SHA-512 hash-to-group and transcript hashing in CPace (draft-irtf-cfrg-cpace)",
@@ -161,7 +169,7 @@
       "owner": "Core Maintainers (@ozdil, @sadikkuzu)",
       "location": "crates/totaldrop-core/src/tls.rs; crates/totaldrop-core/src/transport.rs",
       "algorithms": {
-        "key_establishment": ["SecP384r1MLKEM1024 (RFC 10024)", "X25519MLKEM768 (RFC 10024)", "P-384 (fallback)", "X25519 (fallback)"],
+        "key_establishment": ["X25519MLKEM768 (RFC 10024)", "SecP384r1MLKEM1024 (RFC 10024)", "X25519 (fallback)", "P-384 (fallback)"],
         "signatures": ["Ed25519 single-use raw public keys (RFC 7250)"],
         "symmetric": ["TLS13_AES_256_GCM_SHA384", "TLS13_CHACHA20_POLY1305_SHA256"],
         "hash_kdf": ["HKDF-SHA-384", "HKDF-SHA-256"]
@@ -331,7 +339,7 @@
       "mission_criticality": "high",
       "owner": "Core Maintainers (@ozdil, @sadikkuzu)",
       "status": "in_progress",
-      "mitigation": "PR #721 (#42) adds hybrid Ed25519 + FIPS 204 ML-DSA-65 v1 certificates with anti-downgrade verification; evaluate ML-DSA-87 for TD1 CNSA 2.0 alignment (ADR 0022).",
+      "mitigation": "PR #721 (#42) adds hybrid Ed25519 + FIPS 204 ML-DSA-65 v1 certificates with anti-downgrade verification; evaluate ML-DSA-87 for TD1 CNSA 2.0 alignment (ADR 0029).",
       "target_milestone": "Q1 2027 / 1.0"
     },
     {
@@ -341,7 +349,7 @@
       "mission_criticality": "high",
       "owner": "Core Maintainers (@ozdil, @sadikkuzu)",
       "status": "planned",
-      "mitigation": "Outer QUIC/TLS 1.3 now provides ML-KEM-1024 + P-384 + AES-256-GCM-SHA384 defense-in-depth immediately. Define TD1 cryptographic agility and PQ authentication (ADR 0022) on Cloudflare's 2027 schedule without breaking deployed TD0 clients.",
+      "mitigation": "Outer QUIC/TLS 1.3 provides RFC 10024 PQ hybrid defense-in-depth (X25519MLKEM768 preferred for smaller Initial packets, SecP384r1MLKEM1024 supported) + AES-256-GCM-SHA384 immediately. Define TD1 cryptographic agility and PQ authentication (ADR 0029) on Cloudflare's 2027 schedule without breaking deployed TD0 clients.",
       "target_milestone": "End of 2027 / TD1"
     },
     {

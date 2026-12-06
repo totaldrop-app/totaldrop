@@ -89,9 +89,9 @@ repository:
     assessments:
       self:
         evidence: https://github.com/totaldrop-app/totaldrop/blob/main/docs/tehdit-modeli.md
-        date: '2026-12-03'
+        date: '2026-12-06'
         comment: |
-          Threat model and cryptographic inventory (docs/crypto-inventory.md, ADR 0022). TotalDrop has not had an independent security audit yet; version 1.0 will only be released after one.
+          Threat model and cryptographic inventory (docs/crypto-inventory.md, ADR 0029). TotalDrop has not had an independent security audit yet; version 1.0 will only be released after one.
     tools:
       - name: CodeQL
         type: SAST
