@@ -103,6 +103,10 @@ class _ReceiveViewState extends State<ReceiveView> {
             if (vm.stage == ReceiveStage.offered) {
               final session = vm.sessionId;
               await vm.decline();
+              // If another route (a dialog, sheet, or pushed screen) is now on
+              // top, skip both reset() and pop() so we do not dismiss the
+              // overlay; ReceiveView intentionally stays in `declined`
+              // underneath with its Done button once the overlay closes.
               if (!context.mounted ||
                   vm.stage != ReceiveStage.declined ||
                   vm.sessionId != session ||

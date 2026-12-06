@@ -9,3 +9,20 @@ for a tutorial on how to use Cargokit.
 
 Example plugin available at https://github.com/irondash/hello_rust_ffi_plugin.
 
+## Local TotalDrop modifications (#769)
+
+Keep these changes when updating vendored Cargokit from upstream:
+
+- `build_tool/lib/src/rustup.dart`: accept pinned numeric toolchains
+  (for example `1.99.1`) alongside `stable`, `beta`, and `nightly`.
+- `build_tool/lib/src/builder.dart`: resolve the default toolchain from
+  `RUSTUP_TOOLCHAIN` or an ancestor `rust-toolchain.toml` before falling
+  back to `stable`, and pass `--locked` to `cargo` when an ancestor
+  `Cargo.lock` is present.
+- `run_build_tool.sh`: copy `build_tool/pubspec.yaml` and
+  `build_tool/pubspec.lock` into `$CARGOKIT_TOOL_TEMP_DIR` and run
+  `dart pub get --no-precompile --enforce-lockfile` so transitive Dart
+  dependencies stay locked without writing `.dart_tool/` into `cargokit/`.
+- `run_build_tool.cmd`: not yet updated to enforce `pubspec.lock`
+  (Android CI runs on Linux via `run_build_tool.sh`; tracked for Windows
+  in #33).

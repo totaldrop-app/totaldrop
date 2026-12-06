@@ -15,6 +15,9 @@ SET DART=%FLUTTER_ROOT%\bin\cache\dart-sdk\bin\dart
 
 set BUILD_TOOL_PKG_DIR_POSIX=%BUILD_TOOL_PKG_DIR:\=/%
 
+REM TODO(#33): mirror run_build_tool.sh by staging build_tool/pubspec.lock and
+REM running `dart pub get --no-precompile --enforce-lockfile` before shipping
+REM Windows builds via Cargokit.
 (
     echo name: build_tool_runner
     echo version: 1.0.0
