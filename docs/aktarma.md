@@ -36,7 +36,8 @@ and cannot reach each other directly. The relay server does two jobs:
   can get in between.
 - On the WebSocket HTTP Upgrade itself, a device sends `X-TotalDrop-Auth`
   carrying an Ed25519 signature over `"totaldrop relay v0 connect" ||
-  <pair>`, and then still answers the `TDR0` challenge with a fresh server
+  <pair> || "." || <unix_secs>` (accepted within ±60 s), and then still
+  answers the `TDR0` challenge with a fresh server
   nonce ([#78](https://github.com/totaldrop-app/totaldrop/issues/78)). That
   keeps an outsider who learns the pair name from holding waiting slots and
   blocking the real peer with HTTP 409, while remaining proxy-safe (HTTP

@@ -52,14 +52,25 @@ pub const MAGIC: &[u8; 4] = b"TDR0";
 /// anywhere else.
 pub const AUTH_CONTEXT: &[u8] = b"totaldrop relay v0 auth";
 
-/// Signed together with the pair name to authenticate the HTTP Upgrade
-/// request before holding a slot (#78). Does not include `Sec-WebSocket-Key`
-/// because HTTP/WebSocket proxies (including Cloudflare edge and `workerd`)
-/// regenerate that hop-by-hop header; freshness is still proved by `TDR0`.
+/// Signed together with the pair name and a coarse Unix timestamp to
+/// authenticate the HTTP Upgrade request before holding a slot (#78). Does
+/// not include `Sec-WebSocket-Key` because HTTP/WebSocket proxies (including
+/// Cloudflare edge and `workerd`) regenerate that hop-by-hop header; the
+/// timestamp limits replay of a leaked header and `TDR0` still proves
+/// freshness against a server nonce.
 pub const CONNECT_CONTEXT: &[u8] = b"totaldrop relay v0 connect";
 
-/// HTTP request header carrying `<64-hex-key>.<128-hex-sig>` on Upgrade
-/// so a relay can admit key holders ahead of unsigned waiters (#78).
+/// Maximum accepted clock skew (seconds, either direction) for the Unix
+/// timestamp embedded in [`AUTH_HEADER`] (#78).
+pub const CONNECT_AUTH_SKEW_SECS: u64 = 60;
+
+/// Largest Unix timestamp accepted in [`AUTH_HEADER`], matching JavaScript's
+/// `Number.MAX_SAFE_INTEGER` (`2^53 - 1`) so Rust and Cloudflare Worker
+/// parsers agree on every valid value.
+const MAX_AUTH_TIMESTAMP: u64 = (1u64 << 53) - 1;
+
+/// HTTP request header carrying `<64-hex-key>.<unix_secs>.<128-hex-sig>` on
+/// Upgrade so a relay can admit key holders ahead of unsigned waiters (#78).
 pub const AUTH_HEADER: &str = "X-TotalDrop-Auth";
 
 /// Largest datagram a relay forwards. QUIC never sends more than about
@@ -132,12 +143,19 @@ pub fn is_probe(m: &[u8]) -> bool {
 }
 
 /// What a device signs for [`AUTH_HEADER`] on the HTTP Upgrade request:
-/// [`CONNECT_CONTEXT`] ‖ `pair_name` (#78).
-pub fn connect_signed_bytes(pair_name: &str) -> Vec<u8> {
-    let cap = CONNECT_CONTEXT.len().saturating_add(pair_name.len());
+/// [`CONNECT_CONTEXT`] ‖ `pair_name` ‖ `.` ‖ `timestamp_secs` (#78).
+pub fn connect_signed_bytes(pair_name: &str, timestamp_secs: u64) -> Vec<u8> {
+    let ts = timestamp_secs.to_string();
+    let cap = CONNECT_CONTEXT
+        .len()
+        .saturating_add(pair_name.len())
+        .saturating_add(1)
+        .saturating_add(ts.len());
     let mut m = Vec::with_capacity(cap);
     m.extend_from_slice(CONNECT_CONTEXT);
     m.extend_from_slice(pair_name.as_bytes());
+    m.push(b'.');
+    m.extend_from_slice(ts.as_bytes());
     m
 }
 
@@ -158,23 +176,46 @@ fn unhex_exact<const N: usize>(s: &str) -> Option<[u8; N]> {
     Some(out)
 }
 
-/// Format the [`AUTH_HEADER`] value: `<64-hex-key>.<128-hex-sig>` in
-/// lowercase ASCII hex (193 bytes) (#78).
-pub fn format_auth_header(key: &[u8; 32], signature: &[u8; 64]) -> String {
-    format!("{}.{}", hex_bytes(key), hex_bytes(signature))
-}
-
-/// Parse a strict [`AUTH_HEADER`] value into `(endpoint_key, signature)`.
-///
-/// Accepts only exact 193-byte lowercase ASCII hex `<64-hex>.<128-hex>`;
-/// rejects wrong lengths, uppercase hex, whitespace, extra dots, or
-/// non-hex characters (#78).
-pub fn parse_auth_header(value: &str) -> Option<([u8; 32], [u8; 64])> {
-    if value.len() != 193 {
+fn parse_canonical_timestamp(s: &str) -> Option<u64> {
+    if s.is_empty() || s.len() > 16 || !s.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    let (key, sig) = value.split_once('.')?;
-    Some((unhex_exact::<32>(key)?, unhex_exact::<64>(sig)?))
+    if s.len() > 1 && s.starts_with('0') {
+        return None;
+    }
+    let ts = s.parse::<u64>().ok()?;
+    (ts <= MAX_AUTH_TIMESTAMP).then_some(ts)
+}
+
+/// Format the [`AUTH_HEADER`] value:
+/// `<64-hex-key>.<unix_secs>.<128-hex-sig>` in lowercase ASCII hex (#78).
+pub fn format_auth_header(key: &[u8; 32], timestamp_secs: u64, signature: &[u8; 64]) -> String {
+    format!(
+        "{}.{}.{}",
+        hex_bytes(key),
+        timestamp_secs,
+        hex_bytes(signature)
+    )
+}
+
+/// Parse a strict [`AUTH_HEADER`] value into
+/// `(endpoint_key, timestamp_secs, signature)`.
+///
+/// Accepts only canonical `<64-hex>.<unix_secs>.<128-hex>` with lowercase
+/// ASCII hex and a non-zero-padded decimal timestamp within
+/// `0..=2^53 - 1`; rejects wrong lengths, uppercase hex, whitespace,
+/// leading zeros, extra dots, or non-hex characters (#78).
+pub fn parse_auth_header(value: &str) -> Option<([u8; 32], u64, [u8; 64])> {
+    if value.len() < 195 || value.len() > 210 {
+        return None;
+    }
+    let (key, rest) = value.split_once('.')?;
+    let (ts, sig) = rest.split_once('.')?;
+    Some((
+        unhex_exact::<32>(key)?,
+        parse_canonical_timestamp(ts)?,
+        unhex_exact::<64>(sig)?,
+    ))
 }
 
 /// The path segment naming the pair of keys `a` and `b`: both in lowercase
@@ -466,32 +507,63 @@ mod tests {
     fn auth_header_round_trip_and_strict_parsing() {
         let key: [u8; 32] = core::array::from_fn(|i| i as u8);
         let sig: [u8; 64] = core::array::from_fn(|i| 0xf0u8.wrapping_add(i as u8));
-        let formatted = format_auth_header(&key, &sig);
-        assert_eq!(formatted.len(), 193);
+        let ts: u64 = 1_760_000_000;
+        let formatted = format_auth_header(&key, ts, &sig);
+        assert_eq!(formatted.len(), 64 + 1 + 10 + 1 + 128);
         assert_eq!(AUTH_HEADER, "X-TotalDrop-Auth");
-        assert_eq!(parse_auth_header(&formatted), Some((key, sig)));
+        assert_eq!(parse_auth_header(&formatted), Some((key, ts, sig)));
+        assert_eq!(
+            parse_auth_header(&format_auth_header(&key, 0, &sig)),
+            Some((key, 0, sig))
+        );
+        assert_eq!(
+            parse_auth_header(&format_auth_header(&key, MAX_AUTH_TIMESTAMP, &sig)),
+            Some((key, MAX_AUTH_TIMESTAMP, sig))
+        );
 
         // Exact signed bytes layout and domain separation from AUTH_CONTEXT.
         let pair = pair_name(&[0x01; 32], &[0x02; 32]);
-        let signed = connect_signed_bytes(&pair);
+        let signed = connect_signed_bytes(&pair, ts);
         let mut expected = b"totaldrop relay v0 connect".to_vec();
         expected.extend_from_slice(pair.as_bytes());
+        expected.push(b'.');
+        expected.extend_from_slice(ts.to_string().as_bytes());
         assert_eq!(signed, expected);
         assert_ne!(CONNECT_CONTEXT, AUTH_CONTEXT);
+        assert_eq!(CONNECT_AUTH_SKEW_SECS, 60);
 
-        // Wrong lengths and empty.
+        let k_hex = hex_bytes(&key);
+        let s_hex = hex_bytes(&sig);
+
+        // Wrong lengths, empty, and legacy 2-part header without timestamp.
         assert_eq!(parse_auth_header(""), None);
-        assert_eq!(parse_auth_header(&formatted[..192]), None);
+        assert_eq!(parse_auth_header(&format!("{k_hex}.{s_hex}")), None);
+        assert_eq!(parse_auth_header(&formatted[..formatted.len() - 1]), None);
         assert_eq!(parse_auth_header(&format!("{formatted}0")), None);
 
-        // Uppercase hex in key or signature.
-        let (k_hex, s_hex) = formatted.split_once('.').unwrap();
+        // Non-canonical or out-of-range timestamps.
+        assert_eq!(parse_auth_header(&format!("{k_hex}..{s_hex}")), None);
+        assert_eq!(parse_auth_header(&format!("{k_hex}.00.{s_hex}")), None);
+        assert_eq!(parse_auth_header(&format!("{k_hex}.0123.{s_hex}")), None);
+        assert_eq!(parse_auth_header(&format!("{k_hex}.-1.{s_hex}")), None);
+        assert_eq!(parse_auth_header(&format!("{k_hex}.+1.{s_hex}")), None);
+        assert_eq!(parse_auth_header(&format!("{k_hex}.12a.{s_hex}")), None);
         assert_eq!(
-            parse_auth_header(&format!("{}.{s_hex}", k_hex.to_uppercase())),
+            parse_auth_header(&format!("{k_hex}.{}.{s_hex}", MAX_AUTH_TIMESTAMP + 1)),
             None
         );
         assert_eq!(
-            parse_auth_header(&format!("{k_hex}.{}", s_hex.to_uppercase())),
+            parse_auth_header(&format!("{k_hex}.{}.{s_hex}", u64::MAX)),
+            None
+        );
+
+        // Uppercase hex in key or signature.
+        assert_eq!(
+            parse_auth_header(&format!("{}.{ts}.{s_hex}", k_hex.to_uppercase())),
+            None
+        );
+        assert_eq!(
+            parse_auth_header(&format!("{k_hex}.{ts}.{}", s_hex.to_uppercase())),
             None
         );
 
@@ -504,32 +576,31 @@ mod tests {
         );
 
         // Missing dot, wrong dot offset, extra dot.
-        assert_eq!(parse_auth_header(&format!("{k_hex}0{s_hex}")), None);
+        assert_eq!(parse_auth_header(&format!("{k_hex}0{ts}0{s_hex}")), None);
         assert_eq!(
-            parse_auth_header(&format!("{}.0{s_hex}", &k_hex[..63])),
+            parse_auth_header(&format!("{}.{ts}.0{s_hex}", &k_hex[..63])),
             None
         );
         assert_eq!(
-            parse_auth_header(&format!("{k_hex}0.{}", &s_hex[..127])),
+            parse_auth_header(&format!("{k_hex}0.{ts}.{}", &s_hex[..127])),
             None
         );
         assert_eq!(
-            parse_auth_header(&format!("{k_hex}.{}.{}", &s_hex[..63], &s_hex[64..])),
+            parse_auth_header(&format!("{k_hex}.{ts}.{}.{}", &s_hex[..63], &s_hex[64..])),
             None
         );
 
-        // Non-hex ASCII and non-ASCII UTF-8 (same 193-byte length).
+        // Non-hex ASCII and non-ASCII UTF-8.
         assert_eq!(
-            parse_auth_header(&format!("g{}.{s_hex}", &k_hex[1..])),
+            parse_auth_header(&format!("g{}.{ts}.{s_hex}", &k_hex[1..])),
             None
         );
         assert_eq!(
-            parse_auth_header(&format!("{k_hex}.z{}", &s_hex[1..])),
+            parse_auth_header(&format!("{k_hex}.{ts}.z{}", &s_hex[1..])),
             None
         );
-        // 'é' is 2 UTF-8 bytes; replacing 2 ASCII bytes preserves byte length 193.
         assert_eq!(
-            parse_auth_header(&format!("é{}.{s_hex}", &k_hex[2..])),
+            parse_auth_header(&format!("é{}.{ts}.{s_hex}", &k_hex[2..])),
             None
         );
     }
