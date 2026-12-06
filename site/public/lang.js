@@ -175,6 +175,95 @@
     return target;
   }
 
+  // Manual color-scheme override (light | dark; key removed when matching OS).
+  // Updates <meta name="color-scheme"> synchronously in <head> before first
+  // paint (zero FOUC under strict CSP script-src 'self', zero cookies).
+  const THEME_KEY = "totaldrop.theme";
+  const VALID_THEMES = ["light", "dark"];
+
+  function readStoredTheme(env) {
+    const win = env || root;
+    let storage = null;
+    try { storage = win && win.localStorage ? win.localStorage : null; } catch (e) { storage = null; }
+    let val = null;
+    try { val = storage && typeof storage.getItem === "function" ? storage.getItem(THEME_KEY) : null; } catch (e) { val = null; }
+    return VALID_THEMES.includes(val) ? val : null;
+  }
+
+  function themeMeta(env) {
+    const win = env || root;
+    const doc = (win && win.document) || (win === root && typeof document !== "undefined" ? document : null);
+    if (!doc || typeof doc.querySelector !== "function") return null;
+    return doc.querySelector('meta[name="color-scheme"]');
+  }
+
+  function systemTheme(env) {
+    const win = env || root;
+    try {
+      if (win && typeof win.matchMedia === "function" && win.matchMedia("(prefers-color-scheme: dark)").matches) {
+        return "dark";
+      }
+    } catch (e) { /* fall back to light when matchMedia is unavailable */ }
+    return "light";
+  }
+
+  function setThemeMeta(value, env) {
+    const meta = themeMeta(env);
+    const content = VALID_THEMES.includes(value) ? value : "light dark";
+    if (meta) {
+      if (typeof meta.setAttribute === "function") meta.setAttribute("content", content);
+      else meta.content = content;
+    }
+    return content;
+  }
+
+  function syncThemeFromStorage(env) {
+    return setThemeMeta(readStoredTheme(env), env);
+  }
+
+  // Rendered scheme: explicit <meta> override if pinned, otherwise OS preference.
+  // Reading from <meta> ensures clicking twice under blocked localStorage still
+  // toggles back and forth in-memory for the current document.
+  function renderedTheme(env) {
+    const meta = themeMeta(env);
+    const cur = meta
+      ? (typeof meta.getAttribute === "function" ? meta.getAttribute("content") : meta.content)
+      : null;
+    if (VALID_THEMES.includes(cur)) return cur;
+    return systemTheme(env);
+  }
+
+  // Two-state toggle: flips opposite of the rendered scheme; removes the stored
+  // key whenever the target matches the current OS preference (never retroactively
+  // cleared on matchMedia changes).
+  function toggleTheme(env) {
+    const win = env || root;
+    const next = renderedTheme(win) === "dark" ? "light" : "dark";
+    const sys = systemTheme(win);
+    let storage = null;
+    try { storage = win && win.localStorage ? win.localStorage : null; } catch (e) { storage = null; }
+    if (next === sys) {
+      try {
+        if (storage && typeof storage.removeItem === "function") storage.removeItem(THEME_KEY);
+      } catch (e) { /* storage blocked: still update document in-memory */ }
+      return setThemeMeta(null, win);
+    }
+    try {
+      if (storage && typeof storage.setItem === "function") storage.setItem(THEME_KEY, next);
+    } catch (e) { /* storage blocked: still update document in-memory */ }
+    return setThemeMeta(next, win);
+  }
+
+  root.TDTheme = {
+    KEY: THEME_KEY,
+    read: readStoredTheme,
+    system: systemTheme,
+    rendered: renderedTheme,
+    apply: setThemeMeta,
+    sync: syncThemeFromStorage,
+    toggle: toggleTheme,
+  };
+
   root.TDLang = {
     LANGUAGES,
     REVIEWED,
@@ -188,13 +277,38 @@
     earlyRedirect,
   };
 
-  if (
-    typeof document !== "undefined" &&
-    document &&
-    document.currentScript &&
-    typeof document.currentScript.hasAttribute === "function" &&
-    document.currentScript.hasAttribute("data-redirect")
-  ) {
-    earlyRedirect(root);
+  if (typeof document !== "undefined" && document) {
+    syncThemeFromStorage(root);
+    if (typeof document.addEventListener === "function") {
+      document.addEventListener("click", (e) => {
+        const target = e && e.target;
+        const btn = target && typeof target.closest === "function" ? target.closest(".theme-toggle") : null;
+        if (!btn) return;
+        toggleTheme(root);
+      });
+    }
+    if (
+      document.currentScript &&
+      typeof document.currentScript.hasAttribute === "function" &&
+      document.currentScript.hasAttribute("data-redirect")
+    ) {
+      earlyRedirect(root);
+    }
+  }
+
+  if (typeof root.addEventListener === "function") {
+    root.addEventListener("storage", (e) => {
+      if (!e || e.key === null) {
+        syncThemeFromStorage(root);
+      } else if (e.key === THEME_KEY) {
+        setThemeMeta(VALID_THEMES.includes(e.newValue) ? e.newValue : null, root);
+      }
+    });
+    // Re-sync after bfcache restore (e.g. Back after toggling on /privacy),
+    // but NOT on initial pageshow (persisted === false) so fast toggles under
+    // blocked localStorage are never clobbered.
+    root.addEventListener("pageshow", (e) => {
+      if (e && e.persisted) syncThemeFromStorage(root);
+    });
   }
 })(typeof window !== "undefined" ? window : globalThis);

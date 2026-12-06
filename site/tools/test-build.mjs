@@ -787,7 +787,7 @@ test("changing #lang-select on /r re-syncs cross-host and storage-blocked links"
   );
 });
 
-test("English addressed pages run lang.js with data-redirect in <head> after styles.css; translated and single-address pages keep it deferred (#554)", () => {
+test("Every page runs blocking lang.js in <head> after styles.css for zero-FOUC theme; only English addressed pages carry data-redirect (#554)", () => {
   const assertNoInlineScripts = (html, label) => {
     const lower = html.replace(/[A-Z]/g, (c) => c.toLowerCase());
     let pos = 0;
@@ -845,11 +845,18 @@ test("English addressed pages run lang.js with data-redirect in <head> after sty
       const html = read(out, tag, page);
       assertNoInlineScripts(html, label);
       const { head, body } = splitParts(html, label);
-      assert.ok(!head.includes("<script"), `${label}: no head-blocking scripts on translated page`);
+      const cssMatch = /<link rel="stylesheet" href="\/styles\.css\?v=[0-9a-f]{10}">/.exec(head);
+      const langMatch = /<script src="(\/lang\.js\?v=[0-9a-f]{10})"><\/script>/.exec(head);
+      assert.ok(cssMatch, `${label}: stylesheet in <head>`);
+      assert.ok(langMatch, `${label}: blocking lang.js without data-redirect in <head>`);
+      assert.ok(langMatch.index > cssMatch.index, `${label}: lang.js comes after styles.css in <head>`);
+      assert.equal((head.match(/<script\b/gi) || []).length, 1, `${label}: only lang.js script in <head>`);
+      assert.equal(langMatch[1], expectedLangSrc, `${label}: consistent lang.js version`);
       assert.ok(!html.includes("data-redirect"), `${label}: no data-redirect on translated page`);
+      assert.ok(!body.includes("lang.js"), `${label}: no duplicate lang.js in <body>`);
       assert.ok(
-        body.includes(`<script src="${expectedLangSrc}" defer></script>\n  <script src="${expectedAppSrc}" defer></script>`),
-        `${label}: deferred lang.js immediately before app.js in <body>`,
+        body.includes(`<script src="${expectedAppSrc}" defer></script>`),
+        `${label}: deferred app.js in <body>`,
       );
     }
   }
@@ -858,11 +865,18 @@ test("English addressed pages run lang.js with data-redirect in <head> after sty
     for (const [label, html] of [[`public/${single}`, read(pub, single)], [`dist/${single}`, read(out, single)]]) {
       assertNoInlineScripts(html, label);
       const { head, body } = splitParts(html, label);
-      assert.ok(!head.includes("<script"), `${label}: no scripts in <head>`);
+      const cssMatch = /<link rel="stylesheet" href="\/styles\.css\?v=[0-9a-f]{10}">/.exec(head);
+      const langMatch = /<script src="(\/lang\.js\?v=[0-9a-f]{10})"><\/script>/.exec(head);
+      assert.ok(cssMatch, `${label}: stylesheet in <head>`);
+      assert.ok(langMatch, `${label}: blocking lang.js without data-redirect in <head>`);
+      assert.ok(langMatch.index > cssMatch.index, `${label}: lang.js comes after styles.css in <head>`);
+      assert.equal((head.match(/<script\b/gi) || []).length, 1, `${label}: only lang.js script in <head>`);
+      assert.equal(langMatch[1], expectedLangSrc, `${label}: consistent lang.js version`);
       assert.ok(!html.includes("data-redirect"), `${label}: no data-redirect`);
+      assert.ok(!body.includes("lang.js"), `${label}: no duplicate lang.js in <body>`);
       assert.ok(
-        body.includes(`<script src="${expectedLangSrc}" defer></script>\n  <script src="${expectedAppSrc}" defer></script>`),
-        `${label}: deferred lang.js before app.js in <body>`,
+        body.includes(`<script src="${expectedAppSrc}" defer></script>`),
+        `${label}: deferred app.js in <body>`,
       );
     }
   }
