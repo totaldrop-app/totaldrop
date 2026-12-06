@@ -134,3 +134,53 @@ test("the handler reports a partial failure as a count, without the address", as
   assert.deepEqual(m.sent, ["a@example.com"]);
   assert.deepEqual(lines, ["forwarding failed for 1 destination(s)"]);
 });
+
+test("FORWARD_TO rejects ASCII control characters in the local part (#768)", () => {
+  for (const bad of ["a\x00b@example.com", "a\x07b@example.com", "a\x1fb@example.com", "a\x7fb@example.com", ".a@example.com", "a.@example.com", "a..b@example.com"]) {
+    assert.throws(() => recipients(bad), /is not an email address/, JSON.stringify(bad));
+  }
+});
+
+test("security@ and privacy@ fail closed without forwarding (#768)", async () => {
+  for (const to of [
+    "security@totaldrop.app",
+    "privacy@totaldrop.app",
+    "SECURITY@TotalDrop.App",
+    "security+cve@totaldrop.app",
+    "privacy+gdpr@totaldrop.app",
+  ]) {
+    const m = { ...message(), from: "researcher@example.net", to };
+    await assert.rejects(
+      handle(m, "a@example.com,b@example.org", () => {}),
+      /restricted recipient/,
+      to,
+    );
+    assert.deepEqual(m.sent, [], to);
+  }
+});
+
+test("automated replies and empty-sender bounces are dropped without fan-out (#768)", async () => {
+  const cases = [
+    { from: "", to: "hello@totaldrop.app", headers: new Headers() },
+    { from: "bot@example.net", to: "hello@totaldrop.app", headers: new Headers({ "Auto-Submitted": "auto-replied" }) },
+    { from: "bot@example.net", to: "hello@totaldrop.app", headers: new Headers({ Precedence: "auto_reply" }) },
+    { from: "bot@example.net", to: "hello@totaldrop.app", headers: new Headers({ "X-Autoreply": "yes" }) },
+  ];
+  for (const c of cases) {
+    const m = { ...message(), ...c };
+    const lines: string[] = [];
+    await handle(m, "a@example.com,b@example.org", (l) => lines.push(l));
+    assert.deepEqual(m.sent, []);
+    assert.deepEqual(lines, []);
+  }
+
+  // `Auto-Submitted: no` is a normal human message and must still be forwarded.
+  const human = {
+    ...message(),
+    from: "user@example.net",
+    to: "hello@totaldrop.app",
+    headers: new Headers({ "Auto-Submitted": "no" }),
+  };
+  await handle(human, "a@example.com,b@example.org", () => {});
+  assert.deepEqual(human.sent.sort(), ["a@example.com", "b@example.org"]);
+});

@@ -15,11 +15,17 @@ export const MAX_RECIPIENTS = 10;
  * would loop. */
 const OWN_DOMAIN = "totaldrop.app";
 
-/** One address: a local part and a domain with at least one dot, no
- * spaces, commas or angle brackets. Cloudflare checks the address again
- * (it must be a verified destination); this only rejects a mistyped
- * secret before any mail is sent. */
-const ADDRESS = /^[^\s@,<>"]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/;
+/** Addresses that have dedicated direct routing rules and must never fan out
+ * through the general forwarding Worker if a rule is misconfigured (#768). */
+const RESTRICTED_RECIPIENTS = new Set([`security@${OWN_DOMAIN}`, `privacy@${OWN_DOMAIN}`]);
+
+/** One address: an RFC 5322 dot-atom printable ASCII local part and a domain
+ * with at least one dot, rejecting control characters, spaces, commas and
+ * angle brackets (#768). Cloudflare checks the address again (it must be a
+ * verified destination); this only rejects a mistyped secret before any
+ * mail is sent. */
+const ADDRESS =
+  /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/;
 
 /** The destinations in `FORWARD_TO`: addresses separated by commas,
  * spaces or new lines, compared without case, each kept once, in order.
@@ -52,7 +58,39 @@ export function recipients(raw: string | undefined): string[] {
 
 /** The part of an incoming message this module uses. */
 export interface Forwardable {
+  readonly from?: string;
+  readonly to?: string;
+  readonly headers?: { get(name: string): string | null };
   forward(rcptTo: string): Promise<unknown>;
+}
+
+/** True when `to` targets a sensitive address (including `+tag` subaddresses)
+ * that must never fan out through the catch-all Worker (#768). */
+export function isRestrictedRecipient(to: string | undefined): boolean {
+  if (!to) return false;
+  const lower = to.trim().toLowerCase();
+  const at = lower.lastIndexOf("@");
+  if (at <= 0) return false;
+  const local = lower.slice(0, at);
+  const domain = lower.slice(at + 1);
+  if (domain !== OWN_DOMAIN) return false;
+  const base = local.includes("+") ? local.slice(0, local.indexOf("+")) : local;
+  return RESTRICTED_RECIPIENTS.has(`${base}@${domain}`);
+}
+
+/** True when the incoming message is an auto-reply or bounce that must not
+ * be amplified to every maintainer (#768). */
+export function isAutomatedLoop(message: Forwardable): boolean {
+  if (message.from !== undefined && message.from.trim() === "") return true;
+  const headers = message.headers;
+  if (!headers) return false;
+  const autoSubmitted = headers.get("auto-submitted")?.trim().toLowerCase();
+  if (autoSubmitted && autoSubmitted !== "no") return true;
+  const precedence = headers.get("precedence")?.trim().toLowerCase();
+  if (precedence === "auto_reply" || precedence === "auto-reply") return true;
+  const autoReply = headers.get("x-autoreply")?.trim().toLowerCase();
+  if (autoReply === "yes") return true;
+  return false;
 }
 
 /** Forward `message` to each address, all at once. One failed
@@ -75,15 +113,20 @@ export async function forwardAll(message: Forwardable, to: readonly string[]): P
  * an address, sender or subject. */
 export type Report = (line: string) => void;
 
-/** What the Worker does with one message: read `FORWARD_TO` (on every
- * message, so a Worker that somehow runs without it fails closed instead
- * of forwarding anywhere), forward to each address, and report how many
- * destinations failed when some did. */
+/** What the Worker does with one message: fail closed for restricted
+ * addresses, validate `FORWARD_TO`, drop automated bounce/vacation loops,
+ * forward to each address, and report how many destinations failed when
+ * some did. */
 export async function handle(
   message: Forwardable,
   forwardTo: string | undefined,
   report: Report,
 ): Promise<void> {
-  const failed = await forwardAll(message, recipients(forwardTo));
+  if (isRestrictedRecipient(message.to)) {
+    throw new Error("restricted recipient cannot use fan-out worker");
+  }
+  const to = recipients(forwardTo);
+  if (isAutomatedLoop(message)) return;
+  const failed = await forwardAll(message, to);
   if (failed > 0) report(`forwarding failed for ${failed} destination(s)`);
 }

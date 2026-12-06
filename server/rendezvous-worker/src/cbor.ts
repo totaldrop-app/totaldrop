@@ -93,6 +93,7 @@ function item(r: Reader, depth: number): Value {
         throw new CborError("invalid UTF-8");
       }
     case 4: {
+      if (depth >= MAX_DEPTH) throw new CborError("nested too deeply");
       const n = length(r, info);
       if (n > MAX_ARRAY_ITEMS) throw new CborError("too many array items");
       const out: Value[] = [];
@@ -100,28 +101,34 @@ function item(r: Reader, depth: number): Value {
       return { kind: "array", value: out };
     }
     case 5: {
+      if (depth >= MAX_DEPTH) throw new CborError("nested too deeply");
       const n = length(r, info);
       if (n > MAX_MAP_KEYS) throw new CborError("too many map keys");
       const out = new Map<number, Value>();
+      const seenUint = new Set<bigint>();
       for (let i = 0; i < n; i++) {
         const k = item(r, depth + 1);
         const v = item(r, depth + 1);
-        // Non-integer and huge keys are unknown keys: ignored.
-        if (k.kind !== "uint" || k.value > BigInt(Number.MAX_SAFE_INTEGER)) continue;
-        const key = Number(k.value);
-        if (out.has(key)) throw new CborError("duplicate key");
-        out.set(key, v);
+        if (k.kind !== "uint") continue;
+        if (seenUint.has(k.value)) throw new CborError("duplicate key");
+        seenUint.add(k.value);
+        // Huge integer keys are unknown keys: ignored after duplicate check.
+        if (k.value > BigInt(Number.MAX_SAFE_INTEGER)) continue;
+        out.set(Number(k.value), v);
       }
       return { kind: "map", value: out };
     }
     case 6:
+      if (depth >= MAX_DEPTH) throw new CborError("nested too deeply");
       if (r.argument(info) === null) throw new CborError("bad tag");
       item(r, depth + 1);
       return { kind: "other" };
     default: {
-      // Major type 7: simple values and floats.
-      if (info === 24) r.take(1);
-      else if (info === 25) r.take(2);
+      // Major type 7: simple values and floats. RFC 8949 §3.3 forbids
+      // 1-byte simple values 0..31 (info 24 followed by byte < 32).
+      if (info === 24) {
+        if (r.byte() < 32) throw new CborError("reserved simple value");
+      } else if (info === 25) r.take(2);
       else if (info === 26) r.take(4);
       else if (info === 27) r.take(8);
       else if (info >= 28) throw new CborError("reserved simple value");
