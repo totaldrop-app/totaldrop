@@ -154,7 +154,7 @@ ${alternates}
     </a>
     <nav class="top-nav top-nav-links" aria-label="${esc(s("nav.label"))}">
       <a href="${SITE}/#why">${text("nav.why")}</a>
-      <a href="${SITE}/#security">${text("nav.security")}</a>
+      <a href="${SITE}/security/">${text("nav.security")}</a>
       <a class="nav-dl" href="https://download.totaldrop.app/"><svg class="nav-dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>${text("nav.download")}</span></a>
       <button type="button" class="theme-toggle"><span class="theme-to-dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><span class="visually-hidden">${text("theme.toDark")}</span></span><span class="theme-to-light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><span class="visually-hidden">${text("theme.toLight")}</span></span></button>
     </nav>

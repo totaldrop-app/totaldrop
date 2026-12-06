@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Security architecture — TotalDrop</title>
+  <meta name="description" content="TotalDrop's cryptographic stack, trust boundaries, seven Tamarin formal models, eight cargo-fuzz targets, Rust memory safety, and verifiable release provenance.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="text-scale" content="scale">
+  <meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0F1116" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://totaldrop.app/security/">
+  <meta property="og:title" content="Security architecture — TotalDrop">
+  <meta property="og:description" content="TotalDrop's cryptographic stack, trust boundaries, seven Tamarin formal models, eight cargo-fuzz targets, Rust memory safety, and verifiable release provenance.">
+  <meta property="og:url" content="https://totaldrop.app/security/">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://totaldrop.app/social-preview.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" fetchpriority="low" crossorigin>
+  <link rel="stylesheet" href="/styles.css?v=c3ff2e659c">
+  <script src="/lang.js?v=57a7ce214c" data-redirect></script>
+</head>
+<body data-page="security">
+  <a class="skip" href="#main" data-i18n="skip">Skip to content</a>
+
+  <header class="top">
+    <a class="brand" href="https://totaldrop.app/" aria-label="TotalDrop home" data-i18n-label="nav.home">
+      <svg class="mark" viewBox="0 0 112 112" aria-hidden="true"><path class="mk" d="M55 15H97V57A42 42 0 1 1 55 15Z"/></svg>
+      <span>TotalDrop</span>
+    </a>
+    <nav class="top-nav" aria-label="Main" data-i18n-label="nav.label">
+      <a href="https://totaldrop.app/#why" data-i18n="nav.why">Why TotalDrop</a>
+      <a href="https://totaldrop.app/#how" data-i18n="nav.how">How it works</a>
+      <a href="/security/" aria-current="page" data-i18n="nav.security">Security</a>
+      <a class="nav-dl" href="https://download.totaldrop.app/"><svg class="nav-dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span data-i18n="nav.download">Download</span></a>
+      <button type="button" class="theme-toggle"><span class="theme-to-dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><span class="visually-hidden" data-i18n="theme.toDark">Switch to dark theme</span></span><span class="theme-to-light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><span class="visually-hidden" data-i18n="theme.toLight">Switch to light theme</span></span></button>
+      <a class="lang-jump" href="#languages" data-i18n="lang.label">Language</a>
+      <select class="lang" id="lang-select" aria-label="Language" data-i18n-label="lang.label" hidden></select>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="dl-hero" aria-labelledby="secp-title">
+      <p class="eyebrow" data-i18n="secp.eyebrow">Architecture · Formal verification · Provenance</p>
+      <h1 id="secp-title" data-i18n="secp.title">Security architecture</h1>
+      <p class="lede" data-i18n="secp.lede">Every security claim in TotalDrop maps to Rust source code, symbolic Tamarin proofs, fuzzing harnesses, and public GitHub Actions provenance.</p>
+      <dl class="spec-strip">
+        <div>
+          <dt data-i18n="sec.spec.models">Tamarin models</dt>
+          <dd>7</dd>
+          <dd class="spec-sub" data-i18n="sec.spec.lemmas">76 lemmas · 34 mutants</dd>
+        </div>
+        <div>
+          <dt data-i18n="sec.spec.fuzz">Fuzz targets</dt>
+          <dd>8</dd>
+          <dd class="spec-sub"><code>cargo-fuzz</code></dd>
+        </div>
+        <div>
+          <dt data-i18n="sec.spec.rust">Rust core</dt>
+          <dd><code>0</code></dd>
+          <dd class="spec-sub"><code>unsafe_code = "forbid"</code></dd>
+        </div>
+        <div>
+          <dt data-i18n="dl.spec.verify">Verification</dt>
+          <dd><code>SHA-256</code></dd>
+          <dd class="spec-sub"><code>Sigstore · GitHub CI</code></dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="block" id="trust-boundary" aria-labelledby="secp-arch-title">
+      <div class="block-head">
+        <p class="eyebrow" data-i18n="secp.arch.eyebrow">End-to-end trust boundaries</p>
+        <h2 id="secp-arch-title" data-i18n="secp.arch.title">What crosses the wire and where encryption terminates</h2>
+        <p data-i18n="secp.arch.lede">Rendezvous and relay servers operate completely outside the cryptographic trust boundary. Keys exist only inside the two endpoints' Rust core.</p>
+      </div>
+      <figure class="sec-diagram-wrap">
+        <svg class="sec-diagram" viewBox="0 0 880 320" role="img" aria-label="Trust boundary diagram showing end-to-end encryption between Sender and Receiver outside the Rendezvous and Blind Relay servers" data-i18n-label="secp.arch.alt">
+          <rect class="sd-boundary" x="24" y="20" width="832" height="162" rx="18"/>
+          <text class="sd-badge" x="44" y="46">END-TO-END ENCRYPTED TRUST BOUNDARY · CPace + Noise XXpsk3 + ML-KEM-768 + BLAKE3</text>
+
+          <rect class="sd-node sd-peer" x="48" y="68" width="210" height="92" rx="14"/>
+          <text class="sd-title" x="153" y="102" text-anchor="middle">Sender Device</text>
+          <text class="sd-sub" x="153" y="124" text-anchor="middle">Rust core · forbid(unsafe)</text>
+          <text class="sd-sub" x="153" y="144" text-anchor="middle">Keys + 4-word SAS</text>
+
+          <rect class="sd-node sd-peer" x="622" y="68" width="210" height="92" rx="14"/>
+          <text class="sd-title" x="727" y="102" text-anchor="middle">Receiver Device</text>
+          <text class="sd-sub" x="727" y="124" text-anchor="middle">Rust core · forbid(unsafe)</text>
+          <text class="sd-sub" x="727" y="144" text-anchor="middle">Keys + 4-word SAS</text>
+
+          <line class="sd-direct" x1="258" y1="114" x2="622" y2="114"/>
+          <rect class="sd-pill" x="344" y="96" width="192" height="36" rx="18"/>
+          <text class="sd-pill-text" x="440" y="119" text-anchor="middle">Direct QUIC (TLS 1.3 RPK)</text>
+
+          <rect class="sd-node sd-srv" x="140" y="218" width="260" height="82" rx="14"/>
+          <text class="sd-title" x="270" y="248" text-anchor="middle">rendezvous.totaldrop.app</text>
+          <text class="sd-sub" x="270" y="270" text-anchor="middle">Sees IP + prefix number only</text>
+          <text class="sd-sub" x="270" y="288" text-anchor="middle">Never words, filenames, or keys</text>
+
+          <rect class="sd-node sd-srv" x="480" y="218" width="260" height="82" rx="14"/>
+          <text class="sd-title" x="610" y="248" text-anchor="middle">relay.totaldrop.app</text>
+          <text class="sd-sub" x="610" y="270" text-anchor="middle">Opaque ciphertext bytes only</text>
+          <text class="sd-sub" x="610" y="288" text-anchor="middle">Privacy mode / NAT fallback</text>
+
+          <line class="sd-link" x1="180" y1="160" x2="220" y2="218"/>
+          <line class="sd-link" x1="700" y1="160" x2="340" y2="218"/>
+          <line class="sd-link" x1="210" y1="160" x2="540" y2="218"/>
+          <line class="sd-link" x1="727" y1="160" x2="670" y2="218"/>
+        </svg>
+        <figcaption data-i18n="secp.arch.cap">The direct QUIC tunnel and any relayed ciphertext remain encrypted end to end between Sender and Receiver. Neither server can read filenames, words, or payload bytes.</figcaption>
+      </figure>
+    </section>
+
+    <section class="block" id="crypto-stack" aria-labelledby="secp-crypto-title">
+      <div class="block-head">
+        <p class="eyebrow" data-i18n="secp.crypto.eyebrow">Cryptographic stack</p>
+        <h2 id="secp-crypto-title" data-i18n="secp.crypto.title">Primitives in production and planned account design</h2>
+      </div>
+      <div class="compare-wrap" tabindex="0" role="region" aria-labelledby="secp-crypto-title">
+        <table class="req">
+          <thead>
+            <tr>
+              <th scope="col" data-i18n="secp.tbl.layer">Layer</th>
+              <th scope="col" data-i18n="secp.tbl.prim">Primitives</th>
+              <th scope="col" data-i18n="secp.tbl.role">Purpose</th>
+              <th scope="col" data-i18n="secp.tbl.status">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row" data-i18n="secp.c1.l">PAKE pairing</th>
+              <td><code>CPace (ristretto255)</code></td>
+              <td data-i18n="secp.c1.d">Derives a one-time key from the secret transfer words; each wrong guess fails online and burns the attempt.</td>
+              <td><span class="pill is-ready" data-i18n="secp.st.shipped">Shipped (v0)</span></td>
+            </tr>
+            <tr>
+              <th scope="row" data-i18n="secp.c2.l">Hybrid handshake</th>
+              <td><code>Noise_XXpsk3 + ML-KEM-768</code></td>
+              <td data-i18n="secp.c2.d">Combines X25519, ChaChaPoly, BLAKE2b, and NIST ML-KEM-768 against harvest-now decrypt-later attacks.</td>
+              <td><span class="pill is-ready" data-i18n="secp.st.shipped">Shipped (v0)</span></td>
+            </tr>
+            <tr>
+              <th scope="row" data-i18n="secp.c3.l">Peer verification</th>
+              <td><code>BLAKE3 · 4 BIP-39 words</code></td>
+              <td data-i18n="secp.c3.d">Short authentication string computed independently from the full handshake transcript on both devices.</td>
+              <td><span class="pill is-ready" data-i18n="secp.st.shipped">Shipped (v0)</span></td>
+            </tr>
+            <tr>
+              <th scope="row" data-i18n="secp.c4.l">Transport &amp; framing</th>
+              <td><code>QUIC · TLS 1.3 RPK · CBOR · BLAKE3</code></td>
+              <td data-i18n="secp.c4.d">Raw public key pinning, zero-DOM streaming CBOR framing, and per-chunk BLAKE3 integrity verification.</td>
+              <td><span class="pill is-ready" data-i18n="secp.st.shipped">Shipped (v0)</span></td>
+            </tr>
+            <tr>
+              <th scope="row" data-i18n="secp.c5.l">Ghost Ring account</th>
+              <td><code>Ed25519 + ML-DSA-65 · X-Wing</code></td>
+              <td data-i18n="secp.c5.d">Optional server-blind multi-device identity ring formally verified in Tamarin before implementation.</td>
+              <td><span class="pill" data-i18n="secp.st.modelled">Modelled</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="block" id="formal-verification" aria-labelledby="secp-formal-title">
+      <div class="block-head">
+        <p class="eyebrow" data-i18n="secp.formal.eyebrow">Tamarin Prover · formal/</p>
+        <h2 id="secp-formal-title" data-i18n="secp.formal.title">Seven symbolic models, 76 lemmas, and 34 mutation tests</h2>
+        <p data-i18n="secp.formal.lede">CI runs every model and single-fault mutant against SHA-256 pinned Tamarin 1.12.0 and Maude 3.5.1 binaries. A lemma failure or undetected mutant fails the build.</p>
+      </div>
+      <div class="compare-wrap" tabindex="0" role="region" aria-labelledby="secp-formal-title">
+        <table class="req">
+          <thead>
+            <tr>
+              <th scope="col" data-i18n="secp.ft.id">Model</th>
+              <th scope="col" data-i18n="secp.ft.file">Source file</th>
+              <th scope="col" data-i18n="secp.ft.lemmas">Lemmas</th>
+              <th scope="col" data-i18n="secp.ft.scope">Verified properties</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><code>H1</code></th>
+              <td><a href="https://github.com/totaldrop-app/totaldrop/blob/main/formal/hybrid-handshake.spthy"><code>hybrid-handshake.spthy</code></a></td>
+              <td>15</td>
+              <td data-i18n="secp.f.h1">v0 hybrid transfer handshake: CPace, mailbox certificate auth, Noise XXpsk3, ML-KEM-768, key confirmation, and 4-word SAS.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>A1</code></th>
+              <td><a href="https://github.com/totaldrop-app/totaldrop/blob/main/formal/hayalet-halka-zincir.spthy"><code>hayalet-halka-zincir.spthy</code></a></td>
+              <td>7</td>
+              <td data-i18n="secp.f.a1">Ghost Ring membership chain integrity across create, add, remove, and key rotation under single-algorithm compromise.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>A2</code></th>
+              <td><a href="https://github.com/totaldrop-app/totaldrop/blob/main/formal/hayalet-halka-gunluk.spthy"><code>hayalet-halka-gunluk.spthy</code></a></td>
+              <td>8</td>
+              <td data-i18n="secp.f.a2">Multi-valued transparency log, witness cosigning, and enforced inclusion proofs.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>A3</code></th>
+              <td><a href="https://github.com/totaldrop-app/totaldrop/blob/main/formal/hayalet-halka-tazelik.spthy"><code>hayalet-halka-tazelik.spthy</code></a></td>
+              <td>5</td>
+              <td data-i18n="secp.f.a3">Rotation settling, writer freshness, ring secret confidentiality, and replay rejection.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>A4a</code></th>
+              <td><a href="https://github.com/totaldrop-app/totaldrop/blob/main/formal/hayalet-halka-kurtarma.spthy"><code>hayalet-halka-kurtarma.spthy</code></a></td>
+              <td>13</td>
+              <td data-i18n="secp.f.a4a">Account recovery safety and revoked device exclusion.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>A4b</code></th>
+              <td><a href="https://github.com/totaldrop-app/totaldrop/blob/main/formal/hayalet-halka-sikimod.spthy"><code>hayalet-halka-sikimod.spthy</code></a></td>
+              <td>14</td>
+              <td data-i18n="secp.f.a4b">Strict verification mode and protection against downgrade attacks.</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>Privacy</code></th>
+              <td><a href="https://github.com/totaldrop-app/totaldrop/blob/main/formal/hayalet-halka-gizlilik.spthy"><code>hayalet-halka-gizlilik.spthy</code></a></td>
+              <td>14</td>
+              <td data-i18n="secp.f.priv">Server-blind metadata protection and cross-session unlinkability.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note"><a href="https://github.com/totaldrop-app/totaldrop/tree/main/formal" data-i18n="secp.formal.link">Inspect all Tamarin models and mutants on GitHub</a></p>
+    </section>
+
+    <section class="block" id="memory-fuzz" aria-labelledby="secp-fuzz-title">
+      <div class="block-head">
+        <p class="eyebrow" data-i18n="secp.fuzz.eyebrow">Rust core · Fuzzing · Input hardening</p>
+        <h2 id="secp-fuzz-title" data-i18n="secp.fuzz.title">Memory safety and continuous parser fuzzing</h2>
+        <p data-i18n="secp.fuzz.lede">All cryptography, wire parsing, path confinement, and text sanitization live strictly in Rust crates compiled with workspace-wide unsafe_code = "forbid". Native UI layers never parse untrusted packets or implement crypto.</p>
+      </div>
+      <ul class="fuzz-grid" role="list">
+        <li><code>code.rs</code><span data-i18n="secp.fz.code">Transfer code &amp; Unicode normalization</span></li>
+        <li><code>hybrid_certificate.rs</code><span data-i18n="secp.fz.cert">Mailbox hybrid certificate parser</span></li>
+        <li><code>message.rs</code><span data-i18n="secp.fz.msg">Localization message formatter</span></li>
+        <li><code>path.rs</code><span data-i18n="secp.fz.path">Path confinement &amp; traversal rejection</span></li>
+        <li><code>portmap.rs</code><span data-i18n="secp.fz.portmap">PCP / NAT-PMP / UPnP responses</span></li>
+        <li><code>relay.rs</code><span data-i18n="secp.fz.relay">Relay control &amp; framing packets</span></li>
+        <li><code>relay_directory.rs</code><span data-i18n="secp.fz.dir">Signed community relay directory</span></li>
+        <li><code>wire.rs</code><span data-i18n="secp.fz.wire">Zero-DOM streaming CBOR frames</span></li>
+      </ul>
+    </section>
+
+    <section class="block" id="provenance" aria-labelledby="secp-prov-title">
+      <div class="block-head">
+        <p class="eyebrow" data-i18n="secp.prov.eyebrow">Supply chain &amp; responsible disclosure</p>
+        <h2 id="secp-prov-title" data-i18n="secp.prov.title">Verifiable builds and security reporting</h2>
+      </div>
+      <dl class="facts">
+        <div>
+          <dt data-i18n="secp.p1.t">GitHub Actions only</dt>
+          <dd data-i18n="secp.p1.d">No release binary is built on a developer laptop. Every tagged release publishes SHA256SUMS and Sigstore build provenance bundles verifiable online or offline with gh attestation verify.</dd>
+        </div>
+        <div>
+          <dt data-i18n="secp.p2.t">Independent audit before 1.0</dt>
+          <dd data-i18n="secp.p2.d">TotalDrop remains in beta until an independent cryptographic and implementation audit is completed and published openly.</dd>
+        </div>
+        <div>
+          <dt data-i18n="secp.p3.t">Report a vulnerability</dt>
+          <dd data-i18n="secp.p3.d">Use GitHub private vulnerability reporting or email security@totaldrop.app. Disclosure policies and PGP details live in SECURITY.md and /.well-known/security.txt.</dd>
+        </div>
+        <div>
+          <dt data-i18n="secp.p4.t">No browser transfers by design</dt>
+          <dd data-i18n="secp.p4.d">Servers reject browser WebSocket origins with HTTP 403 so encryption keys never depend on mutable web scripts delivered on each visit.</dd>
+        </div>
+      </dl>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/totaldrop-app/totaldrop/blob/main/SECURITY.md" data-i18n="secp.cta.policy">Read SECURITY.md</a>
+        <a class="btn btn-quiet" href="/.well-known/security.txt">security.txt</a>
+        <a class="btn btn-quiet" href="/privacy" data-i18n="sec.privacy">Read the privacy policy</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p data-i18n="foot.line">TotalDrop is open source and built in the open.</p>
+    <p class="foot-links">
+      <a href="https://github.com/totaldrop-app">GitHub</a>
+      <a href="https://x.com/totaldropapp" rel="me" aria-label="X: @totaldropapp">X</a>
+      <a href="https://www.instagram.com/totaldropapp/" rel="me" aria-label="Instagram: @totaldropapp">Instagram</a>
+      <a href="https://www.threads.com/@totaldropapp" rel="me" aria-label="Threads: @totaldropapp">Threads</a>
+      <a href="https://www.bestpractices.dev/projects/16332">OpenSSF Best Practices</a>
+      <a href="https://github.com/totaldrop-app/totaldrop/releases.atom" data-i18n="foot.rss">RSS</a>
+      <a href="/security/" aria-current="page" data-i18n="nav.security">Security</a>
+      <a href="/roadmap/" data-i18n="foot.roadmap">Roadmap</a>
+      <a href="/team/" data-i18n="foot.team">Team</a>
+      <a href="/donate/" data-i18n="foot.donate">Donate</a>
+      <a href="/brand/" data-i18n="foot.brand">Brand</a>
+      <a href="/privacy" data-i18n="foot.privacy">Privacy</a>
+      <a href="mailto:hello@totaldrop.app">hello@totaldrop.app</a>
+    </p>
+  </footer>
+
+  <script src="/app.js?v=c750dea840" defer></script>
+</body>
+</html>

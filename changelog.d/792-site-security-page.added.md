@@ -1,0 +1,5 @@
+- **Website:** Add a dedicated 35-language `/security/` architecture and
+  formal verification page featuring a Mineral SVG trust-boundary diagram,
+  the cryptographic stack table, all seven Tamarin symbolic models (76
+  lemmas, 34 mutants), all eight `cargo-fuzz` targets, Rust memory-safety
+  guarantees, and verifiable GitHub Actions provenance (#792).
