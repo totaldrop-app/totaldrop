@@ -392,6 +392,32 @@ test("checkRepo catches drift across every manifest, lockfile, recipe, and inter
       rmSync(root, { recursive: true, force: true });
     }
   }
+
+  // Deploy-only server/mail-worker uses plain SemVer (e.g. 0.1.0) under stage "pre-1.0"
+  // while still enforcing valid SemVer 2.0 and package-lock.json parity.
+  const withMail = makeFixture({
+    "server/mail-worker/package.json": '{\n  "name": "totaldrop-mail-worker",\n  "version": "0.1.0"\n}\n',
+    "server/mail-worker/package-lock.json":
+      '{\n  "name": "totaldrop-mail-worker",\n  "version": "0.1.0",\n  "lockfileVersion": 3,\n' +
+      '  "packages": {\n    "": {\n      "name": "totaldrop-mail-worker",\n      "version": "0.1.0"\n    }\n  }\n}\n',
+  });
+  try {
+    assert.deepEqual(checkRepo(withMail), []);
+  } finally {
+    rmSync(withMail, { recursive: true, force: true });
+  }
+
+  const withDriftedMailLock = makeFixture({
+    "server/mail-worker/package.json": '{\n  "name": "totaldrop-mail-worker",\n  "version": "0.1.0"\n}\n',
+    "server/mail-worker/package-lock.json":
+      '{\n  "name": "totaldrop-mail-worker",\n  "version": "0.1.0",\n  "lockfileVersion": 3,\n' +
+      '  "packages": {\n    "": {\n      "name": "totaldrop-mail-worker",\n      "version": "0.0.9"\n    }\n  }\n}\n',
+  });
+  try {
+    has(checkRepo(withDriftedMailLock), "server/mail-worker/package-lock.json (root package)");
+  } finally {
+    rmSync(withDriftedMailLock, { recursive: true, force: true });
+  }
 });
 
 test("modular single-component repository passes checkRepo and bumpComponent", () => {

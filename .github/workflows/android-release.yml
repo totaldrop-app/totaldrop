@@ -77,7 +77,6 @@ jobs:
           KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
           ANDROID_UPLOAD_PASSWORD: ${{ secrets.ANDROID_UPLOAD_PASSWORD }}
           TOTALDROP_REQUIRE_RELEASE_KEY: "1"
-          TAG: ${{ github.ref_name }}
         run: |
           [ -n "$KEYSTORE" ] && [ -n "$ANDROID_UPLOAD_PASSWORD" ] || { echo "upload key secrets missing"; exit 1; }
           umask 077
