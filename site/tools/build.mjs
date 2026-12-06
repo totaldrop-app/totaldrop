@@ -181,19 +181,19 @@ export function translate(html, tag, dict) {
       : `<p class="lang-note" role="note" lang="en" dir="ltr">This translation is a draft and is being reviewed.</p>`;
     once(/(<main id="main">\n)/, (_, a) => `${a}    ${note}\n`);
   }
-  // Translated addresses never redirect (ADR 0021, #554), so move lang.js
-  // out of <head> and defer it before app.js at the end of <body>. Fail loudly
-  // if a page mentions /lang.js or data-redirect in an unexpected shape (such
-  // as reordered attributes) instead of silently leaving a blocking <head> tag.
-  const headLang = /[ \t]*<script src="\/lang\.js(?:\?v=([0-9a-f]+))?" data-redirect><\/script>\n/;
+  // Translated addresses never redirect (ADR 0021, #554), so strip
+  // data-redirect while keeping lang.js blocking in <head> so saved theme
+  // overrides update <meta name="color-scheme"> before first paint (zero FOUC).
+  // Fail loudly if a page mentions /lang.js or data-redirect in an unexpected
+  // shape (such as reordered attributes).
+  const headLang = /([ \t]*)<script src="(\/lang\.js(?:\?v=[0-9a-f]+)?)" data-redirect><\/script>\n/;
   const headLangMatch = headLang.exec(html);
   if (headLangMatch) {
-    const langSrc = headLangMatch[1] ? `/lang.js?v=${headLangMatch[1]}` : "/lang.js";
-    html = html.replace(headLang, "");
-    once(
-      /([ \t]*)(<script src="\/app\.js(?:\?v=[0-9a-f]+)?" defer><\/script>)/,
-      (_, appIndent, appTag) => `${appIndent}<script src="${attr(langSrc)}" defer></script>\n${appIndent}${appTag}`,
-    );
+    const [, indent, langSrc] = headLangMatch;
+    html = html.replace(headLang, `${indent}<script src="${attr(langSrc)}"></script>\n`);
+    if (html.includes("data-redirect")) {
+      throw new Error(`${page}: unexpected extra data-redirect attribute`);
+    }
   } else if (html.includes("/lang.js") || html.includes("data-redirect")) {
     throw new Error(`${page}: expected head lang.js script in canonical <script src="/lang.js?v=..." data-redirect></script> form`);
   }

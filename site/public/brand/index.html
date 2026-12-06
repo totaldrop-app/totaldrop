@@ -24,8 +24,8 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" fetchpriority="low" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=44801a528d">
-  <script src="/lang.js?v=ac51dd97cf" data-redirect></script>
+  <link rel="stylesheet" href="/styles.css?v=9888cadfad">
+  <script src="/lang.js?v=f3b3dd05e7" data-redirect></script>
 </head>
 <body data-page="brand">
   <a class="skip" href="#main" data-i18n="skip">Skip to content</a>
@@ -40,6 +40,7 @@
       <a href="https://totaldrop.app/#how" data-i18n="nav.how">How it works</a>
       <a href="https://totaldrop.app/#security" data-i18n="nav.security">Security</a>
       <a class="nav-dl" href="https://download.totaldrop.app/"><svg class="nav-dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span data-i18n="nav.download">Download</span></a>
+      <button type="button" class="theme-toggle"><span class="theme-to-dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><span class="visually-hidden" data-i18n="theme.toDark">Switch to dark theme</span></span><span class="theme-to-light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><span class="visually-hidden" data-i18n="theme.toLight">Switch to light theme</span></span></button>
       <a class="lang-jump" href="#languages" data-i18n="lang.label">Language</a>
       <select class="lang" id="lang-select" aria-label="Language" data-i18n-label="lang.label" hidden></select>
     </nav>
@@ -49,7 +50,7 @@
     <section class="dl-hero bk-hero" aria-labelledby="bk-title">
       <p class="eyebrow" data-i18n="bk.eyebrow">Brand guidelines</p>
       <h1 id="bk-title" data-i18n="bk.title">The TotalDrop brand</h1>
-      <p class="lede" data-i18n="bk.lede">One mark, calm neutral surfaces, one interactive accent, two typefaces. Everything else comes from the system TotalDrop runs on. This page shows the parts, how to use them and where to download them.</p>
+      <p class="lede" data-i18n="bk.lede">One mark, calm neutral surfaces, one interactive accent, three typefaces. Everything else comes from the system TotalDrop runs on. This page shows the parts, how to use them and where to download them.</p>
       <div class="actions">
         <a class="btn btn-primary" href="#files" data-i18n="bk.cta">Download the logo</a>
         <a class="btn btn-quiet" href="https://github.com/totaldrop-app/totaldrop/blob/main/docs/tasarim.md" data-i18n="bk.source">Design rules in the repository</a>
@@ -342,12 +343,13 @@
         <div><dt data-i18n="bk.col.c1">Text on the ground</dt><dd data-i18n="bk.col.c1.d">Carbon ink on alabaster 16.8:1; chalk ink on obsidian 17.2:1.</dd></div>
         <div><dt data-i18n="bk.col.c2">Accent as text and fill</dt><dd data-i18n="bk.col.c2.d">Cobalt on alabaster 7.4:1 (white on cobalt 7.9:1); ice cobalt on obsidian 8.9:1 (navy on ice cobalt 8.8:1).</dd></div>
       </dl>
+      <p class="note" data-i18n="bk.col.theme">By default the site follows the system theme between Alabaster light and Obsidian dark via the color-scheme metadata. The header toggle switches themes locally in this browser with no cookies or server requests; switching back to match the system theme clears the saved preference.</p>
     </section>
 
     <section class="block" id="type" aria-labelledby="type-title">
       <h2 id="type-title" data-i18n="bk.type.title">Type</h2>
-      <p data-i18n="bk.type.lede">Two open typefaces under the SIL Open Font License, served from this site. Where a script is not covered, the system's own font takes over.</p>
-      <div class="bk-grid bk-grid-2">
+      <p data-i18n="bk.type.lede">Three open typefaces under the SIL Open Font License, served from this site. Where a script is not covered, the system's own font takes over.</p>
+      <div class="bk-grid bk-grid-3">
         <div class="bk-face">
           <p class="bk-face-sample bk-display" aria-hidden="true">Aa</p>
           <h3>Bricolage Grotesque</h3>
@@ -358,6 +360,11 @@
           <h3>Atkinson Hyperlegible</h3>
           <p data-i18n="bk.type.body">Everything else: running text, buttons and fields. Made by the Braille Institute so that similar letters such as I, l and 1 stay apart.</p>
         </div>
+        <div class="bk-face">
+          <p class="bk-face-sample bk-mono-face" aria-hidden="true">01</p>
+          <h3>IBM Plex Mono</h3>
+          <p data-i18n="bk.type.mono">Transfer codes, verification words, CLI commands, technical specs and cryptographic identifiers, in regular (400) and semibold (600) Latin WOFF2 under SIL OFL-1.1.</p>
+        </div>
       </div>
       <ol class="bk-scale" role="list">
         <li><span class="bk-scale-meta"><code>h1</code> <span>Bricolage 800 · clamp(2.15rem, 1.1rem + 4.4vw, 4.4rem) · −0.035em</span></span><span class="bk-t-hero" data-i18n="bk.type.s1">Every device to every device</span></li>
@@ -365,6 +372,7 @@
         <li><span class="bk-scale-meta"><code>h3</code> <span>Bricolage 700 · 1.225rem</span></span><span class="bk-t-title" data-i18n="how.s2.t">Share the code</span></li>
         <li><span class="bk-scale-meta"><code>body</code> <span>Atkinson 400 · 1.0625rem · 1.6</span></span><span class="bk-t-body" data-i18n="why.r1.d">Files go from your device to theirs. No copy waits on a company's server, and no link expires in a week.</span></li>
         <li><span class="bk-scale-meta"><code>small</code> <span>Atkinson 700 · 0.8125rem · +0.06em</span></span><span class="eyebrow" data-i18n="hero.eyebrow">Free · Open source · Beta</span></li>
+        <li><span class="bk-scale-meta"><code>mono</code> <span>IBM Plex Mono 400 / 600 · 0.875rem · tabular-nums</span></span><span class="bk-t-mono" lang="en">7-harbor-rocket · Noise_XXpsk3 + ML-KEM-768</span></li>
       </ol>
       <p class="note" data-i18n="bk.type.rules">Lines of running text stay under 44rem. Figures that line up, such as sizes and percentages, use tabular numbers. Letter spacing is removed in Arabic-script languages, where it would break the joins.</p>
     </section>
@@ -615,7 +623,18 @@
         </li>
       </ul>
       <dl class="facts">
-        <div><dt data-i18n="bk.f.fonts">Fonts</dt><dd data-i18n="bk.f.fonts.d">Bricolage Grotesque and Atkinson Hyperlegible are free under the SIL Open Font License; get them from their makers or from Google Fonts.</dd></div>
+        <div>
+          <dt data-i18n="bk.f.fonts">Fonts</dt>
+          <dd data-i18n="bk.f.fonts.d">Bricolage Grotesque, Atkinson Hyperlegible and IBM Plex Mono are free under the SIL Open Font License (OFL-1.1); this site serves its own WOFF2 copies with no external requests.</dd>
+        </div>
+        <div>
+          <dt data-i18n="bk.f.licenses">Font licences</dt>
+          <dd class="bk-font-links">
+            <a href="/fonts/LICENSE-bricolage-grotesque.txt">Bricolage Grotesque (OFL-1.1)</a>
+            <a href="/fonts/LICENSE-atkinson-hyperlegible.txt">Atkinson Hyperlegible (OFL-1.1)</a>
+            <a href="/fonts/LICENSE-ibm-plex-mono.txt">IBM Plex Mono (OFL-1.1)</a>
+          </dd>
+        </div>
       </dl>
     </section>
   </main>

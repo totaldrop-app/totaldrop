@@ -138,6 +138,20 @@ repos:
         files: ^site/
         pass_filenames: false
 
+      - id: site-showcase
+        name: site Mineral showcase and metadata
+        language: system
+        entry: node --test site/tools/test-showcase.mjs
+        files: ^(site/(public/|tools/test-showcase\.mjs$)|docs/assets/)
+        pass_filenames: false
+
+      - id: site-theme
+        name: site theme switcher and IBM Plex Mono font
+        language: system
+        entry: node --test site/tools/test-theme.mjs
+        files: ^site/(public/|tools/(build|privacy|test-theme)\.mjs$)|^REUSE\.toml$
+        pass_filenames: false
+
       # --- Every change (ci.yml) ---
       - id: changelog-tool
         name: the changelog tool works
