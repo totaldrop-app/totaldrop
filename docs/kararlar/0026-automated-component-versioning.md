@@ -61,9 +61,13 @@
   2. **Deterministic SemVer derivation (`plan` and `bump`):** Next versions
      are derived reproducibly from pending `changelog.d/` fragments and
      merged `<component>-v*` release tags:
-     - While `stage` is `"pre-1.0"`, every component version has the form
-       `0.MINOR.PATCH-beta.N` (`N >= 1`). Pending `added`, `changed`,
-       `deprecated`, or `removed` entries propose a `minor` bump
+     - While `stage` is `"pre-1.0"`, every released component version has the
+       form `0.MINOR.PATCH-beta.N` (`N >= 1`). Deploy-only internal Workers
+       that are never tagged or published as user-facing betas (currently
+       `server/mail-worker`, per [versioning.md](../versioning.md)) are
+       intentionally exempt from the `-beta.N` suffix rule while still checked
+       for valid SemVer 2.0 and `package-lock.json` parity. Pending `added`,
+       `changed`, `deprecated`, or `removed` entries propose a `minor` bump
        (`0.(MINOR+1).0-beta.1`); `fixed` or `security` entries alone propose
        a `patch` bump (`0.MINOR.(PATCH+1)-beta.1`); rebuilds with only
        `.none.md` entries or explicit same-series iterations (`--level

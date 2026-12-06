@@ -31,6 +31,7 @@ import { parseName, splitAreas } from "./changelog.mjs";
 export const CHANNELS = ["alpha", "beta", "rc"];
 export const KNOWN_COMPONENTS = ["core", "cli", "android", "linux", "server", "mail", "windows", "macos", "ios"];
 export const BUILD_REQUIRED = new Set(["android", "windows", "macos", "ios"]);
+export const DEPLOY_ONLY_COMPONENTS = new Set(["mail"]);
 export const CORE_CRATES = ["totaldrop-crypto", "totaldrop-proto", "totaldrop-l10n", "totaldrop-core"];
 export const CORE_LOCK_CRATES = [...CORE_CRATES, "totaldrop-cli"];
 export const SERVER_CRATES = ["totaldrop-rendezvous", "totaldrop-relay"];
@@ -115,6 +116,25 @@ export function validateStageSemver(version, stage) {
   return null;
 }
 
+/**
+ * Validates a component's SemVer against the repository stage. Deploy-only
+ * internal components (e.g. `mail`, which is never tagged or published as a
+ * user-facing beta release per `docs/versioning.md`) require valid SemVer 2.0
+ * without the `pre-1.0` `-beta.N` suffix.
+ */
+export function validateComponentSemver(component, version, stage) {
+  if (DEPLOY_ONLY_COMPONENTS.has(component)) {
+    if (!parseSemver(version)) {
+      return (
+        `"${version}" is not a valid TotalDrop SemVer 2.0 string ` +
+        "(expected MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-{alpha,beta,rc}.N with N >= 1)"
+      );
+    }
+    return null;
+  }
+  return validateStageSemver(version, stage);
+}
+
 /** Projects (version, build) into every native package/store version representation. */
 export function projectVersion(version, build = null) {
   const p = parseSemver(version);
@@ -179,7 +199,7 @@ function validateManifestData(data) {
         errors.push(`versions.json: components.${name} must be an object`);
         continue;
       }
-      const stageErr = validateStageSemver(entry.version, data.stage);
+      const stageErr = validateComponentSemver(name, entry.version, data.stage);
       if (stageErr) errors.push(`versions.json (components.${name}.version): ${stageErr}`);
       if (BUILD_REQUIRED.has(name)) {
         if (!Number.isSafeInteger(entry.build) || entry.build < 1) {
@@ -506,7 +526,9 @@ export function checkRepo(root) {
     }
   }
 
-  // Forward-compatible with PR #417 (server/mail-worker carries its own version).
+  // server/mail-worker carries its own version and is only deployed, not released
+  // (docs/versioning.md), so it is exempt from the pre-1.0 -beta.N suffix rule
+  // while still verified for valid SemVer 2.0 and lockfile parity.
   const mailPkg = join(root, "server", "mail-worker", "package.json");
   if (comps.mail || existsSync(mailPkg)) {
     if (!existsSync(mailPkg)) {
@@ -515,7 +537,7 @@ export function checkRepo(root) {
       const pkgVer = readJsonTopVersion(readFileSync(mailPkg, "utf8"));
       const mailVer = comps.mail ? comps.mail.version : pkgVer;
       if (!comps.mail) {
-        const stageErr = validateStageSemver(mailVer, data.stage);
+        const stageErr = validateComponentSemver("mail", mailVer, data.stage);
         if (stageErr) errors.push(`server/mail-worker/package.json: ${stageErr}`);
       }
       same("server/mail-worker/package.json", pkgVer, mailVer);
@@ -1028,7 +1050,7 @@ export function bumpComponent(
 
   let targetVersion;
   if (setVersion !== null) {
-    const stageErr = validateStageSemver(setVersion, nextStage);
+    const stageErr = validateComponentSemver(component, setVersion, nextStage);
     if (stageErr) throw new Error(stageErr);
     targetVersion = setVersion;
   } else {
@@ -1039,7 +1061,7 @@ export function bumpComponent(
       );
     }
     targetVersion = nextSemver(entry.version, nextStage, chosenLevel);
-    const stageErr = validateStageSemver(targetVersion, nextStage);
+    const stageErr = validateComponentSemver(component, targetVersion, nextStage);
     if (stageErr) throw new Error(stageErr);
   }
 

@@ -57,7 +57,10 @@ of the release stage (`"pre-1.0"` or `"stable"`) and each component's
 - `node tools/version.mjs check` verifies `versions.json` against every
   manifest, internal Cargo path dependency, `Cargo.lock`, `fuzz/Cargo.lock`,
   `app/lib/main.dart` (`TOTALDROP_VERSION` fallback), Worker lockfile, and
-  Linux packaging recipe on every pull request.
+  Linux packaging recipe on every pull request. `server/mail-worker` is only
+  deployed (never tagged or published as a user-facing beta release), so it is
+  intentionally exempt from the `pre-1.0` `0.MINOR.PATCH-beta.N` suffix rule
+  while still checked for valid SemVer 2.0 and `package-lock.json` parity.
 - `node tools/version.mjs plan [<component>]` inspects pending entries in
   `changelog.d/` and merged `<component>-v*` tags to compute the next SemVer
   and build number deterministically.
