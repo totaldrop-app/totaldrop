@@ -198,17 +198,17 @@ There are no line numbers in the diagram; the checked references
 Step by step:
 
 1. `main` parses arguments, sets up the Tokio runtime, chooses the path
-   (`crates/totaldrop-cli/src/main.rs:785`, `crates/totaldrop-cli/src/main.rs:824` → `crates/totaldrop-cli/src/main.rs:276` `paths()`),
-   enters the `Send` branch (`crates/totaldrop-cli/src/main.rs:845`), and
-   calls `send()` (`crates/totaldrop-cli/src/main.rs:527`).
+   (`crates/totaldrop-cli/src/main.rs:820`, `crates/totaldrop-cli/src/main.rs:866` → `crates/totaldrop-cli/src/main.rs:279` `paths()`),
+   enters the `Send` branch (`crates/totaldrop-cli/src/main.rs:887`), and
+   calls `send()` (`crates/totaldrop-cli/src/main.rs:530`).
 2. `PreparedSend::new` scans files on a separate thread
    (`crates/totaldrop-core/src/lib.rs:435`,
-   `crates/totaldrop-core/src/transfer.rs:569` `scan`). For sending text,
-   `PreparedSend::text` (`crates/totaldrop-core/src/lib.rs:446`, `crates/totaldrop-core/src/transfer.rs:458` `text_entry`).
+   `crates/totaldrop-core/src/transfer.rs:723` `scan`). For sending text,
+   `PreparedSend::text` (`crates/totaldrop-core/src/lib.rs:446`, `crates/totaldrop-core/src/transfer.rs:612` `text_entry`).
 3. `ready` generates device keys, allocates a nameplate from rendezvous,
    generates the code on the device, and claims the mailbox
    (`crates/totaldrop-core/src/lib.rs:451-462`;
-   `crates/totaldrop-core/src/rendezvous.rs:179` `allocate`, `crates/totaldrop-core/src/rendezvous.rs:206`
+   `crates/totaldrop-core/src/rendezvous.rs:212` `allocate`, `crates/totaldrop-core/src/rendezvous.rs:241`
    `Mailbox::claim`; `crates/totaldrop-proto/src/lib.rs:185`
    `TransferCode`).
 4. `run_with` (`crates/totaldrop-core/src/lib.rs:502`):
@@ -218,10 +218,10 @@ Step by step:
      addresses, STUN (`crates/totaldrop-core/src/relay.rs:118` `discover`),
      and in parallel a router port request: PCP and NAT-PMP race, and if
      both stay silent UPnP IGD is tried
-     (`crates/totaldrop-core/src/portmap.rs:455` `start`). The wait is at
+     (`crates/totaldrop-core/src/portmap.rs:471` `start`). The wait is at
      most `MAPPING_GRACE` = 300 ms (`crates/totaldrop-core/src/lib.rs:96`);
      if the gateway answered over UPnP, it waits until the attempt finishes
-     (`crates/totaldrop-core/src/portmap.rs:513` `Asking::wait`).
+     (`crates/totaldrop-core/src/portmap.rs:529` `Asking::wait`).
    - `pairing::exchange` (`crates/totaldrop-core/src/pairing.rs:178`):
      in the mailbox, `pake` (CPace, `crates/totaldrop-core/src/pairing.rs:212-215`),
      `confirm` (certificate, `crates/totaldrop-core/src/pairing.rs:224-234`),
@@ -240,27 +240,27 @@ Step by step:
      the path, switching to the relay after 8 s of silence
      (`crates/totaldrop-core/src/path.rs:86` `FALLBACK_SILENCE`). The state
      is a named type: `Keep` (`crates/totaldrop-core/src/lib.rs:339`).
-   - `secure::handshake_on` (`crates/totaldrop-core/src/secure.rs:120`):
+   - `secure::handshake_on` (`crates/totaldrop-core/src/secure.rs:135`):
      Noise XXpsk3 (`crates/totaldrop-core/src/secure.rs:16`), followed by
      ML-KEM-768 and four verification words
-     (`crates/totaldrop-crypto/src/channel.rs:114` `session_keys`,
-     `crates/totaldrop-crypto/src/channel.rs:129` `verification_indices`).
-   - `transfer::send_files` (`crates/totaldrop-core/src/transfer.rs:753`):
+     (`crates/totaldrop-crypto/src/channel.rs:116` `session_keys`,
+     `crates/totaldrop-crypto/src/channel.rs:131` `verification_indices`).
+   - `transfer::send_files` (`crates/totaldrop-core/src/transfer.rs:929`):
      manifest, 4 parallel streams
-     (`crates/totaldrop-core/src/transfer.rs:422`), chunks encrypted with
+     (`crates/totaldrop-core/src/transfer.rs:576`), chunks encrypted with
      STREAM (`crates/totaldrop-crypto/src/lib.rs:148` `EntryCipher`).
 5. Exit: `main` maps the result to an exit code
-   (`crates/totaldrop-cli/src/main.rs:884-906`): 0 on success, 130 on
+   (`crates/totaldrop-cli/src/main.rs:926-948`): 0 on success, 130 on
    cancellation, 1 on error, 2 on usage error (invalid code, privacy mode
-   without a relay `crates/totaldrop-cli/src/main.rs:825-828`, clap's own
+   without a relay `crates/totaldrop-cli/src/main.rs:867-870`, clap's own
    errors), plus a sentence in the user's language and an English detail
-   line (`crates/totaldrop-cli/src/main.rs:920` `error_key`,
-   `crates/totaldrop-cli/src/main.rs:912` `detail_line`).
+   line (`crates/totaldrop-cli/src/main.rs:962` `error_key`,
+   `crates/totaldrop-cli/src/main.rs:954` `detail_line`).
 
 ### 2.2 `totaldrop receive <code>`
 
-1. `crates/totaldrop-cli/src/main.rs:866` → `receive()` (`crates/totaldrop-cli/src/main.rs:601`) → `IncomingOffer::connect_with`
-   (`crates/totaldrop-cli/src/main.rs:668` → `crates/totaldrop-core/src/lib.rs:680`).
+1. `crates/totaldrop-cli/src/main.rs:908` → `receive()` (`crates/totaldrop-cli/src/main.rs:604`) → `IncomingOffer::connect_with`
+   (`crates/totaldrop-cli/src/main.rs:655` → `crates/totaldrop-core/src/lib.rs:680`).
 2. `IncomingOffer::connect` (`crates/totaldrop-core/src/lib.rs:716`):
    parses the code (`TransferCode::parse`), claims the mailbox without a
    token (`crates/totaldrop-core/src/lib.rs:719`), and runs the same
@@ -270,22 +270,22 @@ Step by step:
    `receiver_relay`; #68: so a sender cannot learn the receiver's address
    using their own server).
 4. `transport::receiver_connection` (`crates/totaldrop-core/src/transport.rs:572`),
-   `secure::handshake` (`crates/totaldrop-core/src/secure.rs:106`), `transfer::receive_offer`
-   (`crates/totaldrop-core/src/transfer.rs:1053`): the manifest is
+   `secure::handshake` (`crates/totaldrop-core/src/secure.rs:108`), `transfer::receive_offer`
+   (`crates/totaldrop-core/src/transfer.rs:1294`): the manifest is
    validated and nothing is written to disk.
-5. Once the user accepts, `accept_with` (`crates/totaldrop-cli/src/main.rs:738` → `crates/totaldrop-core/src/lib.rs:787`) →
-   `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:1593`).
-   Write path: `check_beneath` (`crates/totaldrop-core/src/transfer.rs:1186`),
-   `make_dir` which does not follow symlinks (`crates/totaldrop-core/src/transfer.rs:1203`),
-   and `place_no_clobber` which refuses to overwrite (`crates/totaldrop-core/src/transfer.rs:1154`).
-   For text, `accept_text` (`crates/totaldrop-core/src/transfer.rs:1449`);
-   for declining, `decline` (`crates/totaldrop-core/src/transfer.rs:1113`).
+5. Once the user accepts, `accept_with` (`crates/totaldrop-cli/src/main.rs:724` → `crates/totaldrop-core/src/lib.rs:787`) →
+   `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:1892`).
+   Write path: `check_beneath` (`crates/totaldrop-core/src/transfer.rs:1474`),
+   `make_dir` which does not follow symlinks (`crates/totaldrop-core/src/transfer.rs:1491`),
+   and `place_no_clobber` which refuses to overwrite (`crates/totaldrop-core/src/transfer.rs:1442`).
+   For text, `accept_text` (`crates/totaldrop-core/src/transfer.rs:1748`);
+   for declining, `decline` (`crates/totaldrop-core/src/transfer.rs:1364`).
 
 ### 2.3 The same flow in the apps
 
 | Entry point | Sending | Receiving |
 | --- | --- | --- |
-| CLI | `crates/totaldrop-cli/src/main.rs:545`, `crates/totaldrop-cli/src/main.rs:574` | `crates/totaldrop-cli/src/main.rs:668`, `crates/totaldrop-cli/src/main.rs:738` |
+| CLI | `crates/totaldrop-cli/src/main.rs:548`, `crates/totaldrop-cli/src/main.rs:577` | `crates/totaldrop-cli/src/main.rs:655`, `crates/totaldrop-cli/src/main.rs:724` |
 | Linux (QML → CXX-Qt) | `linux/src/bridge/transfer.rs:649` `start_send` → `linux/src/bridge/transfer.rs:666`, `linux/src/bridge/transfer.rs:702` | `linux/src/bridge/transfer.rs:720` `receive` → `linux/src/bridge/transfer.rs:731`, `linux/src/bridge/transfer.rs:807` |
 | Android (Dart → flutter_rust_bridge) | `app/rust/src/api/transfer.rs:347` `prepare_send` → `app/rust/src/api/transfer.rs:366`; `app/rust/src/api/transfer.rs:420` `run_send` → `app/rust/src/api/transfer.rs:430` | `app/rust/src/api/transfer.rs:498` `connect_receive` |
 
@@ -296,29 +296,29 @@ into their own UI state: Qt properties on Linux
 
 ### 2.4 A server request: `wss://rendezvous.totaldrop.app/v0/mailbox/<n>`
 
-1. Worker entry: `server/rendezvous-worker/src/index.ts:157` `fetch`.
+1. Worker entry: `server/rendezvous-worker/src/index.ts:167` `fetch`.
    Only WebSocket upgrades are accepted
-   (`server/rendezvous-worker/src/index.ts:164`, otherwise 426).
+   (`server/rendezvous-worker/src/index.ts:174`, otherwise 426).
    Immediately after, any upgrade carrying an `Origin` header is rejected
-   with 403 (`server/rendezvous-worker/src/index.ts:168`, #450): a web
+   with 403 (`server/rendezvous-worker/src/index.ts:178`, #450): a web
    page's WebSocket always sends that header while the apps and CLI never
    do, so a web page cannot exhaust its visitors' per-client limit. The
    client key is derived from `CF-Connecting-IP` solely for rate limiting
-   (`server/rendezvous-worker/src/index.ts:171`).
-2. Routing: `/v0/allocate` → `allocate()` (`server/rendezvous-worker/src/index.ts:172`, `server/rendezvous-worker/src/index.ts:88`);
-   `/v0/mailbox/<n>` → `mailbox()` (`server/rendezvous-worker/src/index.ts:173`, `server/rendezvous-worker/src/index.ts:124`);
-   everything else returns 404 (`server/rendezvous-worker/src/index.ts:179`).
+   (`server/rendezvous-worker/src/index.ts:181`).
+2. Routing: `/v0/allocate` → `allocate()` (`server/rendezvous-worker/src/index.ts:182`, `server/rendezvous-worker/src/index.ts:88`);
+   `/v0/mailbox/<n>` → `mailbox()` (`server/rendezvous-worker/src/index.ts:183`, `server/rendezvous-worker/src/index.ts:134`);
+   everything else returns 404 (`server/rendezvous-worker/src/index.ts:189`).
 3. `mailbox()` queries the single directory object:
-   `DIRECTORY.getByName("directory").lookup` (`server/rendezvous-worker/src/index.ts:127`,
-   `server/rendezvous-worker/src/directory.ts:223`). None of the client's
+   `DIRECTORY.getByName("directory").lookup` (`server/rendezvous-worker/src/index.ts:137`,
+   `server/rendezvous-worker/src/directory.ts:249`). None of the client's
    headers are forwarded; only the `x-td-*` headers constructed by the
-   Worker (`server/rendezvous-worker/src/index.ts:136-141`).
+   Worker (`server/rendezvous-worker/src/index.ts:146-151`).
 4. Mailbox object: `MAILBOX.getByName(record.mailbox).fetch`
-   (`server/rendezvous-worker/src/index.ts:149`) → `Mailbox.fetch`
-   (`server/rendezvous-worker/src/mailbox.ts:116`) → messages in
-   `webSocketMessage` (`server/rendezvous-worker/src/mailbox.ts:201`),
-   closing and expiry in `webSocketClose` (`server/rendezvous-worker/src/mailbox.ts:366`)
-   and `alarm` (`server/rendezvous-worker/src/mailbox.ts:376`). Retries
+   (`server/rendezvous-worker/src/index.ts:159`) → `Mailbox.fetch`
+   (`server/rendezvous-worker/src/mailbox.ts:164`) → messages in
+   `webSocketMessage` (`server/rendezvous-worker/src/mailbox.ts:259`),
+   closing and expiry in `webSocketClose` (`server/rendezvous-worker/src/mailbox.ts:443`)
+   and `alarm` (`server/rendezvous-worker/src/mailbox.ts:453`). Retries
    for occasional platform "internal error" responses live in `withRetry`
    (`server/rendezvous-worker/src/retry.ts`, #119).
 5. The relay Worker follows the same pattern:
@@ -329,11 +329,11 @@ into their own UI state: Qt properties on Linux
    → `Pair.fetch` (`server/relay-worker/src/pair.ts:34`),
    `webSocketMessage` (`server/relay-worker/src/pair.ts:46`),
    `alarm` (`server/relay-worker/src/pair.ts:58`); the state machine lives in
-   `PairCore` (`server/relay-worker/src/pair-core.ts:159`).
+   `PairCore` (`server/relay-worker/src/pair-core.ts:160`).
 
 The Rust servers are the second implementation of the same protocol:
-`server/totaldrop-rendezvous/src/lib.rs:343` `serve`,
-`server/totaldrop-relay/src/lib.rs:336` `serve`.
+`server/totaldrop-rendezvous/src/lib.rs:436` `serve`,
+`server/totaldrop-relay/src/lib.rs:348` `serve`.
 
 ## 3. Data model and state
 
@@ -344,12 +344,12 @@ The Rust servers are the second implementation of the same protocol:
 | `TransferCode` | `crates/totaldrop-proto/src/lib.rs:185` | Nameplate + words; parsing and canonical form |
 | `limits` | `crates/totaldrop-proto/src/lib.rs:15-31` | 100,000 entries, 16 MiB manifest, depth 64, 1 MiB chunk |
 | `SafePath` | `crates/totaldrop-proto/src/lib.rs:68`, `crates/totaldrop-proto/src/lib.rs:103` `validate_path` | Validated relative path |
-| `ClientMessage` / `ServerMessage` | `crates/totaldrop-proto/src/wire.rs:80`, `crates/totaldrop-proto/src/wire.rs:194` | Rendezvous wire messages (CBOR) |
-| `Certificate`, `Hints` | `crates/totaldrop-proto/src/wire.rs:338`, `crates/totaldrop-proto/src/wire.rs:530` | Device certificate; addresses, endpoint key, relay URL |
-| `Manifest`, `Entry`, `Control`, `DataHeader` | `crates/totaldrop-proto/src/wire.rs:782`, `crates/totaldrop-proto/src/wire.rs:652`, `crates/totaldrop-proto/src/wire.rs:852`, `crates/totaldrop-proto/src/wire.rs:1166` | Offer, entries, control messages, data stream header |
+| `ClientMessage` / `ServerMessage` | `crates/totaldrop-proto/src/wire.rs:86`, `crates/totaldrop-proto/src/wire.rs:200` | Rendezvous wire messages (CBOR) |
+| `Certificate`, `Hints` | `crates/totaldrop-proto/src/wire.rs:344`, `crates/totaldrop-proto/src/wire.rs:536` | Device certificate; addresses, endpoint key, relay URL |
+| `Manifest`, `Entry`, `Control`, `DataHeader` | `crates/totaldrop-proto/src/wire.rs:789`, `crates/totaldrop-proto/src/wire.rs:658`, `crates/totaldrop-proto/src/wire.rs:916`, `crates/totaldrop-proto/src/wire.rs:1230` | Offer, entries, control messages, data stream header |
 | `Batch` | `crates/totaldrop-proto/src/relay.rs:157` | Relay frames (custom binary format) |
-| `DeviceKeys` | `crates/totaldrop-crypto/src/identity.rs:62` | Ed25519 + X25519 + ML-KEM keys regenerated for every transfer |
-| `Cpace`, `MailboxCipher`, `Sealer`/`Opener`, `EntryCipher` | `crates/totaldrop-crypto/src/cpace.rs:140`, `crates/totaldrop-crypto/src/channel.rs:33`, `crates/totaldrop-crypto/src/channel.rs:164`/`crates/totaldrop-crypto/src/channel.rs:170`, `crates/totaldrop-crypto/src/lib.rs:148` | Key agreement and encryption states |
+| `DeviceKeys` | `crates/totaldrop-crypto/src/identity.rs:66` | Ed25519 + X25519 + ML-KEM keys regenerated for every transfer |
+| `Cpace`, `MailboxCipher`, `Sealer`/`Opener`, `EntryCipher` | `crates/totaldrop-crypto/src/cpace.rs:144`, `crates/totaldrop-crypto/src/channel.rs:32`, `crates/totaldrop-crypto/src/channel.rs:166`/`crates/totaldrop-crypto/src/channel.rs:172`, `crates/totaldrop-crypto/src/lib.rs:148` | Key agreement and encryption states |
 | `SendOptions`, `ReceiveOptions`, `PathOptions` | `crates/totaldrop-core/src/lib.rs:396`, `crates/totaldrop-core/src/lib.rs:637`, `crates/totaldrop-core/src/lib.rs:155` | Inputs to the client engine |
 | `PreparedSend`, `IncomingOffer` | `crates/totaldrop-core/src/lib.rs:416`, `crates/totaldrop-core/src/lib.rs:656` | Two-stage objects of the public API |
 | `Event` | `crates/totaldrop-core/src/lib.rs:51` | Events sent to the UI (`Waiting`, `Connected`, `Progress`, …) |
@@ -372,7 +372,7 @@ There is no database on the client.
 | `state` | `id = 0`, `high`, `active` | Highest nameplate and active count (single row) |
 
 **`Mailbox`** (rendezvous; one instance per code):
-`server/rendezvous-worker/src/mailbox.ts:61-82`
+`server/rendezvous-worker/src/mailbox.ts:69-90`
 
 | Table | Columns | Purpose |
 | --- | --- | --- |
@@ -384,16 +384,16 @@ Lifetimes: unclaimed mailbox 15 min, mailbox at most 60 min
 (`server/rendezvous-worker/src/directory.ts:16`,
 `server/rendezvous-worker/src/directory.ts:18`). `pending` is deleted once
 both sides close or on a wrong code
-(`server/rendezvous-worker/src/mailbox.ts:336`).
+(`server/rendezvous-worker/src/mailbox.ts:394`).
 
 **`Pair`** (relay; one instance per key pair): no custom SQL tables. Per-socket
 state is kept as a WebSocket attachment (`Attachment`,
-`server/relay-worker/src/pair-core.ts:58-82`: challenge, key, closing flag,
+`server/relay-worker/src/pair-core.ts:59-83`: challenge, key, closing flag,
 unanswered pings); across reconnections the pair's start time and per-key
 sent byte totals live in `ctx.storage.kv` under `"totals"` (`PairTotals`,
 `server/relay-worker/src/totals.ts:56`) alongside the alarm that wipes
 storage once the 6-hour window ends
-(`server/relay-worker/src/pair-core.ts:534`). Verification: `sql.exec` does
+(`server/relay-worker/src/pair-core.ts:557`). Verification: `sql.exec` does
 not appear in `pair.ts`, `pair-core.ts`, or `totals.ts` (checked with grep).
 
 ### 3.3 Where state lives
@@ -403,9 +403,9 @@ not appear in `pair.ts`, `pair-core.ts`, or `totals.ts` (checked with grep).
 | Client engine | In memory for the transfer: keys (`zeroize`), connection, `Fallback`, port mapping | Dropped when the transfer ends; no persistent keys |
 | Linux | `~/.config/totaldrop/settings.toml`: server and privacy mode (`linux/src/settings.rs:4`, `linux/src/settings.rs:12-17`); UI stage in `Stage`/`Role` types (`linux/src/bridge/stage.rs:18`, `linux/src/bridge/stage.rs:101`) | Settings persistent, stage in memory |
 | Android | `SharedPreferencesWithCache`: `rendezvous_server`, `privacy_mode`, background-permission flags (`app/lib/data/settings_repository.dart:13-17`); stages `SendStage`, `ReceiveStage` (`app/lib/ui/send/send_view_model.dart:21`, `app/lib/ui/receive/receive_view_model.dart:27`) | Settings persistent, stage in memory |
-| Rendezvous Worker | The SQLite tables above; rate-limit counters in memory (`server/rendezvous-worker/src/limit.ts:98` `RateLimiter`) | Mailbox at most 60 min; counters drop when the object sleeps |
+| Rendezvous Worker | The SQLite tables above; rate-limit counters in memory (`server/rendezvous-worker/src/limit.ts:114` `RateLimiter`) | Mailbox at most 60 min; counters drop when the object sleeps |
 | Relay Worker | WebSocket attachments + per-pair `"totals"` in DO KV + alarm | Pair window at most 6 hours, then `deleteAll()` |
-| Rust servers | In memory only: `HashMap` (`server/totaldrop-rendezvous/src/lib.rs:236-239`, `server/totaldrop-relay/src/lib.rs:148-160`) | Pair totals swept after 6 hours; dropped on process restart |
+| Rust servers | In memory only: `HashMap` (`server/totaldrop-rendezvous/src/lib.rs:254-257`, `server/totaldrop-relay/src/lib.rs:159-171`) | Pair totals swept after 6 hours; dropped on process restart |
 
 ## 4. Configuration
 
@@ -423,7 +423,7 @@ not counted.
 | `XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID` | Linux single window (`linux/src/instance.rs:528`, `linux/src/instance.rs:532`) | Brings the existing window to the front on a second launch |
 | `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LC_NUMERIC`, `LANG` | `totaldrop-l10n` (`crates/totaldrop-l10n/src/locale.rs:91-109`) | Interface language and number formatting (gettext order) |
 | `TOTALDROP_TEST_SERVER`, `TOTALDROP_TEST_SERVER_LIMITED`, `TOTALDROP_TEST_RELAY`, `TOTALDROP_TEST_RELAY_LIMITED` | End-to-end tests (`crates/totaldrop-cli/tests/end_to_end.rs:28`, `crates/totaldrop-cli/tests/end_to_end.rs:49`, `crates/totaldrop-cli/tests/end_to_end.rs:79`, `crates/totaldrop-cli/tests/end_to_end.rs:94`) | Runs tests against Workers (`wrangler dev`) instead of the Rust servers (`.github/workflows/server.yml:112-115`) |
-| `SESSION_BYTES`, `SESSION_TIME_MS` | Relay Worker vars (`server/relay-worker/src/pair-core.ts:184-192`) | Per-key byte limit and per-pair time limit; unset in production, CI passes low values to local `wrangler dev --var` (`.github/workflows/server.yml:98`) |
+| `SESSION_BYTES`, `SESSION_TIME_MS` | Relay Worker vars (`server/relay-worker/src/pair-core.ts:188-196`) | Per-key byte limit and per-pair time limit; unset in production, CI passes low values to local `wrangler dev --var` (`.github/workflows/server.yml:98`) |
 | `TOTALDROP_REQUIRE_IPV6` | Core tests (`crates/totaldrop-core/src/transport.rs:1134`) | Fails the test instead of skipping on machines without IPv6 |
 | `CI` | Linux tests (`linux/src/instance.rs:644`, `linux/src/sleep.rs:203`) | Adjusts checks that require a desktop session in CI |
 | `ANDROID_UPLOAD_STORE_FILE`, `ANDROID_UPLOAD_PASSWORD`, `ANDROID_UPLOAD_ALIAS`, `TOTALDROP_REQUIRE_RELEASE_KEY` | Android build (`app/android/app/build.gradle.kts:22-61`) | Upload key from CI environment secrets only; with `REQUIRE` set, an unsigned build fails |
@@ -457,7 +457,7 @@ discovery address (both default to `127.0.0.1:4100`, one TCP and one UDP;
 the in-code defaults of `Config` (`Config::default()`,
 `server/totaldrop-rendezvous/src/main.rs:20`; structs at
 `server/totaldrop-rendezvous/src/lib.rs:47`,
-`server/totaldrop-relay/src/lib.rs:42`); no config file or environment
+`server/totaldrop-relay/src/lib.rs:53`); no config file or environment
 variable is read.
 
 ### 4.3 Feature flags
@@ -475,7 +475,7 @@ time:
 - **Port-mapping gateway** `portmap::Gateway` (`crates/totaldrop-core/src/portmap.rs:72`):
   `Auto` (default route's gateway, Linux only today), `Off`, or
   `At(address)` (tests; Android later) (`crates/totaldrop-core/src/portmap.rs:72-81`).
-- **Code strength** `--strong` (3 words instead of 2, `crates/totaldrop-cli/src/main.rs:537`).
+- **Code strength** `--strong` (3 words instead of 2, `crates/totaldrop-cli/src/main.rs:540`).
 
 ## 5. Tests, builds, and coverage
 
@@ -593,7 +593,7 @@ affairs; if work is needed, an issue is opened.
 1. **Single directory object.** All nameplate allocations and mailbox
    lookups pass through one Durable Object (`getByName("directory")`,
    `server/rendezvous-worker/src/index.ts:80`,
-   `server/rendezvous-worker/src/index.ts:127`). By design this keeps
+   `server/rendezvous-worker/src/index.ts:137`). By design this keeps
    numbering consistent (nameplates live in one place), but the request
    rate a single object can handle is the upper bound for rendezvous.
    **Not sure:** we have not measured Cloudflare's per-object limit under
@@ -606,8 +606,8 @@ affairs; if work is needed, an issue is opened.
    Worker side.
 3. **Servers do not link client cryptography.** Server crates link only
    `proto`; the relay server checks the challenge signature itself with
-   `ring` (`server/totaldrop-relay/src/lib.rs:409-410`), and the Worker
-   with Web Crypto (`server/relay-worker/src/pair-core.ts:151-153`). That rule
+   `ring` (`server/totaldrop-relay/src/lib.rs:429-430`), and the Worker
+   with Web Crypto (`server/relay-worker/src/pair-core.ts:152-154`). That rule
    is not what guarantees "the server cannot decrypt contents": that
    guarantee comes from keys never leaving the two devices (CPace and
    Noise keys stay on the endpoints, [tehdit-modeli.md](tehdit-modeli.md)).
@@ -638,4 +638,4 @@ document:
 | #425 | Fixed: the losing mapping in the race is also closed (`crates/totaldrop-core/src/portmap.rs:326`) | 2.1 (`own_hints`) |
 | #426 | Fixed: counting in `server/relay-worker/src/count.ts:36` `noteGiven` | 3.2 (`Pair`), 5.2 |
 | #427 | Fixed: folder is opened via URL (`linux/qml/ResultPanel.qml:135`) | — (interface) |
-| #428 | Fixed: STUN error loop (`crates/totaldrop-core/src/relay.rs:244` `collect_stun_replies`), Rust rendezvous token (`server/totaldrop-rendezvous/src/lib.rs:128` `token_matches`); open: `snow` | 2.1, 2.4, 7.5 |
+| #428 | Fixed: STUN error loop (`crates/totaldrop-core/src/relay.rs:244` `collect_stun_replies`), Rust rendezvous token (`server/totaldrop-rendezvous/src/lib.rs:130` `token_matches`); open: `snow` | 2.1, 2.4, 7.5 |

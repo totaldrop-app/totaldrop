@@ -153,3 +153,27 @@ test("wrangler dev fails closed without leaking the address when FORWARD_TO loop
     assert.ok(!output().includes("Email handler forwarded message"));
   });
 });
+
+test("wrangler dev rejects security@/privacy@ and suppresses auto-reply loops (#768)", async () => {
+  await withWorker({ FORWARD_TO: "alice@example.com, bob@example.org" }, async (port, output) => {
+    const sec = await postEmail(port, "sender@example.net", "security@totaldrop.app", SAMPLE_MAIL);
+    assert.equal(sec.status, 500, sec.body);
+    assert.match(sec.body, /restricted recipient/);
+    assert.ok(!output().includes("rcptTo: alice@example.com"));
+
+    const autoMail = [
+      "From: Auto <auto@example.net>",
+      "To: hello@totaldrop.app",
+      "Subject: Out of office",
+      "Auto-Submitted: auto-replied",
+      "Message-ID: <mail-worker-auto@example.net>",
+      "Date: Sat, 14 Nov 2026 15:00:00 +0000",
+      "",
+      "Away.",
+      "",
+    ].join("\r\n");
+    const auto = await postEmail(port, "auto@example.net", "hello@totaldrop.app", autoMail);
+    assert.equal(auto.status, 200, auto.body);
+    assert.ok(!output().includes("rcptTo: alice@example.com"));
+  });
+});

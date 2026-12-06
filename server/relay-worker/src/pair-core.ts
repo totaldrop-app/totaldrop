@@ -6,6 +6,7 @@
 // rolling-deploy upgrades run directly under Node's test runner (#190, #426).
 
 import { give, restore } from "./count.ts";
+import { validDatagramFrame } from "./frame.ts";
 import { PairTotals, type Side, type TotalsKv } from "./totals.ts";
 
 export const MAGIC = new TextEncoder().encode("TDR0");
@@ -139,7 +140,7 @@ function startsWith(m: Uint8Array, prefix: Uint8Array): boolean {
   return m.length >= prefix.length && prefix.every((b, i) => m[i] === b);
 }
 
-async function bytes(data: string | ArrayBuffer): Promise<Uint8Array | null> {
+function bytes(data: string | ArrayBuffer): Uint8Array | null {
   return typeof data === "string" ? null : new Uint8Array(data);
 }
 
@@ -175,6 +176,9 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
   private stale = new Map<string, number>();
   /** Signed-in sockets by key, rebuilt after the object wakes. */
   private byKey = new Map<string, S>();
+  /** Sockets currently awaiting Ed25519 signature verification: rejects
+   * pipelined frames before sign-in completes (#768). */
+  private signingIn = new WeakSet<S>();
 
   constructor(host: PairHost<S>) {
     this.host = host;
@@ -294,15 +298,16 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
       await this.expireSession();
       return;
     }
-    const m = await bytes(data);
+    const m = bytes(data);
     const own = this.keyOf(ws);
     if (!m || m.length > MAX_MESSAGE) return this.fail(ws, own, "bad message");
     if (own !== null && m.length === PROBE_LENGTH && startsWith(m, PROBE)) return this.answered(ws, m);
     if (own !== null) return this.forward(ws, own, m, att0?.since ?? entryNow);
 
+    if (this.signingIn.has(ws)) return this.shut(ws, 1008, "bad hello");
     const att = attachment(ws);
     const pair = this.pairOf(ws);
-    if (!att || !pair) return this.shut(ws, 1008, "bad message");
+    if (!att || !pair || att.key !== null) return this.shut(ws, 1008, "bad message");
 
     // Sign in: TDR0 || key || signature over context || challenge.
     if (m.length !== 4 + 32 + 64 || !startsWith(m, MAGIC)) return this.shut(ws, 1008, "bad hello");
@@ -310,9 +315,17 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
     const keyHex = hex(key);
     if (keyHex !== pair[0] && keyHex !== pair[1]) return this.shut(ws, 1008, "not this pair");
     const signed = new Uint8Array([...AUTH_CONTEXT, ...unhex(att.challenge)]);
-    if (!(await verifySignature(key, m.slice(36), signed))) return this.shut(ws, 1008, "bad signature");
-    // Other events can run during verifySignature(); re-check socket state.
-    if (ws.readyState !== OPEN || this.isClosed(ws)) return;
+    this.signingIn.add(ws);
+    let verified = false;
+    try {
+      verified = await verifySignature(key, m.slice(36), signed);
+    } finally {
+      this.signingIn.delete(ws);
+    }
+    if (!verified) return this.shut(ws, 1008, "bad signature");
+    // Re-read attachment after verifySignature() so a stale object is never serialized (#768).
+    const freshAtt = attachment(ws);
+    if (ws.readyState !== OPEN || !freshAtt || this.isClosed(ws, freshAtt) || freshAtt.key !== null) return;
     const effectiveNow = now ?? Date.now();
     this.seedPreDeployTotals(effectiveNow);
     if (this.totals.isExpired(effectiveNow, this.sessionTime())) {
@@ -335,7 +348,6 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
       this.shut(taken, 1000, "replaced");
     }
     this.stale.delete(keyHex);
-    const freshAtt = attachment(ws) ?? att;
     freshAtt.key = keyHex;
     ws.serializeAttachment(freshAtt);
     this.byKey.set(keyHex, ws);
@@ -353,10 +365,11 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
   }
 
   /** Datagrams: destination key || (length || datagram)+. Only the other key
-   * of the pair is a valid destination; the rest passes through. */
+   * of the pair is a valid destination, and every datagram framing header
+   * must match `totaldrop_proto::relay::parse_frame` (#768). */
   private forward(ws: S, own: string, m: Uint8Array, fallbackStart: number): void {
     const pair = this.pairOf(ws);
-    if (!pair || m.length <= 32 + 2) return this.fail(ws, own, "bad frame");
+    if (!pair || !validDatagramFrame(m)) return this.fail(ws, own, "bad frame");
     const side: Side = own === pair[0] ? 0 : 1;
     const other = side === 0 ? pair[1] : pair[0];
     if (hex(m.subarray(0, 32)) !== other) return this.fail(ws, own, "bad destination");
@@ -441,7 +454,10 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
   /** This object ends `ws` for breaking a rule. A signed-in socket takes
    * the other side with it, as when it leaves (see end()). */
   private fail(ws: S, own: string | null, reason: string): void {
-    if (own !== null) {
+    const replaced =
+      own !== null &&
+      this.live().some((o) => o !== ws && attachment(o)?.key === own);
+    if (own !== null && !replaced) {
       const active = this.socketFor(own);
       if (active === undefined || active === ws) {
         const side = this.sideOf(ws, own);
@@ -449,21 +465,22 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
       }
     }
     this.shut(ws, 1008, reason);
-    if (own !== null) {
+    if (own !== null && !replaced) {
       const active = this.socketFor(own);
       if (active === undefined || active === ws) {
         if (this.byKey.get(own) === ws) this.byKey.delete(own);
-        this.endOthers(ws);
+        this.endOthers(ws, own);
       }
     }
   }
 
   /** Close the other signed-in socket; sockets still signing in stay (one
-   * may be the other side's reconnect), as on the Rust relay. */
-  private endOthers(ws: S): void {
+   * may be the other side's reconnect), as on the Rust relay. Never close
+   * a newer replacement socket belonging to `ownKey` (#768). */
+  private endOthers(ws: S, ownKey: string): void {
     for (const o of this.live()) {
       const key = attachment(o)?.key ?? null;
-      if (o === ws || key === null) continue;
+      if (o === ws || key === null || key === ownKey) continue;
       const side = this.sideOf(o, key);
       if (side !== null) this.totals.flushSide(side);
       this.shut(o, 1000, "peer left");
@@ -474,33 +491,39 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
   /** When the active signed-in socket for a key leaves, the transfer is over:
    * close the other too. A socket that never signed in, one this object
    * already closed/replaced (`this.isClosed`), or a stale socket superseded
-   * by a newer replacement (`this.socketFor(att.key) !== ws`) takes nobody
-   * with it and never touches the replacement's totals. */
+   * by a newer replacement (`this.socketFor(att.key) !== ws` or another live
+   * socket for the same key, #768) takes nobody with it and never touches
+   * the replacement's totals. */
   async end(ws: S): Promise<void> {
     const att = attachment(ws);
+    const ownKey = att?.key ?? null;
     const alreadyClosed = this.isClosed(ws, att);
-    if (att?.key) {
+    if (ownKey !== null) {
       // Recompute remaining stale unanswered bytes without this socket.
-      this.stale.delete(att.key);
+      this.stale.delete(ownKey);
     }
     if (alreadyClosed) {
-      if (att?.key && this.byKey.get(att.key) === ws) this.byKey.delete(att.key);
+      if (ownKey !== null && this.byKey.get(ownKey) === ws) this.byKey.delete(ownKey);
       this.shut(ws, 1000, "closed");
       await this.schedule();
       return;
     }
-    const active = att?.key ? this.socketFor(att.key) : undefined;
-    const isCurrent = att !== null && att.key !== null && (active === undefined || active === ws);
-    if (isCurrent && att?.key) {
-      const side = this.sideOf(ws, att.key);
+    const replaced =
+      ownKey !== null &&
+      this.live().some((o) => o !== ws && attachment(o)?.key === ownKey);
+    const active = ownKey !== null ? this.socketFor(ownKey) : undefined;
+    const isCurrent =
+      att !== null && ownKey !== null && !replaced && (active === undefined || active === ws);
+    if (isCurrent && ownKey !== null) {
+      const side = this.sideOf(ws, ownKey);
       if (side !== null) this.totals.flushSide(side);
     }
     this.shut(ws, 1000, "closed");
-    if (isCurrent && att?.key) {
-      if (this.byKey.get(att.key) === ws) this.byKey.delete(att.key);
-      this.endOthers(ws);
-    } else if (att?.key && this.byKey.get(att.key) === ws) {
-      this.byKey.delete(att.key);
+    if (isCurrent && ownKey !== null) {
+      if (this.byKey.get(ownKey) === ws) this.byKey.delete(ownKey);
+      this.endOthers(ws, ownKey);
+    } else if (ownKey !== null && this.byKey.get(ownKey) === ws) {
+      this.byKey.delete(ownKey);
     }
     await this.schedule();
   }

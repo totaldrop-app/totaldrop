@@ -47,24 +47,40 @@ export function rateConfig(burst: unknown, intervalMs: unknown): RateConfig {
   };
 }
 
+function parseIpv4(s: string): [number, number, number, number] | null {
+  const parts = s.split(".");
+  if (parts.length !== 4) return null;
+  const out: number[] = [];
+  for (const part of parts) {
+    if (!/^(?:0|[1-9][0-9]{0,2})$/.test(part)) return null;
+    const n = Number(part);
+    if (n > 255) return null;
+    out.push(n);
+  }
+  return [out[0]!, out[1]!, out[2]!, out[3]!];
+}
+
 /** The part of an address that names one client: an IPv4 address (also
  * when written as an IPv4-mapped IPv6 address) or the first 64 bits of an
  * IPv6 address. Anything that does not parse is one shared client, "". */
 export function clientOf(ip: string | null): string {
   if (!ip) return "";
-  if (/^[0-9]{1,3}(\.[0-9]{1,3}){3}$/.test(ip)) return ip;
+  const v4 = parseIpv4(ip);
+  if (v4) return v4.join(".");
   if (!/^[0-9a-fA-F:.]+$/.test(ip) || ip.length > 45) return "";
   const halves = ip.toLowerCase().split("::");
   if (halves.length > 2) return "";
-  const groups = (s: string | undefined): string[] | null => {
+  const groups = (s: string | undefined, allowTrailingV4: boolean): string[] | null => {
     if (!s) return [];
+    const parts = s.split(":");
     const out: string[] = [];
-    for (const g of s.split(":")) {
-      if (/^[0-9]{1,3}(\.[0-9]{1,3}){3}$/.test(g)) {
-        // An embedded IPv4 address fills the last two groups.
-        const b = g.split(".").map(Number);
-        if (b.some((x) => x > 255)) return null;
-        out.push(((b[0]! << 8) | b[1]!).toString(16), ((b[2]! << 8) | b[3]!).toString(16));
+    for (let i = 0; i < parts.length; i++) {
+      const g = parts[i]!;
+      if (allowTrailingV4 && i === parts.length - 1 && g.includes(".")) {
+        // An embedded IPv4 address is only valid in the final two groups.
+        const b = parseIpv4(g);
+        if (!b) return null;
+        out.push(((b[0] << 8) | b[1]).toString(16), ((b[2] << 8) | b[3]).toString(16));
       } else if (/^[0-9a-f]{1,4}$/.test(g)) {
         out.push(g);
       } else {
@@ -73,8 +89,8 @@ export function clientOf(ip: string | null): string {
     }
     return out;
   };
-  const head = groups(halves[0]);
-  const tail = halves.length === 2 ? groups(halves[1]) : [];
+  const head = groups(halves[0], halves.length === 1);
+  const tail = halves.length === 2 ? groups(halves[1], true) : [];
   if (!head || !tail) return "";
   const missing = 8 - head.length - tail.length;
   if (halves.length === 2 ? missing < 1 : missing !== 0) return "";
