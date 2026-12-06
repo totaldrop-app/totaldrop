@@ -200,8 +200,8 @@ Adım adım:
    dalına girer (`crates/totaldrop-cli/src/main.rs:698`) ve `send()`'i çağırır (`crates/totaldrop-cli/src/main.rs:385`).
 2. `PreparedSend::new` dosyaları ayrı bir iş parçacığında tarar
    (`crates/totaldrop-core/src/lib.rs:435`,
-   `crates/totaldrop-core/src/transfer.rs:608` `scan`). Metin gönderiminde
-   `PreparedSend::text` (`crates/totaldrop-core/src/lib.rs:446`, `crates/totaldrop-core/src/transfer.rs:497` `text_entry`).
+   `crates/totaldrop-core/src/transfer.rs:617` `scan`). Metin gönderiminde
+   `PreparedSend::text` (`crates/totaldrop-core/src/lib.rs:446`, `crates/totaldrop-core/src/transfer.rs:506` `text_entry`).
 3. `ready` cihaz anahtarlarını üretir, rendezvous'tan numara ayırır, kodu
    cihazda üretir ve kutuyu tutar (`crates/totaldrop-core/src/lib.rs:451-462`;
    `crates/totaldrop-core/src/rendezvous.rs:179` `allocate`, `crates/totaldrop-core/src/rendezvous.rs:206`
@@ -234,8 +234,8 @@ Adım adım:
      Noise XXpsk3 (`crates/totaldrop-core/src/secure.rs:16`), ardından ML-KEM-768 ve dört doğrulama
      kelimesi (`crates/totaldrop-crypto/src/channel.rs:114` `session_keys`,
      `crates/totaldrop-crypto/src/channel.rs:129` `verification_indices`).
-   - `transfer::send_files` (`crates/totaldrop-core/src/transfer.rs:836`): manifest, 4 paralel akış
-     (`crates/totaldrop-core/src/transfer.rs:461`), parçalar STREAM ile şifreli
+   - `transfer::send_files` (`crates/totaldrop-core/src/transfer.rs:845`): manifest, 4 paralel akış
+     (`crates/totaldrop-core/src/transfer.rs:470`), parçalar STREAM ile şifreli
      (`crates/totaldrop-crypto/src/lib.rs:148` `EntryCipher`).
 5. Çıkış: `main` sonucu çıkış koduna çevirir (`crates/totaldrop-cli/src/main.rs:737-759`): başarı 0,
    durdurma 130, hata 1, kullanım hatası 2 (geçersiz kod, aktarmasız
@@ -254,13 +254,13 @@ Adım adım:
    adresini kendi sunucusuyla öğrenemesin).
 4. `transport::receiver_connection` (`crates/totaldrop-core/src/transport.rs:572`),
    `secure::handshake` (`crates/totaldrop-core/src/secure.rs:106`), `transfer::receive_offer`
-   (`crates/totaldrop-core/src/transfer.rs:1148`): manifest doğrulanır, diske hiçbir şey yazılmaz.
+   (`crates/totaldrop-core/src/transfer.rs:1157`): manifest doğrulanır, diske hiçbir şey yazılmaz.
 5. Kişi kabul ederse `accept_with` (`crates/totaldrop-cli/src/main.rs:614` → `crates/totaldrop-core/src/lib.rs:795`) →
-   `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:1889`). Yazma yolu: `check_beneath`
-   (`crates/totaldrop-core/src/transfer.rs:1281`), sembolik bağlantı izlemeyen `make_dir`
-   (`crates/totaldrop-core/src/transfer.rs:1298`), üzerine yazmayan `place_no_clobber`
-   (`crates/totaldrop-core/src/transfer.rs:1249`). Metin için `accept_text` (`crates/totaldrop-core/src/transfer.rs:1609`),
-   ret için `decline` (`crates/totaldrop-core/src/transfer.rs:1208`).
+   `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:1985`). Yazma yolu: `check_beneath`
+   (`crates/totaldrop-core/src/transfer.rs:1290`), sembolik bağlantı izlemeyen `make_dir`
+   (`crates/totaldrop-core/src/transfer.rs:1307`), üzerine yazmayan `place_no_clobber`
+   (`crates/totaldrop-core/src/transfer.rs:1258`). Metin için `accept_text` (`crates/totaldrop-core/src/transfer.rs:1632`),
+   ret için `decline` (`crates/totaldrop-core/src/transfer.rs:1217`).
 
 ### 2.3 Aynı akış uygulamalarda
 

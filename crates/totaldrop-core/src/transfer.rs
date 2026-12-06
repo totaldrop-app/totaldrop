@@ -225,13 +225,22 @@ enum Kept {
 /// file still listed is removed, unless the receive was interrupted and
 /// they were recorded to be continued (decision 0020). The stream tasks
 /// share it, so a partial file also goes when a task is aborted.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Partials {
+    dest: PathBuf,
     files: std::sync::Mutex<HashMap<u64, Kept>>,
     keep: AtomicBool,
 }
 
 impl Partials {
+    fn new(dest: PathBuf) -> Self {
+        Self {
+            dest,
+            files: std::sync::Mutex::new(HashMap::new()),
+            keep: AtomicBool::new(false),
+        }
+    }
+
     fn set(&self, index: u64, kept: Kept) {
         if let Ok(mut f) = self.files.lock() {
             f.insert(index, kept);
@@ -283,7 +292,7 @@ impl Drop for Partials {
         if let Ok(files) = self.files.get_mut() {
             for kept in files.values() {
                 if let Kept::Part { path, .. } = kept {
-                    let _ = std::fs::remove_file(path);
+                    remove_confined_part(&self.dest, path);
                 }
             }
         }
@@ -1326,22 +1335,31 @@ pub struct ReceiveReport {
     pub text: Option<String>,
 }
 
+struct ResumePart {
+    path: PathBuf,
+    held: u64,
+    #[cfg(unix)]
+    identity: (u64, u64),
+}
+
 struct Target {
     entry: Entry,
     final_path: PathBuf,
     /// A partial file kept from an interrupted attempt, and how many whole
     /// chunks of it this receiver asked to keep (decision 0020).
-    resume: Option<(PathBuf, u64)>,
+    resume: Option<ResumePart>,
 }
 
 #[allow(clippy::too_many_arguments)]
 async fn receive_stream(
     mut stream: quinn::RecvStream,
+    canonical_dir: Arc<PathBuf>,
     targets: Arc<Vec<Option<Target>>>,
     claimed: Arc<std::sync::Mutex<HashSet<u64>>>,
     ck: ContentKey,
     transfer_id: [u8; 16],
     done: Arc<AtomicU64>,
+    resumed_bytes: Arc<AtomicU64>,
     total: u64,
     progress: Progress,
     stop: Stop,
@@ -1384,25 +1402,26 @@ async fn receive_stream(
     // starts at 0; the partial file is then emptied (decision 0020).
     let start = match (&target.resume, header.first_chunk) {
         (_, 0) => 0,
-        (Some((_, held)), first) if first == *held => first,
+        (Some(resumed), first) if first == resumed.held => first,
         _ => return Err(Error::Protocol("bad data stream header")),
     };
     let (tmp_path, std_file) = match &target.resume {
-        Some((path, held)) => {
-            // Listed before anything can fail, so it is removed or kept
-            // with the others.
+        Some(resumed) => {
+            let f = open_resumed_part(&canonical_dir, resumed)?;
+            if start == 0 {
+                // An older sender ignored our bitmap and is resending from
+                // chunk 0; stop counting those held chunks as pre-received.
+                let dropped = resumed.held.saturating_mul(limits::CHUNK_SIZE).min(size);
+                resumed_bytes.fetch_sub(dropped, Ordering::Relaxed);
+            }
             partials.set(
                 index,
                 Kept::Part {
-                    path: path.clone(),
-                    chunks: if start == 0 { 0 } else { *held },
+                    path: resumed.path.clone(),
+                    chunks: if start == 0 { 0 } else { resumed.held },
                 },
             );
-            let f = std::fs::OpenOptions::new()
-                .read(true)
-                .write(true)
-                .open(path)?;
-            (path.clone(), f)
+            (resumed.path.clone(), f)
         }
         None => {
             let mut tmp_name = [0u8; 8];
@@ -1488,7 +1507,11 @@ async fn receive_stream(
             );
             remaining = remaining.saturating_sub(want);
             let now = done.fetch_add(want, Ordering::Relaxed).saturating_add(want);
-            progress(now, total);
+            let shown = resumed_bytes
+                .load(Ordering::Relaxed)
+                .saturating_add(now)
+                .min(total);
+            progress(shown, total);
         }
         if read_frame(&mut stream, MAX_FRAME).await?.is_some() {
             return Err(Error::Protocol("data after the final chunk"));
@@ -1755,14 +1778,74 @@ fn interrupted(e: &Error) -> bool {
     matches!(e, Error::Connect(_) | Error::PeerLeft)
 }
 
-/// Whether `path` lies beneath `dest` through plain names only.
-fn plainly_beneath(dest: &Path, path: &Path) -> bool {
-    path.strip_prefix(dest).is_ok_and(|rest| {
-        rest.components().next().is_some()
-            && rest
-                .components()
-                .all(|c| matches!(c, std::path::Component::Normal(_)))
-    })
+/// Whether `name` is a single normal path component with no path separators.
+fn is_single_normal_segment(name: &str) -> bool {
+    if name.is_empty() || name.contains('/') || name.contains('\\') {
+        return false;
+    }
+    let mut comps = Path::new(name).components();
+    matches!(
+        (comps.next(), comps.next()),
+        (Some(std::path::Component::Normal(_)), None)
+    )
+}
+
+/// Unlink a partial file only if it is still a regular `.totaldrop-*.part` file
+/// strictly beneath `dest` with no symbolic link along the path.
+fn remove_confined_part(dest: &Path, path: &Path) {
+    if crate::resume::is_part_beneath(dest, path)
+        && crate::resume::no_symlink_beneath(dest, path)
+        && std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
+    {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+/// Re-open a resumed `.part` file without following symbolic links while
+/// verifying confinement beneath `dest` and file identity continuity.
+fn open_resumed_part(dest: &Path, resumed: &ResumePart) -> Result<std::fs::File> {
+    if !crate::resume::is_part_beneath(dest, &resumed.path)
+        || !crate::resume::no_symlink_beneath(dest, &resumed.path)
+    {
+        return Err(Error::Io(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "resumed partial file is no longer confined to destination",
+        )));
+    }
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(libc::O_NOFOLLOW);
+    }
+    let f = opts.open(&resumed.path)?;
+    let meta = f.metadata()?;
+    if !meta.is_file() {
+        return Err(Error::Io(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "resumed partial file is not a regular file",
+        )));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (meta.dev(), meta.ino()) != resumed.identity {
+            return Err(Error::Io(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "resumed partial file changed on disk",
+            )));
+        }
+    }
+    // Re-check ancestor confinement after open so an ancestor directory swap
+    // racing right before `open` cannot escape `dest`.
+    if !crate::resume::no_symlink_beneath(dest, &resumed.path) {
+        return Err(Error::Io(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "resumed partial file parent changed during open",
+        )));
+    }
+    Ok(f)
 }
 
 /// The bitmap of a held prefix of `held` chunks.
@@ -1786,7 +1869,7 @@ fn usable_part(
     part: &Path,
     chunks: u64,
     entry: &Entry,
-) -> Option<(PathBuf, u64)> {
+) -> Option<ResumePart> {
     if !crate::resume::is_part_beneath(dest, part)
         || !crate::resume::no_symlink_beneath(dest, part)
         || part.parent() != final_path.parent()
@@ -1801,7 +1884,20 @@ fn usable_part(
     let held = chunks
         .min(meta.len() / limits::CHUNK_SIZE)
         .min(total.saturating_sub(1));
-    (held > 0).then(|| (part.to_path_buf(), held))
+    if held == 0 {
+        return None;
+    }
+    #[cfg(unix)]
+    let identity = {
+        use std::os::unix::fs::MetadataExt;
+        (meta.dev(), meta.ino())
+    };
+    Some(ResumePart {
+        path: part.to_path_buf(),
+        held,
+        #[cfg(unix)]
+        identity,
+    })
 }
 
 /// Whether a file placed by an interrupted attempt is still there as it
@@ -1842,7 +1938,7 @@ fn record_interrupted(
             }),
             // Nothing to continue: it goes.
             Kept::Part { path, chunks: 0 } => {
-                let _ = std::fs::remove_file(&path);
+                remove_confined_part(dest, &path);
                 partials.forget(index);
             }
             Kept::Part { path, chunks } => {
@@ -1957,9 +2053,10 @@ async fn reject_no_space(
 async fn drop_partials_blocking(partials: &Arc<Partials>) {
     let paths = partials.take_parts_for_cleanup();
     if !paths.is_empty() {
+        let dest = partials.dest.clone();
         let _ = tokio::task::spawn_blocking(move || {
             for p in paths {
-                let _ = std::fs::remove_file(p);
+                remove_confined_part(&dest, &p);
             }
         })
         .await;
@@ -1969,6 +2066,49 @@ async fn drop_partials_blocking(partials: &Arc<Partials>) {
 async fn drop_created_blocking(created: CreatedDirs) {
     if !created.keep && !created.dirs.is_empty() {
         let _ = tokio::task::spawn_blocking(move || drop(created)).await;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn keep_or_drop_interrupted(
+    err: &Error,
+    stop: &Stop,
+    resume: Option<&crate::resume::Store>,
+    record_path: Option<PathBuf>,
+    canonical_dir: &Path,
+    renames: &[(String, String)],
+    mut created: CreatedDirs,
+    partials: &Arc<Partials>,
+) {
+    let kept = if interrupted(err)
+        && !stop.is_stopped()
+        && let (Some(store), Some(path)) = (resume.cloned(), record_path)
+    {
+        let canonical = canonical_dir.to_path_buf();
+        let renames_save = renames.to_vec();
+        let dirs_save = created.dirs.clone();
+        let partials_save = Arc::clone(partials);
+        tokio::task::spawn_blocking(move || {
+            record_interrupted(
+                &store,
+                &path,
+                &canonical,
+                &renames_save,
+                &dirs_save,
+                &partials_save,
+            )
+        })
+        .await
+        .unwrap_or(false)
+    } else {
+        false
+    };
+    if kept {
+        partials.keep.store(true, Ordering::SeqCst);
+        created.keep = true;
+    } else {
+        drop_partials_blocking(partials).await;
+        drop_created_blocking(created).await;
     }
 }
 
@@ -1983,6 +2123,7 @@ struct PreparedReceive {
     created: CreatedDirs,
     partials: Arc<Partials>,
     already: usize,
+    already_bytes: u64,
 }
 
 enum PrepareOutcome {
@@ -2112,8 +2253,14 @@ where
                 }
             }
             for (top, made) in r.tops {
+                if !is_single_normal_segment(&top) || !is_single_normal_segment(&made) {
+                    continue;
+                }
                 let top_path = canonical_dir.join(&made);
-                if earlier_dirs.contains(&top_path) && plainly_beneath(&canonical_dir, &top_path) {
+                if top_path.parent() == Some(canonical_dir.as_path())
+                    && earlier_dirs.contains(&top_path)
+                    && crate::resume::no_symlink_beneath(&canonical_dir, &top_path)
+                {
                     reuse.insert(top, made);
                 }
             }
@@ -2181,7 +2328,7 @@ where
             dirs: earlier_dirs,
             keep: false,
         };
-        let partials = Arc::new(Partials::default());
+        let partials = Arc::new(Partials::new(canonical_dir.clone()));
         let mut already = 0usize;
         let mut already_bytes = 0u64;
         for (i, (entry, safe)) in offer.manifest.entries.iter().zip(&offer.paths).enumerate() {
@@ -2223,9 +2370,12 @@ where
                     Some(f) => {
                         let part = PathBuf::from(f.part.unwrap_or_default());
                         resume_part = usable_part(&canonical_dir, &path, &part, f.chunks, entry);
-                        if let Some((ref p, held)) = resume_part {
+                        if let Some(ref resumed) = resume_part {
                             already_bytes = already_bytes.saturating_add(
-                                held.saturating_mul(limits::CHUNK_SIZE).min(entry.size),
+                                resumed
+                                    .held
+                                    .saturating_mul(limits::CHUNK_SIZE)
+                                    .min(entry.size),
                             );
                             // Track immediately so a stop before this stream
                             // starts still removes the partial file, and a
@@ -2233,15 +2383,12 @@ where
                             partials.set(
                                 entry_idx,
                                 Kept::Part {
-                                    path: p.clone(),
-                                    chunks: held,
+                                    path: resumed.path.clone(),
+                                    chunks: resumed.held,
                                 },
                             );
-                        } else if crate::resume::is_part_beneath(&canonical_dir, &part)
-                            && crate::resume::no_symlink_beneath(&canonical_dir, &part)
-                            && std::fs::symlink_metadata(&part).is_ok_and(|m| m.is_file())
-                        {
-                            let _ = std::fs::remove_file(&part);
+                        } else {
+                            remove_confined_part(&canonical_dir, &part);
                         }
                     }
                     None => {}
@@ -2254,7 +2401,7 @@ where
                 }
                 let bitmap = resume_part
                     .as_ref()
-                    .map_or_else(Vec::new, |(_, held)| prefix_bitmap(*held));
+                    .map_or_else(Vec::new, |r| prefix_bitmap(r.held));
                 wanted.push((entry_idx, bitmap));
                 targets.push(Some(Target {
                     entry: entry.clone(),
@@ -2300,6 +2447,7 @@ where
             created,
             partials,
             already,
+            already_bytes,
         })))
     });
 
@@ -2330,6 +2478,7 @@ where
         mut created,
         partials,
         already,
+        already_bytes,
     } = match prep {
         PrepareOutcome::Stopped => {
             return Err(tell_stopped(
@@ -2359,15 +2508,29 @@ where
     )
     .await
     {
-        drop_partials_blocking(&partials).await;
-        drop_created_blocking(created).await;
+        keep_or_drop_interrupted(
+            &e,
+            stop,
+            resume,
+            record_path,
+            &canonical_dir,
+            &renames,
+            created,
+            &partials,
+        )
+        .await;
         return Err(e);
     }
 
     let total = offer.manifest.total_size;
+    let canonical_dir = Arc::new(canonical_dir);
     let targets = Arc::new(targets);
     let claimed = Arc::new(std::sync::Mutex::new(HashSet::new()));
     let done = Arc::new(AtomicU64::new(0));
+    let resumed_bytes = Arc::new(AtomicU64::new(already_bytes));
+    if already_bytes > 0 {
+        progress(already_bytes.min(total), total);
+    }
     let permits = Arc::new(Semaphore::new(PARALLEL_STREAMS));
     let (result_tx, mut result_rx) = mpsc::channel::<Result<(u64, Option<PathBuf>)>>(16);
 
@@ -2491,9 +2654,9 @@ where
                         Err(e) => return Err(e.into()),
                     };
                     let tx = result_tx.clone();
-                    let (targets, claimed, ck, done, progress, permits, stop_stream, gate, partials) = (
-                        targets.clone(), claimed.clone(), offer.content_key.clone(),
-                        done.clone(), progress.clone(), permits.clone(), stop.clone(),
+                    let (canonical_dir, targets, claimed, ck, done, resumed_bytes, progress, permits, stop_stream, gate, partials) = (
+                        Arc::clone(&canonical_dir), targets.clone(), claimed.clone(), offer.content_key.clone(),
+                        done.clone(), Arc::clone(&resumed_bytes), progress.clone(), permits.clone(), stop.clone(),
                         Arc::clone(&gate), Arc::clone(&partials),
                     );
                     // The permit is waited for inside the task, so this loop
@@ -2501,7 +2664,7 @@ where
                     streams.spawn(async move {
                         let r = match permits.acquire_owned().await {
                             Ok(_permit) => {
-                                receive_stream(stream, targets, claimed, ck, transfer_id, done, total, progress, stop_stream, gate, partials).await
+                                receive_stream(stream, canonical_dir, targets, claimed, ck, transfer_id, done, resumed_bytes, total, progress, stop_stream, gate, partials).await
                             }
                             Err(_) => Err(Error::Protocol("semaphore closed")),
                         };
@@ -2545,42 +2708,26 @@ where
         }
         streams.shutdown().await;
         gate.shutdown().await;
-        let kept = if interrupted(&e)
-            && !stop.is_stopped()
-            && let (Some(store), Some(path)) = (resume.cloned(), record_path)
-        {
-            let canonical = canonical_dir.clone();
-            let renames_save = renames.clone();
-            let dirs_save = created.dirs.clone();
-            let partials_save = Arc::clone(&partials);
-            tokio::task::spawn_blocking(move || {
-                record_interrupted(
-                    &store,
-                    &path,
-                    &canonical,
-                    &renames_save,
-                    &dirs_save,
-                    &partials_save,
-                )
-            })
-            .await
-            .unwrap_or(false)
-        } else {
-            false
-        };
-        if kept {
-            partials.keep.store(true, Ordering::SeqCst);
-            created.keep = true;
-        } else {
-            drop_partials_blocking(&partials).await;
-            drop_created_blocking(created).await;
-        }
+        keep_or_drop_interrupted(
+            &e,
+            stop,
+            resume,
+            record_path,
+            &canonical_dir,
+            &renames,
+            created,
+            &partials,
+        )
+        .await;
         return Err(e);
     }
     gate.shutdown().await;
     created.keep = true;
     report.placed = top_placed.into_iter().flatten().collect();
-    report.bytes = done.load(Ordering::Relaxed);
+    report.bytes = resumed_bytes
+        .load(Ordering::Relaxed)
+        .saturating_add(done.load(Ordering::Relaxed))
+        .min(total);
     let _ = send.finish();
     // Wait briefly for the sender to close, so our last messages arrive.
     let _ = tokio::time::timeout(Duration::from_secs(5), conn.closed()).await;
@@ -5438,6 +5585,233 @@ mod tests {
             assert!(
                 matches!(recv_res, Err(Error::Cancelled(ref r)) if r == "stopped"),
                 "expected accept_text Cancelled(\"stopped\"), got {recv_res:?}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn open_resumed_part_rejects_symlink_swap_and_inode_replacement() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("dest");
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(&dest).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+
+        let sub = dest.join("f");
+        std::fs::create_dir_all(&sub).unwrap();
+        let final_path = sub.join("a.bin");
+        let part = sub.join(".totaldrop-0123456789abcdef.part");
+        let chunk_bytes = vec![0x5a; limits::CHUNK_SIZE as usize];
+        std::fs::write(&part, &chunk_bytes).unwrap();
+
+        let entry = Entry {
+            path: vec!["f".into(), "a.bin".into()],
+            kind: EntryKind::File,
+            size: 2 * limits::CHUNK_SIZE,
+            hash: Some([0x11; 32]),
+            mtime: None,
+        };
+        let resumed = usable_part(&dest, &final_path, &part, 1, &entry).unwrap();
+
+        // 1) Legitimate open succeeds while the same regular file is in place.
+        assert!(open_resumed_part(&dest, &resumed).is_ok());
+
+        // 2) Swapping the `.part` file for a symlink to an outside victim fails
+        //    and leaves the victim untouched.
+        let victim = outside.join("secret.txt");
+        std::fs::write(&victim, b"do-not-truncate").unwrap();
+        std::fs::remove_file(&part).unwrap();
+        symlink(&victim, &part).unwrap();
+        assert!(open_resumed_part(&dest, &resumed).is_err());
+        assert_eq!(std::fs::read(&victim).unwrap(), b"do-not-truncate");
+
+        // 3) Replacing `.part` with a brand-new regular file (different inode)
+        //    is also rejected before any read/truncate. Create the replacement
+        //    first and rename over `part` so the filesystem cannot reuse the
+        //    just-freed inode number.
+        let replacement = sub.join("replacement.tmp");
+        std::fs::write(&replacement, &chunk_bytes).unwrap();
+        std::fs::rename(&replacement, &part).unwrap();
+        assert!(open_resumed_part(&dest, &resumed).is_err());
+
+        // 4) Swapping an ancestor directory for a symlink is rejected too.
+        std::fs::remove_dir_all(&sub).unwrap();
+        symlink(&outside, &sub).unwrap();
+        assert!(open_resumed_part(&dest, &resumed).is_err());
+    }
+
+    #[test]
+    fn single_normal_segment_rejects_multi_segment_and_traversal() {
+        assert!(is_single_normal_segment("folder"));
+        assert!(is_single_normal_segment("folder (2)"));
+        assert!(!is_single_normal_segment(""));
+        assert!(!is_single_normal_segment("."));
+        assert!(!is_single_normal_segment(".."));
+        assert!(!is_single_normal_segment("a/b"));
+        assert!(!is_single_normal_segment("a\\b"));
+        assert!(!is_single_normal_segment("/abs"));
+    }
+
+    #[tokio::test]
+    async fn accept_preserves_resume_state_on_accept_send_loss_and_reports_resumed_progress() {
+        let dir = tempfile::tempdir().unwrap();
+        let (folder, dest) = (dir.path().join("src").join("f"), dir.path().join("dest"));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::create_dir_all(&dest).unwrap();
+        let data: Vec<u8> = (0..(2u32 << 20)).map(|i| (i % 233) as u8).collect();
+        std::fs::write(folder.join("a.bin"), &data).unwrap();
+
+        let (entries, _) = scan(std::slice::from_ref(&folder)).unwrap();
+        let manifest = Manifest {
+            transfer_id: [5; 16],
+            entries: entries.iter().map(|e| e.entry.clone()).collect(),
+            total_size: data.len() as u64,
+            chunk_size: limits::CHUNK_SIZE,
+        };
+        let file_idx = entries
+            .iter()
+            .position(|e| e.entry.kind == EntryKind::File)
+            .unwrap() as u64;
+
+        let canonical_dest = std::fs::canonicalize(&dest).unwrap();
+        let dest_f = canonical_dest.join("f");
+        let nested = dest_f.join("sub");
+        std::fs::create_dir_all(&nested).unwrap();
+        let part = dest_f.join(".totaldrop-1122334455667788.part");
+        std::fs::write(&part, data.get(..(1 << 20)).unwrap()).unwrap();
+
+        let store = crate::resume::Store::new(dir.path().join("state"));
+        let record_path = store.path_for(&manifest, &canonical_dest).unwrap();
+        // Include a tampered multi-segment `tops` entry alongside the valid
+        // `f -> f` entry: only single-segment names may be reused (O5a).
+        let record = totaldrop_proto::wire::ResumeRecord {
+            interrupted: crate::resume::now(),
+            dest: canonical_dest.to_str().unwrap().into(),
+            tops: vec![("f".into(), "f/sub".into()), ("f".into(), "f".into())],
+            dirs: vec![
+                dest_f.to_str().unwrap().into(),
+                nested.to_str().unwrap().into(),
+            ],
+            files: vec![totaldrop_proto::wire::ResumeFile {
+                index: file_idx,
+                part: Some(part.to_str().unwrap().into()),
+                chunks: 1,
+            }],
+        };
+        store.save(&record_path, &record).unwrap();
+
+        // 1) If the connection drops before `Control::Accept` can be sent
+        //    (after `store.take()`), the resume record and `.part` file are
+        //    preserved instead of deleted (O5c).
+        {
+            let pair = crate::transport::testing::over_cuttable_direct().await;
+            let (mut schan, mut rchan, skeys, scert) =
+                secure_pair(&pair.sender_conn, &pair.receiver_conn).await;
+            let tid = totaldrop_crypto::new_transfer_id().unwrap();
+            let ck = ContentKey::generate().unwrap();
+            let offer_manifest = Manifest {
+                transfer_id: tid,
+                entries: entries.iter().map(|e| e.entry.clone()).collect(),
+                total_size: data.len() as u64,
+                chunk_size: limits::CHUNK_SIZE,
+            };
+            let signature = skeys.sign(&offer_manifest.signed_bytes());
+            send_control(
+                &mut schan.sealer,
+                &mut schan.send,
+                &Control::Offer {
+                    manifest: offer_manifest,
+                    content_key: *ck.as_bytes(),
+                    signature,
+                    progress: true,
+                    text: false,
+                },
+            )
+            .await
+            .unwrap();
+            let offer = receive_offer(&mut rchan, &scert).await.unwrap();
+            // Drop the connection before `accept` sends `Control::Accept`.
+            pair.sender_conn.close(0u32.into(), b"lost");
+            let _ = tokio::time::timeout(Duration::from_secs(2), pair.receiver_conn.closed()).await;
+
+            let res = accept(
+                &pair.receiver_conn,
+                rchan,
+                offer,
+                &dest,
+                Arc::new(|_, _| {}),
+                &Stop::new(),
+                Some(&store),
+            )
+            .await;
+            assert!(matches!(res, Err(Error::Connect(_))), "{res:?}");
+            assert!(
+                record_path.exists(),
+                "resume record must be re-saved when Accept fails on lost connection"
+            );
+            assert!(
+                part.exists(),
+                "partial file must not be deleted on lost connection"
+            );
+        }
+
+        // 2) Next attempt resumes with `reports = true`: receiver progress
+        //    starts at `already_bytes` (1 MiB) and reaches `total` (2 MiB),
+        //    `report.bytes == total`, and sender `Control::Received` validation
+        //    succeeds cleanly (D1).
+        {
+            let pair = crate::transport::testing::over_cuttable_direct().await;
+            let (schan, mut rchan, skeys, scert) =
+                secure_pair(&pair.sender_conn, &pair.receiver_conn).await;
+            let sender_conn = pair.sender_conn.clone();
+            let send = tokio::spawn(async move {
+                send_files(
+                    &sender_conn,
+                    schan,
+                    &skeys,
+                    entries,
+                    true,
+                    Arc::new(|_, _| {}),
+                    &Stop::new(),
+                )
+                .await
+            });
+            let offer = receive_offer(&mut rchan, &scert).await.unwrap();
+            let seen_progress = Arc::new(std::sync::Mutex::new(Vec::<(u64, u64)>::new()));
+            let seen_cb = Arc::clone(&seen_progress);
+            let bar: Progress = Arc::new(move |done, total| {
+                seen_cb.lock().unwrap().push((done, total));
+            });
+            let report = accept(
+                &pair.receiver_conn,
+                rchan,
+                offer,
+                &dest,
+                bar,
+                &Stop::new(),
+                Some(&store),
+            )
+            .await
+            .unwrap();
+            let sent = send.await.unwrap().unwrap();
+            assert_eq!(sent.bytes, 1 << 20);
+            assert_eq!(report.files_ok, 1);
+            assert_eq!(report.bytes, 2 << 20);
+            assert_eq!(std::fs::read(dest.join("f").join("a.bin")).unwrap(), data);
+
+            let samples = seen_progress.lock().unwrap().clone();
+            assert_eq!(
+                samples.first().copied(),
+                Some((1 << 20, 2 << 20)),
+                "initial resumed progress must include already_bytes"
+            );
+            assert_eq!(
+                samples.last().copied(),
+                Some((2 << 20, 2 << 20)),
+                "final resumed progress must reach 100% of total_size"
             );
         }
     }

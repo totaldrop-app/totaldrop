@@ -148,7 +148,7 @@ impl Store {
 
     /// Write `record` to `path`, replacing it whole or not at all.
     pub(crate) fn save(&self, path: &Path, record: &ResumeRecord) -> std::io::Result<()> {
-        std::fs::create_dir_all(&self.dir)?;
+        ensure_private_dir(&self.dir)?;
         let mut tmp_name = [0u8; 8];
         getrandom::fill(&mut tmp_name).map_err(|_| std::io::Error::other("random"))?;
         let tmp = self.dir.join(format!(
@@ -160,10 +160,19 @@ impl Store {
         ));
         let written = (|| {
             use std::io::Write;
-            let mut f = std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&tmp)?;
+            let mut opts = std::fs::OpenOptions::new();
+            opts.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                opts.mode(0o600);
+            }
+            let mut f = opts.open(&tmp)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+            }
             f.write_all(&record.encode())?;
             f.sync_all()?;
             std::fs::rename(&tmp, path)
@@ -204,10 +213,37 @@ impl Store {
     }
 }
 
-/// Read and decode a record, bounded in size.
+fn ensure_private_dir(dir: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(dir)?;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::create_dir_all(dir)
+    }
+}
+
+/// Read and decode a record, bounded in size, refusing symbolic links.
 fn read(path: &Path) -> Option<ResumeRecord> {
     use std::io::Read;
-    let f = std::fs::File::open(path).ok()?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(libc::O_NOFOLLOW);
+    }
+    let f = opts.open(path).ok()?;
+    if !f.metadata().ok()?.is_file() {
+        return None;
+    }
     let mut buf = Vec::new();
     f.take((MAX_RESUME_RECORD as u64).saturating_add(1))
         .read_to_end(&mut buf)
@@ -454,6 +490,52 @@ mod tests {
         assert!(target_part.exists());
         assert!(std::fs::symlink_metadata(&link_dir).is_ok());
         assert!(std::fs::symlink_metadata(&direct_link_part).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn store_uses_private_permissions_and_refuses_symlink_records() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+
+        let dir = scratch("perms");
+        let state = dir.join("state");
+        let s = Store::new(&state);
+        let path = s.path_for(&manifest(5), &dir).unwrap();
+        let r = ResumeRecord {
+            interrupted: now(),
+            dest: dir.to_str().unwrap().into(),
+            tops: vec![],
+            dirs: vec![],
+            files: vec![ResumeFile {
+                index: 0,
+                part: None,
+                chunks: 0,
+            }],
+        };
+        s.save(&path, &r).unwrap();
+
+        let dir_mode = std::fs::symlink_metadata(&state)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        let file_mode = std::fs::symlink_metadata(&path)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(dir_mode, 0o700, "state directory must be owner-only (0700)");
+        assert_eq!(file_mode, 0o600, "resume record must be owner-only (0600)");
+
+        // A symlink planted at the record path must not be followed by read/take.
+        let outside = dir.join("outside.resume");
+        std::fs::write(&outside, r.encode()).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        symlink(&outside, &path).unwrap();
+        assert_eq!(s.take(&path), None);
+        assert!(outside.exists());
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
