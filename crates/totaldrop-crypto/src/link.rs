@@ -497,6 +497,8 @@ pub enum PowError {
     /// No counter in `0..max_attempts` met the target difficulty; callers can
     /// fetch a fresh challenge and retry.
     Exhausted,
+    /// Solving was aborted because the caller's cancellation flag was set.
+    Cancelled,
 }
 
 impl core::fmt::Display for PowError {
@@ -504,6 +506,7 @@ impl core::fmt::Display for PowError {
         f.write_str(match self {
             PowError::InvalidDifficulty => "proof-of-work difficulty exceeds maximum",
             PowError::Exhausted => "proof-of-work attempt budget exhausted",
+            PowError::Cancelled => "proof-of-work solving cancelled",
         })
     }
 }
@@ -511,18 +514,18 @@ impl core::fmt::Display for PowError {
 impl std::error::Error for PowError {}
 
 /// Find a `counter` in `0..max_attempts` that satisfies `difficulty_bits`
-/// leading zero bits for the given PoW challenge.
-///
-/// Returns [`PowError::InvalidDifficulty`] if
-/// `difficulty_bits > MAX_POW_DIFFICULTY`, or [`PowError::Exhausted`] if no
-/// solution is found within `max_attempts` iterations.
-pub fn solve_pow(
+/// leading zero bits for the given PoW challenge, checking `cancel` every
+/// 4096 iterations so callers can abort promptly.
+pub fn solve_pow_cancellable(
     nonce: &[u8; POW_NONCE_SIZE],
     difficulty_bits: u8,
     expires_at: u64,
     mac: &[u8; POW_MAC_SIZE],
     max_attempts: u64,
+    cancel: &std::sync::atomic::AtomicBool,
 ) -> Result<u64, PowError> {
+    use std::sync::atomic::Ordering;
+
     if difficulty_bits > MAX_POW_DIFFICULTY {
         return Err(PowError::InvalidDifficulty);
     }
@@ -540,6 +543,9 @@ pub fn solve_pow(
     mac_part.copy_from_slice(mac);
 
     for counter in 0..max_attempts {
+        if (counter & 0xfff) == 0 && cancel.load(Ordering::Relaxed) {
+            return Err(PowError::Cancelled);
+        }
         let (_, cnt_part) = prefix.split_at_mut(23 + POW_NONCE_SIZE + 1 + 8 + POW_MAC_SIZE);
         cnt_part.copy_from_slice(&counter.to_be_bytes());
         let digest: [u8; 32] = Sha256::digest(prefix.as_slice()).into();
@@ -548,6 +554,29 @@ pub fn solve_pow(
         }
     }
     Err(PowError::Exhausted)
+}
+
+/// Find a `counter` in `0..max_attempts` that satisfies `difficulty_bits`
+/// leading zero bits for the given PoW challenge.
+///
+/// Returns [`PowError::InvalidDifficulty`] if
+/// `difficulty_bits > MAX_POW_DIFFICULTY`, or [`PowError::Exhausted`] if no
+/// solution is found within `max_attempts` iterations.
+pub fn solve_pow(
+    nonce: &[u8; POW_NONCE_SIZE],
+    difficulty_bits: u8,
+    expires_at: u64,
+    mac: &[u8; POW_MAC_SIZE],
+    max_attempts: u64,
+) -> Result<u64, PowError> {
+    solve_pow_cancellable(
+        nonce,
+        difficulty_bits,
+        expires_at,
+        mac,
+        max_attempts,
+        &std::sync::atomic::AtomicBool::new(false),
+    )
 }
 
 /// Compute the domain-separated SHA-256 hash of a 32-byte container delete
@@ -947,5 +976,21 @@ mod tests {
         let receiver_keys = derive_link_keys(&link_key, &container_id);
         let opened = open_link_manifest(&receiver_keys.manifest, &container_id, &sealed).unwrap();
         assert_eq!(opened, plaintext);
+    }
+
+    #[test]
+    fn solve_pow_cancellable_aborts_when_cancelled() {
+        let cancel = std::sync::atomic::AtomicBool::new(true);
+        let err = solve_pow_cancellable(
+            &[0x11; 32],
+            24,
+            1_760_000_000,
+            &[0x22; 32],
+            1 << 28,
+            &cancel,
+        )
+        .unwrap_err();
+        assert_eq!(err, PowError::Cancelled);
+        assert!(!err.to_string().is_empty());
     }
 }
