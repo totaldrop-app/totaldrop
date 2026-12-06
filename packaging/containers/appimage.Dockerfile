@@ -25,7 +25,7 @@ RUN set -eu; \
     host_deb=$(dpkg --print-architecture); \
     if [ "$deb_arch" != "$host_deb" ]; then \
       dpkg --add-architecture "$deb_arch"; \
-      cross_pkg="crossbuild-essential-$deb_arch"; \
+      cross_pkg="crossbuild-essential-$deb_arch qemu-user"; \
       suf=":$deb_arch"; \
     else \
       cross_pkg=""; \

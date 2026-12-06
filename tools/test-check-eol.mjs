@@ -141,8 +141,17 @@ test("extracts Debian codename/numeric/slim/digest, Fedora, Arch rolling, Flatpa
 test("extracts real repository targets cleanly without network calls", () => {
   const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
   const targets = extractTargets(repoRoot);
-  const products = targets.filter((t) => t.kind === "eol").map((t) => t.product);
+  const products = [
+    ...new Set(targets.filter((t) => t.kind === "eol").map((t) => t.product)),
+  ].sort();
   assert.deepEqual(products, ["debian", "fedora", "nodejs"]);
+  assert.ok(
+    targets.some(
+      (t) =>
+        t.kind === "eol" &&
+        t.source === "packaging/containers/appimage.Dockerfile",
+    ),
+  );
   const exempt = targets.filter((t) => t.kind === "exempt");
   assert.ok(exempt.some((t) => t.source === "packaging/containers/arch.Dockerfile"));
 });

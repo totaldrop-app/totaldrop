@@ -134,6 +134,41 @@ tarar; OpenSSF Scorecard sonucu herkese açıktır (README'deki rozet). Kalan
 riskler yukarıdaki tabloda; issue'su olanlar bağlantılıdır, hepsi 1.0
 öncesi bağımsız denetimde ayrıca incelenir.
 
+## Bundled Linux runtimes (AppImage and portable tarball)
+
+Unlike native `.deb`, `.rpm`, and Arch packages (which dynamically
+link the distribution's system Qt 6 and receive OS security updates
+automatically) or Flatpak (whose KDE runtime is updated independently by
+Flathub), Universal `.AppImage` and portable desktop `.tar.gz` bundles
+(`packaging/appimage/`, [#761](https://github.com/totaldrop-app/totaldrop/issues/761))
+ship a self-contained copy of Debian 13's Qt 6.8 libraries, Qt SVG/image
+plugins, and a `usr/lib-compat/` glibc/`libstdc++` fallback for older LTS
+hosts.
+
+- **Residual risk:** A vulnerability in bundled Qt 6, image/SVG decoders,
+  HarfBuzz/ICU/PCRE2, or the `usr/lib-compat/` libraries is not patched by
+  the host OS package manager; fixing it requires rebuilding and publishing
+  a new TotalDrop Linux release (and users updating the bundle).
+- **Mitigation and tracking:**
+  - All bundled runtime binaries come from the digest-pinned Debian 13
+    container (`packaging/containers/appimage.Dockerfile`, sharing
+    `debian.Dockerfile`'s `@sha256` digest) and the pinned `type2-runtime`
+    release tag + SHA-256 checksum, verified by `packaging/check-versions.sh`
+    and built reproducibly with Sigstore build provenance.
+  - `packaging/appimage/bundle_runtime.py` and
+    `packaging/check-package-contents.sh` keep host GPU/Mesa/Vulkan, core
+    X11/Wayland, D-Bus, fontconfig, and NSS libraries out of `usr/lib/` so
+    those continue to receive host OS updates, and `AppRun` hardens
+    `LD_LIBRARY_PATH` / `--library-path` against CWD injection.
+  - Debian 13's support window is checked weekly by
+    `.github/workflows/eol.yml` (`tools/check-eol.mjs`). When a Debian
+    Security Advisory (DSA) or upstream Qt 6 CVE affects bundled libraries
+    in Debian 13, maintainers refresh the shared Debian 13 `@sha256` base
+    digest and cut a `linux-v*` patch release so AppImage and portable
+    tarball users receive the patched runtime. Users who want automatic
+    OS-managed Qt security updates should prefer their distribution's native
+    package or Flatpak.
+
 ## Hesap (tasarımda, kod yok)
 
 İsteğe bağlı hesap henüz yalnızca tasarımdır ([hesap.md](hesap.md),
