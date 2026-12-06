@@ -56,13 +56,13 @@ fn c(v: &Option<String>) -> Option<Rgb> {
 
 /// Read the theme in `dir`.
 pub fn read(dir: &Path) -> Option<Palette> {
-    if let Ok(text) = std::fs::read_to_string(dir.join("colors.toml"))
+    if let Some(text) = super::read_bounded(&dir.join("colors.toml"), super::THEME_FILE_MAX)
         && let Ok(colors) = toml::from_str::<Colors>(&text)
         && let Some(p) = palette(&colors)
     {
         return Some(p);
     }
-    let text = std::fs::read_to_string(dir.join("alacritty.toml")).ok()?;
+    let text = super::read_bounded(&dir.join("alacritty.toml"), super::THEME_FILE_MAX)?;
     palette(&from_alacritty(&text)?)
 }
 
@@ -173,5 +173,19 @@ green = "#ff9f0a"
         assert!(p.dark);
         assert_eq!(p.accent.hex(), "#7aa2f7");
         assert_eq!(p.success.hex(), "#9ece6a");
+    }
+
+    #[test]
+    fn rejects_oversized_theme_files() {
+        let d = std::env::temp_dir().join(format!("totaldrop-omarchy-big-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let big = format!(
+            "{COLORS}\n# {}\n",
+            "x".repeat(usize::try_from(super::super::THEME_FILE_MAX).unwrap() + 64)
+        );
+        std::fs::write(d.join("colors.toml"), big).unwrap();
+        assert!(read(&d).is_none());
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

@@ -109,9 +109,13 @@ ApplicationWindow {
         }
         const files = args.filter(a => a.startsWith("/"))
         const unreadable = args.indexOf("--flatpak-unreadable") >= 0
-        const screens = { "--screen=send": sendPage, "--screen=receive": receivePage, "--screen=settings": settingsPage }
+        const screens = new Map([
+            ["--screen=send", sendPage],
+            ["--screen=receive", receivePage],
+            ["--screen=settings", settingsPage],
+        ])
         let page = null
-        for (const a of args) if (screens[a]) page = screens[a]
+        for (const a of args) if (screens.has(a)) page = screens.get(a)
         // A TotalDrop link opens Receive; an unreadable path in the same mixed
         // launch is not shown there because Receive has no file-drop notice.
         if (code !== "") show(receivePage, { initialCode: code })
