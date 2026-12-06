@@ -166,6 +166,10 @@ QtObject {
         return Math.round(bytes) + " B"
     }
 
+    function percent(done, total) {
+        return (total > 0 ? Math.min(100, Math.floor((done * 100) / total)) : 0) + "%"
+    }
+
     function name(text) {
         return text
     }
