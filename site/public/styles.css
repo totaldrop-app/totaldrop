@@ -908,15 +908,110 @@ pre.cmd {
 .dl-disclosure-body p, .dl-disclosure-body li { color: var(--text-2); font-size: 0.95rem; }
 .dl-disclosure-body ul { margin: 0; padding-inline-start: 1.15rem; display: grid; gap: 0.4rem; }
 
+/* Homepage Protocol Flow & Proof Strip (#791) */
+.proto-badge {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--surface);
+  font-family: var(--mono);
+  font-size-adjust: from-font;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-2);
+  direction: ltr;
+  unicode-bidi: isolate;
+  overflow-wrap: anywhere;
+}
+.spec-strip dd.spec-sub {
+  font-family: var(--body);
+  font-weight: 400;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  color: var(--text-2);
+}
+.spec-strip dd.spec-sub code { font-size: 0.82rem; color: var(--text-2); }
+.pf-stage-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s8) var(--s16);
+}
+.pf-step-tag {
+  font-family: var(--mono);
+  font-size-adjust: from-font;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--accent);
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+.pf-spec {
+  font-family: var(--mono);
+  font-size-adjust: from-font;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-2);
+  background: var(--bg-raised);
+  padding: 0.25rem 0.65rem;
+  border-radius: 8px;
+  direction: ltr;
+  unicode-bidi: isolate;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.pf-stage h3 { font-size: 1.35rem; }
+.pf-stage p { color: var(--text-2); max-width: 52rem; }
+.pf-route-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s8) var(--s16);
+  padding-top: var(--s8);
+  border-top: 1px solid var(--rule);
+}
+.pf-route-bar .dl-arch-switch { flex-wrap: wrap; border-radius: 20px; }
+.pf-route-bar .dl-arch-switch [role="radio"] { white-space: normal; text-align: center; }
+.pf-visibility {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s16);
+  min-width: 0;
+}
+@media (max-width: 44rem) { .pf-visibility { grid-template-columns: minmax(0, 1fr); } }
+.pf-vis-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s8);
+  padding: var(--s16);
+  background: var(--bg-raised);
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  min-width: 0;
+}
+.pf-vis-col.is-blind { border-inline-start: 2px solid var(--success); }
+.pf-vis-col h4 { font-family: var(--display); font-size-adjust: from-font; font-size: 1rem; font-weight: 700; color: var(--text); }
+.pf-vis-col p { font-size: 0.9375rem; color: var(--text-2); }
+.pf-route-slots { display: block; min-width: 0; }
+.pf-route-slot { margin: 0; padding: 0; border: 0; background: transparent; min-width: 0; }
+.pf-slot-inner { display: flex; flex-direction: column; gap: var(--s8); min-width: 0; }
+
 @media (scripting: none) {
   .theme-toggle { display: none; }
   .tech-tabs [role="tablist"] { display: none; }
   .tech-tabs [role="tabpanel"][hidden="until-found"] { display: block; content-visibility: visible; }
-  .dl-arch-bar, .dl-js-only, [data-tab-target], [data-arch-target] { display: none; }
+  .dl-arch-bar, .pf-route-bar, .dl-js-only, [data-tab-target], [data-arch-target] { display: none; }
   .dl-arch-slot[hidden="until-found"] { display: block; content-visibility: visible; }
+  .pf-route-slot[hidden="until-found"] { display: block; content-visibility: visible; }
   .dl-nojs-heading, .dl-nojs-arch { display: block; }
   .tech-tabs.is-bare [role="tabpanel"] + [role="tabpanel"] .panel-inner { margin-block-start: var(--s24); padding-block-start: var(--s24); border-top: 1px solid var(--rule); }
-  .dl-arch-slot + .dl-arch-slot .dl-slot-inner { margin-block-start: var(--s16); padding-block-start: var(--s16); border-top: 1px solid var(--rule); }
+  .dl-arch-slot + .dl-arch-slot .dl-slot-inner, .pf-route-slot + .pf-route-slot .pf-slot-inner { margin-block-start: var(--s16); padding-block-start: var(--s16); border-top: 1px solid var(--rule); }
 }
 
 /* Brand page (/brand/, #220): the mark, its colours and the parts of the

@@ -596,4 +596,47 @@
       samples[idx][1].forEach((w, i) => { sampleWords[i].textContent = w; });
     });
   }
+
+  // Homepage Protocol Flow (#791): Direct QUIC vs Blind Relay path switcher.
+  const pfTransport = document.querySelector("[data-pf-transport]");
+  if (pfTransport) {
+    const routeGroup = pfTransport.querySelector("[data-pf-route]");
+    const routeRadios = routeGroup ? Array.from(routeGroup.querySelectorAll('[role="radio"]')) : [];
+    const routeSlots = Array.from(pfTransport.querySelectorAll("[data-route-slot]"));
+    function setRoute(route, { focus = false } = {}) {
+      if (!route) return;
+      routeRadios.forEach((radio) => {
+        const on = radio.dataset.route === route;
+        radio.setAttribute("aria-checked", on ? "true" : "false");
+        radio.tabIndex = on ? 0 : -1;
+        if (on && focus) radio.focus();
+      });
+      routeSlots.forEach((slot) => {
+        slot.hidden = slot.dataset.routeSlot === route ? false : "until-found";
+      });
+    }
+    routeRadios.forEach((radio) => {
+      radio.addEventListener("click", () => setRoute(radio.dataset.route));
+    });
+    if (routeGroup) {
+      routeGroup.addEventListener("keydown", (e) => {
+        const i = routeRadios.indexOf(document.activeElement);
+        if (i < 0) return;
+        const rtl = document.documentElement.dir === "rtl";
+        let next = -1;
+        if (e.key === "ArrowRight" || e.key === "ArrowDown") next = (i + (rtl && e.key === "ArrowRight" ? -1 : 1) + routeRadios.length) % routeRadios.length;
+        else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = (i + (rtl && e.key === "ArrowLeft" ? 1 : -1) + routeRadios.length) % routeRadios.length;
+        else if (e.key === "Home") next = 0;
+        else if (e.key === "End") next = routeRadios.length - 1;
+        if (next < 0) return;
+        e.preventDefault();
+        setRoute(routeRadios[next].dataset.route, { focus: true });
+      });
+    }
+    pfTransport.addEventListener("beforematch", (e) => {
+      const target = e.target;
+      const slot = target && typeof target.closest === "function" ? target.closest("[data-route-slot]") : null;
+      if (slot && slot.dataset.routeSlot) setRoute(slot.dataset.routeSlot);
+    });
+  }
 })();
