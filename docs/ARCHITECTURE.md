@@ -300,18 +300,18 @@ arayüz durumuna çevirir: Linux'ta Qt özellikleri
    "internal error" için yeniden deneme `withRetry`
    (`server/rendezvous-worker/src/retry.ts`, #119).
 5. Aktarma Worker'ı aynı kalıptadır: `server/relay-worker/src/index.ts:30`,
-   istekleri `handleRelayRequest` (`server/relay-worker/src/pair-core.ts:203`)
+   istekleri `handleRelayRequest` (`server/relay-worker/src/pair-core.ts:224`)
    üzerinden doğrular. `Origin` başlıklı yükseltme burada da 403 alır
-   (`server/relay-worker/src/pair-core.ts:212-214`), `RELAY_PREFIX` yol
-   denetiminden (`server/relay-worker/src/pair-core.ts:215`) önce; geçersiz
+   (`server/relay-worker/src/pair-core.ts:234-236`), `RELAY_PREFIX` yol
+   denetiminden (`server/relay-worker/src/pair-core.ts:237`) önce; geçersiz
    `X-TotalDrop-Auth` başlığı da Nesne uyanmadan 403 alır (#78). Sonra
-   → `pair.getByName(name).fetch` (`server/relay-worker/src/pair-core.ts:224`) → `Pair.fetch`
+   → `pair.getByName(name).fetch` (`server/relay-worker/src/pair-core.ts:246`) → `Pair.fetch`
    (`server/relay-worker/src/pair.ts:34`), `webSocketMessage` (`server/relay-worker/src/pair.ts:53`),
-   `alarm` (`server/relay-worker/src/pair.ts:65`); durum makinesi `PairCore` içindedir (`server/relay-worker/src/pair-core.ts:227`).
+   `alarm` (`server/relay-worker/src/pair.ts:65`); durum makinesi `PairCore` içindedir (`server/relay-worker/src/pair-core.ts:249`).
 
 Rust sunucuları aynı protokolün ikinci uygulamasıdır:
 `server/totaldrop-rendezvous/src/lib.rs:343` `serve`,
-`server/totaldrop-relay/src/lib.rs:375` `serve`.
+`server/totaldrop-relay/src/lib.rs:407` `serve`.
 
 ## 3. Veri modeli ve durum
 
@@ -325,7 +325,7 @@ Rust sunucuları aynı protokolün ikinci uygulamasıdır:
 | `ClientMessage` / `ServerMessage` | `crates/totaldrop-proto/src/wire.rs:236`, `crates/totaldrop-proto/src/wire.rs:323` | Rendezvous kablo iletileri (CBOR) |
 | `Certificate`, `Hints` | `crates/totaldrop-proto/src/wire.rs:422`, `crates/totaldrop-proto/src/wire.rs:533` | Cihaz sertifikası; adresler, uç nokta anahtarı, aktarma URL'si |
 | `Manifest`, `Entry`, `Control`, `DataHeader` | `crates/totaldrop-proto/src/wire.rs:727`, `crates/totaldrop-proto/src/wire.rs:614`, `crates/totaldrop-proto/src/wire.rs:760`, `crates/totaldrop-proto/src/wire.rs:1000` | Teklif, girdiler, kontrol iletileri, veri akışı başlığı |
-| `Batch` | `crates/totaldrop-proto/src/relay.rs:197` | Aktarma çerçeveleri (kendi ikili biçimi) |
+| `Batch` | `crates/totaldrop-proto/src/relay.rs:238` | Aktarma çerçeveleri (kendi ikili biçimi) |
 | `DeviceKeys` | `crates/totaldrop-crypto/src/identity.rs:30` | Her aktarımda yeniden üretilen Ed25519 + X25519 + ML-KEM anahtarları |
 | `Cpace`, `MailboxCipher`, `Sealer`/`Opener`, `EntryCipher` | `crates/totaldrop-crypto/src/cpace.rs:140`, `crates/totaldrop-crypto/src/channel.rs:33`, `crates/totaldrop-crypto/src/channel.rs:164`/`crates/totaldrop-crypto/src/channel.rs:170`, `crates/totaldrop-crypto/src/lib.rs:148` | Anahtar anlaşması ve şifreleme durumları |
 | `SendOptions`, `ReceiveOptions`, `PathOptions` | `crates/totaldrop-core/src/lib.rs:395`, `crates/totaldrop-core/src/lib.rs:636`, `crates/totaldrop-core/src/lib.rs:154` | İstemci motorunun girdileri |
@@ -364,12 +364,12 @@ kodda silinir (`server/rendezvous-worker/src/mailbox.ts:336`).
 
 **`Pair`** (aktarma; anahtar çifti başına bir örnek): özel SQL tablosu yoktur.
 Soket başına durum WebSocket eki olarak tutulur (`Attachment`,
-`server/relay-worker/src/pair-core.ts:63-89`: meydan okuma, anahtar,
+`server/relay-worker/src/pair-core.ts:74-100`: meydan okuma, anahtar,
 ön doğrulama, kapatma işareti, yanıtsız yoklamalar); yeniden bağlantılar boyunca çiftin başlangıç
 zamanı ve anahtar başına gönderilen bayt toplamları `ctx.storage.kv` içinde
 `"totals"` altında (`PairTotals`, `server/relay-worker/src/totals.ts:56`),
 6 saatlik pencere bittiğinde bütün depoyu silen alarmla birlikte tutulur
-(`server/relay-worker/src/pair-core.ts:659-717`). Doğrulama: `pair.ts`,
+(`server/relay-worker/src/pair-core.ts:695-753`). Doğrulama: `pair.ts`,
 `pair-core.ts` ve `totals.ts` içinde `sql.exec` geçmez (grep ile bakıldı).
 
 ### 3.3 Durum nerede tutulur
@@ -404,7 +404,7 @@ sayılmadı.
 | `ANDROID_UPLOAD_STORE_FILE`, `ANDROID_UPLOAD_PASSWORD`, `ANDROID_UPLOAD_ALIAS`, `TOTALDROP_REQUIRE_RELEASE_KEY` | Android derlemesi (`app/android/app/build.gradle.kts:22-61`) | Yükleme anahtarı yalnızca CI ortam sırrından; `REQUIRE` varken anahtarsız derleme başarısız olur |
 | `CLOUDFLARE_API_TOKEN` | Yalnızca dağıtım adımı (`.github/workflows/deploy.yml:143`) | `cloudflare` ortamı onayıyla |
 | `RATE_BURST`, `RATE_INTERVAL_MS` | Rendezvous Worker değişkeni (`server/rendezvous-worker/src/directory.ts:50`) | İstemci başına oran sınırı; üretimde tanımlı değil, varsayılanlar `limit.ts` içinde; CI `--var` ile düşük değerler verir (`.github/workflows/server.yml:84`, `.github/workflows/server.yml:88`) |
-| `SESSION_BYTES`, `SESSION_TIME_MS` | Aktarma Worker değişkeni (`server/relay-worker/src/pair-core.ts:268-276`) | Anahtar başına bayt ve çift başına süre sınırı; üretimde tanımlı değil, CI yerel `wrangler dev --var` ile düşük değerler verir (`.github/workflows/server.yml:95`) |
+| `SESSION_BYTES`, `SESSION_TIME_MS` | Aktarma Worker değişkeni (`server/relay-worker/src/pair-core.ts:290-298`) | Anahtar başına bayt ve çift başına süre sınırı; üretimde tanımlı değil, CI yerel `wrangler dev --var` ile düşük değerler verir (`.github/workflows/server.yml:95`) |
 | `WAYLAND_DISPLAY`, `DISPLAY`, `QT_QPA_PLATFORMTHEME`, `QT_QUICK_CONTROLS_STYLE` | Linux açılışı (`linux/src/main.rs:56-59`, `linux/src/main.rs:81`) | Ekran varsa ve tema eklentisi seçilmemişse `QT_QPA_PLATFORMTHEME=gtk3` **atanır**; denetim stili yoksa atanır |
 | `XDG_RUNTIME_DIR` | Linux Hyprland algılama (`linux/src/theme/hyprland.rs:18`) | Hyprland soketini bulur |
 | `TOTALDROP_VERSION` | Dart derleme tanımı (`app/lib/main.dart:29-30`) | Ayarlar'da gösterilen sürüm |
@@ -577,8 +577,8 @@ için öneri değil, yalnızca durum yazılıdır; iş gerekirse issue açılır
    Uyum ortak uçtan uca testle korunur; Worker tarafında fuzz hedefi yoktur.
 3. **Sunucular istemci kriptografisine bağlanmaz.** Sunucu crate'leri
    yalnızca `proto`'yu bağlar; aktarma sunucusu meydan okuma imzasını
-   `ring` ile (`server/totaldrop-relay/src/lib.rs:528-529`), Worker Web
-   Crypto ile (`server/relay-worker/src/pair-core.ts:174-176`) kendisi denetler.
+   `ring` ile (`server/totaldrop-relay/src/lib.rs:581-582`), Worker Web
+   Crypto ile (`server/relay-worker/src/pair-core.ts:188-190`) kendisi denetler.
    "Sunucu içeriği çözemez" sözünü bu kural sağlamaz: o, anahtarların
    sunucuya hiç gitmemesinden gelir (CPace ve Noise anahtarları iki cihazda
    kalır, [tehdit-modeli.md](tehdit-modeli.md)). Buradaki kural daha dardır:

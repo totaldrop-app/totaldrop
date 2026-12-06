@@ -256,7 +256,18 @@ impl State {
     }
 }
 
-type WaitingMap = HashMap<Tag, VecDeque<(u64, Arc<Notify>)>>;
+#[derive(Debug, Default)]
+struct WaitingState {
+    unsigned: HashMap<Tag, VecDeque<(u64, Arc<Notify>)>>,
+    preauth: HashMap<(Tag, Tag), (u64, Arc<Notify>)>,
+}
+
+impl WaitingState {
+    #[cfg(test)]
+    fn is_empty(&self) -> bool {
+        self.unsigned.is_empty() && self.preauth.is_empty()
+    }
+}
 
 fn lock_state(state: &std::sync::Mutex<State>) -> std::sync::MutexGuard<'_, State> {
     state
@@ -264,27 +275,48 @@ fn lock_state(state: &std::sync::Mutex<State>) -> std::sync::MutexGuard<'_, Stat
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-fn lock_waiting(waiting: &std::sync::Mutex<WaitingMap>) -> std::sync::MutexGuard<'_, WaitingMap> {
+fn lock_waiting(
+    waiting: &std::sync::Mutex<WaitingState>,
+) -> std::sync::MutexGuard<'_, WaitingState> {
     waiting
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Removes an unsigned waiting socket from `Relay::waiting` on drop and
-/// deletes empty pair entries so the map never leaks (#78).
+enum WaitingSlot {
+    Unsigned { ptag: Tag },
+    Preauth { ptag: Tag, ktag: Tag },
+}
+
+/// Removes a waiting socket (unsigned or pre-authenticated) from
+/// `Relay::waiting` on drop and deletes empty pair entries so the maps
+/// never leak (#78).
 struct WaitingGuard {
-    waiting: Arc<std::sync::Mutex<WaitingMap>>,
-    ptag: Tag,
+    waiting: Arc<std::sync::Mutex<WaitingState>>,
+    slot: WaitingSlot,
     id: u64,
 }
 
 impl Drop for WaitingGuard {
     fn drop(&mut self) {
-        let mut map = lock_waiting(&self.waiting);
-        if let Some(queue) = map.get_mut(&self.ptag) {
-            queue.retain(|(id, _)| *id != self.id);
-            if queue.is_empty() {
-                map.remove(&self.ptag);
+        let mut state = lock_waiting(&self.waiting);
+        match self.slot {
+            WaitingSlot::Unsigned { ptag } => {
+                if let Some(queue) = state.unsigned.get_mut(&ptag) {
+                    queue.retain(|(id, _)| *id != self.id);
+                    if queue.is_empty() {
+                        state.unsigned.remove(&ptag);
+                    }
+                }
+            }
+            WaitingSlot::Preauth { ptag, ktag } => {
+                if state
+                    .preauth
+                    .get(&(ptag, ktag))
+                    .is_some_and(|(id, _)| *id == self.id)
+                {
+                    state.preauth.remove(&(ptag, ktag));
+                }
             }
         }
     }
@@ -294,7 +326,7 @@ impl Drop for WaitingGuard {
 #[derive(Debug, Clone)]
 pub struct Relay {
     state: Arc<std::sync::Mutex<State>>,
-    waiting: Arc<std::sync::Mutex<WaitingMap>>,
+    waiting: Arc<std::sync::Mutex<WaitingState>>,
     secret: Arc<ring::hmac::Key>,
     next: Arc<std::sync::atomic::AtomicU64>,
     accepted: Arc<std::sync::atomic::AtomicU64>,
@@ -407,7 +439,7 @@ impl Relay {
         let mut parsed_pair: Option<Pair> = None;
         let mut preauth_key: Option<[u8; 32]> = None;
         let mut waiting_guard: Option<WaitingGuard> = None;
-        let mut wait_evict: Option<Arc<Notify>> = None;
+        let mut wait_evict: Option<(Arc<Notify>, CloseCode, &'static str)> = None;
         let callback = |req: &Request, resp: Response| {
             let resp = refuse_browsers(req, resp)?;
             // `/v0/relay/<pair>` names the only two keys that may sign in here,
@@ -429,7 +461,14 @@ impl Relay {
                     return Err(http_error(StatusCode::FORBIDDEN, None));
                 }
                 (Some(raw), None) => {
-                    let Some(key) = verify_connect_auth(pair_str, pair, raw) else {
+                    let Some(now_secs) = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .ok()
+                        .map(|d| d.as_secs())
+                    else {
+                        return Err(http_error(StatusCode::FORBIDDEN, None));
+                    };
+                    let Some(key) = verify_connect_auth(pair_str, pair, raw, now_secs) else {
                         return Err(http_error(StatusCode::FORBIDDEN, None));
                     };
                     let now = Instant::now();
@@ -453,17 +492,31 @@ impl Relay {
                         }
                     }
                     preauth_key = Some(key);
-                    let mut map = lock_waiting(&self.waiting);
-                    if let Some(queue) = map.get_mut(&ptag)
+                    let wait_id = self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let evict = Arc::new(Notify::new());
+                    let mut waiting = lock_waiting(&self.waiting);
+                    if let Some((_, prev_evict)) = waiting
+                        .preauth
+                        .insert((ptag, ktag), (wait_id, Arc::clone(&evict)))
+                    {
+                        prev_evict.notify_one();
+                    }
+                    if let Some(queue) = waiting.unsigned.get_mut(&ptag)
                         && queue.len() >= MAX_WAITING
                         && let Some((_, victim)) = queue.pop_front()
                     {
                         victim.notify_one();
                     }
+                    waiting_guard = Some(WaitingGuard {
+                        waiting: Arc::clone(&self.waiting),
+                        slot: WaitingSlot::Preauth { ptag, ktag },
+                        id: wait_id,
+                    });
+                    wait_evict = Some((evict, CloseCode::Normal, "replaced"));
                 }
                 (None, _) => {
-                    let mut map = lock_waiting(&self.waiting);
-                    let queue = map.entry(ptag).or_default();
+                    let mut waiting = lock_waiting(&self.waiting);
+                    let queue = waiting.unsigned.entry(ptag).or_default();
                     if queue.len() >= MAX_WAITING {
                         return Err(http_error(StatusCode::CONFLICT, None));
                     }
@@ -472,10 +525,10 @@ impl Relay {
                     queue.push_back((wait_id, Arc::clone(&evict)));
                     waiting_guard = Some(WaitingGuard {
                         waiting: Arc::clone(&self.waiting),
-                        ptag,
+                        slot: WaitingSlot::Unsigned { ptag },
                         id: wait_id,
                     });
-                    wait_evict = Some(evict);
+                    wait_evict = Some((evict, CloseCode::Policy, "evicted"));
                 }
             }
             parsed_pair = Some(pair);
@@ -533,14 +586,14 @@ impl Relay {
             }
             SignIn::Ok(key)
         };
-        let signed_in = if let Some(evict) = wait_evict.as_ref() {
+        let signed_in = if let Some((evict, code, reason)) = wait_evict.as_ref() {
             tokio::select! {
                 () = evict.notified() => {
                     let _ = tokio::time::timeout(
                         Duration::from_secs(1),
                         ws.close(Some(CloseFrame {
-                            code: CloseCode::Policy,
-                            reason: "evicted".into(),
+                            code: *code,
+                            reason: (*reason).into(),
                         })),
                     )
                     .await;
@@ -974,22 +1027,27 @@ fn http_error(status: StatusCode, body: Option<&str>) -> ErrorResponse {
     resp
 }
 
-/// Verify an `X-TotalDrop-Auth` Upgrade header against `pair_str`, returning
-/// the authenticated endpoint key (#78). Does not bind to `Sec-WebSocket-Key`
-/// because reverse proxies regenerate that hop-by-hop header; `TDR0` still
-/// proves freshness against a server nonce.
+/// Verify an `X-TotalDrop-Auth` Upgrade header against `pair_str` and
+/// `now_secs`, returning the authenticated endpoint key (#78). Does not bind
+/// to `Sec-WebSocket-Key` because reverse proxies regenerate that hop-by-hop
+/// header; the embedded timestamp bounds replay and `TDR0` still proves
+/// freshness against a server nonce.
 fn verify_connect_auth(
     pair_str: &str,
     pair: Pair,
     raw: &tokio_tungstenite::tungstenite::http::HeaderValue,
+    now_secs: u64,
 ) -> Option<[u8; 32]> {
     let header = raw.to_str().ok()?;
-    let (key, signature) = wire::parse_auth_header(header)?;
+    let (key, ts, signature) = wire::parse_auth_header(header)?;
     if key != pair.0 && key != pair.1 {
         return None;
     }
+    if now_secs.abs_diff(ts) > wire::CONNECT_AUTH_SKEW_SECS {
+        return None;
+    }
     ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, key)
-        .verify(&wire::connect_signed_bytes(pair_str), &signature)
+        .verify(&wire::connect_signed_bytes(pair_str, ts), &signature)
         .ok()?;
     Some(key)
 }
@@ -1634,26 +1692,40 @@ mod tests {
         );
     }
 
-    fn connect_request_with_auth(
+    fn connect_request_with_auth_at(
         url: &str,
         pair_str: &str,
         kp: &ring::signature::Ed25519KeyPair,
         public: &[u8; 32],
+        timestamp_secs: u64,
     ) -> tokio_tungstenite::tungstenite::http::Request<()> {
         use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
         use tokio_tungstenite::tungstenite::http::header::{HeaderName, HeaderValue};
 
         let mut req = url.into_client_request().unwrap();
         let sig: [u8; 64] = kp
-            .sign(&wire::connect_signed_bytes(pair_str))
+            .sign(&wire::connect_signed_bytes(pair_str, timestamp_secs))
             .as_ref()
             .try_into()
             .unwrap();
         req.headers_mut().insert(
             HeaderName::from_bytes(wire::AUTH_HEADER.as_bytes()).unwrap(),
-            HeaderValue::from_str(&wire::format_auth_header(public, &sig)).unwrap(),
+            HeaderValue::from_str(&wire::format_auth_header(public, timestamp_secs, &sig)).unwrap(),
         );
         req
+    }
+
+    fn connect_request_with_auth(
+        url: &str,
+        pair_str: &str,
+        kp: &ring::signature::Ed25519KeyPair,
+        public: &[u8; 32],
+    ) -> tokio_tungstenite::tungstenite::http::Request<()> {
+        let now_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        connect_request_with_auth_at(url, pair_str, kp, public, now_secs)
     }
 
     async fn sign_in_preauth(
@@ -2053,5 +2125,118 @@ mod tests {
             .expect("expected CloseFrame on evicted waiter cu1");
         assert_eq!(evict_frame.code, CloseCode::Policy);
         assert_eq!(evict_frame.reason.as_str(), "evicted");
+    }
+
+    /// #78: repeated pre-authenticated connections for the same key before
+    /// `TDR0` hello deduplicate cleanly, close the prior waiter with
+    /// `(1000, "replaced")`, release its global slot, and leave the peer's
+    /// pre-authenticated waiter untouched.
+    #[tokio::test]
+    async fn preauth_waiting_deduplicates_same_key_and_releases_slots() {
+        let config = Config {
+            max_clients: 4,
+            ..Config::default()
+        };
+        let (url, _stun, relay, _task) = spawn_local(config).await.unwrap();
+        let (ka, a) = keypair();
+        let (kb, b) = keypair();
+        let pair_str = wire::pair_name(&a, &b);
+        let ab = format!("{url}/{pair_str}");
+
+        // Peer B opens a pre-authenticated waiting socket and holds it.
+        let req_b = connect_request_with_auth(&ab, &pair_str, &kb, &b);
+        let (mut wb, _) = tokio_tungstenite::connect_async(req_b).await.unwrap();
+        assert!(next_frame(&mut wb, Duration::from_secs(2)).await.is_some());
+
+        // Peer A opens 6 pre-authenticated waiting sockets in sequence — exceeding
+        // max_clients = 4 — without ever sending TDR0 hello. Each new socket must
+        // replace the previous waiter with (1000, "replaced") and free its slot.
+        let mut prev_a: Option<Ws> = None;
+        for _ in 0..6 {
+            let req_a = connect_request_with_auth(&ab, &pair_str, &ka, &a);
+            let (mut wa, _) = tokio_tungstenite::connect_async(req_a).await.unwrap();
+            assert!(next_frame(&mut wa, Duration::from_secs(2)).await.is_some());
+            if let Some(mut old) = prev_a.take() {
+                let frame = next_close_frame(&mut old, Duration::from_secs(2))
+                    .await
+                    .expect("prior same-key pre-auth waiter must be replaced");
+                assert_eq!(frame.code, CloseCode::Normal);
+                assert_eq!(frame.reason.as_str(), "replaced");
+            }
+            assert!(
+                lock_waiting(&relay.waiting).preauth.len() <= 2,
+                "at most 1 pre-auth waiter per key (2 per pair)"
+            );
+            prev_a = Some(wa);
+        }
+
+        // Peer B's waiter must remain open and unaffected.
+        assert!(!closed(&mut wb, Duration::from_millis(120)).await);
+
+        // Dropping both remaining waiters must clean WaitingState completely.
+        drop(prev_a);
+        drop(wb);
+        let deadline = Instant::now().checked_add(Duration::from_secs(2)).unwrap();
+        while !lock_waiting(&relay.waiting).is_empty() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(
+            lock_waiting(&relay.waiting).is_empty(),
+            "preauth waiting map leaked entries"
+        );
+    }
+
+    /// #78: X-TotalDrop-Auth timestamps outside `±CONNECT_AUTH_SKEW_SECS` are
+    /// refused with HTTP 403 without evicting unsigned waiters.
+    #[tokio::test]
+    async fn preauth_rejects_expired_and_future_timestamps() {
+        let (url, _stun, _relay, _task) = spawn_local(Config::default()).await.unwrap();
+        let (ka, a) = keypair();
+        let (_kb, b) = keypair();
+        let pair_str = wire::pair_name(&a, &b);
+        let ab = format!("{url}/{pair_str}");
+
+        let (mut u1, _) = tokio_tungstenite::connect_async(&ab).await.unwrap();
+        let (mut u2, _) = tokio_tungstenite::connect_async(&ab).await.unwrap();
+        assert!(next_frame(&mut u1, Duration::from_secs(2)).await.is_some());
+        assert!(next_frame(&mut u2, Duration::from_secs(2)).await.is_some());
+
+        let now_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let stale = connect_request_with_auth_at(
+            &ab,
+            &pair_str,
+            &ka,
+            &a,
+            now_secs.saturating_sub(wire::CONNECT_AUTH_SKEW_SECS + 5),
+        );
+        assert_eq!(expect_http_status(stale).await, StatusCode::FORBIDDEN);
+
+        let future = connect_request_with_auth_at(
+            &ab,
+            &pair_str,
+            &ka,
+            &a,
+            now_secs.saturating_add(wire::CONNECT_AUTH_SKEW_SECS + 5),
+        );
+        assert_eq!(expect_http_status(future).await, StatusCode::FORBIDDEN);
+
+        assert!(!closed(&mut u1, Duration::from_millis(120)).await);
+        assert!(!closed(&mut u2, Duration::from_millis(120)).await);
+
+        // Within skew window succeeds.
+        let near = connect_request_with_auth_at(
+            &ab,
+            &pair_str,
+            &ka,
+            &a,
+            now_secs.saturating_sub(wire::CONNECT_AUTH_SKEW_SECS / 2),
+        );
+        let (mut ws, _) = tokio_tungstenite::connect_async(near)
+            .await
+            .expect("timestamp inside skew window must be admitted");
+        assert!(next_frame(&mut ws, Duration::from_secs(2)).await.is_some());
     }
 }

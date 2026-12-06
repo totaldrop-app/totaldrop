@@ -406,7 +406,7 @@
   "crates/totaldrop-proto/src/lib.rs:66": [
     "pub struct SafePath(Vec<String>);"
   ],
-  "crates/totaldrop-proto/src/relay.rs:197": [
+  "crates/totaldrop-proto/src/relay.rs:238": [
     "pub struct Batch {"
   ],
   "crates/totaldrop-proto/src/wire.rs:1000": [
@@ -523,36 +523,36 @@
   "server/relay-worker/src/index.ts:30": [
     "async fetch(request: Request, env: Env): Promise<Response> {"
   ],
-  "server/relay-worker/src/pair-core.ts:174-176": [
+  "server/relay-worker/src/pair-core.ts:188-190": [
     "try {",
     "return await crypto.subtle.verify({ name: \"Ed25519\" }, k, signature, message);"
   ],
-  "server/relay-worker/src/pair-core.ts:203": [
+  "server/relay-worker/src/pair-core.ts:224": [
     "export async function handleRelayRequest("
   ],
-  "server/relay-worker/src/pair-core.ts:212-214": [
+  "server/relay-worker/src/pair-core.ts:234-236": [
     "if (upgrade && request.headers.has(\"Origin\")) {",
     "}"
   ],
-  "server/relay-worker/src/pair-core.ts:215": [
+  "server/relay-worker/src/pair-core.ts:237": [
     "if (!url.pathname.startsWith(RELAY_PREFIX)) {"
   ],
-  "server/relay-worker/src/pair-core.ts:224": [
+  "server/relay-worker/src/pair-core.ts:246": [
     "return pair.getByName(name).fetch(request);"
   ],
-  "server/relay-worker/src/pair-core.ts:227": [
+  "server/relay-worker/src/pair-core.ts:249": [
     "export class PairCore<S extends RelaySocket = RelaySocket> {"
   ],
-  "server/relay-worker/src/pair-core.ts:268-276": [
+  "server/relay-worker/src/pair-core.ts:290-298": [
     "sessionBytes(): number {",
     "}"
   ],
-  "server/relay-worker/src/pair-core.ts:63-89": [
-    "export interface Attachment {",
+  "server/relay-worker/src/pair-core.ts:695-753": [
+    "async expireSession(): Promise<void> {",
     "}"
   ],
-  "server/relay-worker/src/pair-core.ts:659-717": [
-    "async expireSession(): Promise<void> {",
+  "server/relay-worker/src/pair-core.ts:74-100": [
+    "export interface Attachment {",
     "}"
   ],
   "server/relay-worker/src/pair.ts:34": [
@@ -659,13 +659,13 @@
     "struct State {",
     "}"
   ],
-  "server/totaldrop-relay/src/lib.rs:375": [
+  "server/totaldrop-relay/src/lib.rs:407": [
     "pub async fn serve(self, listener: TcpListener) {"
   ],
   "server/totaldrop-relay/src/lib.rs:48": [
     "pub struct Config {"
   ],
-  "server/totaldrop-relay/src/lib.rs:528-529": [
+  "server/totaldrop-relay/src/lib.rs:581-582": [
     "if ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, key)",
     ".verify(&wire::signed_bytes(&challenge), &signature)"
   ],

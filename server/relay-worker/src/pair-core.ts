@@ -51,11 +51,22 @@ export const KEY_UNANSWERED = 2 * UNANSWERED;
 
 /** WebSocket readyState OPEN. */
 export const OPEN = 1;
+/** Maximum accepted clock skew (seconds, either direction) for the Unix
+ * timestamp embedded in `X-TotalDrop-Auth` (#78). */
+export const CONNECT_AUTH_SKEW_SECS = 60;
 /** Sockets an object holds at most, lingering closed ones included: a
  * client that ignores close frames cannot pile them up. Each replaced
  * socket of a long transfer may linger too (its client is gone and never
  * answers the close frame), so this leaves room for many reconnects. */
 export const MAX_SOCKETS = 32;
+/** Authenticated sockets (live or lingering) one key of a pair may hold
+ * at once, so one peer (or a replayed header) can never exhaust the other
+ * peer's slots (#78). */
+export const MAX_SOCKETS_PER_KEY = MAX_SOCKETS / 2;
+/** Hard ceiling on total sockets (unsigned + both peers' authenticated
+ * sockets) in a Pair Durable Object, even when unsigned sockets linger as
+ * CLOSING (#78). */
+export const MAX_TOTAL_SOCKETS = MAX_SOCKETS * 2;
 /** Open sockets that have not signed in yet. Not a cap on all open sockets:
  * a side whose old socket died unnoticed must still get in to replace it. */
 export const MAX_WAITING = 2;
@@ -150,12 +161,15 @@ export function parsePairName(name: string): [string, string] | null {
   return [m[1], m[2]];
 }
 
-/** Strict `<64-hex-key>.<128-hex-sig>` in lowercase ASCII hex (193 chars, #78). */
-export function parseAuthHeader(value: string): [string, string] | null {
-  if (value.length !== 193) return null;
-  const m = /^([0-9a-f]{64})\.([0-9a-f]{128})$/.exec(value);
-  if (!m || !m[1] || !m[2]) return null;
-  return [m[1], m[2]];
+/** Strict `<64-hex-key>.<unix_secs>.<128-hex-sig>` with lowercase ASCII hex
+ * and a canonical non-zero-padded Unix timestamp within JS safe integers (#78). */
+export function parseAuthHeader(value: string): [string, number, string] | null {
+  if (value.length < 195 || value.length > 210) return null;
+  const m = /^([0-9a-f]{64})\.(0|[1-9][0-9]{0,15})\.([0-9a-f]{128})$/.exec(value);
+  if (!m || !m[1] || !m[2] || !m[3]) return null;
+  const ts = Number(m[2]);
+  if (!Number.isSafeInteger(ts) || ts < 0) return null;
+  return [m[1], ts, m[3]];
 }
 
 function startsWith(m: Uint8Array, prefix: Uint8Array): boolean {
@@ -179,21 +193,28 @@ export async function verifySignature(
   }
 }
 
-/** Verify `X-TotalDrop-Auth` against `name`; returns the authenticated
- * endpoint key hex or `null` (#78). Does not bind to `Sec-WebSocket-Key`
- * because HTTP/WebSocket proxies (including Cloudflare edge and `workerd`)
- * regenerate that hop-by-hop header; `TDR0` still proves challenge freshness. */
-export async function verifyConnectAuth(name: string, header: string): Promise<string | null> {
+/** Verify `X-TotalDrop-Auth` against `name` and current time `nowMs`; returns
+ * the authenticated endpoint key hex or `null` (#78). Does not bind to
+ * `Sec-WebSocket-Key` because HTTP/WebSocket proxies (including Cloudflare edge
+ * and `workerd`) regenerate that hop-by-hop header; the embedded timestamp
+ * bounds replay and `TDR0` still proves challenge freshness. */
+export async function verifyConnectAuth(
+  name: string,
+  header: string,
+  nowMs: number = Date.now(),
+): Promise<string | null> {
   const pair = parsePairName(name);
   if (!pair) return null;
   const parsed = parseAuthHeader(header);
   if (!parsed) return null;
-  const [keyHex, sigHex] = parsed;
+  const [keyHex, ts, sigHex] = parsed;
   if (keyHex !== pair[0] && keyHex !== pair[1]) return null;
-  const nameBytes = TEXT_ENCODER.encode(name);
-  const signed = new Uint8Array(CONNECT_CONTEXT.length + nameBytes.length);
+  const nowSecs = Math.floor(nowMs / 1000);
+  if (Math.abs(nowSecs - ts) > CONNECT_AUTH_SKEW_SECS) return null;
+  const payloadBytes = TEXT_ENCODER.encode(`${name}.${ts}`);
+  const signed = new Uint8Array(CONNECT_CONTEXT.length + payloadBytes.length);
   signed.set(CONNECT_CONTEXT, 0);
-  signed.set(nameBytes, CONNECT_CONTEXT.length);
+  signed.set(payloadBytes, CONNECT_CONTEXT.length);
   const ok = await verifySignature(unhex(keyHex), unhex(sigHex), signed);
   return ok ? keyHex : null;
 }
@@ -203,6 +224,7 @@ export async function verifyConnectAuth(name: string, header: string): Promise<s
 export async function handleRelayRequest(
   request: Request,
   pair: PairNamespace,
+  nowMs: number = Date.now(),
 ): Promise<Response> {
   const url = new URL(request.url);
   const upgrade = request.headers.get("Upgrade")?.toLowerCase() === "websocket";
@@ -218,7 +240,7 @@ export async function handleRelayRequest(
   const name = url.pathname.slice(RELAY_PREFIX.length);
   if (!upgrade || !parsePairName(name)) return new Response(null, { status: 400 });
   if (request.headers.has(AUTH_HEADER)) {
-    const ok = await verifyConnectAuth(name, request.headers.get(AUTH_HEADER) ?? "");
+    const ok = await verifyConnectAuth(name, request.headers.get(AUTH_HEADER) ?? "", nowMs);
     if (!ok) return new Response(null, { status: 403 });
   }
   return pair.getByName(name).fetch(request);
@@ -329,7 +351,7 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
     if (!parsePairName(name)) return 400;
     let preauthKey: string | null = null;
     if (auth?.header !== null && auth?.header !== undefined) {
-      preauthKey = await verifyConnectAuth(name, auth.header);
+      preauthKey = await verifyConnectAuth(name, auth.header, now ?? Date.now());
       if (preauthKey === null) return 403;
     }
     if (this.expiring !== null) await this.waitExpiring();
@@ -345,12 +367,26 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
     if (preauthKey !== null) {
       if (this.totals.isOver(this.sessionBytes())) return 403;
       const sockets = this.host.getWebSockets();
-      if (sockets.length >= MAX_SOCKETS) {
-        const authenticatedSockets = sockets.filter((o) => {
-          const att = attachment(o);
-          return att !== null && (att.key !== null || att.preauth !== undefined);
-        }).length;
-        if (authenticatedSockets >= MAX_SOCKETS) return 409;
+      let authenticatedSockets = 0;
+      let ownAuthSockets = 0;
+      for (const o of sockets) {
+        const att = attachment(o);
+        if (att !== null && (att.key !== null || att.preauth !== undefined)) {
+          authenticatedSockets += 1;
+          if (att.key === preauthKey || att.preauth === preauthKey) {
+            ownAuthSockets += 1;
+          }
+        }
+      }
+      // Enforce per-key fairness and hard object ceilings before closing any
+      // live waiting socket, so a 409 never disrupts an active waiter and one
+      // peer can never exhaust the other peer's slots (#78).
+      if (
+        ownAuthSockets >= MAX_SOCKETS_PER_KEY ||
+        authenticatedSockets >= MAX_SOCKETS ||
+        sockets.length >= MAX_TOTAL_SOCKETS
+      ) {
+        return 409;
       }
       // Deduplicate any prior waiting socket pre-authenticated by the same key.
       for (const o of this.live()) {

@@ -11,9 +11,12 @@ import { test } from "node:test";
 import {
   AUTH_CONTEXT,
   AUTH_HEADER,
+  CONNECT_AUTH_SKEW_SECS,
   CONNECT_CONTEXT,
   MAGIC,
   MAX_SOCKETS,
+  MAX_SOCKETS_PER_KEY,
+  MAX_TOTAL_SOCKETS,
   MAX_WAITING,
   OK,
   OPEN,
@@ -128,6 +131,10 @@ class FakeDurableObjectEnv {
     return this.kvMap.size;
   }
 
+  get socketCount(): number {
+    return this.socketBackings.filter((b) => b.readyState !== CLOSED).length;
+  }
+
   addSocket(ws: FakeSocket, tags: string[]): void {
     ws.backing.tags = [...tags];
     this.socketBackings.push(ws.backing);
@@ -218,11 +225,16 @@ async function signHello(id: Identity, challengeFrame: Uint8Array): Promise<Arra
   return out.buffer;
 }
 
-async function signConnectHeader(id: Identity, pairName: string): Promise<string> {
+async function signConnectHeader(
+  id: Identity,
+  pairName: string,
+  nowMs: number = Date.now(),
+): Promise<string> {
   const enc = new TextEncoder();
-  const signed = new Uint8Array([...CONNECT_CONTEXT, ...enc.encode(pairName)]);
+  const ts = Math.floor(nowMs / 1000);
+  const signed = new Uint8Array([...CONNECT_CONTEXT, ...enc.encode(`${pairName}.${ts}`)]);
   const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, id.priv, signed));
-  return `${id.hex}.${hex(sig)}`;
+  return `${id.hex}.${ts}.${hex(sig)}`;
 }
 
 function makeDatagramFrame(destHex: string, payloadLen: number, fill: number): ArrayBuffer {
@@ -429,10 +441,23 @@ test("edge handler rejects bad X-TotalDrop-Auth with 403 before touching Pair DO
   const [a, b, pairName] = await generatePairIdentities();
   const [outsider] = await generatePairIdentities();
   const otherPair = a.hex < outsider.hex ? `${a.hex}-${outsider.hex}` : `${outsider.hex}-${a.hex}`;
-  const validHeader = await signConnectHeader(a, pairName);
-  const wrongKeyHeader = await signConnectHeader(outsider, pairName);
-  const wrongPairHeader = await signConnectHeader(a, otherPair);
-  const badSigHeader = `${a.hex}.${"00".repeat(64)}`;
+  const nowMs = 1_760_000_000_000;
+  const validHeader = await signConnectHeader(a, pairName, nowMs);
+  const wrongKeyHeader = await signConnectHeader(outsider, pairName, nowMs);
+  const wrongPairHeader = await signConnectHeader(a, otherPair, nowMs);
+  const expiredHeader = await signConnectHeader(
+    a,
+    pairName,
+    nowMs - (CONNECT_AUTH_SKEW_SECS + 5) * 1000,
+  );
+  const futureHeader = await signConnectHeader(
+    a,
+    pairName,
+    nowMs + (CONNECT_AUTH_SKEW_SECS + 5) * 1000,
+  );
+  const badSigHeader = `${a.hex}.${Math.floor(nowMs / 1000)}.${"00".repeat(64)}`;
+  const legacyTwoPart = `${a.hex}.${"00".repeat(64)}`;
+  const leadingZeroTs = `${a.hex}.0${Math.floor(nowMs / 1000)}.${"00".repeat(64)}`;
 
   let lookups = 0;
   let lastName = "";
@@ -458,10 +483,14 @@ test("edge handler rejects bad X-TotalDrop-Auth with 403 before touching Pair DO
     ["wrong key", { Upgrade: "websocket", [AUTH_HEADER]: wrongKeyHeader }],
     ["wrong pair", { Upgrade: "websocket", [AUTH_HEADER]: wrongPairHeader }],
     ["bad sig", { Upgrade: "websocket", [AUTH_HEADER]: badSigHeader }],
+    ["legacy 2-part", { Upgrade: "websocket", [AUTH_HEADER]: legacyTwoPart }],
+    ["leading-zero ts", { Upgrade: "websocket", [AUTH_HEADER]: leadingZeroTs }],
+    ["expired ts", { Upgrade: "websocket", [AUTH_HEADER]: expiredHeader }],
+    ["future ts", { Upgrade: "websocket", [AUTH_HEADER]: futureHeader }],
   ];
 
   for (const [label, headers] of badCases) {
-    const res = await handleRelayRequest(new Request(url, { headers }), ns);
+    const res = await handleRelayRequest(new Request(url, { headers }), ns, nowMs);
     assert.equal(res.status, 403, `${label} must return 403`);
     assert.equal(lookups, 0, `${label} must not invoke PAIR.getByName`);
   }
@@ -470,13 +499,13 @@ test("edge handler rejects bad X-TotalDrop-Auth with 403 before touching Pair DO
   const dupHeaders = new Headers({ Upgrade: "websocket" });
   dupHeaders.append(AUTH_HEADER, validHeader);
   dupHeaders.append(AUTH_HEADER, validHeader);
-  const dupRes = await handleRelayRequest(new Request(url, { headers: dupHeaders }), ns);
+  const dupRes = await handleRelayRequest(new Request(url, { headers: dupHeaders }), ns, nowMs);
   assert.equal(dupRes.status, 403, "duplicate auth headers must return 403");
   assert.equal(lookups, 0, "duplicate auth headers must not invoke PAIR.getByName");
 
   // Non-GET, Origin, non-prefix, and bad pair name also stay handled at the edge.
   assert.equal(
-    (await handleRelayRequest(new Request(url, { method: "POST" }), ns)).status,
+    (await handleRelayRequest(new Request(url, { method: "POST" }), ns, nowMs)).status,
     405,
   );
   assert.equal(
@@ -484,12 +513,13 @@ test("edge handler rejects bad X-TotalDrop-Auth with 403 before touching Pair DO
       await handleRelayRequest(
         new Request(url, { headers: { Upgrade: "websocket", Origin: "https://evil.example" } }),
         ns,
+        nowMs,
       )
     ).status,
     403,
   );
   assert.equal(
-    (await handleRelayRequest(new Request("https://relay.totaldrop.app/"), ns)).status,
+    (await handleRelayRequest(new Request("https://relay.totaldrop.app/"), ns, nowMs)).status,
     200,
   );
   assert.equal(
@@ -499,6 +529,7 @@ test("edge handler rejects bad X-TotalDrop-Auth with 403 before touching Pair DO
           headers: { Upgrade: "websocket" },
         }),
         ns,
+        nowMs,
       )
     ).status,
     400,
@@ -509,9 +540,14 @@ test("edge handler rejects bad X-TotalDrop-Auth with 403 before touching Pair DO
   // hop-by-hop Sec-WebSocket-Key rewriting by proxies/workerd.
   const okRes = await handleRelayRequest(
     new Request(url, {
-      headers: { Upgrade: "websocket", "Sec-WebSocket-Key": "proxy-rewritten", [AUTH_HEADER]: validHeader },
+      headers: {
+        Upgrade: "websocket",
+        "Sec-WebSocket-Key": "proxy-rewritten",
+        [AUTH_HEADER]: validHeader,
+      },
     }),
     ns,
+    nowMs,
   );
   assert.equal(okRes.status, 200);
   assert.equal(lookups, 1);
@@ -521,6 +557,7 @@ test("edge handler rejects bad X-TotalDrop-Auth with 403 before touching Pair DO
   const legacyRes = await handleRelayRequest(
     new Request(url, { headers: { Upgrade: "websocket" } }),
     ns,
+    nowMs,
   );
   assert.equal(legacyRes.status, 200);
   assert.equal(lookups, 2);
@@ -561,13 +598,13 @@ test("unsigned squatters filling MAX_WAITING block 3rd unsigned with 409, while 
   let sB!: FakeSocket;
   assert.equal(
     await core.accept(pairName, () => (sA = new FakeSocket()), 1_020, {
-      header: await signConnectHeader(a, pairName),
+      header: await signConnectHeader(a, pairName, 1_020),
     }),
     101,
   );
   assert.equal(
     await core.accept(pairName, () => (sB = new FakeSocket()), 1_021, {
-      header: await signConnectHeader(b, pairName),
+      header: await signConnectHeader(b, pairName, 1_021),
     }),
     101,
   );
@@ -587,7 +624,7 @@ test("unsigned squatters filling MAX_WAITING block 3rd unsigned with 409, while 
 });
 
 test("unsigned squatters filling MAX_SOCKETS (both live and lingering CLOSING) never cause 409 for valid pre-auth (#78)", async () => {
-  const [a, , pairName] = await generatePairIdentities();
+  const [a, b, pairName] = await generatePairIdentities();
   const doEnv = new FakeDurableObjectEnv();
   const { core } = doEnv.wake();
 
@@ -611,7 +648,7 @@ test("unsigned squatters filling MAX_SOCKETS (both live and lingering CLOSING) n
   let sA1!: FakeSocket;
   assert.equal(
     await core.accept(pairName, () => (sA1 = new FakeSocket()), 3_000, {
-      header: await signConnectHeader(a, pairName),
+      header: await signConnectHeader(a, pairName, 3_000),
     }),
     101,
   );
@@ -636,23 +673,59 @@ test("unsigned squatters filling MAX_SOCKETS (both live and lingering CLOSING) n
   let sA2!: FakeSocket;
   assert.equal(
     await core2.accept(pairName, () => (sA2 = new FakeSocket()), 4_600, {
-      header: await signConnectHeader(a, pairName),
+      header: await signConnectHeader(a, pairName, 4_600),
     }),
     101,
   );
   await core2.onMessage(sA2, await signHello(a, sA2.backing.sent[0]!), 4_610);
   assert.deepEqual(sA2.backing.sent[1], OK);
+
+  // Hard total cap: filling all remaining per-key budgets hits MAX_TOTAL_SOCKETS (64)
+  // and refuses further connects with 409 rather than growing unboundedly.
+  for (let i = 1; i < MAX_SOCKETS_PER_KEY; i++) {
+    let s!: FakeSocket;
+    assert.equal(
+      await core2.accept(pairName, () => (s = new FakeSocket()), 4_700 + i, {
+        header: await signConnectHeader(a, pairName, 4_700 + i),
+      }),
+      101,
+    );
+    await core2.onMessage(s, new Uint8Array([0]).buffer, 4_700 + i);
+  }
+  for (let i = 0; i < MAX_SOCKETS_PER_KEY; i++) {
+    let s!: FakeSocket;
+    assert.equal(
+      await core2.accept(pairName, () => (s = new FakeSocket()), 4_800 + i, {
+        header: await signConnectHeader(b, pairName, 4_800 + i),
+      }),
+      101,
+    );
+    await core2.onMessage(s, new Uint8Array([0]).buffer, 4_800 + i);
+  }
+  assert.equal(doEnv2.socketCount, MAX_TOTAL_SOCKETS);
+  assert.equal(
+    await core2.accept(pairName, () => new FakeSocket(), 4_900, {
+      header: await signConnectHeader(a, pairName, 4_900),
+    }),
+    409,
+  );
+  assert.equal(
+    await core2.accept(pairName, () => new FakeSocket(), 4_900, {
+      header: await signConnectHeader(b, pairName, 4_900),
+    }),
+    409,
+  );
 });
 
-test("MAX_SOCKETS authenticated sockets return 409, and same-key waiting sockets deduplicate (#78)", async () => {
+test("per-key cap isolates peers, MAX_SOCKETS returns 409, and same-key waiting sockets deduplicate (#78)", async () => {
   const [a, b, pairName] = await generatePairIdentities();
   const doEnv = new FakeDurableObjectEnv();
   const { core } = doEnv.wake();
 
   // Same-key pre-auth waiting deduplication closes older waiting socket with (1000, "replaced")
   // without touching the other key's waiting socket.
-  const authA = await signConnectHeader(a, pairName);
-  const authB = await signConnectHeader(b, pairName);
+  const authA = await signConnectHeader(a, pairName, 1_000);
+  const authB = await signConnectHeader(b, pairName, 1_000);
   let wA1!: FakeSocket;
   let wB1!: FakeSocket;
   let wA2!: FakeSocket;
@@ -673,8 +746,9 @@ test("MAX_SOCKETS authenticated sockets return 409, and same-key waiting sockets
   assert.equal(wB1.readyState, OPEN);
   assert.equal(wA2.readyState, OPEN);
 
-  // Fill remaining slots up to MAX_SOCKETS with authenticated sockets (replaced ones linger as CLOSING).
-  for (let i = 3; i < MAX_SOCKETS; i++) {
+  // Fill key A's remaining per-key budget up to MAX_SOCKETS_PER_KEY (16).
+  // (wA1 and wA2 already count as 2 sockets for key A.)
+  for (let i = 2; i < MAX_SOCKETS_PER_KEY; i++) {
     let s!: FakeSocket;
     assert.equal(
       await core.accept(pairName, () => (s = new FakeSocket()), 1_000 + i, { header: authA }),
@@ -683,25 +757,39 @@ test("MAX_SOCKETS authenticated sockets return 409, and same-key waiting sockets
     await core.onMessage(s, await signHello(a, s.backing.sent[0]!), 1_000 + i);
   }
 
-  // Once 32 authenticated sockets exist in getWebSockets(), the 33rd returns 409
-  // without closing live waiting sockets.
+  // Key A is now capped at MAX_SOCKETS_PER_KEY -> 409, while key B STILL gets 101!
+  assert.equal(
+    await core.accept(pairName, () => new FakeSocket(), 1_500, { header: authA }),
+    409,
+    "key A must hit per-key cap",
+  );
+  // Key B can fill its own MAX_SOCKETS_PER_KEY budget (wB1 is 1).
+  for (let i = 1; i < MAX_SOCKETS_PER_KEY; i++) {
+    let s!: FakeSocket;
+    assert.equal(
+      await core.accept(pairName, () => (s = new FakeSocket()), 1_600 + i, { header: authB }),
+      101,
+    );
+    await core.onMessage(s, await signHello(b, s.backing.sent[0]!), 1_600 + i);
+  }
+
+  // Once both keys fill MAX_SOCKETS (32), further connects return 409 without closing live waiters.
   assert.equal(
     await core.accept(pairName, () => new FakeSocket(), 2_000, { header: authB }),
     409,
   );
-  assert.equal(wB1.readyState, OPEN, "409 rejection must not close live same-key waiter wB1");
-  assert.equal(wB1.backing.closeCalls.length, 0);
+  assert.equal(wB1.readyState, CLOSING, "wB1 was replaced by key B's own later pre-auth connect");
 });
 
-test("409 when authenticatedSockets >= MAX_SOCKETS never closes pre-auth or unsigned waiters (#78)", async () => {
+test("409 when per-key or total auth cap is hit never closes pre-auth or unsigned waiters (#78)", async () => {
   const [a, , pairName] = await generatePairIdentities();
-  const authA = await signConnectHeader(a, pairName);
+  const authA = await signConnectHeader(a, pairName, 1_000);
 
-  // Case 1: 31 CLOSING authenticated sockets + 1 OPEN pre-authenticated waiting socket (wA).
+  // Case 1: MAX_SOCKETS_PER_KEY - 1 CLOSING auth sockets + 1 OPEN pre-auth waiter (wA).
   {
     const doEnv = new FakeDurableObjectEnv();
     const { core } = doEnv.wake();
-    for (let i = 0; i < MAX_SOCKETS - 1; i++) {
+    for (let i = 0; i < MAX_SOCKETS_PER_KEY - 1; i++) {
       let s!: FakeSocket;
       assert.equal(
         await core.accept(pairName, () => (s = new FakeSocket()), 1_000 + i, { header: authA }),
@@ -718,7 +806,7 @@ test("409 when authenticatedSockets >= MAX_SOCKETS never closes pre-auth or unsi
     assert.equal(wA.readyState, OPEN);
     assert.equal(wA.backing.closeCalls.length, 0);
 
-    // 33rd pre-auth returns 409 and MUST leave wA untouched.
+    // Next pre-auth for A returns 409 and MUST leave wA untouched.
     assert.equal(
       await core.accept(pairName, () => new FakeSocket(), 2_100, { header: authA }),
       409,
@@ -727,11 +815,11 @@ test("409 when authenticatedSockets >= MAX_SOCKETS never closes pre-auth or unsi
     assert.equal(wA.backing.closeCalls.length, 0);
   }
 
-  // Case 2: 32 CLOSING authenticated sockets + 1 OPEN unsigned waiting socket (u1).
+  // Case 2: MAX_SOCKETS_PER_KEY CLOSING auth sockets + 1 OPEN unsigned waiting socket (u1).
   {
     const doEnv = new FakeDurableObjectEnv();
     const { core } = doEnv.wake();
-    for (let i = 0; i < MAX_SOCKETS; i++) {
+    for (let i = 0; i < MAX_SOCKETS_PER_KEY; i++) {
       let s!: FakeSocket;
       assert.equal(
         await core.accept(pairName, () => (s = new FakeSocket()), 1_100 + i, { header: authA }),
@@ -745,7 +833,7 @@ test("409 when authenticatedSockets >= MAX_SOCKETS never closes pre-auth or unsi
     doEnv.addSocket(u1, [pairName]);
     assert.equal(u1.readyState, OPEN);
 
-    // 33rd authenticated attempt returns 409 and MUST leave u1 untouched (zero eviction).
+    // Next authenticated attempt for A returns 409 and MUST leave u1 untouched (zero eviction).
     assert.equal(
       await core.accept(pairName, () => new FakeSocket(), 2_100, { header: authA }),
       409,
@@ -773,19 +861,22 @@ test("invalid X-TotalDrop-Auth in PairCore.accept returns 403 without evicting a
   assert.equal(await core.accept(pairName, () => (u1 = new FakeSocket()), 2_000), 101);
   assert.equal(await core.accept(pairName, () => (u2 = new FakeSocket()), 2_001), 101);
 
-  const valid = await signConnectHeader(a, pairName);
+  const acceptNow = 100_000;
+  const valid = await signConnectHeader(a, pairName, acceptNow);
   const badAuths = [
     { header: "" },
     { header: "malformed" },
     { header: valid.toUpperCase() },
-    { header: await signConnectHeader(outsider, pairName) },
-    { header: await signConnectHeader(a, otherPair) },
-    { header: `${a.hex}.${"ff".repeat(64)}` },
+    { header: await signConnectHeader(outsider, pairName, acceptNow) },
+    { header: await signConnectHeader(a, otherPair, acceptNow) },
+    { header: await signConnectHeader(a, pairName, acceptNow - (CONNECT_AUTH_SKEW_SECS + 5) * 1000) },
+    { header: await signConnectHeader(a, pairName, acceptNow + (CONNECT_AUTH_SKEW_SECS + 5) * 1000) },
+    { header: `${a.hex}.${Math.floor(acceptNow / 1000)}.${"ff".repeat(64)}` },
     { header: `${valid}, ${valid}` },
   ];
 
   for (const auth of badAuths) {
-    assert.equal(await core.accept(pairName, () => new FakeSocket(), 3_000, auth), 403);
+    assert.equal(await core.accept(pairName, () => new FakeSocket(), acceptNow, auth), 403);
   }
   assert.equal(u1.readyState, OPEN, "invalid auth must not evict u1");
   assert.equal(u2.readyState, OPEN, "invalid auth must not evict u2");
@@ -799,7 +890,7 @@ test("pre-authenticated socket cannot sign in as the other pair key, even after 
   let sA!: FakeSocket;
   assert.equal(
     await core.accept(pairName, () => (sA = new FakeSocket()), 1_000, {
-      header: await signConnectHeader(a, pairName),
+      header: await signConnectHeader(a, pairName, 1_000),
     }),
     101,
   );
@@ -841,7 +932,7 @@ test("over-limit pair rejects pre-auth with 403 cold without evicting, while exp
   assert.equal(await core.accept(pairName, () => (waiter = new FakeSocket()), 10_300), 101);
   assert.equal(
     await core.accept(pairName, () => new FakeSocket(), 10_400, {
-      header: await signConnectHeader(a, pairName),
+      header: await signConnectHeader(a, pairName, 10_400),
     }),
     403,
     "over-limit pair must reject pre-auth with 403 even on cold wake",
@@ -853,7 +944,7 @@ test("over-limit pair rejects pre-auth with 403 cold without evicting, while exp
   let sA2!: FakeSocket;
   assert.equal(
     await core.accept(pairName, () => (sA2 = new FakeSocket()), 11_100, {
-      header: await signConnectHeader(a, pairName),
+      header: await signConnectHeader(a, pairName, 11_100),
     }),
     101,
   );
@@ -912,7 +1003,7 @@ test("session over closes both signed-in peers simultaneously on post-deadline m
 
 test("concurrent accept and hello serialize behind in-flight expireSession() across deleteAll and deleteAlarm (#78)", async () => {
   const [a, b, pairName] = await generatePairIdentities();
-  const authA = await signConnectHeader(a, pairName);
+  const authA = await signConnectHeader(a, pairName, 2_010);
   const sessionTime = 1_000;
 
   const makeBarrier = () => {
@@ -1062,7 +1153,7 @@ test("concurrent accept and hello serialize behind in-flight expireSession() acr
 
 test("expireSession() never wedges waitExpiring() on sync throws (kv.delete, deleteAll, getWebSockets) or async rejection (#78)", async () => {
   const [a, b, pairName] = await generatePairIdentities();
-  const authA = await signConnectHeader(a, pairName);
+  const authA = await signConnectHeader(a, pairName, 2_010);
   const sessionTime = 1_000;
 
   // Case 1: synchronous throw in kv.delete("totals") leaves totals consistent with KV and does not wedge PairCore.

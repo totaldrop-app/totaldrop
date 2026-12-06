@@ -481,19 +481,24 @@ treated as final.
     `/v0/relay/<key A>-<key B>` and forward only to the other key of that
     pair. To keep unsigned callers who know the pair name from holding
     waiting slots and returning HTTP 409 to a real peer, clients attach
-    `X-TotalDrop-Auth: <64-hex-key>.<128-hex-sig>` on HTTP Upgrade,
-    signing `"totaldrop relay v0 connect" || pair_name` with Ed25519 while
+    `X-TotalDrop-Auth: <64-hex-key>.<unix_secs>.<128-hex-sig>` on HTTP
+    Upgrade, signing `"totaldrop relay v0 connect" || pair_name || "." ||
+    unix_secs` with Ed25519 (accepted within `±60 s` of server time) while
     keeping the `TDR0` challenge-response intact (#78). (`Sec-WebSocket-Key`
     is not signed because reverse proxies and Cloudflare Workers regenerate
-    that hop-by-hop header; `TDR0` still proves freshness against a random
-    server challenge.) Both relays refuse any malformed, duplicate, or
+    that hop-by-hop header; the embedded timestamp bounds replay of a leaked
+    header and `TDR0` still proves freshness against a random server
+    challenge.) Both relays refuse any malformed, duplicate, expired, or
     invalid `X-TotalDrop-Auth` (or a valid one on an already-over-limit
     pair) with HTTP 403 without evicting existing waiters — on Cloudflare at
     the edge Worker before waking the `Pair` object — and let a valid key
-    holder bypass the per-pair unsigned waiting cap (`2`), evict the oldest
-    unsigned waiter (`1008`, `evicted`) when needed, and bind its `TDR0`
-    `hello` to that authenticated key. Older beta clients omitting
-    `X-TotalDrop-Auth` remain supported behind the unsigned waiting cap. The
+    holder bypass the per-pair unsigned waiting cap (`2`), deduplicate any
+    prior pre-authenticated waiter for the same key (`1000`, `replaced`),
+    evict the oldest unsigned waiter (`1008`, `evicted`) when needed, and
+    bind its `TDR0` `hello` to that authenticated key (with each peer key
+    capped at half of `MAX_SOCKETS` on Cloudflare so one peer cannot exhaust
+    the other's slots). Older beta clients omitting `X-TotalDrop-Auth`
+    remain supported behind the unsigned waiting cap. The
     self-hosted relay also refuses a key that signed in on another pair
     within that window, caps each connection at 8 MiB/s, keeps at most
     100,000 pair totals in memory under a random-keyed hash until their

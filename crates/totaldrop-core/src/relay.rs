@@ -544,8 +544,12 @@ async fn run(url: &str, own: &EndpointKey, peer: [u8; 32], c: Conn<'_>) -> Resul
     // Both sides meet under the name of their two keys.
     let pair = wire::pair_name(&own.public(), &peer);
     let url = format!("{}/{pair}", url.trim_end_matches('/'));
-    let connect_sig = own.sign(&wire::connect_signed_bytes(&pair))?;
-    let auth_header = wire::format_auth_header(&own.public(), &connect_sig);
+    let now_secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| Error::Connect("relay: system clock before unix epoch".into()))?
+        .as_secs();
+    let connect_sig = own.sign(&wire::connect_signed_bytes(&pair, now_secs))?;
+    let auth_header = wire::format_auth_header(&own.public(), now_secs, &connect_sig);
     let mut ws = tokio::time::timeout(CONNECT_WAIT, async {
         let mut ws = crate::rendezvous::open_ws_with_headers(
             &url,
@@ -1524,10 +1528,15 @@ mod tests {
 
         let (path, auth) = captured.unwrap();
         assert_eq!(path, format!("/v0/relay/{expected_pair}"));
-        let (key, sig) = wire::parse_auth_header(&auth).expect("valid auth header");
+        let (key, ts, sig) = wire::parse_auth_header(&auth).expect("valid auth header");
         assert_eq!(key, own.public());
+        let now_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        assert!(now_secs.abs_diff(ts) <= wire::CONNECT_AUTH_SKEW_SECS);
         ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, key)
-            .verify(&wire::connect_signed_bytes(&expected_pair), &sig)
+            .verify(&wire::connect_signed_bytes(&expected_pair, ts), &sig)
             .expect("Ed25519 upgrade signature must verify");
 
         // The TDR0 challenge -> hello -> ok handshake remains intact.
