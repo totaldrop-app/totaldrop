@@ -9,20 +9,21 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Release signing. In CI the upload key comes from environment variables
-// (the play-release environment's secrets), so the password never touches
-// disk. On a developer machine it comes from android/key.properties, which
-// is never committed. Without either, release builds use the debug key,
-// which Google Play rejects; with TOTALDROP_REQUIRE_RELEASE_KEY set, that is
-// an error instead.
+// Release signing. In CI the release AAB is built unsigned
+// (TOTALDROP_UNSIGNED_RELEASE=1) with no upload key in Gradle/Cargokit, then
+// signed in an isolated jarsigner step (#772). Local release builds can still
+// supply ANDROID_UPLOAD_STORE_FILE or android/key.properties (never committed).
+// Without either, release builds use the debug key unless
+// TOTALDROP_REQUIRE_RELEASE_KEY is set.
+val unsignedRelease = !System.getenv("TOTALDROP_UNSIGNED_RELEASE").isNullOrEmpty()
 val keyProperties = Properties().apply {
     val f = rootProject.file("key.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
 val envStoreFile: String? = System.getenv("ANDROID_UPLOAD_STORE_FILE")
-val signingFromEnv = !envStoreFile.isNullOrEmpty()
-val hasReleaseKey = signingFromEnv || keyProperties.getProperty("storeFile") != null
-if (!hasReleaseKey && !System.getenv("TOTALDROP_REQUIRE_RELEASE_KEY").isNullOrEmpty()) {
+val signingFromEnv = !unsignedRelease && !envStoreFile.isNullOrEmpty()
+val hasReleaseKey = !unsignedRelease && (signingFromEnv || keyProperties.getProperty("storeFile") != null)
+if (!unsignedRelease && !hasReleaseKey && !System.getenv("TOTALDROP_REQUIRE_RELEASE_KEY").isNullOrEmpty()) {
     throw GradleException("No upload key: set ANDROID_UPLOAD_STORE_FILE or android/key.properties")
 }
 
@@ -72,7 +73,11 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
+            signingConfig = if (unsignedRelease) {
+                null
+            } else {
+                signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
+            }
         }
     }
 

@@ -275,13 +275,20 @@ jobs:
       # gitleaks, so none is committed either.
       - name: No signing keys, key.properties or .gitleaksignore
         run: |
-          found=$(
-            { git ls-files -z
-              git -c core.quotePath=false log --format= --name-only -z --no-renames --diff-filter=d "$RANGE"
-            } | grep -ziE '(^|/)(key\.properties|\.gitleaksignore)$|\.(jks|keystore|p12|pfx|pepk)$' | tr '\0' '\n' | sort -u
-          )
-          if [ -n "$found" ]; then
-            printf '%s\n' "$found"
+          set -euo pipefail
+          scanned=$RUNNER_TEMP/scanned-files.z
+          matches=$RUNNER_TEMP/matched-files.z
+          trap 'rm -f "$scanned" "$matches"' EXIT
+          { git ls-files -z
+            git -c core.quotePath=false log -m --format= --name-only -z --no-renames --diff-filter=d "$RANGE"
+          } >"$scanned"
+          rc=0
+          grep -ziE '(^|/)(key\.properties|\.gitleaksignore)$|\.(jks|keystore|p12|pfx|pepk)$' "$scanned" >"$matches" || rc=$?
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ]; then
+            exit "$rc"
+          fi
+          if [ -s "$matches" ]; then
+            tr '\0' '\n' <"$matches" | sort -u
             echo "::error::Signing keys, key.properties and .gitleaksignore must not be committed (docs/surec.md, \"Gizli bilgiler\")."
             exit 1
           fi
@@ -299,6 +306,7 @@ jobs:
       - name: gitleaks
         if: ${{ !cancelled() && steps.range.outcome == 'success' }}
         run: |
+          set -euo pipefail
           cfg=$RUNNER_TEMP/gitleaks
           mkdir -p "$cfg"
           if ! git show "$BASE:.gitleaks.toml" >"$cfg/gitleaks.toml" 2>/dev/null; then
@@ -308,7 +316,7 @@ jobs:
             ghcr.io/gitleaks/gitleaks:v8.30.0@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9 \
             git --no-banner --redact --verbose --config /cfg/gitleaks.toml \
             --gitleaks-ignore-path /cfg --ignore-gitleaks-allow \
-            --log-opts="--text $RANGE" /repo
+            --log-opts="-m --cc --text $RANGE" /repo
 
   # Agent instruction and governance files (CLAUDE.md, AGENTS.md, .claude/**,
   # .github/copilot-instructions.md, .github/CODEOWNERS, etc.) must never
@@ -328,6 +336,8 @@ jobs:
         run: node --test tools/test-agent-instructions.mjs
       - name: Agent instruction files have no hidden Unicode
         run: node tools/check-agent-instructions.mjs
+      - name: CI workflow hardening invariants hold
+        run: node --test tools/test-workflow-hardening.mjs
 
   # The required check. Skipped areas count as passed; anything failed or
   # cancelled, including the area detection, fails it.
