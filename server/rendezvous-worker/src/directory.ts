@@ -112,30 +112,56 @@ export class Directory extends DurableObject<DirectoryEnv> {
       .one();
   }
 
-  /** Move expired nameplates to resting. Each branch is an index range that
-   * holds only rows that really expired. */
-  private expireActive(now: number): void {
+  /** Move expired nameplates to resting in bounded atomic batches instead
+   * of issuing two SQL queries per row (#768). Each branch reads only
+   * expired rows through `active_full_created`. */
+  private expireActive(now: number, limit = 1_000): void {
     const sql = this.ctx.storage.sql;
-    const expired = sql
-      .exec<{ n: number }>(
-        `SELECT n FROM active WHERE full = 0 AND created < ?1
-         UNION ALL
-         SELECT n FROM active WHERE full = 1 AND created < ?2`,
-        now - LIMITS.unclaimedTtl,
-        now - LIMITS.mailboxTtl,
-      )
-      .toArray();
-    for (const { n } of expired) {
-      sql.exec("DELETE FROM active WHERE n = ?", n);
+    const unclaimedCutoff = now - LIMITS.unclaimedTtl;
+    const mailboxCutoff = now - LIMITS.mailboxTtl;
+    const restUntil = now + LIMITS.cooldown;
+    this.ctx.storage.transactionSync(() => {
       sql.exec(
-        "INSERT OR REPLACE INTO resting (n, until, retired) VALUES (?, ?, 0)",
-        n,
-        now + LIMITS.cooldown,
+        `WITH doomed(n) AS (
+           SELECT n FROM (
+             SELECT n FROM active WHERE full = 0 AND created < ?1 ORDER BY created, n LIMIT ?3
+           )
+           UNION ALL
+           SELECT n FROM (
+             SELECT n FROM active WHERE full = 1 AND created < ?2 ORDER BY created, n LIMIT ?3
+           )
+           LIMIT ?3
+         )
+         INSERT OR REPLACE INTO resting (n, until, retired)
+         SELECT n, ?4, 0 FROM doomed`,
+        unclaimedCutoff,
+        mailboxCutoff,
+        limit,
+        restUntil,
       );
-    }
-    if (expired.length) {
-      sql.exec("UPDATE state SET active = active - ? WHERE id = 0", expired.length);
-    }
+      const removed = sql
+        .exec<{ n: number }>(
+          `DELETE FROM active
+           WHERE n IN (
+             SELECT n FROM (
+               SELECT n FROM active WHERE full = 0 AND created < ?1 ORDER BY created, n LIMIT ?3
+             )
+             UNION ALL
+             SELECT n FROM (
+               SELECT n FROM active WHERE full = 1 AND created < ?2 ORDER BY created, n LIMIT ?3
+             )
+             LIMIT ?3
+           )
+           RETURNING n`,
+          unclaimedCutoff,
+          mailboxCutoff,
+          limit,
+        )
+        .toArray();
+      if (removed.length > 0) {
+        sql.exec("UPDATE state SET active = max(0, active - ?) WHERE id = 0", removed.length);
+      }
+    });
   }
 
   /** Numbers whose rest is over go back to the pool. */
@@ -248,6 +274,13 @@ export class Directory extends DurableObject<DirectoryEnv> {
     if (!row && !retire) return;
     // Already handed out again: the new holder's code is not touched.
     if (!row && sql.exec("SELECT 1 FROM active WHERE n = ?", n).toArray().length) return;
+    // Already retired: idempotent retry or stale mailbox must not double-count scary (#768).
+    if (!row && retire) {
+      const resting = sql
+        .exec<{ retired: number }>("SELECT retired FROM resting WHERE n = ?", n)
+        .toArray()[0];
+      if (resting?.retired === 1) return;
+    }
     if (row) {
       sql.exec("DELETE FROM active WHERE n = ? AND mailbox = ?", n, mailbox);
       sql.exec("UPDATE state SET active = active - 1 WHERE id = 0");
@@ -261,6 +294,7 @@ export class Directory extends DurableObject<DirectoryEnv> {
       retire ? 1 : 0,
     );
     if (retire) sql.exec("INSERT INTO scary (t) VALUES (?)", now);
+    await ensureAlarm(this.ctx.storage, now);
   }
 
   async alarm(): Promise<void> {

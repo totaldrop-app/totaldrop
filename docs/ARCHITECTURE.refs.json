@@ -539,21 +539,21 @@
   "server/relay-worker/src/index.ts:45": [
     "return env.PAIR.getByName(name).fetch(request);"
   ],
-  "server/relay-worker/src/pair-core.ts:151-153": [
+  "server/relay-worker/src/pair-core.ts:152-154": [
     "try {",
     "return await crypto.subtle.verify({ name: \"Ed25519\" }, k, signature, message);"
   ],
-  "server/relay-worker/src/pair-core.ts:159": [
+  "server/relay-worker/src/pair-core.ts:160": [
     "export class PairCore<S extends RelaySocket = RelaySocket> {"
   ],
-  "server/relay-worker/src/pair-core.ts:184-192": [
+  "server/relay-worker/src/pair-core.ts:188-196": [
     "sessionBytes(): number {",
     "}"
   ],
-  "server/relay-worker/src/pair-core.ts:534": [
+  "server/relay-worker/src/pair-core.ts:557": [
     "async alarm(now: number = Date.now()): Promise<void> {"
   ],
-  "server/relay-worker/src/pair-core.ts:58-82": [
+  "server/relay-worker/src/pair-core.ts:59-83": [
     "export interface Attachment {",
     "}"
   ],
@@ -579,7 +579,7 @@
     "/** A nameplate stays retired this long after a counted scary close. */",
     "cooldown: 10 * 60_000,"
   ],
-  "server/rendezvous-worker/src/directory.ts:223": [
+  "server/rendezvous-worker/src/directory.ts:249": [
     "async lookup(n: number, client: string): Promise<Lookup | null | { error: string }> {"
   ],
   "server/rendezvous-worker/src/directory.ts:26": [
@@ -592,38 +592,38 @@
     "private schema(): void {",
     "INSERT INTO pool (n) SELECT n FROM k"
   ],
-  "server/rendezvous-worker/src/index.ts:124": [
+  "server/rendezvous-worker/src/index.ts:134": [
     "async function mailbox(env: Env, client: string, nameplate: number): Promise<Response> {"
   ],
-  "server/rendezvous-worker/src/index.ts:127": [
+  "server/rendezvous-worker/src/index.ts:137": [
     "env.DIRECTORY.getByName(\"directory\").lookup(nameplate, client),"
   ],
-  "server/rendezvous-worker/src/index.ts:136-141": [
+  "server/rendezvous-worker/src/index.ts:146-151": [
     "Upgrade: \"websocket\",",
     "});"
   ],
-  "server/rendezvous-worker/src/index.ts:149": [
+  "server/rendezvous-worker/src/index.ts:159": [
     "env.MAILBOX.getByName(record.mailbox).fetch("
   ],
-  "server/rendezvous-worker/src/index.ts:157": [
+  "server/rendezvous-worker/src/index.ts:167": [
     "async fetch(request: Request, env: Env): Promise<Response> {"
   ],
-  "server/rendezvous-worker/src/index.ts:164": [
+  "server/rendezvous-worker/src/index.ts:174": [
     "if (!isUpgrade(request)) return new Response(\"WebSocket only\\n\", { status: 426 });"
   ],
-  "server/rendezvous-worker/src/index.ts:168": [
+  "server/rendezvous-worker/src/index.ts:178": [
     "if (request.headers.has(\"Origin\")) return new Response(\"browsers are not served\\n\", { status: 403 });"
   ],
-  "server/rendezvous-worker/src/index.ts:171": [
+  "server/rendezvous-worker/src/index.ts:181": [
     "const client = clientOf(request.headers.get(\"CF-Connecting-IP\"));"
   ],
-  "server/rendezvous-worker/src/index.ts:172": [
+  "server/rendezvous-worker/src/index.ts:182": [
     "if (url.pathname === \"/v0/allocate\") return allocate(env, client);"
   ],
-  "server/rendezvous-worker/src/index.ts:173": [
+  "server/rendezvous-worker/src/index.ts:183": [
     "const m = /^\\/v0\\/mailbox\\/([1-9][0-9]{0,9})$/.exec(url.pathname);"
   ],
-  "server/rendezvous-worker/src/index.ts:179": [
+  "server/rendezvous-worker/src/index.ts:189": [
     "return new Response(\"not found\\n\", { status: 404 });"
   ],
   "server/rendezvous-worker/src/index.ts:80": [
@@ -632,43 +632,43 @@
   "server/rendezvous-worker/src/index.ts:88": [
     "async function allocate(env: Env, client: string): Promise<Response> {"
   ],
-  "server/rendezvous-worker/src/limit.ts:98": [
+  "server/rendezvous-worker/src/limit.ts:114": [
     "export class RateLimiter {"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:116": [
+  "server/rendezvous-worker/src/mailbox.ts:164": [
     "async fetch(request: Request): Promise<Response> {"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:201": [
+  "server/rendezvous-worker/src/mailbox.ts:259": [
     "async webSocketMessage(ws: WebSocket, data: ArrayBuffer | string): Promise<void> {"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:336": [
+  "server/rendezvous-worker/src/mailbox.ts:394": [
     "if (scary || allClosed) sql.exec(\"DELETE FROM pending\");"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:366": [
+  "server/rendezvous-worker/src/mailbox.ts:443": [
     "async webSocketClose(ws: WebSocket): Promise<void> {"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:376": [
+  "server/rendezvous-worker/src/mailbox.ts:453": [
     "async alarm(): Promise<void> {"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:61-82": [
+  "server/rendezvous-worker/src/mailbox.ts:69-90": [
     "private schema(): void {",
     ");"
   ],
   "server/totaldrop-relay/Cargo.toml:18": [
     "totaldrop-proto = { version = \"0.2.0-beta.6\", path = \"../../crates/totaldrop-proto\" }"
   ],
-  "server/totaldrop-relay/src/lib.rs:148-160": [
+  "server/totaldrop-relay/src/lib.rs:159-171": [
     "struct State {",
     "}"
   ],
-  "server/totaldrop-relay/src/lib.rs:336": [
+  "server/totaldrop-relay/src/lib.rs:348": [
     "pub async fn serve(self, listener: TcpListener) {"
   ],
-  "server/totaldrop-relay/src/lib.rs:409-410": [
+  "server/totaldrop-relay/src/lib.rs:429-430": [
     "ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, key)",
     ".verify(&wire::signed_bytes(&challenge), &signature)"
   ],
-  "server/totaldrop-relay/src/lib.rs:42": [
+  "server/totaldrop-relay/src/lib.rs:53": [
     "pub struct Config {"
   ],
   "server/totaldrop-relay/src/main.rs:20-24": [
@@ -678,14 +678,14 @@
   "server/totaldrop-rendezvous/Cargo.toml:20": [
     "totaldrop-proto = { version = \"0.2.0-beta.6\", path = \"../../crates/totaldrop-proto\" }"
   ],
-  "server/totaldrop-rendezvous/src/lib.rs:128": [
+  "server/totaldrop-rendezvous/src/lib.rs:130": [
     "fn token_matches(given: Option<[u8; 16]>, ours: &[u8; 16]) -> bool {"
   ],
-  "server/totaldrop-rendezvous/src/lib.rs:236-239": [
+  "server/totaldrop-rendezvous/src/lib.rs:254-257": [
     "struct State {",
     "cooling: HashMap<u32, Instant>,"
   ],
-  "server/totaldrop-rendezvous/src/lib.rs:343": [
+  "server/totaldrop-rendezvous/src/lib.rs:436": [
     "pub async fn serve(self, listener: TcpListener) {"
   ],
   "server/totaldrop-rendezvous/src/lib.rs:47": [

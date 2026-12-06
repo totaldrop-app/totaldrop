@@ -296,29 +296,29 @@ into their own UI state: Qt properties on Linux
 
 ### 2.4 A server request: `wss://rendezvous.totaldrop.app/v0/mailbox/<n>`
 
-1. Worker entry: `server/rendezvous-worker/src/index.ts:157` `fetch`.
+1. Worker entry: `server/rendezvous-worker/src/index.ts:167` `fetch`.
    Only WebSocket upgrades are accepted
-   (`server/rendezvous-worker/src/index.ts:164`, otherwise 426).
+   (`server/rendezvous-worker/src/index.ts:174`, otherwise 426).
    Immediately after, any upgrade carrying an `Origin` header is rejected
-   with 403 (`server/rendezvous-worker/src/index.ts:168`, #450): a web
+   with 403 (`server/rendezvous-worker/src/index.ts:178`, #450): a web
    page's WebSocket always sends that header while the apps and CLI never
    do, so a web page cannot exhaust its visitors' per-client limit. The
    client key is derived from `CF-Connecting-IP` solely for rate limiting
-   (`server/rendezvous-worker/src/index.ts:171`).
-2. Routing: `/v0/allocate` → `allocate()` (`server/rendezvous-worker/src/index.ts:172`, `server/rendezvous-worker/src/index.ts:88`);
-   `/v0/mailbox/<n>` → `mailbox()` (`server/rendezvous-worker/src/index.ts:173`, `server/rendezvous-worker/src/index.ts:124`);
-   everything else returns 404 (`server/rendezvous-worker/src/index.ts:179`).
+   (`server/rendezvous-worker/src/index.ts:181`).
+2. Routing: `/v0/allocate` → `allocate()` (`server/rendezvous-worker/src/index.ts:182`, `server/rendezvous-worker/src/index.ts:88`);
+   `/v0/mailbox/<n>` → `mailbox()` (`server/rendezvous-worker/src/index.ts:183`, `server/rendezvous-worker/src/index.ts:134`);
+   everything else returns 404 (`server/rendezvous-worker/src/index.ts:189`).
 3. `mailbox()` queries the single directory object:
-   `DIRECTORY.getByName("directory").lookup` (`server/rendezvous-worker/src/index.ts:127`,
-   `server/rendezvous-worker/src/directory.ts:223`). None of the client's
+   `DIRECTORY.getByName("directory").lookup` (`server/rendezvous-worker/src/index.ts:137`,
+   `server/rendezvous-worker/src/directory.ts:249`). None of the client's
    headers are forwarded; only the `x-td-*` headers constructed by the
-   Worker (`server/rendezvous-worker/src/index.ts:136-141`).
+   Worker (`server/rendezvous-worker/src/index.ts:146-151`).
 4. Mailbox object: `MAILBOX.getByName(record.mailbox).fetch`
-   (`server/rendezvous-worker/src/index.ts:149`) → `Mailbox.fetch`
-   (`server/rendezvous-worker/src/mailbox.ts:116`) → messages in
-   `webSocketMessage` (`server/rendezvous-worker/src/mailbox.ts:201`),
-   closing and expiry in `webSocketClose` (`server/rendezvous-worker/src/mailbox.ts:366`)
-   and `alarm` (`server/rendezvous-worker/src/mailbox.ts:376`). Retries
+   (`server/rendezvous-worker/src/index.ts:159`) → `Mailbox.fetch`
+   (`server/rendezvous-worker/src/mailbox.ts:164`) → messages in
+   `webSocketMessage` (`server/rendezvous-worker/src/mailbox.ts:259`),
+   closing and expiry in `webSocketClose` (`server/rendezvous-worker/src/mailbox.ts:443`)
+   and `alarm` (`server/rendezvous-worker/src/mailbox.ts:453`). Retries
    for occasional platform "internal error" responses live in `withRetry`
    (`server/rendezvous-worker/src/retry.ts`, #119).
 5. The relay Worker follows the same pattern:
@@ -329,11 +329,11 @@ into their own UI state: Qt properties on Linux
    → `Pair.fetch` (`server/relay-worker/src/pair.ts:34`),
    `webSocketMessage` (`server/relay-worker/src/pair.ts:46`),
    `alarm` (`server/relay-worker/src/pair.ts:58`); the state machine lives in
-   `PairCore` (`server/relay-worker/src/pair-core.ts:159`).
+   `PairCore` (`server/relay-worker/src/pair-core.ts:160`).
 
 The Rust servers are the second implementation of the same protocol:
-`server/totaldrop-rendezvous/src/lib.rs:343` `serve`,
-`server/totaldrop-relay/src/lib.rs:336` `serve`.
+`server/totaldrop-rendezvous/src/lib.rs:436` `serve`,
+`server/totaldrop-relay/src/lib.rs:348` `serve`.
 
 ## 3. Data model and state
 
@@ -372,7 +372,7 @@ There is no database on the client.
 | `state` | `id = 0`, `high`, `active` | Highest nameplate and active count (single row) |
 
 **`Mailbox`** (rendezvous; one instance per code):
-`server/rendezvous-worker/src/mailbox.ts:61-82`
+`server/rendezvous-worker/src/mailbox.ts:69-90`
 
 | Table | Columns | Purpose |
 | --- | --- | --- |
@@ -384,16 +384,16 @@ Lifetimes: unclaimed mailbox 15 min, mailbox at most 60 min
 (`server/rendezvous-worker/src/directory.ts:16`,
 `server/rendezvous-worker/src/directory.ts:18`). `pending` is deleted once
 both sides close or on a wrong code
-(`server/rendezvous-worker/src/mailbox.ts:336`).
+(`server/rendezvous-worker/src/mailbox.ts:394`).
 
 **`Pair`** (relay; one instance per key pair): no custom SQL tables. Per-socket
 state is kept as a WebSocket attachment (`Attachment`,
-`server/relay-worker/src/pair-core.ts:58-82`: challenge, key, closing flag,
+`server/relay-worker/src/pair-core.ts:59-83`: challenge, key, closing flag,
 unanswered pings); across reconnections the pair's start time and per-key
 sent byte totals live in `ctx.storage.kv` under `"totals"` (`PairTotals`,
 `server/relay-worker/src/totals.ts:56`) alongside the alarm that wipes
 storage once the 6-hour window ends
-(`server/relay-worker/src/pair-core.ts:534`). Verification: `sql.exec` does
+(`server/relay-worker/src/pair-core.ts:557`). Verification: `sql.exec` does
 not appear in `pair.ts`, `pair-core.ts`, or `totals.ts` (checked with grep).
 
 ### 3.3 Where state lives
@@ -403,9 +403,9 @@ not appear in `pair.ts`, `pair-core.ts`, or `totals.ts` (checked with grep).
 | Client engine | In memory for the transfer: keys (`zeroize`), connection, `Fallback`, port mapping | Dropped when the transfer ends; no persistent keys |
 | Linux | `~/.config/totaldrop/settings.toml`: server and privacy mode (`linux/src/settings.rs:4`, `linux/src/settings.rs:12-17`); UI stage in `Stage`/`Role` types (`linux/src/bridge/stage.rs:18`, `linux/src/bridge/stage.rs:101`) | Settings persistent, stage in memory |
 | Android | `SharedPreferencesWithCache`: `rendezvous_server`, `privacy_mode`, background-permission flags (`app/lib/data/settings_repository.dart:13-17`); stages `SendStage`, `ReceiveStage` (`app/lib/ui/send/send_view_model.dart:21`, `app/lib/ui/receive/receive_view_model.dart:27`) | Settings persistent, stage in memory |
-| Rendezvous Worker | The SQLite tables above; rate-limit counters in memory (`server/rendezvous-worker/src/limit.ts:98` `RateLimiter`) | Mailbox at most 60 min; counters drop when the object sleeps |
+| Rendezvous Worker | The SQLite tables above; rate-limit counters in memory (`server/rendezvous-worker/src/limit.ts:114` `RateLimiter`) | Mailbox at most 60 min; counters drop when the object sleeps |
 | Relay Worker | WebSocket attachments + per-pair `"totals"` in DO KV + alarm | Pair window at most 6 hours, then `deleteAll()` |
-| Rust servers | In memory only: `HashMap` (`server/totaldrop-rendezvous/src/lib.rs:236-239`, `server/totaldrop-relay/src/lib.rs:148-160`) | Pair totals swept after 6 hours; dropped on process restart |
+| Rust servers | In memory only: `HashMap` (`server/totaldrop-rendezvous/src/lib.rs:254-257`, `server/totaldrop-relay/src/lib.rs:159-171`) | Pair totals swept after 6 hours; dropped on process restart |
 
 ## 4. Configuration
 
@@ -423,7 +423,7 @@ not counted.
 | `XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID` | Linux single window (`linux/src/instance.rs:528`, `linux/src/instance.rs:532`) | Brings the existing window to the front on a second launch |
 | `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LC_NUMERIC`, `LANG` | `totaldrop-l10n` (`crates/totaldrop-l10n/src/locale.rs:91-109`) | Interface language and number formatting (gettext order) |
 | `TOTALDROP_TEST_SERVER`, `TOTALDROP_TEST_SERVER_LIMITED`, `TOTALDROP_TEST_RELAY`, `TOTALDROP_TEST_RELAY_LIMITED` | End-to-end tests (`crates/totaldrop-cli/tests/end_to_end.rs:28`, `crates/totaldrop-cli/tests/end_to_end.rs:49`, `crates/totaldrop-cli/tests/end_to_end.rs:79`, `crates/totaldrop-cli/tests/end_to_end.rs:94`) | Runs tests against Workers (`wrangler dev`) instead of the Rust servers (`.github/workflows/server.yml:112-115`) |
-| `SESSION_BYTES`, `SESSION_TIME_MS` | Relay Worker vars (`server/relay-worker/src/pair-core.ts:184-192`) | Per-key byte limit and per-pair time limit; unset in production, CI passes low values to local `wrangler dev --var` (`.github/workflows/server.yml:98`) |
+| `SESSION_BYTES`, `SESSION_TIME_MS` | Relay Worker vars (`server/relay-worker/src/pair-core.ts:188-196`) | Per-key byte limit and per-pair time limit; unset in production, CI passes low values to local `wrangler dev --var` (`.github/workflows/server.yml:98`) |
 | `TOTALDROP_REQUIRE_IPV6` | Core tests (`crates/totaldrop-core/src/transport.rs:1134`) | Fails the test instead of skipping on machines without IPv6 |
 | `CI` | Linux tests (`linux/src/instance.rs:644`, `linux/src/sleep.rs:203`) | Adjusts checks that require a desktop session in CI |
 | `ANDROID_UPLOAD_STORE_FILE`, `ANDROID_UPLOAD_PASSWORD`, `ANDROID_UPLOAD_ALIAS`, `TOTALDROP_REQUIRE_RELEASE_KEY` | Android build (`app/android/app/build.gradle.kts:22-61`) | Upload key from CI environment secrets only; with `REQUIRE` set, an unsigned build fails |
@@ -457,7 +457,7 @@ discovery address (both default to `127.0.0.1:4100`, one TCP and one UDP;
 the in-code defaults of `Config` (`Config::default()`,
 `server/totaldrop-rendezvous/src/main.rs:20`; structs at
 `server/totaldrop-rendezvous/src/lib.rs:47`,
-`server/totaldrop-relay/src/lib.rs:42`); no config file or environment
+`server/totaldrop-relay/src/lib.rs:53`); no config file or environment
 variable is read.
 
 ### 4.3 Feature flags
@@ -593,7 +593,7 @@ affairs; if work is needed, an issue is opened.
 1. **Single directory object.** All nameplate allocations and mailbox
    lookups pass through one Durable Object (`getByName("directory")`,
    `server/rendezvous-worker/src/index.ts:80`,
-   `server/rendezvous-worker/src/index.ts:127`). By design this keeps
+   `server/rendezvous-worker/src/index.ts:137`). By design this keeps
    numbering consistent (nameplates live in one place), but the request
    rate a single object can handle is the upper bound for rendezvous.
    **Not sure:** we have not measured Cloudflare's per-object limit under
@@ -606,8 +606,8 @@ affairs; if work is needed, an issue is opened.
    Worker side.
 3. **Servers do not link client cryptography.** Server crates link only
    `proto`; the relay server checks the challenge signature itself with
-   `ring` (`server/totaldrop-relay/src/lib.rs:409-410`), and the Worker
-   with Web Crypto (`server/relay-worker/src/pair-core.ts:151-153`). That rule
+   `ring` (`server/totaldrop-relay/src/lib.rs:429-430`), and the Worker
+   with Web Crypto (`server/relay-worker/src/pair-core.ts:152-154`). That rule
    is not what guarantees "the server cannot decrypt contents": that
    guarantee comes from keys never leaving the two devices (CPace and
    Noise keys stay on the endpoints, [tehdit-modeli.md](tehdit-modeli.md)).
@@ -638,4 +638,4 @@ document:
 | #425 | Fixed: the losing mapping in the race is also closed (`crates/totaldrop-core/src/portmap.rs:326`) | 2.1 (`own_hints`) |
 | #426 | Fixed: counting in `server/relay-worker/src/count.ts:36` `noteGiven` | 3.2 (`Pair`), 5.2 |
 | #427 | Fixed: folder is opened via URL (`linux/qml/ResultPanel.qml:135`) | — (interface) |
-| #428 | Fixed: STUN error loop (`crates/totaldrop-core/src/relay.rs:244` `collect_stun_replies`), Rust rendezvous token (`server/totaldrop-rendezvous/src/lib.rs:128` `token_matches`); open: `snow` | 2.1, 2.4, 7.5 |
+| #428 | Fixed: STUN error loop (`crates/totaldrop-core/src/relay.rs:244` `collect_stun_replies`), Rust rendezvous token (`server/totaldrop-rendezvous/src/lib.rs:130` `token_matches`); open: `snow` | 2.1, 2.4, 7.5 |

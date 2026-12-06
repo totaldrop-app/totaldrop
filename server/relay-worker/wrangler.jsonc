@@ -7,6 +7,7 @@
   "observability": { "enabled": false },
   "routes": [{ "pattern": "relay.totaldrop.app", "custom_domain": true }],
   "workers_dev": false,
+  "preview_urls": false,
   "durable_objects": {
     "bindings": [{ "name": "PAIR", "class_name": "Pair" }]
   },

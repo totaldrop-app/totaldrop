@@ -20,6 +20,7 @@ import {
   server,
   unhex,
 } from "./messages";
+import { withRetry } from "./retry";
 
 /** Most connections a mailbox holds that have not claimed a side yet. A
  * newer one pushes out the oldest, so idle connections can delay a real
@@ -27,10 +28,12 @@ import {
 const MAX_UNCLAIMED = 2;
 /** WebSocket readyState OPEN (the runtime has no WebSocket.OPEN). */
 const OPEN = 1;
-/** Most closed sockets a client may keep from going away before new
- * connections are refused; open ones are bounded by the sides and
- * MAX_UNCLAIMED. */
-const MAX_LINGERING = 6;
+/** Hard cap on lingering closed sockets while a side is still unclaimed
+ * (above a single client's 60-request burst so unauthenticated CLOSING
+ * sockets cannot lock out a real claim, #768). */
+const MAX_LINGERING = 128;
+/** Tighter lingering cap once both sides have already claimed. */
+const MAX_LINGERING_FULL = 8;
 /** A connection that has not claimed a side by then is closed, as on the
  * Rust server; otherwise anyone who knows a nameplate could hold
  * connections on someone else's mailbox until it expires. */
@@ -46,13 +49,18 @@ export interface Env {
   DIRECTORY: DurableObjectNamespace<Directory>;
 }
 
-type Attachment = { conn: string; side: number | null; opened?: number };
+type Attachment = { conn: string; side: number | null; opened?: number; ended?: boolean };
 
 type Meta = { nameplate: number; mailbox: string; token: string; created: number };
 
 class Refusal extends Error {}
 
 export class Mailbox extends DurableObject<Env> {
+  /** True once finish() has started in this isolate, blocking zombie re-init. */
+  private finished = false;
+  /** True if a counted scary close happened, so a retry in finish() still retires. */
+  private retired = false;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => this.schema());
@@ -80,6 +88,10 @@ export class Mailbox extends DurableObject<Env> {
           phase TEXT NOT NULL,
           body BLOB NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS tombstone (
+          id INTEGER PRIMARY KEY CHECK (id = 0),
+          until INTEGER NOT NULL
+        );
       `);
   }
 
@@ -88,6 +100,14 @@ export class Mailbox extends DurableObject<Env> {
       this.ctx.storage.sql
         .exec<Meta>("SELECT nameplate, mailbox, token, created FROM meta WHERE id = 0")
         .toArray()[0] ?? null
+    );
+  }
+
+  private tombstoneUntil(): number | null {
+    return (
+      this.ctx.storage.sql
+        .exec<{ until: number }>("SELECT until FROM tombstone WHERE id = 0")
+        .toArray()[0]?.until ?? null
     );
   }
 
@@ -102,7 +122,7 @@ export class Mailbox extends DurableObject<Env> {
   private socketOf(side: number): WebSocket | null {
     for (const ws of this.ctx.getWebSockets()) {
       const a = ws.deserializeAttachment() as Attachment | null;
-      if (a && a.side === side) return ws;
+      if (ws.readyState === OPEN && a && !a.ended && a.side === side) return ws;
     }
     return null;
   }
@@ -111,11 +131,41 @@ export class Mailbox extends DurableObject<Env> {
     return this.env.DIRECTORY.getByName("directory");
   }
 
+  /** Reject an incoming upgrade without accepting it into hibernation. */
+  private rejectUpgrade(reason: string): Response {
+    const pair = new WebSocketPair();
+    const [client, socket] = [pair[0], pair[1]];
+    socket.accept();
+    try {
+      socket.send(server.error(reason));
+      socket.close(1000, "refused");
+    } catch {
+      // Already gone.
+    }
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /** Mark a hibernated socket as ended and close it, so pipelined frames
+   * arriving before the closing handshake completes are ignored (#768). */
+  private shut(ws: WebSocket, code: number, reason: string): void {
+    try {
+      const a = ws.deserializeAttachment() as Attachment | null;
+      if (a && !a.ended && ws.readyState === OPEN) {
+        ws.serializeAttachment({ ...a, ended: true } satisfies Attachment);
+      }
+      ws.close(code, reason);
+    } catch {
+      // Already gone.
+    }
+  }
+
   /** The Worker forwards the WebSocket upgrade here, with the nameplate's
    * record from the directory in trusted headers. */
   async fetch(request: Request): Promise<Response> {
-    const pair = new WebSocketPair();
-    const [client, socket] = [pair[0], pair[1]];
+    const now = Date.now();
+    if (this.finished || this.tombstoneUntil() !== null) {
+      return this.rejectUpgrade("unknown nameplate");
+    }
     let meta = this.meta();
     if (!meta) {
       const nameplate = Number(request.headers.get("x-td-nameplate"));
@@ -124,6 +174,10 @@ export class Mailbox extends DurableObject<Env> {
       const created = Number(request.headers.get("x-td-created"));
       if (!Number.isInteger(nameplate) || !mailbox || !token || !Number.isFinite(created)) {
         return new Response("bad forward", { status: 500 });
+      }
+      // Reject a stale forwarded lookup that raced past expiry (#768).
+      if (now >= created + LIMITS.mailboxTtl) {
+        return this.rejectUpgrade("mailbox expired");
       }
       this.ctx.storage.sql.exec(
         "INSERT INTO meta (id, nameplate, mailbox, token, created) VALUES (0, ?, ?, ?, ?)",
@@ -135,25 +189,25 @@ export class Mailbox extends DurableObject<Env> {
       meta = { nameplate, mailbox, token, created };
       await this.ctx.storage.setAlarm(created + LIMITS.unclaimedTtl);
     }
-    const now = Date.now();
     const all = this.ctx.getWebSockets();
-    // Closed sockets a client keeps from going away still use the object.
-    if (all.filter((ws) => ws.readyState !== OPEN).length >= MAX_LINGERING) {
-      socket.accept();
-      this.refuse(socket, "mailbox busy");
-      return new Response(null, { status: 101, webSocket: client });
+    const lingering = all.filter((ws) => {
+      if (ws.readyState !== OPEN) return true;
+      const a = ws.deserializeAttachment() as Attachment | null;
+      return Boolean(a?.ended);
+    }).length;
+    const lingeringCap = this.sides().length < 2 ? MAX_LINGERING : MAX_LINGERING_FULL;
+    if (lingering >= lingeringCap) {
+      return this.rejectUpgrade("mailbox busy");
     }
     const waiting = all
       .map((ws) => ({ ws, a: ws.deserializeAttachment() as Attachment | null }))
-      .filter(({ ws, a }) => ws.readyState === OPEN && (!a || a.side === null))
+      .filter(({ ws, a }) => ws.readyState === OPEN && a !== null && !a.ended && a.side === null)
       .sort((x, y) => (x.a?.opened ?? 0) - (y.a?.opened ?? 0));
     for (const { ws: old } of waiting.slice(0, Math.max(0, waiting.length - MAX_UNCLAIMED + 1))) {
-      try {
-        old.close(1000, "replaced");
-      } catch {
-        // Gone already.
-      }
+      this.shut(old, 1000, "replaced");
     }
+    const pair = new WebSocketPair();
+    const [client, socket] = [pair[0], pair[1]];
     const attachment: Attachment = { conn: hex(randomBytes(8)), side: null, opened: now };
     this.ctx.acceptWebSocket(socket);
     socket.serializeAttachment(attachment);
@@ -173,15 +227,11 @@ export class Mailbox extends DurableObject<Env> {
     let next: number | null = null;
     for (const ws of this.ctx.getWebSockets()) {
       const a = ws.deserializeAttachment() as Attachment | null;
-      if (ws.readyState !== OPEN || !a || a.side !== null) continue;
+      if (ws.readyState !== OPEN || !a || a.ended || a.side !== null) continue;
       // A connection from before this field existed is due at once.
       const due = (a.opened ?? 0) + CLAIM_TIMEOUT;
       if (due <= now) {
-        try {
-          ws.close(1000, "claim timeout");
-        } catch {
-          // Gone already.
-        }
+        this.shut(ws, 1000, "claim timeout");
       } else if (next === null || due < next) {
         next = due;
       }
@@ -189,16 +239,27 @@ export class Mailbox extends DurableObject<Env> {
     return next;
   }
 
-  private refuse(ws: WebSocket, reason: string): void {
+  private async refuse(ws: WebSocket, reason: string): Promise<void> {
+    const a = ws.deserializeAttachment() as Attachment | null;
     try {
-      ws.send(server.error(reason));
-      ws.close(1000, "refused");
+      if (ws.readyState === OPEN && !a?.ended) {
+        ws.send(server.error(reason));
+      }
     } catch {
       // Already gone.
+    }
+    this.shut(ws, 1000, "refused");
+    // A claimed side that broke the protocol leaves immediately instead of
+    // waiting for a client TCP close that may never arrive (#768).
+    if (a && a.side !== null) {
+      await this.leave(a.side, "lonely");
     }
   }
 
   async webSocketMessage(ws: WebSocket, data: ArrayBuffer | string): Promise<void> {
+    // Ignore frames arriving on a socket this object already ended (#768).
+    const att = ws.deserializeAttachment() as Attachment | null;
+    if (ws.readyState !== OPEN || !att || att.ended) return;
     if (typeof data === "string") return this.refuse(ws, "malformed message");
     const bytes = ArrayBuffer.isView(data)
       ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
@@ -221,13 +282,8 @@ export class Mailbox extends DurableObject<Env> {
         case "close": {
           const a = ws.deserializeAttachment() as Attachment;
           if (a.side === null) throw new Refusal("claim first");
+          this.shut(ws, 1000, "closed");
           await this.leave(a.side, msg.mood);
-          // leave() may have ended the mailbox and closed this socket.
-          try {
-            ws.close(1000, "closed");
-          } catch {
-            // Closed already.
-          }
           return;
         }
       }
@@ -266,7 +322,9 @@ export class Mailbox extends DurableObject<Env> {
     for (const p of pending) ws.send(server.message(p.phase, new Uint8Array(p.body)));
     sql.exec("DELETE FROM pending WHERE from_side != ?", side);
     if (side === 1) {
-      await this.directory().markFull(meta.nameplate, meta.mailbox);
+      await withRetry(() => this.directory().markFull(meta.nameplate, meta.mailbox));
+      // The mailbox may have finished while awaiting markFull (#768).
+      if (this.finished || !this.meta()) return;
       await this.ctx.storage.setAlarm(meta.created + LIMITS.mailboxTtl);
       // Still owed: the claim deadline of any connection that has not claimed.
       const idle = this.closeIdle(Date.now());
@@ -334,33 +392,52 @@ export class Mailbox extends DurableObject<Env> {
     const scary = mood === "scary" && exchanged;
     const allClosed = !other || other.closed;
     if (scary || allClosed) sql.exec("DELETE FROM pending");
-    if (scary) await this.release(meta, true);
+    if (scary) {
+      this.retired = true;
+      await this.release(meta, true);
+    }
     if (allClosed) await this.finish(meta, null);
   }
 
   private async release(meta: Meta, retire: boolean): Promise<void> {
     const sql = this.ctx.storage.sql;
-    const done = sql.exec<{ released: number }>("SELECT released FROM meta WHERE id = 0").one();
-    if (done.released) return;
-    sql.exec("UPDATE meta SET released = 1 WHERE id = 0");
-    await this.directory().release(meta.nameplate, meta.mailbox, retire);
+    const done = sql
+      .exec<{ released: number }>("SELECT released FROM meta WHERE id = 0")
+      .toArray()[0];
+    if (!done || done.released) return;
+    const outcome = await withRetry(() =>
+      this.directory().release(meta.nameplate, meta.mailbox, retire || this.retired),
+    );
+    if (!outcome.ok) return;
+    if (this.meta()) {
+      sql.exec("UPDATE meta SET released = 1 WHERE id = 0");
+    }
   }
 
   /** Tell everyone still here, close their sockets, release the nameplate
-   * and erase every trace of the mailbox. */
+   * and erase every trace of the mailbox. A PII-free tombstone stays until
+   * `mailboxTtl` so a racing upgrade cannot resurrect a finished mailbox. */
   private async finish(meta: Meta, reason: string | null): Promise<void> {
+    if (this.finished) return;
+    this.finished = true;
     for (const ws of this.ctx.getWebSockets()) {
       try {
-        if (reason) ws.send(server.error(reason));
-        ws.close(1000, reason ?? "closed");
+        const a = ws.deserializeAttachment() as Attachment | null;
+        if (reason && ws.readyState === OPEN && !a?.ended) ws.send(server.error(reason));
       } catch {
         // Gone already.
       }
+      this.shut(ws, 1000, reason ?? "closed");
     }
-    await this.release(meta, false);
+    await this.release(meta, this.retired);
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
     this.schema();
+    const until = meta.created + LIMITS.mailboxTtl;
+    if (Date.now() < until) {
+      this.ctx.storage.sql.exec("INSERT INTO tombstone (id, until) VALUES (0, ?)", until);
+      await this.ctx.storage.setAlarm(until);
+    }
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {
@@ -374,9 +451,20 @@ export class Mailbox extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
-    const meta = this.meta();
-    if (!meta) return;
     const now = Date.now();
+    const meta = this.meta();
+    if (!meta) {
+      const until = this.tombstoneUntil();
+      if (until === null) return;
+      if (now >= until) {
+        await this.ctx.storage.deleteAll();
+        this.schema();
+        await this.ctx.storage.deleteAlarm();
+      } else {
+        await this.ctx.storage.setAlarm(until);
+      }
+      return;
+    }
     const full = this.sides().length >= 2;
     const deadline = meta.created + (full ? LIMITS.mailboxTtl : LIMITS.unclaimedTtl);
     if (now >= deadline) {
