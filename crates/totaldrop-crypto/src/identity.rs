@@ -22,9 +22,13 @@ pub const KEM_CIPHERTEXT_SIZE: usize = 1088;
 pub const PQ_SIGNING_PUBLIC_SIZE: usize = 1952;
 /// Size of a FIPS 204 ML-DSA-65 signature.
 pub const PQ_SIGNATURE_SIZE: usize = 3309;
-/// FIPS 204 context string for ML-DSA-65 certificate signatures and hybrid
-/// domain separation.
+/// FIPS 204 context string for hybrid (`Ed25519 + ML-DSA-65`) certificate
+/// signatures.
 pub const HYBRID_CERT_CONTEXT: &[u8] = b"totaldrop-cert-v1";
+/// FIPS 204 context string for standalone ML-DSA-65 signatures, kept distinct
+/// from [`HYBRID_CERT_CONTEXT`] so a standalone signature cannot serve as an
+/// oracle for the PQ half of a hybrid certificate (#767).
+pub const PQ_SIGNING_CONTEXT: &[u8] = b"totaldrop-pq-sig-v1";
 
 const HYBRID_ED_DOMAIN: &[u8] = b"totaldrop-cert-v1\0ed25519\0";
 const HYBRID_PQ_DOMAIN: &[u8] = b"ml-dsa-65\0";
@@ -155,11 +159,11 @@ impl DeviceKeys {
     }
 
     /// Sign `message` with the device's FIPS 204 ML-DSA-65 key (deterministic
-    /// variant under [`HYBRID_CERT_CONTEXT`]).
+    /// variant under [`PQ_SIGNING_CONTEXT`]).
     pub fn sign_pq(&self, message: &[u8]) -> Result<Vec<u8>, Error> {
         self.pq_signing_key()
             .expanded_key()
-            .sign_deterministic(message, HYBRID_CERT_CONTEXT)
+            .sign_deterministic(message, PQ_SIGNING_CONTEXT)
             .map(|sig| sig.encode().to_vec())
             .map_err(|_| Error::Malformed)
     }
@@ -220,12 +224,12 @@ pub fn verify_signature(public: &[u8; 32], message: &[u8], signature: &[u8]) -> 
         .map_err(|_| Error::Inauthentic)
 }
 
-/// Verify a FIPS 204 ML-DSA-65 signature under [`HYBRID_CERT_CONTEXT`].
-///
-/// Validates exact key ([`PQ_SIGNING_PUBLIC_SIZE`]) and signature
-/// ([`PQ_SIGNATURE_SIZE`]) lengths before decoding and returns
-/// [`Error::Inauthentic`] on any malformed encoding or verification failure.
-pub fn verify_pq_signature(public: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error> {
+fn verify_pq_with_context(
+    public: &[u8],
+    message: &[u8],
+    signature: &[u8],
+    context: &[u8],
+) -> Result<(), Error> {
     if public.len() != PQ_SIGNING_PUBLIC_SIZE || signature.len() != PQ_SIGNATURE_SIZE {
         return Err(Error::Inauthentic);
     }
@@ -235,11 +239,20 @@ pub fn verify_pq_signature(public: &[u8], message: &[u8], signature: &[u8]) -> R
         ml_dsa::EncodedSignature::<MlDsa65>::try_from(signature).map_err(|_| Error::Inauthentic)?;
     let vk = ml_dsa::VerifyingKey::<MlDsa65>::decode(&pk_bytes);
     let sig = ml_dsa::Signature::<MlDsa65>::decode(&sig_bytes).ok_or(Error::Inauthentic)?;
-    if vk.verify_with_context(message, HYBRID_CERT_CONTEXT, &sig) {
+    if vk.verify_with_context(message, context, &sig) {
         Ok(())
     } else {
         Err(Error::Inauthentic)
     }
+}
+
+/// Verify a standalone FIPS 204 ML-DSA-65 signature under [`PQ_SIGNING_CONTEXT`].
+///
+/// Validates exact key ([`PQ_SIGNING_PUBLIC_SIZE`]) and signature
+/// ([`PQ_SIGNATURE_SIZE`]) lengths before decoding and returns
+/// [`Error::Inauthentic`] on any malformed encoding or verification failure.
+pub fn verify_pq_signature(public: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error> {
+    verify_pq_with_context(public, message, signature, PQ_SIGNING_CONTEXT)
 }
 
 /// Verify a hybrid `Ed25519 + ML-DSA-65` signature (AND-combiner).
@@ -264,7 +277,7 @@ pub fn verify_hybrid_signature(
     let ed_msg = hybrid_ed_message(ed_public, pq_public, message);
     let pq_msg = hybrid_pq_message(ed_public, message);
     let ed_ok = verify_signature(ed_public, &ed_msg, ed_sig);
-    let pq_ok = verify_pq_signature(pq_public, &pq_msg, pq_sig);
+    let pq_ok = verify_pq_with_context(pq_public, &pq_msg, pq_sig, HYBRID_CERT_CONTEXT);
     match (ed_ok, pq_ok) {
         (Ok(()), Ok(())) => Ok(()),
         _ => Err(Error::Inauthentic),
@@ -509,7 +522,7 @@ mod tests {
         assert_eq!(pq_st_1.len(), PQ_SIGNATURE_SIZE);
         assert_eq!(
             blake3::hash(&pq_st_1).to_hex().as_str(),
-            "5c9a53580b5c6e73a5104fb09e26a7907372fe053b6f587eb947073998548ed7"
+            "89655f67cfec5bc09b4d4f2582e2cd52e24cd907ea263b2c2681cec4fd28e685"
         );
         assert_eq!(
             hex(&ed_sig_1),
@@ -553,7 +566,7 @@ mod tests {
         );
         assert_eq!(
             blake3::hash(&pq_st_2).to_hex().as_str(),
-            "383029d9b5ee850dcefbb3902a65f8bd64e73f161fcf7aafd433ab485f62c3bb"
+            "bbcb34fa1dac41aef81ea28f655489bcff7a656c5e54902d67b3419ecc03bb26"
         );
         assert_eq!(
             hex(&ed_sig_2),
@@ -595,5 +608,25 @@ mod tests {
         assert_zeroize_on_drop::<ml_dsa::SigningKey<MlDsa65>>();
         assert_zeroize_on_drop::<ml_dsa::ExpandedSigningKey<MlDsa65>>();
         assert_zeroize_on_drop::<DeviceKeys>();
+    }
+
+    #[test]
+    fn standalone_pq_signature_cannot_forge_hybrid_half() {
+        let keys = kat_keys();
+        let ed_pk = keys.signing_public();
+        let pq_pk = keys.pq_signing_public();
+        let msg = b"forged certificate payload";
+        let (ed_sig, _real_pq_sig) = keys.sign_hybrid(msg).unwrap();
+
+        // Even if an attacker obtains a standalone PQ signature over the exact
+        // hybrid PQ preimage (`b"ml-dsa-65\0" || ed_pk || msg`), distinct FIPS
+        // 204 contexts prevent it from verifying as the hybrid certificate half (#767).
+        let hybrid_preimage = hybrid_pq_message(&ed_pk, msg);
+        let oracle_sig = keys.sign_pq(&hybrid_preimage).unwrap();
+        verify_pq_signature(&pq_pk, &hybrid_preimage, &oracle_sig).unwrap();
+        assert_eq!(
+            verify_hybrid_signature(&ed_pk, &pq_pk, msg, &ed_sig, &oracle_sig),
+            Err(Error::Inauthentic)
+        );
     }
 }

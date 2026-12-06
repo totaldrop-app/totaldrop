@@ -8,7 +8,13 @@
 //! Each message type here has `encode` (always deterministic) and `decode`
 //! (strict about what it needs, lenient about what it does not know).
 
+use zeroize::Zeroize;
+
 use crate::cbor::{Decoder, Encoder, MapIndex, RECURSION_LIMIT};
+
+/// Maximum encoded size of a [`Control`] message: 16 MiB manifest plus 1 KiB
+/// envelope headroom, matching `totaldrop_crypto::channel::MAX_SESSION_MESSAGE` (#767).
+pub const MAX_CONTROL_MESSAGE: usize = crate::limits::MAX_MANIFEST_BYTES + 1024;
 
 /// Why a message could not be decoded.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -728,6 +734,7 @@ impl Entry {
         match kind {
             EntryKind::File if hash.is_none() => return Err(WireError::Missing(4)),
             EntryKind::Dir if size != 0 => return Err(WireError::Field(3)),
+            EntryKind::Dir if hash.is_some() => return Err(WireError::Field(4)),
             _ => {}
         }
         if crate::chunk_count(size).is_none() {
@@ -846,6 +853,63 @@ fn decode_wanted_pair(dec: &mut Decoder<'_>) -> Result<(u64, Vec<u8>), WireError
     Ok((idx, bm))
 }
 
+/// A 32-byte wire key (`content_key` in [`Control::Offer`]) that zeroizes on
+/// drop and redacts its bytes in [`core::fmt::Debug`] output (#767).
+#[derive(Clone, PartialEq, Eq)]
+pub struct WireKey([u8; 32]);
+
+impl WireKey {
+    /// Wrap a 32-byte key.
+    #[must_use]
+    pub const fn new(bytes: [u8; 32]) -> Self {
+        Self(bytes)
+    }
+
+    /// Borrow the underlying 32-byte key.
+    #[must_use]
+    pub const fn as_bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
+}
+
+impl Drop for WireKey {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+impl core::fmt::Debug for WireKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("WireKey(..)")
+    }
+}
+
+impl From<[u8; 32]> for WireKey {
+    fn from(bytes: [u8; 32]) -> Self {
+        Self(bytes)
+    }
+}
+
+impl core::ops::Deref for WireKey {
+    type Target = [u8; 32];
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl AsRef<[u8]> for WireKey {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl PartialEq<[u8; 32]> for WireKey {
+    fn eq(&self, other: &[u8; 32]) -> bool {
+        self.0 == *other
+    }
+}
+
 /// A message on the control stream (spec section 8), plus the key
 /// confirmation message of section 6.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -857,7 +921,7 @@ pub enum Control {
         /// Fields 1–4.
         manifest: Manifest,
         /// Field 5: content key `CK`.
-        content_key: [u8; 32],
+        content_key: WireKey,
         /// Field 6: Ed25519 signature by the sender's device key over fields 1–4.
         signature: [u8; 64],
         /// Field 7: the sender understands `received` reports. Not signed;
@@ -941,7 +1005,7 @@ impl Control {
                 enc.write_text("offer");
                 manifest.encode_body_into(&mut enc);
                 enc.write_uint(5);
-                enc.write_bytes(content_key);
+                enc.write_bytes(content_key.as_bytes());
                 enc.write_uint(6);
                 enc.write_bytes(signature);
                 if *progress {
@@ -1048,7 +1112,7 @@ impl Control {
     /// Strict decoding, enforcing the limits of spec section 11 without
     /// allocating an intermediate CBOR value tree.
     pub fn decode(input: &[u8]) -> Result<Self, WireError> {
-        if input.len() > crate::limits::MAX_MANIFEST_BYTES {
+        if input.len() > MAX_CONTROL_MESSAGE {
             return Err(WireError::Limit("manifest size"));
         }
         let f = MapIndex::decode_top(input)?;
@@ -1099,7 +1163,7 @@ impl Control {
                         total_size,
                         chunk_size,
                     },
-                    content_key: f.array(5)?,
+                    content_key: f.array(5)?.into(),
                     signature: f.array(6)?,
                     progress: f.opt_bool(7)?,
                     text: f.opt_bool(8)?,
@@ -1425,7 +1489,7 @@ mod tests {
                 total_size: 5,
                 chunk_size: 1 << 20,
             },
-            content_key: [8; 32],
+            content_key: [8; 32].into(),
             signature: [9; 64],
             progress: true,
             text: false,
@@ -1485,7 +1549,7 @@ mod tests {
         manifest.total_size = 6;
         let bad = Control::Offer {
             manifest: manifest.clone(),
-            content_key,
+            content_key: content_key.clone(),
             signature,
             progress: false,
             text: false,
@@ -1499,7 +1563,7 @@ mod tests {
         manifest.chunk_size = 4096;
         let bad = Control::Offer {
             manifest: manifest.clone(),
-            content_key,
+            content_key: content_key.clone(),
             signature,
             progress: false,
             text: false,
@@ -1540,7 +1604,7 @@ mod tests {
         };
         let old = Control::Offer {
             manifest: manifest.clone(),
-            content_key,
+            content_key: content_key.clone(),
             signature,
             progress: false,
             text: false,
@@ -1554,7 +1618,7 @@ mod tests {
 
         let mut fields = manifest.fields();
         fields.push((0, text("offer")));
-        fields.push((5, bytes(&content_key)));
+        fields.push((5, bytes(content_key.as_bytes())));
         fields.push((6, bytes(&signature)));
         fields.push((7, int(1)));
         assert_eq!(
@@ -1587,7 +1651,7 @@ mod tests {
         // again when encoded.
         let mut fields = manifest.fields();
         fields.push((0, text("offer")));
-        fields.push((5, bytes(&content_key)));
+        fields.push((5, bytes(content_key.as_bytes())));
         fields.push((6, bytes(&signature)));
         fields.push((7, Value::Bool(false)));
         let decoded = Control::decode(&encode_map(fields)).unwrap();
@@ -1616,14 +1680,14 @@ mod tests {
         };
         let file = Control::Offer {
             manifest: manifest.clone(),
-            content_key,
+            content_key: content_key.clone(),
             signature,
             progress: true,
             text: false,
         };
         let marked = Control::Offer {
             manifest: manifest.clone(),
-            content_key,
+            content_key: content_key.clone(),
             signature,
             progress: true,
             text: true,
@@ -1639,7 +1703,7 @@ mod tests {
 
         let mut fields = manifest.fields();
         fields.push((0, text("offer")));
-        fields.push((5, bytes(&content_key)));
+        fields.push((5, bytes(content_key.as_bytes())));
         fields.push((6, bytes(&signature)));
         fields.push((8, text("yes")));
         assert_eq!(
@@ -1982,7 +2046,7 @@ mod tests {
         let offer = sample_offer();
         let Control::Offer {
             ref manifest,
-            content_key,
+            ref content_key,
             signature,
             progress,
             text: is_text,
@@ -1994,7 +2058,7 @@ mod tests {
 
         let mut offer_fields = manifest.fields();
         offer_fields.push((0, text("offer")));
-        offer_fields.push((5, bytes(&content_key)));
+        offer_fields.push((5, bytes(content_key.as_bytes())));
         offer_fields.push((6, bytes(&signature)));
         if progress {
             offer_fields.push((7, Value::Bool(true)));
@@ -2668,5 +2732,45 @@ mod tests {
                 reason: "c".repeat(200),
             }
         );
+    }
+
+    #[test]
+    fn dir_entry_rejects_hash_and_control_decode_allows_manifest_envelope_headroom() {
+        // Directory entry carrying a 32-byte hash (field 4) must fail with WireError::Field(4) (#767).
+        let dir_with_hash = encode_map(vec![
+            (1, Value::Array(vec![text("folder")])),
+            (2, text("dir")),
+            (3, int(0)),
+            (4, bytes(&[0xab; 32])),
+        ]);
+        let mut dec = crate::cbor::Decoder::new(&dir_with_hash);
+        assert_eq!(
+            Entry::decode_from(&mut dec, crate::cbor::RECURSION_LIMIT).unwrap_err(),
+            WireError::Field(4)
+        );
+
+        // Control::decode allows up to MAX_CONTROL_MESSAGE (MAX_MANIFEST_BYTES + 1024),
+        // rejecting inputs strictly above it (#767).
+        assert_eq!(
+            MAX_CONTROL_MESSAGE,
+            crate::limits::MAX_MANIFEST_BYTES + 1024
+        );
+        let too_big = vec![0xa0u8; MAX_CONTROL_MESSAGE + 1];
+        assert_eq!(
+            Control::decode(&too_big).unwrap_err(),
+            WireError::Limit("manifest size")
+        );
+        // An input of size MAX_MANIFEST_BYTES + 128 passes the top-level size check
+        // (failing only on CBOR shape, not the manifest size cap).
+        let envelope_sized = vec![0xa0u8; crate::limits::MAX_MANIFEST_BYTES + 128];
+        assert_ne!(
+            Control::decode(&envelope_sized).unwrap_err(),
+            WireError::Limit("manifest size")
+        );
+
+        let key = WireKey::new([0x5au8; 32]);
+        assert_eq!(format!("{key:?}"), "WireKey(..)");
+        assert_eq!(key.as_ref(), &[0x5au8; 32]);
+        assert_eq!(key, [0x5au8; 32]);
     }
 }

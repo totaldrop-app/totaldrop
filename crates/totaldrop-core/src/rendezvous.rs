@@ -11,6 +11,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::{Connector, MaybeTlsStream, WebSocketStream};
 use totaldrop_proto::wire::{ClientMessage, MAX_MAILBOX_BODY, Mood, ServerMessage};
+use zeroize::Zeroize;
 
 use crate::error::{Error, Result};
 
@@ -36,7 +37,7 @@ pub(crate) const RATE_LIMITED: &str = "too many requests";
 
 /// Unencrypted `ws://` is accepted only for a server on this machine, for
 /// development and tests. Everything else must be `wss://` (TLS 1.3).
-pub(crate) fn check_url(url: &str) -> Result<()> {
+pub fn check_url(url: &str) -> Result<()> {
     // Parse exactly as the WebSocket client will, so a URL such as
     // `ws://localhost@evil.example` cannot pass for a local one.
     let uri: tokio_tungstenite::tungstenite::http::Uri = url
@@ -87,8 +88,16 @@ pub fn mailbox_path(nameplate: u32) -> String {
     format!("/v0/mailbox/{nameplate}")
 }
 
+/// How long opening a WebSocket or sending one frame may take (#767).
+const CONNECT_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// How long `ALLOCATE` and `CLAIM` wait for a server reply (covers the 2 s
+/// attack-wave delay plus transient Worker retries; #767).
+const RPC_WAIT: std::time::Duration = std::time::Duration::from_secs(15);
+
 /// How often a waiting client pings the server, so idle connections are not
-/// dropped by proxies along the way.
+/// dropped by proxies along the way. A silent server that misses a Pong for
+/// a full keepalive interval is treated as dead (#767).
 const KEEPALIVE: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// How long `CLOSE` waits for the server to end the connection.
@@ -116,23 +125,33 @@ pub(crate) async fn open_ws(url: &str, max: usize) -> Result<Ws> {
     } else {
         Connector::Plain
     };
-    let (ws, _) =
-        tokio_tungstenite::connect_async_tls_with_config(url, Some(config), true, Some(connector))
-            .await
-            .map_err(|e| Error::Rendezvous(e.to_string()))?;
+    let (ws, _) = tokio::time::timeout(
+        CONNECT_WAIT,
+        tokio_tungstenite::connect_async_tls_with_config(url, Some(config), true, Some(connector)),
+    )
+    .await
+    .map_err(|_| Error::Rendezvous("connection timed out".into()))?
+    .map_err(|e| Error::Rendezvous(e.to_string()))?;
     Ok(ws)
 }
 
 async fn send(ws: &mut Ws, msg: ClientMessage) -> Result<()> {
-    ws.send(Message::Binary(msg.encode().into()))
+    tokio::time::timeout(CONNECT_WAIT, ws.send(Message::Binary(msg.encode().into())))
         .await
+        .map_err(|_| Error::Rendezvous("connection timed out".into()))?
         .map_err(|e| Error::Rendezvous(e.to_string()))
 }
 
-/// Wait for the next server message, pinging while idle.
+/// Wait for the next server message, pinging while idle and failing if the
+/// server leaves a ping unanswered for a full keepalive interval (#767).
 async fn recv(ws: &mut Ws) -> Result<ServerMessage> {
-    let mut ping = tokio::time::interval(KEEPALIVE);
+    recv_with_keepalive(ws, KEEPALIVE).await
+}
+
+async fn recv_with_keepalive(ws: &mut Ws, keepalive: std::time::Duration) -> Result<ServerMessage> {
+    let mut ping = tokio::time::interval(keepalive);
     ping.tick().await;
+    let mut awaiting_pong = false;
     loop {
         tokio::select! {
             frame = ws.next() => match frame {
@@ -143,7 +162,9 @@ async fn recv(ws: &mut Ws) -> Result<ServerMessage> {
                     }
                     return Ok(msg);
                 }
-                Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
+                Some(Ok(Message::Ping(_) | Message::Pong(_))) => {
+                    awaiting_pong = false;
+                }
                 Some(Ok(Message::Close(_))) | None => {
                     return Err(Error::Rendezvous("connection closed".into()));
                 }
@@ -151,20 +172,32 @@ async fn recv(ws: &mut Ws) -> Result<ServerMessage> {
                 Some(Err(e)) => return Err(Error::Rendezvous(e.to_string())),
             },
             _ = ping.tick() => {
-                ws.send(Message::Ping(Vec::new().into()))
+                if awaiting_pong {
+                    return Err(Error::Rendezvous("connection timed out".into()));
+                }
+                tokio::time::timeout(CONNECT_WAIT, ws.send(Message::Ping(Vec::new().into())))
                     .await
+                    .map_err(|_| Error::Rendezvous("connection timed out".into()))?
                     .map_err(|e| Error::Rendezvous(e.to_string()))?;
+                awaiting_pong = true;
             }
         }
     }
 }
 
 /// A reserved nameplate and the token that lets its holder claim it first.
-#[derive(Clone, Copy)]
+/// The token is zeroized when dropped (#767).
+#[derive(Clone)]
 pub struct Allocation {
     /// The nameplate, the number at the start of the code.
     pub nameplate: u32,
     token: [u8; 16],
+}
+
+impl Drop for Allocation {
+    fn drop(&mut self) {
+        self.token.zeroize();
+    }
 }
 
 impl core::fmt::Debug for Allocation {
@@ -179,8 +212,10 @@ impl core::fmt::Debug for Allocation {
 pub async fn allocate(server: &str) -> Result<Allocation> {
     let mut ws = open(&join(server, ALLOCATE_PATH)).await?;
     send(&mut ws, ClientMessage::Allocate).await?;
-    let reply = recv(&mut ws).await;
-    let _ = ws.close(None).await;
+    let reply = tokio::time::timeout(RPC_WAIT, recv(&mut ws))
+        .await
+        .map_err(|_| Error::Rendezvous("connection timed out".into()))?;
+    let _ = tokio::time::timeout(CLOSE_WAIT, ws.close(None)).await;
     match reply? {
         ServerMessage::Allocated { nameplate, token } => Ok(Allocation { nameplate, token }),
         _ => Err(Error::Protocol("expected allocated")),
@@ -213,7 +248,10 @@ impl Mailbox {
             },
         )
         .await?;
-        match recv(&mut ws).await? {
+        let reply = tokio::time::timeout(RPC_WAIT, recv(&mut ws))
+            .await
+            .map_err(|_| Error::Rendezvous("connection timed out".into()))??;
+        match reply {
             ServerMessage::Claimed { mailbox } => Ok(Self { ws, id: mailbox }),
             _ => Err(Error::Protocol("expected claimed")),
         }
@@ -374,5 +412,49 @@ mod tests {
         assert!(check_url("http://127.0.0.1").is_err());
         assert!(check_url("ws://localhost:4000@evil.com/").is_err());
         assert!(check_url("ws://127.0.0.1@evil.com").is_err());
+    }
+
+    #[tokio::test]
+    async fn recv_times_out_when_server_ignores_keepalive_pings() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}/v0/mailbox/1", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            // Upgrade and then hold TCP open without reading or answering pings.
+            let _ws = tokio_tungstenite::accept_async(MaybeTlsStream::Plain(stream))
+                .await
+                .unwrap();
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        });
+        let mut ws = open(&url).await.unwrap();
+        let started = tokio::time::Instant::now();
+        let err = recv_with_keepalive(&mut ws, std::time::Duration::from_millis(60))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, Error::Rendezvous(ref m) if m == "connection timed out"));
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
+        server.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn allocate_and_claim_time_out_against_silent_server() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("ws://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            for _ in 0..2 {
+                let (stream, _) = listener.accept().await.unwrap();
+                tokio::spawn(async move {
+                    let _ws = tokio_tungstenite::accept_async(MaybeTlsStream::Plain(stream))
+                        .await
+                        .unwrap();
+                    std::future::pending::<()>().await;
+                });
+            }
+        });
+        let alloc_err = allocate(&base).await.unwrap_err();
+        assert!(matches!(alloc_err, Error::Rendezvous(ref m) if m == "connection timed out"));
+        let claim_err = Mailbox::claim(&base, 1, None).await.unwrap_err();
+        assert!(matches!(claim_err, Error::Rendezvous(ref m) if m == "connection timed out"));
+        server.abort();
     }
 }

@@ -12,7 +12,7 @@
 //! only this workload without interference from parallel tests.
 
 use totaldrop_proto::limits::{CHUNK_SIZE, MAX_ENTRIES, MAX_MANIFEST_BYTES};
-use totaldrop_proto::wire::{Control, Entry, EntryKind, Manifest, WireError};
+use totaldrop_proto::wire::{Control, Entry, EntryKind, MAX_CONTROL_MESSAGE, Manifest, WireError};
 
 #[allow(clippy::arithmetic_side_effects)]
 fn build_offer(count: usize) -> Control {
@@ -41,7 +41,7 @@ fn build_offer(count: usize) -> Control {
             total_size,
             chunk_size: CHUNK_SIZE,
         },
-        content_key: [0x22; 32],
+        content_key: [0x22; 32].into(),
         signature: [0x33; 64],
         progress: true,
         text: false,
@@ -84,7 +84,7 @@ fn near_max_manifest_memory_is_linear_and_bounded() {
     drop(skip_blob);
 
     // 2. Reject over-limit manifest bytes and bogus giant array lengths in O(1).
-    let oversized = vec![0u8; MAX_MANIFEST_BYTES + 1];
+    let oversized = vec![0u8; MAX_CONTROL_MESSAGE + 1];
     assert_eq!(
         Control::decode(&oversized).unwrap_err(),
         WireError::Limit("manifest size")
