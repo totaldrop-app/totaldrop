@@ -149,9 +149,32 @@ export function translate(html, tag, dict) {
   once(/(<link rel="canonical" href=")[^"]*(">)/, (_, a, b) => a + own + b);
   once(/(<meta property="og:url" content=")[^"]*(">)/, (_, a, b) => a + own + b);
 
+  // Isolate technical LTR tokens (CLI commands, double-dash flags, paths,
+  // package extensions, runtimes, emails, and version numbers) inside RTL
+  // prose so UAX #9 bidi reordering never flips `./`, `--user`, `~/Downloads/`,
+  // or `.deb` without disturbing Hebrew hyphenated prefixes (e.g. `ב-Flatpak`)
+  // or trailing sentence punctuation.
+  const rtl = isRtl(tag);
+  const RTL_LTR_RUN =
+    /(?:(?:flatpak|nautilus|cargo|pacman|apt|dnf|sudo)(?:\s+(?:--?[A-Za-z0-9][A-Za-z0-9-]*|\.?\/[A-Za-z0-9._/*-]*|~\/[A-Za-z0-9._/-]*|[A-Za-z0-9_/:=-][A-Za-z0-9._/:=-]*[A-Za-z0-9/]|[A-Za-z0-9]))+)|~\/(?:[A-Za-z0-9._/-]*[A-Za-z0-9/])?|\.(?=\/)\/(?:[A-Za-z0-9._/*-]*[A-Za-z0-9/*])?|(?<![\p{L}\p{N}-])--[a-z][a-z0-9-]*(?![A-Za-z0-9-])|[A-Za-z][A-Za-z0-9._-]*\/\/[A-Za-z0-9._-]*[A-Za-z0-9]|(?<![A-Za-z0-9])\.(?:pkg(?:\.tar\.zst)?|deb|rpm|flatpak)\b|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]*[A-Za-z0-9])?/gu;
+  const PLAIN_TEXT_TAGS = new Set(["title", "option", "textarea", "script", "style"]);
+  // Elements that may use display: flex / inline-flex (e.g., .dl-disclosure > summary,
+  // .btn, .road-state): wrap isolated RTL prose in one <bdi dir="rtl"> child so flex
+  // layout never splits inline text and <bdi dir="ltr"> spans into separate flex items.
+  const FLEX_HOST_TAGS = new Set(["a", "button", "summary", "span", "li"]);
+  const formatText = (raw, tagName) => {
+    const escaped = text(raw);
+    if (!rtl || PLAIN_TEXT_TAGS.has(tagName)) return escaped;
+    const isolated = escaped.replace(RTL_LTR_RUN, '<bdi dir="ltr">$&</bdi>');
+    if (isolated !== escaped && FLEX_HOST_TAGS.has(tagName)) {
+      return `<bdi dir="rtl">${isolated}</bdi>`;
+    }
+    return isolated;
+  };
+
   // Text. A translated element holds text only (check-i18n.mjs).
   html = html.replace(/<([a-z0-9]+)\b([^>]*\bdata-i18n="([^"]+)"[^>]*)>([\s\S]*?)<\/\1>/g, (all, name, attrs, key, inner) => {
-    if (has(dict, key)) return `<${name}${attrs}>${text(dict[key])}</${name}>`;
+    if (has(dict, key)) return `<${name}${attrs}>${formatText(dict[key], name)}</${name}>`;
     return `<${name}${attrs} lang="en" dir="ltr">${inner}</${name}>`;
   });
   // Accessible names (and non-empty img alt text, matching app.js).
