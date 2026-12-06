@@ -234,13 +234,13 @@ impl Server {
             .unwrap_or(0)
     }
 
-    /// Number of opaque abuse reports recorded for `id`.
+    /// Number of unique-client opaque abuse reports recorded for `id`.
     pub fn report_count(&self, id: ContainerId) -> usize {
         self.shared
             .state
             .lock()
             .ok()
-            .and_then(|st| st.reports.get(&id).map(Vec::len))
+            .and_then(|st| st.reports.get(&id).map(HashMap::len))
             .unwrap_or(0)
     }
 }
@@ -400,7 +400,7 @@ impl Limiter {
 struct StoreState {
     containers: HashMap<ContainerId, ContainerRecord>,
     used_nonces: HashMap<[u8; 32], u64>,
-    reports: HashMap<ContainerId, Vec<AbuseCategory>>,
+    reports: HashMap<ContainerId, HashMap<u64, AbuseCategory>>,
     limiter: Limiter,
     finalized_bytes: u64,
     unfinalized_bytes: u64,
@@ -1060,7 +1060,7 @@ fn dispatch(
             },
         ) => handle_get_chunk(shared, now_unix, container_id, entry, index),
         ("DELETE", StoreRoute::Container(id)) => handle_delete(shared, now_unix, id, bearer),
-        ("POST", StoreRoute::Report(id)) => handle_report(shared, now_unix, id, &body),
+        ("POST", StoreRoute::Report(id)) => handle_report(shared, peer_ip, now_unix, id, &body),
         _ => HttpResponse::err(StatusCode::METHOD_NOT_ALLOWED, "method not allowed"),
     }
 }
@@ -1401,7 +1401,13 @@ fn handle_delete(
     HttpResponse::empty(StatusCode::NO_CONTENT)
 }
 
-fn handle_report(shared: &Shared, now_unix: u64, id: ContainerId, body: &[u8]) -> HttpResponse {
+fn handle_report(
+    shared: &Shared,
+    peer_ip: IpAddr,
+    now_unix: u64,
+    id: ContainerId,
+    body: &[u8],
+) -> HttpResponse {
     let report = match AbuseReport::decode(body) {
         Ok(r) => r,
         Err(_) => return HttpResponse::err(StatusCode::BAD_REQUEST, "invalid abuse report"),
@@ -1416,11 +1422,15 @@ fn handle_report(shared: &Shared, now_unix: u64, id: ContainerId, body: &[u8]) -
         st.remove_container(id);
         return HttpResponse::err(StatusCode::NOT_FOUND, "expired");
     }
-    let list = st.reports.entry(id).or_default();
-    if list.len() < MAX_REPORTS_PER_CONTAINER {
-        list.push(report.category);
+    if !rec.finalized {
+        return HttpResponse::err(StatusCode::NOT_FOUND, "not found");
     }
-    let count = list.len();
+    let reporter = st.limiter.client_hash(peer_ip);
+    let reporters = st.reports.entry(id).or_default();
+    if !reporters.contains_key(&reporter) && reporters.len() < MAX_REPORTS_PER_CONTAINER {
+        reporters.insert(reporter, report.category);
+    }
+    let count = reporters.len();
     if shared.config.auto_takedown_reports > 0 && count >= shared.config.auto_takedown_reports {
         st.remove_container(id);
     }
@@ -1789,7 +1799,9 @@ mod tests {
         assert_eq!(st, 200);
         assert_eq!(c_got, vec![0xBB; 32]);
 
-        // Report abuse once -> 202 (still alive); second report triggers auto-takedown -> 404!
+        // Report abuse once -> 202 (still alive); duplicate report from the same
+        // client is deduplicated idempotently without triggering auto-takedown;
+        // a report from a distinct client reaches the threshold -> 404!
         let rep = AbuseReport {
             category: AbuseCategory::Malware,
             note: Some("verified".into()),
@@ -1808,6 +1820,21 @@ mod tests {
                 .0,
             202
         );
+        assert_eq!(
+            server.report_count(alloc.container_id),
+            1,
+            "duplicate report from same client must not increment report count"
+        );
+        assert_eq!(server.container_count(), 1);
+        let second_ip = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 2));
+        let second_resp = handle_report(
+            &server.shared,
+            second_ip,
+            server.shared.now_unix(),
+            alloc.container_id,
+            &rep,
+        );
+        assert_eq!(second_resp.status, StatusCode::ACCEPTED);
         assert_eq!(server.container_count(), 0);
         assert_eq!(
             send_req(addr, "GET", &manifest_path(alloc.container_id), &[], b"")
@@ -1816,7 +1843,7 @@ mod tests {
             404
         );
 
-        // Second container to test expiry clock + sweep AND delete token.
+        // Second container to test expiry clock + sweep, unfinalized report 404, AND delete token.
         let (_, chal2_b) = send_req(addr, "GET", CHALLENGE_PATH, &[], b"").await;
         let sol2 = solve_test_pow(&PowChallenge::decode(&chal2_b).unwrap());
         let alloc2_req = StoreAllocRequest {
@@ -1829,6 +1856,13 @@ mod tests {
         let (st, resp2_b) = send_req(addr, "POST", ALLOC_PATH, &[], &alloc2_req.encode()).await;
         assert_eq!(st, 201);
         let alloc2 = StoreAllocResponse::decode(&resp2_b).unwrap();
+        // Unfinalized containers cannot be reported (indistinguishable 404).
+        assert_eq!(
+            send_req(addr, "POST", &report_path(alloc2.container_id), &[], &rep)
+                .await
+                .0,
+            404
+        );
         let up2 = format!("Bearer {}", encode_token_b64url(&alloc2.upload_token));
         assert_eq!(
             send_req(

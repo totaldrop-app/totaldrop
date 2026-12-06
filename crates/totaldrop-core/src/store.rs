@@ -11,8 +11,8 @@
 //! sender or receiver devices.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use bytes::Bytes;
@@ -27,7 +27,8 @@ use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 pub use totaldrop_crypto::link::{DeleteToken, leading_zero_bits, pow_hash};
 use totaldrop_crypto::link::{
-    LinkKey, PowError, derive_link_keys, open_link_manifest, seal_link_manifest, solve_pow,
+    LinkKey, PowError, derive_link_keys, open_link_manifest, seal_link_manifest,
+    solve_pow_cancellable,
 };
 use totaldrop_crypto::{CHUNK_SIZE, ContentKey, EntryCipher, TAG_SIZE};
 use totaldrop_proto::store::{
@@ -72,6 +73,9 @@ pub(crate) const TOO_LARGE: &str = "container too large";
 
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(30);
 const CHUNK_TIMEOUT: Duration = Duration::from_secs(60);
+/// Maximum PoW difficulty this client will spend CPU solving so a misconfigured
+/// or hostile server cannot force unbounded client hashing.
+const MAX_CLIENT_POW_DIFFICULTY: u8 = 24;
 const MAX_POW_ATTEMPTS: u64 = 1u64 << 28;
 const CBOR_MIME: &str = "application/cbor";
 const OCTET_MIME: &str = "application/octet-stream";
@@ -738,21 +742,32 @@ async fn upload_sources(
     )
     .await?;
     let challenge = PowChallenge::decode(&chal_bytes)?;
+    if challenge.difficulty_bits > MAX_CLIENT_POW_DIFFICULTY {
+        return Err(Error::Store(
+            "server requested unsupported proof-of-work difficulty".into(),
+        ));
+    }
 
     // Step 2: Solve PoW off the async worker pool, respecting Stop.
     let c_clone = challenge.clone();
+    let cancel_pow = Arc::new(AtomicBool::new(stop.is_stopped()));
+    let cancel_worker = Arc::clone(&cancel_pow);
     let solve_task = tokio::task::spawn_blocking(move || {
-        solve_pow(
+        solve_pow_cancellable(
             &c_clone.nonce,
             c_clone.difficulty_bits,
             c_clone.expires_at,
             &c_clone.mac,
             MAX_POW_ATTEMPTS,
+            &cancel_worker,
         )
     });
     let counter = tokio::select! {
         biased;
-        () = stop.stopped() => return Err(Error::Stopped),
+        () = stop.stopped() => {
+            cancel_pow.store(true, Ordering::Relaxed);
+            return Err(Error::Stopped);
+        }
         res = solve_task => match res {
             Ok(Ok(counter)) => counter,
             Ok(Err(PowError::Exhausted)) => {
@@ -761,6 +776,7 @@ async fn upload_sources(
             Ok(Err(PowError::InvalidDifficulty)) => {
                 return Err(Error::Protocol("invalid proof-of-work difficulty"));
             }
+            Ok(Err(PowError::Cancelled)) => return Err(Error::Stopped),
             Err(_) => return Err(Error::Protocol("pow task failed")),
         },
     };
@@ -1080,17 +1096,25 @@ async fn download_entry(
 // Zero-new-dep HTTP/1.1 + TLS 1.3 transport (never sends Origin header)
 
 fn tls_client_config() -> Result<Arc<rustls::ClientConfig>> {
-    let mut roots = RootCertStore::empty();
-    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let mut cfg = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_protocol_versions(&[&rustls::version::TLS13])
-    .map_err(|_| Error::Store("tls configuration failed".into()))?
-    .with_root_certificates(roots)
-    .with_no_client_auth();
-    cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
-    Ok(Arc::new(cfg))
+    static CONFIG: OnceLock<std::result::Result<Arc<rustls::ClientConfig>, &'static str>> =
+        OnceLock::new();
+    let cached = CONFIG.get_or_init(|| {
+        let mut roots = RootCertStore::empty();
+        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        let mut cfg = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .map_err(|_| "tls configuration failed")?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+        cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
+        Ok(Arc::new(cfg))
+    });
+    match cached {
+        Ok(cfg) => Ok(Arc::clone(cfg)),
+        Err(msg) => Err(Error::Store((*msg).into())),
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1280,6 +1304,7 @@ mod tests {
         tamper_manifest: bool,
         force_status: Option<u16>,
         oversize_response: bool,
+        pow_difficulty: u8,
     }
 
     async fn spawn_mock_store() -> (String, Arc<Mutex<MockStore>>) {
@@ -1292,6 +1317,7 @@ mod tests {
             tamper_manifest: false,
             force_status: None,
             oversize_response: false,
+            pow_difficulty: 4,
         }));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -1393,7 +1419,7 @@ mod tests {
         match (method, parse_route(path)) {
             ("GET", Some(StoreRoute::Challenge)) => {
                 let nonce = [0x12; 32];
-                let diff = 4;
+                let diff = st.pow_difficulty;
                 let exp = 2_000_000_000;
                 let mac = compute_pow_mac(&st.secret, &nonce, diff, exp);
                 (
@@ -1714,6 +1740,36 @@ mod tests {
         assert_eq!(
             totaldrop_proto::store::MAX_POW_DIFFICULTY,
             totaldrop_crypto::link::MAX_POW_DIFFICULTY
+        );
+    }
+
+    #[tokio::test]
+    async fn client_rejects_excessive_pow_difficulty_and_caches_tls_config() {
+        let cfg1 = tls_client_config().unwrap();
+        let cfg2 = tls_client_config().unwrap();
+        assert!(
+            Arc::ptr_eq(&cfg1, &cfg2),
+            "tls_client_config must reuse a cached ClientConfig across requests"
+        );
+
+        let (base_url, mock) = spawn_mock_store().await;
+        mock.lock().unwrap().pow_difficulty = MAX_CLIENT_POW_DIFFICULTY + 1;
+        let opts = StoreSendOptions {
+            store_url: base_url,
+            ttl_secs: DEFAULT_TTL_SECS,
+        };
+        let err = send_text_link(
+            &opts,
+            "hello",
+            crate::TEXT_FILE,
+            crate::no_events(),
+            &Stop::new(),
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            matches!(err, Error::Store(ref msg) if msg.contains("proof-of-work difficulty")),
+            "expected excessive PoW difficulty error, got {err:?}"
         );
     }
 }
