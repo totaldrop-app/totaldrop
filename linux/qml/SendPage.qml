@@ -77,8 +77,10 @@ Page {
         textBox.forceActiveFocus()
     }
     // Paste, as the button, Ctrl+V and "Send clipboard" do. Into an empty
-    // box the text is kept exactly; a long one replaces what is there.
+    // box the text is kept exactly; a long one switches to read-only bigText
+    // and cannot be mutated until cleared (#770).
     function pasteText() {
+        if (page.bigText !== "") return
         const t = page.transfer.clipboardText()
         if (t === "") return
         const max = page.transfer.shownChars()
@@ -88,17 +90,35 @@ Page {
             page.bigText = t
             textBox.text = t.slice(0, end)
             page.pasted = ""
+            page.pastedShown = ""
         } else if (textBox.text === "") {
             textBox.text = t
+            textBox.cursorPosition = textBox.length
             page.pasted = t
             page.pastedShown = textBox.text
         } else {
-            textBox.insert(textBox.cursorPosition, t)
+            const base = textBox.text
+            const start = Math.min(textBox.selectionStart, textBox.selectionEnd)
+            const endSel = Math.max(textBox.selectionStart, textBox.selectionEnd)
+            const combined = base.slice(0, start) + t + base.slice(endSel)
+            if (combined.length > max) {
+                const end = (combined.charCodeAt(max - 1) & 0xFC00) === 0xD800 ? max - 1 : max
+                page.bigText = combined
+                textBox.text = combined.slice(0, end)
+                page.pasted = ""
+                page.pastedShown = ""
+            } else {
+                page.pasted = ""
+                page.pastedShown = ""
+                if (start !== endSel) textBox.remove(start, endSel)
+                textBox.insert(start, t)
+            }
         }
     }
     function clearText() {
         page.bigText = ""
         page.pasted = ""
+        page.pastedShown = ""
         textBox.clear()
     }
     function sendIt() {
@@ -141,10 +161,18 @@ Page {
             let known = false
             for (let i = 0; i < files.count; i++) if (files.get(i).path === p) known = true
             if (known) continue
-            const [name, bytes, dir] = page.transfer.describe(p).split("\t")
-            files.append({ path: p, name: name, bytes: Number(bytes), dir: dir === "1" })
+            let info = { name: "", bytes: 0, dir: false }
+            try {
+                const parsed = JSON.parse(page.transfer.describe(p))
+                if (parsed && typeof parsed === "object") {
+                    info.name = typeof parsed.name === "string" ? parsed.name : ""
+                    info.bytes = typeof parsed.bytes === "number" && isFinite(parsed.bytes) ? parsed.bytes : 0
+                    info.dir = Boolean(parsed.dir)
+                }
+            } catch (e) {}
+            files.append({ path: p, name: info.name, bytes: info.bytes, dir: info.dir })
             // A folder is -1 bytes until measured off the GUI thread.
-            if (Number(bytes) < 0) page.transfer.measure(p)
+            if (info.bytes < 0) page.transfer.measure(p)
         }
         recalc()
     }
@@ -579,6 +607,13 @@ Page {
             Label {
                 visible: page.bigText !== ""
                 text: Strings.s.sendTextShortened
+                color: Theme.muted
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+            Label {
+                visible: page.outgoing !== "" && page.transfer.hasHiddenChars(page.outgoing)
+                text: Strings.s.sendTextHidden
                 color: Theme.muted
                 wrapMode: Text.Wrap
                 Layout.fillWidth: true
