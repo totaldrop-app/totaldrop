@@ -134,16 +134,23 @@ class AndroidEnvironment {
     final runRustTool =
         Platform.isWindows ? 'run_build_tool.cmd' : 'run_build_tool.sh';
 
-    final packagePath = (await Isolate.resolvePackageUri(
-            Uri.parse('package:build_tool/buildtool.dart')))!
-        .toFilePath();
-    final selfPath = path.canonicalize(path.join(
-      packagePath,
-      '..',
-      '..',
-      '..',
-      runRustTool,
-    ));
+    final envRunTool = Platform.environment['CARGOKIT_RUN_BUILD_TOOL']?.trim();
+    final String selfPath;
+    if (envRunTool != null && envRunTool.isNotEmpty) {
+      selfPath = path.canonicalize(envRunTool);
+    } else {
+      final packagePath = File((await Isolate.resolvePackageUri(
+              Uri.parse('package:build_tool/buildtool.dart')))!
+          .toFilePath())
+          .resolveSymbolicLinksSync();
+      selfPath = path.canonicalize(path.join(
+        packagePath,
+        '..',
+        '..',
+        '..',
+        runRustTool,
+      ));
+    }
 
     // Make sure that run_build_tool is working properly even initially launched directly
     // through dart run.
