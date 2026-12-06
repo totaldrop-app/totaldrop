@@ -3,8 +3,8 @@
 
 # 0027 — Transfer Size Policy and Hosted Service Limits
 
-- **Status:** Proposed
-- **Date:** 2026-12-04
+- **Status:** Accepted (2026-12-06)
+- **Date:** 2026-12-04 (accepted 2026-12-06)
 - **Tracking issue:** `#751`
 - **Related:** [ADR 0003](0003-cloudflare-altyapi.md), [ADR 0005](0005-bagis.md), [ADR 0018](0018-baglanti-yol-haritasi.md), `#36`, `#39`, `#190`, `#606`
 
@@ -57,6 +57,6 @@ Direct peer-to-peer transfers cost TotalDrop `$0` in server bandwidth regardless
 ## Consequences
 
 - **Positive:** Protects early-stage donation funds from runaway relay costs; eliminates mid-transfer failures on oversized hosted relay-only transfers via immediate pre-flight errors with clear CLI/Android/Linux user messages; keeps direct P2P 100% unlimited; preserves the generous `32 GiB / 6 hours` default and `RELAY_SESSION_BYTES` / `RELAY_SESSION_MS` configurability for self-hosted operators.
-- **Compatibility & rollout impact on already-released clients:** Older released clients do not have the upfront pre-flight check; if `relay.totaldrop.app` lowers its Worker cap before a pre-flight-enabled client release ships, older clients on relay-only transfers over `2 GiB` will upload up to `2 GiB` and then fail mid-transfer. Deploy the `2 GiB` Worker cap only after a client release containing the pre-flight check ships and the website copy (`why.r4.d` across all 35 languages) is updated so public claims stay accurate.
+- **Compatibility & rollout impact on already-released clients:** Older released clients do not have the upfront pre-flight check; if `relay.totaldrop.app` lowers its Worker cap before a pre-flight-enabled client release ships, older clients on relay-only transfers over `2 GiB` will upload up to `2 GiB` and then fail mid-transfer. The honest site copy (`why.r4.d` across all 35 languages) ships in this PR; deploy the `2 GiB` Worker cap only after a client release containing the pre-flight check ships.
 - **Trade-offs:** Users behind strict symmetric NATs or in `--relay-only` mode who need to move files larger than `2 GiB` through `relay.totaldrop.app` must either enable a direct path (LAN / IPv6 / router port mapping) or run a self-hosted `totaldrop-relay` until donations fund a higher hosted cap.
-- **Documentation & site honesty:** Technical docs (`docs/aktarma.md`, `docs/protocol-v0.1-notes.md`, `docs/tehdit-modeli.md`, `server/relay-worker/README.md`) and user-facing site copy (`why.r4.d` across 35 languages, tracked before Worker deployment) must state clearly that direct transfers have no size limit from TotalDrop while the hosted relay is capped at `2 GiB` (early beta).
+- **Documentation & site honesty:** Technical docs (`docs/aktarma.md`, `docs/protocol-v0.1-notes.md`, `docs/tehdit-modeli.md`, `server/relay-worker/README.md`) and user-facing site copy (`why.r4.d` across all 35 languages, updated in this PR) state clearly that direct transfers have no size limit from TotalDrop while the hosted relay is capped at `2 GiB` during beta.
