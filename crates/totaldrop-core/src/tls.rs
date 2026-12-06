@@ -225,20 +225,23 @@ pub fn websocket_provider(policy: TlsPolicy) -> Arc<CryptoProvider> {
 
 /// Hardened `rustls::CryptoProvider` for peer-to-peer QUIC/TLS 1.3 endpoints.
 ///
-/// Offers CNSA 2.0-strength `SecP384r1MLKEM1024` first so updated TotalDrop
-/// peers negotiate ML-KEM-1024 + P-384 + AES-256-GCM-SHA384 immediately, with
-/// `X25519MLKEM768` second. Under [`TlsPolicy::HybridPreferred`], the
-/// classical `SECP384R1` component is advertised alongside it so older `TD0`
-/// clients still connect in 1-RTT without a `HelloRetryRequest`.
+/// Offers `X25519MLKEM768` (`0x11EC`, 1,216 B client share) first so QUIC
+/// Initial packets stay smaller while still providing post-quantum hybrid
+/// defense-in-depth on the outer transport alongside the inner `TD0`
+/// `Noise_XXpsk3 + ML-KEM-768` session. Offers `SecP384r1MLKEM1024` (`0x11ED`)
+/// second for CNSA 2.0 peers. Under [`TlsPolicy::HybridPreferred`], the
+/// classical `X25519` component is advertised alongside `X25519MLKEM768` (with
+/// `SECP384R1` also enabled) so older `TD0` clients still connect in 1-RTT
+/// without a `HelloRetryRequest`.
 pub fn quic_provider(policy: TlsPolicy) -> Arc<CryptoProvider> {
     let kx_groups: Vec<&'static dyn SupportedKxGroup> = match policy {
         TlsPolicy::HybridPreferred => vec![
-            SECP384R1MLKEM1024,
             X25519MLKEM768,
-            rustls::crypto::ring::kx_group::SECP384R1,
+            SECP384R1MLKEM1024,
             rustls::crypto::ring::kx_group::X25519,
+            rustls::crypto::ring::kx_group::SECP384R1,
         ],
-        TlsPolicy::PostQuantumOnly => vec![SECP384R1MLKEM1024_STRICT, X25519MLKEM768_STRICT],
+        TlsPolicy::PostQuantumOnly => vec![X25519MLKEM768_STRICT, SECP384R1MLKEM1024_STRICT],
     };
     build_provider(kx_groups)
 }
@@ -945,10 +948,28 @@ mod tests {
             Some(TlsKeyExchange::X25519MlKem768)
         );
 
-        // QUIC profile prefers CNSA 2.0 SecP384r1MLKEM1024 + TLS13_AES_256_GCM_SHA384.
+        // QUIC profile prefers X25519MLKEM768 first (smaller QUIC Initial) +
+        // TLS13_AES_256_GCM_SHA384, and also negotiates SecP384r1MLKEM1024 when
+        // the peer requires CNSA 2.0 ML-KEM-1024.
         let (client, server) = run_raw_tls_handshake(
             quic_provider(TlsPolicy::HybridPreferred),
             quic_provider(TlsPolicy::HybridPreferred),
+            &[&rustls::version::TLS13],
+        )
+        .unwrap();
+        let info = NegotiatedTls::from_connection(&client);
+        assert_eq!(info.key_exchange, Some(TlsKeyExchange::X25519MlKem768));
+        assert!(info.is_post_quantum());
+        assert!(info.is_cnsa2_cipher());
+        assert_eq!(
+            NegotiatedTls::from_connection(&server).key_exchange,
+            Some(TlsKeyExchange::X25519MlKem768)
+        );
+
+        let p384_mlkem1024_server = build_provider(vec![SECP384R1MLKEM1024_STRICT]);
+        let (client, server) = run_raw_tls_handshake(
+            quic_provider(TlsPolicy::HybridPreferred),
+            p384_mlkem1024_server,
             &[&rustls::version::TLS13],
         )
         .unwrap();
@@ -1047,5 +1068,462 @@ mod tests {
         };
         assert!(weak.is_weak_or_legacy());
         assert!(!weak.is_cnsa2_cipher());
+    }
+
+    fn der_wrap(tag: u8, content: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(content.len().saturating_add(5));
+        out.push(tag);
+        let len = content.len();
+        if len < 0x80 {
+            out.push(len as u8);
+        } else if len <= 0xff {
+            out.push(0x81);
+            out.push(len as u8);
+        } else {
+            out.push(0x82);
+            out.push((len >> 8) as u8);
+            out.push((len & 0xff) as u8);
+        }
+        out.extend_from_slice(content);
+        out
+    }
+
+    fn der_seq(parts: &[&[u8]]) -> Vec<u8> {
+        let mut body = Vec::new();
+        for p in parts {
+            body.extend_from_slice(p);
+        }
+        der_wrap(0x30, &body)
+    }
+
+    fn der_bit_string(bytes: &[u8]) -> Vec<u8> {
+        let mut body = Vec::with_capacity(bytes.len().saturating_add(1));
+        body.push(0x00);
+        body.extend_from_slice(bytes);
+        der_wrap(0x03, &body)
+    }
+
+    fn encode_pem(label: &str, der: &[u8]) -> String {
+        const TABLE: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut b64 = String::with_capacity(der.len().div_ceil(3).saturating_mul(4));
+        for chunk in der.chunks(3) {
+            let b0 = u32::from(chunk[0]);
+            let b1 = if chunk.len() > 1 {
+                u32::from(chunk[1])
+            } else {
+                0
+            };
+            let b2 = if chunk.len() > 2 {
+                u32::from(chunk[2])
+            } else {
+                0
+            };
+            let n = (b0 << 16) | (b1 << 8) | b2;
+            b64.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+            b64.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+            b64.push(if chunk.len() > 1 {
+                TABLE[((n >> 6) & 0x3f) as usize] as char
+            } else {
+                '='
+            });
+            b64.push(if chunk.len() > 2 {
+                TABLE[(n & 0x3f) as usize] as char
+            } else {
+                '='
+            });
+        }
+        let mut pem = format!("-----BEGIN {label}-----\n");
+        for line in b64.as_bytes().chunks(64) {
+            pem.push_str(std::str::from_utf8(line).unwrap());
+            pem.push('\n');
+        }
+        pem.push_str(&format!("-----END {label}-----\n"));
+        pem
+    }
+
+    /// Builds a minimal Ed25519 test CA and signed end-entity X.509 v3 leaf
+    /// certificate valid for `DNS:localhost` and `IP:127.0.0.1` using only
+    /// `ring`, with zero extra crates or external `openssl` binaries.
+    fn test_ed25519_ca_and_leaf() -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+        use ring::signature::KeyPair;
+
+        let rng = ring::rand::SystemRandom::new();
+        let ca_pkcs8 = ring::signature::Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
+        let ca_key = ring::signature::Ed25519KeyPair::from_pkcs8(ca_pkcs8.as_ref()).unwrap();
+        let leaf_pkcs8 = ring::signature::Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
+        let leaf_key = ring::signature::Ed25519KeyPair::from_pkcs8(leaf_pkcs8.as_ref()).unwrap();
+
+        // OID 1.3.101.112 (id-Ed25519)
+        let alg_ed25519 = der_seq(&[&[0x06, 0x03, 0x2b, 0x65, 0x70]]);
+        let version_v3 = der_wrap(0xa0, &[0x02, 0x01, 0x02]);
+        let validity = der_seq(&[
+            &der_wrap(0x17, b"250101000000Z"),
+            &der_wrap(0x17, b"491231235959Z"),
+        ]);
+
+        let make_name = |cn: &[u8]| {
+            let atv = der_seq(&[&[0x06, 0x03, 0x55, 0x04, 0x03], &der_wrap(0x0c, cn)]);
+            der_seq(&[&der_wrap(0x31, &atv)])
+        };
+        let ca_name = make_name(b"TotalDrop Test CA");
+        let leaf_name = make_name(b"localhost");
+
+        // 1. Self-signed CA certificate (CA=TRUE, keyCertSign).
+        let ca_spki = der_seq(&[&alg_ed25519, &der_bit_string(ca_key.public_key().as_ref())]);
+        let ca_bc_val = der_seq(&[&[0x01, 0x01, 0xff]]);
+        let ca_ext_bc = der_seq(&[
+            &[0x06, 0x03, 0x55, 0x1d, 0x13],
+            &[0x01, 0x01, 0xff],
+            &der_wrap(0x04, &ca_bc_val),
+        ]);
+        // KeyUsage: keyCertSign (bit 5 = 0x04, 2 unused bits)
+        let ca_ku_val = der_wrap(0x03, &[0x02, 0x04]);
+        let ca_ext_ku = der_seq(&[
+            &[0x06, 0x03, 0x55, 0x1d, 0x0f],
+            &[0x01, 0x01, 0xff],
+            &der_wrap(0x04, &ca_ku_val),
+        ]);
+        let ca_exts = der_wrap(0xa3, &der_seq(&[&ca_ext_bc, &ca_ext_ku]));
+        let ca_tbs = der_seq(&[
+            &version_v3,
+            &[0x02, 0x01, 0x01],
+            &alg_ed25519,
+            &ca_name,
+            &validity,
+            &ca_name,
+            &ca_spki,
+            &ca_exts,
+        ]);
+        let ca_sig = ca_key.sign(&ca_tbs);
+        let ca_der = der_seq(&[&ca_tbs, &alg_ed25519, &der_bit_string(ca_sig.as_ref())]);
+
+        // 2. End-entity leaf certificate (CA=FALSE, digitalSignature, serverAuth, SAN).
+        let leaf_spki = der_seq(&[
+            &alg_ed25519,
+            &der_bit_string(leaf_key.public_key().as_ref()),
+        ]);
+        let leaf_bc_val = der_seq(&[]);
+        let leaf_ext_bc = der_seq(&[
+            &[0x06, 0x03, 0x55, 0x1d, 0x13],
+            &[0x01, 0x01, 0xff],
+            &der_wrap(0x04, &leaf_bc_val),
+        ]);
+        // KeyUsage: digitalSignature (bit 0 = 0x80, 7 unused bits)
+        let leaf_ku_val = der_wrap(0x03, &[0x07, 0x80]);
+        let leaf_ext_ku = der_seq(&[
+            &[0x06, 0x03, 0x55, 0x1d, 0x0f],
+            &[0x01, 0x01, 0xff],
+            &der_wrap(0x04, &leaf_ku_val),
+        ]);
+        // ExtendedKeyUsage: id-kp-serverAuth (1.3.6.1.5.5.7.3.1)
+        let eku_val = der_seq(&[&[0x06, 0x08, 0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x01]]);
+        let leaf_ext_eku = der_seq(&[&[0x06, 0x03, 0x55, 0x1d, 0x25], &der_wrap(0x04, &eku_val)]);
+        // SubjectAlternativeName: DNS:localhost, IP:127.0.0.1
+        let san_val = der_seq(&[
+            &der_wrap(0x82, b"localhost"),
+            &der_wrap(0x87, &[127, 0, 0, 1]),
+        ]);
+        let leaf_ext_san = der_seq(&[&[0x06, 0x03, 0x55, 0x1d, 0x11], &der_wrap(0x04, &san_val)]);
+        let leaf_exts = der_wrap(
+            0xa3,
+            &der_seq(&[&leaf_ext_bc, &leaf_ext_ku, &leaf_ext_eku, &leaf_ext_san]),
+        );
+        let leaf_tbs = der_seq(&[
+            &version_v3,
+            &[0x02, 0x01, 0x02],
+            &alg_ed25519,
+            &ca_name,
+            &validity,
+            &leaf_name,
+            &leaf_spki,
+            &leaf_exts,
+        ]);
+        let leaf_sig = ca_key.sign(&leaf_tbs);
+        let leaf_der = der_seq(&[&leaf_tbs, &alg_ed25519, &der_bit_string(leaf_sig.as_ref())]);
+
+        (ca_der, leaf_der, leaf_pkcs8.as_ref().to_vec())
+    }
+
+    fn node_openssl_version() -> Option<(u32, u32, String)> {
+        let out = std::process::Command::new("node")
+            .args(["-p", "process.versions.openssl"])
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let ver = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        let mut parts = ver.split('.');
+        let major: u32 = parts.next()?.parse().ok()?;
+        let minor_str = parts.next()?;
+        let minor_digits: String = minor_str
+            .chars()
+            .take_while(|c| c.is_ascii_digit())
+            .collect();
+        let minor: u32 = minor_digits.parse().ok()?;
+        Some((major, minor, ver))
+    }
+
+    /// Independent implementation interoperability test: exercises our
+    /// hand-composed RFC 10024 `X25519MLKEM768` (`0x11EC`) and
+    /// `SecP384r1MLKEM1024` (`0x11ED`) `SupportedKxGroup` providers directly
+    /// against Node's bundled OpenSSL >= 3.5 over loopback TCP, in **both**
+    /// client and server roles.
+    ///
+    /// A symmetric bug in our share layout or shared-secret concatenation order
+    /// would pass self-tests but immediately fail TLS 1.3 Finished MAC
+    /// verification against OpenSSL 3.5.
+    #[test]
+    fn tls13_interoperates_with_independent_openssl35_implementation() {
+        use rustls::pki_types::PrivateKeyDer;
+        use std::io::{BufRead, BufReader};
+        use std::net::{TcpListener, TcpStream};
+        use std::process::{Command, Stdio};
+
+        let require = std::env::var("TOTALDROP_REQUIRE_PQC_INTEROP").as_deref() == Ok("1");
+        let Some((major, minor, ver)) = node_openssl_version() else {
+            assert!(
+                !require,
+                "TOTALDROP_REQUIRE_PQC_INTEROP=1 but `node` is unavailable on PATH"
+            );
+            return;
+        };
+        if (major, minor) < (3, 5) {
+            assert!(
+                !require,
+                "TOTALDROP_REQUIRE_PQC_INTEROP=1 but Node bundles OpenSSL {ver} (< 3.5)"
+            );
+            return;
+        }
+
+        let (ca_der, leaf_der, pkcs8_der) = test_ed25519_ca_and_leaf();
+        let ca_pem = encode_pem("CERTIFICATE", &ca_der);
+        let leaf_pem = encode_pem("CERTIFICATE", &leaf_der);
+        let key_pem = encode_pem("PRIVATE KEY", &pkcs8_der);
+
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(CertificateDer::from(ca_der.clone())).unwrap();
+
+        let cases: &[(&str, &'static dyn SupportedKxGroup, TlsKeyExchange)] = &[
+            (
+                "X25519MLKEM768",
+                X25519MLKEM768_STRICT,
+                TlsKeyExchange::X25519MlKem768,
+            ),
+            (
+                "SecP384r1MLKEM1024",
+                SECP384R1MLKEM1024_STRICT,
+                TlsKeyExchange::SecP384r1MlKem1024,
+            ),
+        ];
+
+        // 1. Rust HybridKx client <-> OpenSSL 3.5 (node:tls) server.
+        let server_script = r#"
+const tls = require("node:tls");
+const server = tls.createServer({
+  key: process.env.TD_KEY_PEM,
+  cert: process.env.TD_CERT_PEM,
+  minVersion: "TLSv1.3",
+  maxVersion: "TLSv1.3",
+  ciphers: "TLS_AES_256_GCM_SHA384",
+  ecdhCurve: process.env.TD_GROUP,
+}, (sock) => {
+  const info = {
+    protocol: sock.getProtocol(),
+    cipher: sock.getCipher()?.name,
+    eph: sock.getEphemeralKeyInfo(),
+  };
+  let buf = "";
+  sock.on("data", (chunk) => {
+    buf += chunk.toString("utf8");
+    if (buf.includes("rust-client-hello")) {
+      sock.end("openssl-server-ack:" + JSON.stringify(info));
+      server.close();
+    }
+  });
+});
+server.listen(0, "127.0.0.1", () => {
+  console.log("PORT=" + server.address().port);
+});
+"#;
+
+        for &(group_name, group_impl, expected_kx) in cases {
+            let mut child = Command::new("node")
+                .args(["-e", server_script])
+                .env("TD_CERT_PEM", &leaf_pem)
+                .env("TD_KEY_PEM", &key_pem)
+                .env("TD_GROUP", group_name)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+
+            let mut stdout = BufReader::new(child.stdout.take().unwrap());
+            let mut port_line = String::new();
+            stdout.read_line(&mut port_line).unwrap();
+            assert!(
+                port_line.starts_with("PORT="),
+                "unexpected node server stdout: {port_line:?}"
+            );
+            let port: u16 = port_line
+                .trim()
+                .strip_prefix("PORT=")
+                .unwrap()
+                .parse()
+                .unwrap();
+
+            let provider = build_provider(vec![group_impl]);
+            let client_cfg = Arc::new(
+                ClientConfig::builder_with_provider(provider)
+                    .with_protocol_versions(&[&rustls::version::TLS13])
+                    .unwrap()
+                    .with_root_certificates(roots.clone())
+                    .with_no_client_auth(),
+            );
+            let mut conn =
+                ClientConnection::new(client_cfg, ServerName::try_from("localhost").unwrap())
+                    .unwrap();
+            let mut tcp = TcpStream::connect(("127.0.0.1", port)).unwrap();
+            tcp.set_read_timeout(Some(std::time::Duration::from_secs(10)))
+                .unwrap();
+            tcp.set_write_timeout(Some(std::time::Duration::from_secs(10)))
+                .unwrap();
+            let mut reply = String::new();
+            {
+                let mut stream = rustls::Stream::new(&mut conn, &mut tcp);
+                stream.write_all(b"rust-client-hello").unwrap();
+                stream.flush().unwrap();
+                let _ = stream.read_to_string(&mut reply);
+            }
+            conn.send_close_notify();
+            let _ = conn.write_tls(&mut tcp);
+            drop(tcp);
+
+            let negotiated = NegotiatedTls::from_connection(&conn);
+            assert_eq!(negotiated.protocol, "TLSv1.3");
+            assert_eq!(negotiated.cipher_suite, "TLS13_AES_256_GCM_SHA384");
+            assert_eq!(negotiated.key_exchange, Some(expected_kx));
+            assert!(
+                reply.starts_with("openssl-server-ack:")
+                    && reply.contains("\"TLSv1.3\"")
+                    && reply.contains("\"TLS_AES_256_GCM_SHA384\""),
+                "unexpected OpenSSL 3.5 server reply for {group_name}: {reply:?}"
+            );
+
+            let status = child.wait().unwrap();
+            assert!(
+                status.success(),
+                "node OpenSSL 3.5 server exited with {status} for {group_name}"
+            );
+        }
+
+        // 2. OpenSSL 3.5 (node:tls) client <-> Rust HybridKx server.
+        let client_script = r#"
+const tls = require("node:tls");
+const sock = tls.connect({
+  host: "127.0.0.1",
+  port: Number(process.env.TD_PORT),
+  servername: "localhost",
+  ca: process.env.TD_CA_PEM,
+  minVersion: "TLSv1.3",
+  maxVersion: "TLSv1.3",
+  ciphers: "TLS_AES_256_GCM_SHA384",
+  ecdhCurve: process.env.TD_GROUP,
+}, () => {
+  const info = {
+    protocol: sock.getProtocol(),
+    cipher: sock.getCipher()?.name,
+    eph: sock.getEphemeralKeyInfo(),
+  };
+  sock.write("openssl-client-hello:" + JSON.stringify(info) + "\n");
+});
+let reply = "";
+sock.on("data", (chunk) => {
+  reply += chunk.toString("utf8");
+  if (reply.includes("rust-server-ack")) {
+    console.log("CLIENT_OK=" + JSON.stringify(sock.getEphemeralKeyInfo()));
+    sock.end();
+  }
+});
+sock.on("error", (err) => {
+  console.error(err);
+  process.exit(1);
+});
+"#;
+
+        for &(group_name, group_impl, expected_kx) in cases {
+            let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let provider = build_provider(vec![group_impl]);
+            let key = PrivateKeyDer::try_from(pkcs8_der.clone()).unwrap();
+            let server_cfg = Arc::new(
+                ServerConfig::builder_with_provider(provider)
+                    .with_protocol_versions(&[&rustls::version::TLS13])
+                    .unwrap()
+                    .with_no_client_auth()
+                    .with_single_cert(vec![CertificateDer::from(leaf_der.clone())], key)
+                    .unwrap(),
+            );
+
+            let srv_handle = std::thread::spawn(move || {
+                let (mut tcp, _) = listener.accept().unwrap();
+                tcp.set_read_timeout(Some(std::time::Duration::from_secs(10)))
+                    .unwrap();
+                tcp.set_write_timeout(Some(std::time::Duration::from_secs(10)))
+                    .unwrap();
+                let mut conn = ServerConnection::new(server_cfg).unwrap();
+                let mut line = String::new();
+                {
+                    let mut stream = rustls::Stream::new(&mut conn, &mut tcp);
+                    let mut reader = BufReader::new(&mut stream);
+                    reader.read_line(&mut line).unwrap();
+                    drop(reader);
+                    stream.write_all(b"rust-server-ack").unwrap();
+                    stream.flush().unwrap();
+                }
+                conn.send_close_notify();
+                let _ = conn.write_tls(&mut tcp);
+                let info = NegotiatedTls::from_connection(&conn);
+                (line, info)
+            });
+
+            let output = Command::new("node")
+                .args(["-e", client_script])
+                .env("TD_PORT", port.to_string())
+                .env("TD_CA_PEM", &ca_pem)
+                .env("TD_GROUP", group_name)
+                .output()
+                .unwrap();
+
+            let (peer_msg, negotiated) = srv_handle.join().unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(
+                output.status.success(),
+                "OpenSSL 3.5 client failed for {group_name}: stdout={stdout:?} stderr={stderr:?}"
+            );
+            assert_eq!(negotiated.protocol, "TLSv1.3");
+            assert_eq!(negotiated.cipher_suite, "TLS13_AES_256_GCM_SHA384");
+            assert_eq!(negotiated.key_exchange, Some(expected_kx));
+            assert!(
+                peer_msg.starts_with("openssl-client-hello:")
+                    && peer_msg.contains("\"TLSv1.3\"")
+                    && peer_msg.contains("\"TLS_AES_256_GCM_SHA384\""),
+                "unexpected OpenSSL 3.5 client message for {group_name}: {peer_msg:?}"
+            );
+            assert!(
+                stdout.contains("CLIENT_OK="),
+                "OpenSSL 3.5 client did not complete round-trip for {group_name}: {stdout:?}"
+            );
+            // Node 24+ populates `{type:"KEM",name:"..."}` in getEphemeralKeyInfo();
+            // when present, verify it agrees with Rust's negotiated group.
+            if stdout.contains("\"name\":") {
+                assert!(
+                    stdout.contains(group_name),
+                    "OpenSSL 3.5 client reported different group than {group_name}: {stdout:?}"
+                );
+            }
+        }
     }
 }
