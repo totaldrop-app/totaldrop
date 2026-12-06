@@ -11,6 +11,8 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 totaldrop-proto = { path = "../crates/totaldrop-proto" }
+totaldrop-crypto = { path = "../crates/totaldrop-crypto" }
+totaldrop-core = { path = "../crates/totaldrop-core" }
 totaldrop-l10n = { path = "../crates/totaldrop-l10n" }
 
 [[bin]]
@@ -65,6 +67,13 @@ bench = false
 [[bin]]
 name = "hybrid_certificate"
 path = "fuzz_targets/hybrid_certificate.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "crypto_inputs"
+path = "fuzz_targets/crypto_inputs.rs"
 test = false
 doc = false
 bench = false

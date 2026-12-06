@@ -153,7 +153,7 @@ Limits:
   implementations is guarded by the shared end-to-end test suite
   ([section 5](#5-tests-builds-and-coverage)).
 - `fuzz/` is outside the workspace (`Cargo.toml:4`) and is not checked; it
-  uses only `proto` and `l10n` (`fuzz/Cargo.toml:13-14`).
+  uses `proto`, `crypto`, `core`, and `l10n` (`fuzz/Cargo.toml:13-16`).
 
 Licences do not align strictly with the layers: the core libraries and
 `totaldrop-core` are MIT OR Apache-2.0 (`crates/totaldrop-core/Cargo.toml:4`),

@@ -4,7 +4,7 @@
 //! The transfer protocol (spec section 8): offer, accept, encrypted chunks
 //! on data streams, verification and atomic placement.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -25,8 +25,15 @@ use crate::secure::{SecureChannel, recv_control, send_control};
 use crate::stop::Stop;
 use totaldrop_crypto::channel::Sealer;
 
-/// How long a receiver waits with no data arriving at all.
+/// How long a sender or receiver waits with no progress or control activity.
 const INACTIVITY_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// How long the receiver waits for the sender's initial offer after handshake (#767).
+const OFFER_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long the sender waits for in-flight stream tasks to close after all
+/// entries have been confirmed (#767).
+const DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// How long the sender waits for the receiver to accept or decline.
 const DECISION_TIMEOUT: Duration = Duration::from_secs(10 * 60);
@@ -593,6 +600,7 @@ fn check_entries<'a>(entries: impl Iterator<Item = &'a Entry>) -> Result<Vec<Saf
     let mut safe = Vec::new();
     let mut keys = HashSet::new();
     let mut file_keys = HashSet::new();
+    let mut dir_spellings: HashMap<String, String> = HashMap::new();
     for e in entries {
         let p = validate_path(&e.path)
             .map_err(|err| Error::InvalidOffer(format!("unsafe path {:?}: {err:?}", e.path)))?;
@@ -605,22 +613,43 @@ fn check_entries<'a>(entries: impl Iterator<Item = &'a Entry>) -> Result<Vec<Saf
         }
         if e.kind == EntryKind::File {
             file_keys.insert(key);
+        } else {
+            let spelling = p.segments().join("/");
+            if let Some(prev) = dir_spellings.insert(key, spelling.clone())
+                && prev != spelling
+            {
+                return Err(Error::InvalidOffer(format!(
+                    "two directories differ only in case: {:?}",
+                    e.path
+                )));
+            }
         }
         safe.push(p);
     }
-    // No entry may sit beneath a file.
+    // No entry may sit beneath a file, and no two entries may disagree on
+    // the casing of an intermediate directory prefix (#767).
     for p in &safe {
         let segs = p.segments();
         for n in 1..segs.len() {
-            let parent = segs
-                .get(..n)
-                .unwrap_or_default()
+            let prefix = segs.get(..n).unwrap_or_default();
+            let parent = prefix
                 .iter()
                 .map(|s| s.to_lowercase())
                 .collect::<Vec<_>>()
                 .join("/");
             if file_keys.contains(&parent) {
                 return Err(Error::InvalidOffer("an entry is inside a file".into()));
+            }
+            let spelling = prefix.join("/");
+            if let Some(prev) = dir_spellings.get(&parent) {
+                if prev != &spelling {
+                    return Err(Error::InvalidOffer(format!(
+                        "two directories differ only in case: {:?}",
+                        p.segments()
+                    )));
+                }
+            } else {
+                dir_spellings.insert(parent, spelling);
             }
         }
     }
@@ -795,7 +824,7 @@ pub(crate) async fn send_files_on(
     let signature = keys.sign(&manifest.signed_bytes());
     let offer = Control::Offer {
         manifest,
-        content_key: *ck.as_bytes(),
+        content_key: (*ck.as_bytes()).into(),
         signature,
         progress: true,
         text,
@@ -837,41 +866,49 @@ pub(crate) async fn send_files_on(
     };
 
     // Only files carry data; the receiver may not ask for anything else.
-    let mut to_send = Vec::new();
-    let mut seen = HashSet::new();
+    let mut queue = VecDeque::new();
+    let mut entry_sizes = HashMap::new();
+    let mut wanted_bytes = 0u64;
     for (index, _bitmap) in wanted {
         let i = usize::try_from(index).map_err(|_| Error::Protocol("bad entry index"))?;
         let src = entries.get(i).ok_or(Error::Protocol("bad entry index"))?;
-        if src.entry.kind != EntryKind::File || !seen.insert(index) {
+        if src.entry.kind != EntryKind::File || entry_sizes.contains_key(&index) {
             return Err(Error::Protocol("bad entry index"));
         }
-        to_send.push((index, src.clone()));
+        entry_sizes.insert(index, src.entry.size);
+        wanted_bytes = wanted_bytes.saturating_add(src.entry.size);
+        queue.push_back((index, src.clone()));
     }
-    let wanted_bytes: u64 = to_send.iter().map(|(_, s)| s.entry.size).sum();
 
-    // Every file gets its task at once; the semaphore lets PARALLEL_STREAMS
-    // of them send at a time. Waiting happens inside the tasks, so the loop
-    // below always hears a stop or a cancel.
+    // Spawn at most PARALLEL_STREAMS tasks at a time and refill from `queue`
+    // as each finishes, avoiding eager allocation of 100k Tokio tasks (#767).
     let done = Arc::new(AtomicU64::new(0));
     let permits = Arc::new(Semaphore::new(PARALLEL_STREAMS));
     let mut tasks = tokio::task::JoinSet::new();
-    for (index, src) in to_send.iter().cloned() {
-        let Some(path) = src.source else { continue };
-        tasks.spawn(send_entry_until_stopped(
-            conn.clone(),
-            stop.clone(),
-            permits.clone(),
-            path,
-            src.entry,
-            index,
-            ck.clone(),
-            transfer_id,
-            done.clone(),
-        ));
-    }
+    let spawn_next = |tasks: &mut tokio::task::JoinSet<Result<()>>,
+                      queue: &mut VecDeque<(u64, SourceEntry)>| {
+        while tasks.len() < PARALLEL_STREAMS {
+            let Some((index, src)) = queue.pop_front() else {
+                break;
+            };
+            let Some(path) = src.source else { continue };
+            tasks.spawn(send_entry_until_stopped(
+                conn.clone(),
+                stop.clone(),
+                permits.clone(),
+                path,
+                src.entry,
+                index,
+                ck.clone(),
+                transfer_id,
+                done.clone(),
+            ));
+        }
+    };
+    spawn_next(&mut tasks, &mut queue);
 
     let mut report = SendReport::default();
-    let mut pending = to_send.len();
+    let mut pending = entry_sizes.len();
     let mut finished = HashSet::new();
     // What the bar shows: the receiver's reports, or a lower bound for a
     // receiver that does not send them. It never goes back.
@@ -880,9 +917,19 @@ pub(crate) async fn send_files_on(
     let mut reported: Option<u64> = None;
     let mut estimate = tokio::time::interval(PROGRESS_EVERY);
     estimate.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut last_activity = tokio::time::Instant::now();
+    let mut seen_done = 0u64;
     // The total is known now, even before anything has arrived.
     progress(0, wanted_bytes);
     while pending > 0 {
+        let now_done = done.load(Ordering::Relaxed);
+        if now_done != seen_done {
+            seen_done = now_done;
+            last_activity = tokio::time::Instant::now();
+        }
+        let idle_deadline = last_activity
+            .checked_add(INACTIVITY_TIMEOUT)
+            .unwrap_or(last_activity);
         tokio::select! {
             biased;
             () = stop.stopped() => {
@@ -905,19 +952,21 @@ pub(crate) async fn send_files_on(
             }
             msg = ctl_rx.recv() => match msg {
                 Some(Ok(Control::EntryDone { transfer_id: t, index, ok })) if t == transfer_id => {
-                    let Some((_, src)) = to_send.iter().find(|(i, _)| *i == index) else {
+                    let Some(&size) = entry_sizes.get(&index) else {
                         return Err(Error::Protocol("unexpected entry_done"));
                     };
                     if !finished.insert(index) {
                         return Err(Error::Protocol("unexpected entry_done"));
                     }
-                    confirmed = confirmed.saturating_add(src.entry.size);
+                    last_activity = tokio::time::Instant::now();
+                    confirmed = confirmed.saturating_add(size);
                     if ok { report.files_ok = report.files_ok.saturating_add(1); }
                     else { report.files_failed = report.files_failed.saturating_add(1); }
                     pending = pending.saturating_sub(1);
                 }
                 Some(Ok(Control::Received { transfer_id: t, bytes })) if reports && t == transfer_id => {
                     reported = Some(check_report(bytes, reported, wanted_bytes)?);
+                    last_activity = tokio::time::Instant::now();
                     if bytes > shown {
                         shown = bytes;
                         progress(shown, wanted_bytes);
@@ -942,7 +991,11 @@ pub(crate) async fn send_files_on(
             }
             joined = tasks.join_next(), if !tasks.is_empty() => {
                 match joined {
-                    Some(Ok(Ok(()))) | None => {}
+                    Some(Ok(Ok(()))) => {
+                        last_activity = tokio::time::Instant::now();
+                        spawn_next(&mut tasks, &mut queue);
+                    }
+                    None => {}
                     Some(Ok(Err(e))) if matches!(e, Error::Stopped) || stop.is_stopped() => {
                         let _ = tokio::time::timeout(STOP_NOTICE, async {
                             while tasks.join_next().await.is_some() {}
@@ -968,14 +1021,52 @@ pub(crate) async fn send_files_on(
                     }
                 }
             }
+            () = tokio::time::sleep_until(idle_deadline) => {
+                if done.load(Ordering::Relaxed) == seen_done {
+                    tasks.abort_all();
+                    conn.close(0u32.into(), b"timeout");
+                    return Err(Error::Connect("timed out".into()));
+                }
+            }
         }
     }
-    // Every file is confirmed. A stop now only cuts streams the receiver
-    // has finished, so it is not reported as one.
-    while let Some(joined) = tasks.join_next().await {
-        match joined.map_err(|_| Error::Protocol("send task failed"))? {
-            Ok(()) | Err(Error::Stopped) => {}
-            Err(e) => return Err(e),
+    // Every entry has been confirmed; bound remaining stream drain so a peer
+    // that sent premature `EntryDone` without reading cannot stall forever,
+    // and never disguise a user Stop during drain as success (#767).
+    queue.clear();
+    if !tasks.is_empty() {
+        let drain_deadline = tokio::time::Instant::now()
+            .checked_add(DRAIN_TIMEOUT)
+            .unwrap_or_else(tokio::time::Instant::now);
+        while !tasks.is_empty() {
+            tokio::select! {
+                biased;
+                () = stop.stopped() => {
+                    let e = tell_stopped(conn, fallback, &mut sealer, &mut send, transfer_id).await;
+                    tasks.abort_all();
+                    return Err(e);
+                }
+                joined = tasks.join_next() => {
+                    if let Some(joined) = joined {
+                        match joined.map_err(|_| Error::Protocol("send task failed"))? {
+                            Ok(()) => {}
+                            Err(Error::Stopped) => {
+                                tasks.abort_all();
+                                return Err(Error::Stopped);
+                            }
+                            Err(e) => {
+                                tasks.abort_all();
+                                return Err(e);
+                            }
+                        }
+                    }
+                }
+                () = tokio::time::sleep_until(drain_deadline) => {
+                    tasks.abort_all();
+                    conn.close(0u32.into(), b"timeout");
+                    return Err(Error::Connect("timed out".into()));
+                }
+            }
         }
     }
     if shown < wanted_bytes {
@@ -1051,7 +1142,17 @@ async fn reject_invalid(chan: &mut SecureChannel, transfer_id: [u8; 16], err: Er
 /// Receive and check the sender's offer: signature by the device that
 /// confirmed the code, path safety and limits.
 pub async fn receive_offer(chan: &mut SecureChannel, peer: &Certificate) -> Result<VerifiedOffer> {
-    let msg = recv_control(&mut chan.opener, &mut chan.recv).await?;
+    receive_offer_with_timeout(chan, peer, OFFER_TIMEOUT).await
+}
+
+async fn receive_offer_with_timeout(
+    chan: &mut SecureChannel,
+    peer: &Certificate,
+    limit: Duration,
+) -> Result<VerifiedOffer> {
+    let msg = tokio::time::timeout(limit, recv_control(&mut chan.opener, &mut chan.recv))
+        .await
+        .map_err(|_| Error::Connect("timed out".into()))??;
     let (manifest, content_key, signature, reports, text) = match msg {
         Control::Offer {
             manifest,
@@ -1102,7 +1203,7 @@ pub async fn receive_offer(chan: &mut SecureChannel, peer: &Certificate) -> Resu
     };
     Ok(VerifiedOffer {
         manifest,
-        content_key: ContentKey::from_bytes(content_key),
+        content_key: ContentKey::from_bytes(*content_key),
         paths,
         reports,
         summary,
@@ -1124,8 +1225,21 @@ pub async fn decline(chan: &mut SecureChannel, offer: &VerifiedOffer) -> Result<
     Ok(())
 }
 
+/// Truncate `s` to at most `max_bytes` UTF-8 bytes without splitting a scalar value.
+fn truncate_utf8(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end = end.saturating_sub(1);
+    }
+    s.get(..end).unwrap_or("")
+}
+
 /// A name under `dir` based on `name` that does not exist yet:
-/// `name`, then `name (2)`, `name (3)`, … keeping the extension.
+/// `name`, then `name (2)`, `name (3)`, … keeping the extension and staying
+/// within `MAX_SEGMENT_BYTES` (255 UTF-8 bytes) (#767).
 fn free_name(dir: &Path, name: &str, taken: &HashSet<String>) -> Result<String> {
     let exists = |n: &str| {
         taken.contains(&n.to_lowercase()) || std::fs::symlink_metadata(dir.join(n)).is_ok()
@@ -1138,8 +1252,32 @@ fn free_name(dir: &Path, name: &str, taken: &HashSet<String>) -> Result<String> 
         _ => (name, ""),
     };
     for n in 2u32..10_000 {
-        let candidate = format!("{stem} ({n}){ext}");
-        if !exists(&candidate) {
+        let suffix = format!(" ({n})");
+        let candidate = if stem
+            .len()
+            .saturating_add(suffix.len())
+            .saturating_add(ext.len())
+            <= limits::MAX_SEGMENT_BYTES
+        {
+            format!("{stem}{suffix}{ext}")
+        } else {
+            let room_with_ext = limits::MAX_SEGMENT_BYTES
+                .saturating_sub(suffix.len())
+                .saturating_sub(ext.len());
+            let truncated_stem = truncate_utf8(stem, room_with_ext).trim_end_matches([' ', '.']);
+            if !truncated_stem.is_empty() {
+                format!("{truncated_stem}{suffix}{ext}")
+            } else {
+                let room = limits::MAX_SEGMENT_BYTES.saturating_sub(suffix.len());
+                let base = truncate_utf8(name, room).trim_end_matches([' ', '.']);
+                if base.is_empty() {
+                    format!("file{suffix}")
+                } else {
+                    format!("{base}{suffix}")
+                }
+            }
+        };
+        if validate_path(&[candidate.as_str()]).is_ok() && !exists(&candidate) {
             return Ok(candidate);
         }
     }
@@ -1157,7 +1295,7 @@ fn place_no_clobber(tmp: &Path, dir: &Path, name: &str) -> Result<PathBuf> {
         let candidate = dir.join(free_name(dir, name, &taken)?);
         match std::fs::hard_link(tmp, &candidate) {
             Ok(()) => {
-                std::fs::remove_file(tmp)?;
+                unlink_probe_with_retry(tmp, |p| std::fs::remove_file(p), std::thread::sleep)?;
                 return Ok(candidate);
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
@@ -4989,7 +5127,7 @@ mod tests {
                 &mut schan.send,
                 &Control::Offer {
                     manifest,
-                    content_key: *ck.as_bytes(),
+                    content_key: (*ck.as_bytes()).into(),
                     signature,
                     progress: false,
                     text: false,
@@ -5065,7 +5203,7 @@ mod tests {
                 &mut schan.send,
                 &Control::Offer {
                     manifest,
-                    content_key: *ck.as_bytes(),
+                    content_key: (*ck.as_bytes()).into(),
                     signature,
                     progress: false,
                     text: true,
@@ -5091,5 +5229,182 @@ mod tests {
                 "expected accept_text Cancelled(\"stopped\"), got {recv_res:?}"
             );
         }
+    }
+
+    #[test]
+    fn check_entries_rejects_case_colliding_directory_prefixes() {
+        let mk_file = |path: &[&str]| Entry {
+            path: path.iter().map(|s| (*s).to_owned()).collect(),
+            kind: EntryKind::File,
+            size: 1,
+            hash: Some([1u8; 32]),
+            mtime: None,
+        };
+        let mk_dir = |path: &[&str]| Entry {
+            path: path.iter().map(|s| (*s).to_owned()).collect(),
+            kind: EntryKind::Dir,
+            size: 0,
+            hash: None,
+            mtime: None,
+        };
+
+        // Two files in differently-cased intermediate dirs must be rejected (#767).
+        let implicit_collision = [mk_file(&["foo", "a.txt"]), mk_file(&["FOO", "b.txt"])];
+        assert!(matches!(
+            check_entries(implicit_collision.iter()),
+            Err(Error::InvalidOffer(_))
+        ));
+
+        // Explicit Dir vs differently-cased file parent must be rejected (#767).
+        let explicit_collision = [mk_dir(&["Alpha"]), mk_file(&["alpha", "x.txt"])];
+        assert!(matches!(
+            check_entries(explicit_collision.iter()),
+            Err(Error::InvalidOffer(_))
+        ));
+
+        // Nested sub-directory prefix case mismatch must be rejected (#767).
+        let nested_collision = [
+            mk_file(&["root", "Sub", "1.txt"]),
+            mk_file(&["root", "sub", "2.txt"]),
+        ];
+        assert!(matches!(
+            check_entries(nested_collision.iter()),
+            Err(Error::InvalidOffer(_))
+        ));
+
+        // Consistent casing passes.
+        let consistent = [
+            mk_dir(&["Foo"]),
+            mk_file(&["Foo", "a.txt"]),
+            mk_file(&["Foo", "b.txt"]),
+        ];
+        assert!(check_entries(consistent.iter()).is_ok());
+    }
+
+    #[test]
+    fn free_name_truncates_utf8_safely_within_max_segment_bytes() {
+        let dir = std::env::temp_dir().join(format!("td-free-name-255-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let taken = HashSet::new();
+
+        // 255-byte ASCII filename already exists on disk.
+        let ascii_255 = format!("{}.txt", "a".repeat(251));
+        assert_eq!(ascii_255.len(), limits::MAX_SEGMENT_BYTES);
+        std::fs::write(dir.join(&ascii_255), b"old").unwrap();
+        let next = free_name(&dir, &ascii_255, &taken).unwrap();
+        assert!(next.len() <= limits::MAX_SEGMENT_BYTES);
+        assert!(next.ends_with(" (2).txt"));
+        assert!(validate_path(&[next.as_str()]).is_ok());
+
+        // 254-byte multi-byte Turkish UTF-8 filename (`ğ` is 2 bytes).
+        let utf8_254 = format!("{}.txt", "ğ".repeat(125));
+        assert_eq!(utf8_254.len(), 254);
+        std::fs::write(dir.join(&utf8_254), b"old").unwrap();
+        let next_utf8 = free_name(&dir, &utf8_254, &taken).unwrap();
+        assert!(next_utf8.len() <= limits::MAX_SEGMENT_BYTES);
+        assert!(next_utf8.ends_with(" (2).txt"));
+        assert!(validate_path(&[next_utf8.as_str()]).is_ok());
+
+        // Pathological 255-byte extension with 1-byte stem.
+        let huge_ext = format!("x.{}", "b".repeat(253));
+        assert_eq!(huge_ext.len(), limits::MAX_SEGMENT_BYTES);
+        std::fs::write(dir.join(&huge_ext), b"old").unwrap();
+        let next_ext = free_name(&dir, &huge_ext, &taken).unwrap();
+        assert!(next_ext.len() <= limits::MAX_SEGMENT_BYTES);
+        assert!(next_ext.ends_with(" (2)"));
+        assert!(validate_path(&[next_ext.as_str()]).is_ok());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn control_message_cap_matches_session_message_cap() {
+        assert_eq!(
+            totaldrop_proto::wire::MAX_CONTROL_MESSAGE,
+            totaldrop_crypto::channel::MAX_SESSION_MESSAGE
+        );
+    }
+
+    #[tokio::test]
+    async fn receive_offer_times_out_against_silent_sender() {
+        let (sender, receiver) =
+            crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+        let (_schan, mut rchan, _skeys, scert) = secure_pair(&sender, &receiver).await;
+        // Sender never sends Control::Offer.
+        let err = receive_offer_with_timeout(&mut rchan, &scert, Duration::from_millis(100))
+            .await
+            .unwrap_err();
+        assert_eq!(err.cause(), crate::error::Cause::TimedOut);
+    }
+
+    #[tokio::test]
+    async fn stop_during_premature_entry_done_drain_is_not_reported_as_success() {
+        let base =
+            std::env::temp_dir().join(format!("td-premature-entry-done-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let file = base.join("big.bin");
+        // Larger than STREAM_WINDOW (8 MiB) so send_entry blocks in QUIC flow control
+        // when the malicious receiver never reads the data stream.
+        std::fs::write(&file, vec![0x42u8; 10 * 1024 * 1024]).unwrap();
+        let (entries, _) = scan(&[file]).unwrap();
+
+        let (sender, receiver) =
+            crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+        let (schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
+        let stop = Stop::new();
+        let stop_trigger = stop.clone();
+
+        let recv_task = tokio::spawn(async move {
+            let offer = receive_offer(&mut rchan, &scert).await.unwrap();
+            let tid = offer.transfer_id();
+            send_control(
+                &mut rchan.sealer,
+                &mut rchan.send,
+                &Control::Accept {
+                    transfer_id: tid,
+                    wanted: vec![(0, Vec::new())],
+                    progress: false,
+                },
+            )
+            .await
+            .unwrap();
+            // Send premature EntryDone without reading the 10 MiB uni stream.
+            send_control(
+                &mut rchan.sealer,
+                &mut rchan.send,
+                &Control::EntryDone {
+                    transfer_id: tid,
+                    index: 0,
+                    ok: true,
+                },
+            )
+            .await
+            .unwrap();
+            tokio::time::sleep(Duration::from_millis(120)).await;
+            stop_trigger.stop();
+            // Keep connection alive briefly while sender observes stop.
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let _ = rchan;
+        });
+
+        let send_res = send_files_on(
+            &sender,
+            schan,
+            &skeys,
+            entries,
+            false,
+            Arc::new(|_, _| {}),
+            &stop,
+            None,
+        )
+        .await;
+        recv_task.await.unwrap();
+        assert!(
+            matches!(send_res, Err(Error::Stopped)),
+            "stop during premature EntryDone drain must return Err(Stopped), got {send_res:?}"
+        );
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

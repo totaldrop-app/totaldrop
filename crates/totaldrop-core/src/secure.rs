@@ -15,6 +15,8 @@ use crate::framing::{expect_frame, write_frame};
 
 const NOISE_XXPSK3: &str = "Noise_XXpsk3_25519_ChaChaPoly_BLAKE2b";
 const NOISE_MAX: usize = 65535;
+/// Hard ceiling for the post-QUIC Noise + ML-KEM + key confirmation handshake (#767).
+const HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// An established secure session.
 pub struct SecureChannel {
@@ -108,16 +110,43 @@ pub async fn handshake(
     input: HandshakeInput<'_>,
     initiator: bool,
 ) -> Result<SecureChannel> {
-    let (send, recv) = if initiator {
-        conn.open_bi().await?
-    } else {
-        conn.accept_bi().await?
-    };
-    handshake_on(send, recv, input, initiator).await
+    handshake_with_timeout(conn, input, initiator, HANDSHAKE_TIMEOUT).await
+}
+
+async fn handshake_with_timeout(
+    conn: &quinn::Connection,
+    input: HandshakeInput<'_>,
+    initiator: bool,
+    limit: std::time::Duration,
+) -> Result<SecureChannel> {
+    tokio::time::timeout(limit, async {
+        let (send, recv) = if initiator {
+            conn.open_bi().await?
+        } else {
+            conn.accept_bi().await?
+        };
+        handshake_on_inner(send, recv, input, initiator).await
+    })
+    .await
+    .map_err(|_| Error::Connect("timed out".into()))?
 }
 
 /// Run the handshake on a control stream already opened or accepted.
 pub async fn handshake_on(
+    send: quinn::SendStream,
+    recv: quinn::RecvStream,
+    input: HandshakeInput<'_>,
+    initiator: bool,
+) -> Result<SecureChannel> {
+    tokio::time::timeout(
+        HANDSHAKE_TIMEOUT,
+        handshake_on_inner(send, recv, input, initiator),
+    )
+    .await
+    .map_err(|_| Error::Connect("timed out".into()))?
+}
+
+async fn handshake_on_inner(
     mut send: quinn::SendStream,
     mut recv: quinn::RecvStream,
     mut input: HandshakeInput<'_>,
@@ -163,28 +192,28 @@ pub async fn handshake_on(
     // Post-quantum hybrid step: the initiator encapsulates to the
     // responder's ML-KEM key and sends the ciphertext as the first
     // transport message.
-    let ss = Zeroizing::new(if initiator {
+    let ss = if initiator {
         let (ct, ss) = kem_encapsulate(&input.peer.kem_key)?;
         let ss = Zeroizing::new(ss);
         let mut buf = vec![0u8; NOISE_MAX];
         let n = transport.write_message(&ct, &mut buf).map_err(noise_err)?;
         buf.truncate(n);
         write_frame(&mut send, &buf).await?;
-        *ss
+        ss
     } else {
         let msg = expect_frame(&mut recv, NOISE_MAX).await?;
         let mut buf = vec![0u8; NOISE_MAX];
         let n = transport.read_message(&msg, &mut buf).map_err(noise_err)?;
         buf.truncate(n);
-        input.keys.decapsulate(&buf)?
-    });
+        Zeroizing::new(input.keys.decapsulate(&buf)?)
+    };
     let (k_i2r, k_r2i) = session_keys(&h, &ss);
     let (k_i2r, k_r2i) = (Zeroizing::new(k_i2r), Zeroizing::new(k_r2i));
     let verification = totaldrop_crypto::channel::verification_indices(&h, &ss);
     drop(ss);
     drop(h);
     drop(transport);
-    let (mut sealer, mut opener) = session(*k_i2r, *k_r2i, initiator);
+    let (mut sealer, mut opener) = session(&k_i2r, &k_r2i, initiator);
     drop(k_i2r);
     drop(k_r2i);
 
@@ -371,5 +400,28 @@ mod tests {
             ),
             "responder: {rb:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn handshake_times_out_against_silent_peer() {
+        let (_ea, _eb, ca, _cb) = quic_pair().await;
+        let ka = DeviceKeys::generate().unwrap();
+        let kb = DeviceKeys::generate().unwrap();
+        let cert_b = issue_certificate(&kb);
+        // Responder never accepts the control stream or sends Noise bytes.
+        let err = handshake_with_timeout(
+            &ca,
+            HandshakeInput {
+                keys: &ka,
+                peer: &cert_b,
+                psk: [0x55u8; 32],
+                mailbox_id: [0x66u8; 16],
+            },
+            true,
+            std::time::Duration::from_millis(120),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.cause(), crate::error::Cause::TimedOut);
     }
 }

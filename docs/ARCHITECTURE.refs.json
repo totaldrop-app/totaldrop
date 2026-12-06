@@ -433,7 +433,7 @@
   "crates/totaldrop-proto/src/wire.rs:852": [
     "pub enum Control {"
   ],
-  "fuzz/Cargo.toml:13-14": [
+  "fuzz/Cargo.toml:13-16": [
     "totaldrop-proto = { path = \"../crates/totaldrop-proto\" }",
     "totaldrop-l10n = { path = \"../crates/totaldrop-l10n\" }"
   ],
