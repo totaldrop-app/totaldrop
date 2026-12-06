@@ -12,7 +12,7 @@ The machine-checked counterpart lives in
 [crypto-inventory.json](crypto-inventory.json) and is validated in CI by
 `node tools/check-crypto-inventory.mjs`. Architectural decisions for protocol
 evolution live in
-[ADR 0022](kararlar/0022-pqc-tls-and-cnsa2-alignment.md).
+[ADR 0029](kararlar/0029-pqc-tls-and-cnsa2-alignment.md).
 
 ## Alignment with NSA PP-26-4956 Immediate Actions
 
@@ -45,7 +45,7 @@ accelerated 2027 full post-quantum roadmap directly:
 | `SYS-001` | Transfer code PAKE (`cpace.rs`) | Yes | No (ephemeral) | CPace (ristretto255) | — | SHA-512, BLAKE3 | Ephemeral classical (`POAM-010`) |
 | `SYS-002` | Rendezvous mailbox AEAD (`channel.rs`) | Yes | No | Derived from CPace ISK | — | ChaCha20-Poly1305 (256-bit), BLAKE3 | Implemented |
 | `SYS-003` | Client `wss://` TLS 1.3 (`tls.rs`, `rendezvous.rs`) | Yes | **Yes** | `X25519MLKEM768`, `SecP384r1MLKEM1024`, fallback `P-384`/`X25519` | WebPKI TLS 1.3 (no cert pinning; `webpki-roots` MTC-ready) | `TLS13_AES_256_GCM_SHA384`, `TLS13_CHACHA20_POLY1305_SHA256` | PQ hybrid implemented (`POAM-004`, `POAM-008`) |
-| `SYS-004` | Peer-to-peer QUIC / TLS 1.3 (`tls.rs`, `transport.rs`) | Yes | **Yes** | `SecP384r1MLKEM1024`, `X25519MLKEM768`, fallback `P-384`/`X25519` | Single-use Ed25519 RPK (RFC 7250) | `TLS13_AES_256_GCM_SHA384`, `TLS13_CHACHA20_POLY1305_SHA256` | PQ hybrid (ML-KEM-1024) implemented (`POAM-008`) |
+| `SYS-004` | Peer-to-peer QUIC / TLS 1.3 (`tls.rs`, `transport.rs`) | Yes | **Yes** | `X25519MLKEM768`, `SecP384r1MLKEM1024`, fallback `X25519`/`P-384` | Single-use Ed25519 RPK (RFC 7250) | `TLS13_AES_256_GCM_SHA384`, `TLS13_CHACHA20_POLY1305_SHA256` | PQ hybrid defense-in-depth implemented (`POAM-008`) |
 | `SYS-005` | Inner handshake (`secure.rs`, `identity.rs`) | Yes | **Yes** | Noise XXpsk3 (X25519) + FIPS 203 `ML-KEM-768` | Ed25519 (v0); `Ed25519 + ML-DSA-65` (PR #721) | ChaCha20-Poly1305 (256-bit), BLAKE2b-512, BLAKE3 | PQ hybrid (`POAM-001`, `POAM-002`) |
 | `SYS-006` | File STREAM encryption (`lib.rs`, `transfer.rs`) | Yes | **Yes** | 256-bit random `ContentKey` over PQ channel | Ed25519 manifest sig (v0) | ChaCha20-Poly1305 STREAM (256-bit), BLAKE3-256 | PQ-protected (`POAM-002`) |
 | `SYS-007` | Relay challenge auth (`relay.rs`, `pair.ts`) | Yes | No (ephemeral) | — | Single-use Ed25519 (Workers `crypto.subtle`) | — | Ephemeral classical (`POAM-011`) |
@@ -60,8 +60,8 @@ accelerated 2027 full post-quantum roadmap directly:
 
 | ID | Component | Residual / Non-CNSA-2.0 Item | Criticality | Status | Mitigation & Path Forward | Target |
 | --- | --- | --- | --- | --- | --- | --- |
-| `POAM-001` | Device certificates (`SYS-005`) | v0 uses Ed25519 only | High | In progress | PR #721 (`#42`) adds hybrid `Ed25519 + ML-DSA-65`; evaluate `ML-DSA-87` in `TD1` (ADR 0022). | `Q1 2027 / 1.0` |
-| `POAM-002` | Inner `TD0` suite (`SYS-005`, `SYS-006`) | `ML-KEM-768` / `ChaCha20-Poly1305` / `BLAKE3` / Ed25519 manifests vs. CNSA 2.0 `ML-KEM-1024` / `ML-DSA-87` / `AES-256` / `SHA-384` | High | Planned | Outer QUIC/TLS 1.3 already provides `SecP384r1MLKEM1024` + `AES-256-GCM-SHA384`. Design `TD1` crypto agility & PQ auth (ADR 0022) on Cloudflare's 2027 schedule. | `End of 2027 / TD1` |
+| `POAM-001` | Device certificates (`SYS-005`) | v0 uses Ed25519 only | High | In progress | PR #721 (`#42`) adds hybrid `Ed25519 + ML-DSA-65`; evaluate `ML-DSA-87` in `TD1` (ADR 0029). | `Q1 2027 / 1.0` |
+| `POAM-002` | Inner `TD0` suite (`SYS-005`, `SYS-006`) | `ML-KEM-768` / `ChaCha20-Poly1305` / `BLAKE3` / Ed25519 manifests vs. CNSA 2.0 `ML-KEM-1024` / `ML-DSA-87` / `AES-256` / `SHA-384` | High | Planned | Outer QUIC/TLS 1.3 provides `X25519MLKEM768` / `SecP384r1MLKEM1024` + `AES-256-GCM-SHA384` defense-in-depth. Design `TD1` crypto agility & PQ auth (ADR 0029) on Cloudflare's 2027 schedule. | `End of 2027 / TD1` |
 | `POAM-003` | Ghost Ring accounts (`SYS-012`) | `HKDF-SHA-256` in design doc | High | Planned | Upgrade `HKDF-SHA-256` to `HKDF-SHA-384`/`512` and evaluate `ML-KEM-1024`/`ML-DSA-87` before implementation. | `pre-accounts-code` |
 | `POAM-004` | WebPKI & Cloudflare edge certs (`SYS-003`, `SYS-009`) | Public CA roots / Universal SSL certs still use ECDSA P-256 or RSA-2048 until Cloudflare Q1–Q2 2027 MTC & PQ TLS rollout | Medium | Monitored | Servers/CAs are untrusted for content confidentiality (E2E CPace + Noise + ML-KEM). No cert pinning in `rendezvous.rs`; keep `webpki-roots` current for Cloudflare Public CA / GlobalSign roots, track `rustls` MTC (`draft-ietf-plants-merkle-tree-certs` + TLS Trust Expressions), and audit with ML-DSA/SLH-DSA-ready `tls-audit.mjs` on every deploy. | `Q1–Q2 2027` |
 | `POAM-005` | Self-hosted Caddy (`SYS-008`) | Debian 13 ships Caddy 2.6.2 (no `x25519mlkem768`) | Medium | Interim mitigated | `Caddyfile` enforces `protocols tls1.3` and `key_type p384`; operators can upgrade to Caddy >= 2.10 (`curves x25519mlkem768 secp384r1 x25519`) or front the relay with Cloudflare Tunnel (`cloudflared`) for immediate PQ transport. | `Caddy 2.10` |

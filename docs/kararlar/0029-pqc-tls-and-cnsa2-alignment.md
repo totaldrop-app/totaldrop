@@ -1,14 +1,12 @@
-# 0022: Post-quantum TLS 1.3 hardening and CNSA 2.0 alignment
+# 0029: Post-quantum TLS 1.3 hardening and CNSA 2.0 alignment
 
-- **Status:** Accepted, 3 December 2026 (#723)
-- **References:** NSA Cybersecurity Advisory PP-26-4956 (December 2026 Ver 1.0),
-  *Immediate Actions to Push Toward Post-Quantum*; CNSS Policy 15 (CNSA 2.0 /
-  CNSA 1.0); IETF RFC 10024 (*Post-Quantum Traditional (PQ/T) Hybrid Key
-  Agreement Mechanisms for TLS 1.3*); Cloudflare Project Quantum Leap
-  (December 3, 2026 — full post-quantum encryption and authentication in 2027,
-  including Q1 2027 Merkle Tree Certificates and Q2 2027 PQ-authenticated TLS);
-  [ADR 0002](0002-protokol-v0.md); [ADR 0013](0013-hayalet-halka-hesap.md);
-  [Cryptographic Inventory](../crypto-inventory.md).
+- **Status:** Accepted, 6 December 2026 (#723)
+- **References:**
+  - [NSA Cybersecurity Advisory PP-26-4956 (December 2026 Ver 1.0), *Immediate Actions to Push Toward Post-Quantum*](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF)
+  - CNSS Policy 15 (CNSA 2.0 / CNSA 1.0)
+  - [IETF RFC 10024 (August 2026), *Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3*](https://www.rfc-editor.org/info/rfc10024/) (formerly `draft-ietf-tls-ecdhe-mlkem`)
+  - [Cloudflare Project Quantum Leap (December 3, 2026)](https://blog.cloudflare.com/project-quantum-leap/) — full post-quantum encryption and authentication in 2027, including Q1 2027 Merkle Tree Certificates and Q2 2027 PQ-authenticated TLS
+  - [ADR 0002](0002-protokol-v0.md); [ADR 0013](0013-hayalet-halka-hesap.md); [Cryptographic Inventory](../crypto-inventory.md).
 
 ## Context
 
@@ -46,6 +44,9 @@ primitives onto a Q1–Q4 2027 schedule) identified four concrete gaps:
      composing the workspace's existing `rustls::crypto::ring` classical ECDHE
      with ephemeral `ML-KEM-768` and `ML-KEM-1024` wrappers in
      `crates/totaldrop-crypto/src/kem.rs` (backed by FIPS 203 `ml-kem 0.3`).
+   - Verify both hand-composed groups in both client and server roles against
+     an independent OpenSSL 3.5 implementation (`node:tls` loopback interop
+     tests executed across Linux, macOS, and Windows in `core.yml`).
    - Do **not** switch the workspace to `aws-lc-rs`: composing `ring` +
      pure-Rust `ml-kem` preserves `unsafe_code = "forbid"` in all workspace
      crates, adds zero external crates to `Cargo.lock`, and avoids C/CMake/bindgen
@@ -57,10 +58,17 @@ primitives onto a Q1–Q4 2027 schedule) identified four concrete gaps:
      QUIC Initial packet obfuscation suite separately via Quinn's
      `with_initial` API so `AES-128-GCM` is never negotiated for encrypted
      traffic.
-   - Prefer `X25519MLKEM768` first on `wss://` (1-RTT with Cloudflare and
-     Caddy >= 2.10) and `SecP384r1MLKEM1024` first on peer-to-peer QUIC/TLS 1.3
-     (immediate CNSA 2.0 ML-KEM-1024 + P-384 defense-in-depth between updated
-     peers, with 1-RTT `SECP384R1` interoperability for legacy `TD0` clients).
+   - Prefer `X25519MLKEM768` first on both `wss://` (1-RTT with Cloudflare and
+     Caddy >= 2.10) and peer-to-peer QUIC/TLS 1.3, with `SecP384r1MLKEM1024`
+     offered second. On P2P QUIC, the inner `TD0` session already provides
+     post-quantum confidentiality (`Noise_XXpsk3` + `ML-KEM-768`); outer QUIC
+     hybrid KX is explicit **defense in depth** protecting QUIC transport
+     metadata, stream framing, and the outer handshake envelope against HNDL
+     observers (including passive observers on relayed UDP paths). Putting
+     `X25519MLKEM768` (1,216 B client share) ahead of `SecP384r1MLKEM1024`
+     (1,665 B client share) keeps QUIC Initial packets smaller while still
+     supporting CNSA 2.0 `SecP384r1MLKEM1024` peers and preserving 1-RTT
+     `X25519` / `SECP384R1` interoperability with older `TD0` clients.
    - Provide `TlsPolicy::PostQuantumOnly` for fail-closed PQC-only enforcement
      once legacy beta clients retire, and `NegotiatedTls` introspection to
      detect residual classical-only transport connections.
