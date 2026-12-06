@@ -918,13 +918,13 @@ pub(crate) async fn send_files_on(
     let mut estimate = tokio::time::interval(PROGRESS_EVERY);
     estimate.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut last_activity = tokio::time::Instant::now();
-    let mut seen_done = 0u64;
+    let mut seen_progress = (0u64, conn.stats().frame_tx.stream);
     // The total is known now, even before anything has arrived.
     progress(0, wanted_bytes);
     while pending > 0 {
-        let now_done = done.load(Ordering::Relaxed);
-        if now_done != seen_done {
-            seen_done = now_done;
+        let now_progress = (done.load(Ordering::Relaxed), conn.stats().frame_tx.stream);
+        if now_progress != seen_progress {
+            seen_progress = now_progress;
             last_activity = tokio::time::Instant::now();
         }
         let idle_deadline = last_activity
@@ -1022,11 +1022,14 @@ pub(crate) async fn send_files_on(
                 }
             }
             () = tokio::time::sleep_until(idle_deadline) => {
-                if done.load(Ordering::Relaxed) == seen_done {
+                let cur = (done.load(Ordering::Relaxed), conn.stats().frame_tx.stream);
+                if cur == seen_progress {
                     tasks.abort_all();
                     conn.close(0u32.into(), b"timeout");
                     return Err(Error::Connect("timed out".into()));
                 }
+                seen_progress = cur;
+                last_activity = tokio::time::Instant::now();
             }
         }
     }
