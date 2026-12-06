@@ -173,7 +173,7 @@ ${alternates}
     </a>
     <nav class="top-nav top-nav-links" aria-label="${esc(s("nav.label"))}">
       <div class="top-links">
-        <a href="${SITE}/#security">${text("nav.security")}</a>
+        <a href="${SITE}/security/">${text("nav.security")}</a>
         <a href="${SITE}/roadmap/">${text("foot.roadmap")}</a>
         <a href="${SITE}/team/">${text("foot.team")}</a>
         <a href="${SITE}/donate/">${text("foot.donate")}</a>
@@ -184,7 +184,7 @@ ${alternates}
       <details class="nav-menu">
         <summary class="nav-menu-btn" aria-label="${esc(s("nav.label"))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
         <div class="nav-menu-panel">
-          <a href="${SITE}/#security">${text("nav.security")}</a>
+          <a href="${SITE}/security/">${text("nav.security")}</a>
           <a href="${SITE}/roadmap/">${text("foot.roadmap")}</a>
           <a href="${SITE}/team/">${text("foot.team")}</a>
           <a href="${SITE}/donate/">${text("foot.donate")}</a>
