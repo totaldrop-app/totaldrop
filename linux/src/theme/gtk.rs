@@ -11,7 +11,7 @@
 //! same way (GTK 4) or with the older `theme_*` names (GTK 3). This module
 //! turns those into a [`Palette`]; Adwaita stands in for anything missing.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use super::color::{Palette, Rgb, best_text};
@@ -318,19 +318,47 @@ pub fn apply(base: Palette, colors: &HashMap<String, Colour>) -> Palette {
 
 /// How deep `@import`s are followed.
 const IMPORT_DEPTH: u8 = 3;
+/// Total bytes read across a `gtk.css` and all of its `@import`s (#770).
+const MAX_CSS_TOTAL: usize = 2 * 1024 * 1024;
 
 /// The text of a `gtk.css`, with the files it imports from its own folder
 /// put in place of the `@import`, as many themes keep their colours in
-/// `gtk-contained.css`. Imports of GResources, absolute paths and paths
-/// out of the folder are left out.
+/// `gtk-contained.css`. Imports of GResources, absolute paths, symlinks
+/// escaping the folder, repeated files, and oversized trees are left out.
 pub fn read_css(path: &Path) -> String {
-    read_css_at(path, IMPORT_DEPTH)
-}
-
-fn read_css_at(path: &Path, depth: u8) -> String {
-    let Ok(text) = std::fs::read_to_string(path) else {
+    let Ok(canon) = std::fs::canonicalize(path) else {
         return String::new();
     };
+    let Some(root) = canon.parent().map(Path::to_path_buf) else {
+        return String::new();
+    };
+    let mut visited = HashSet::new();
+    let mut remaining = MAX_CSS_TOTAL;
+    read_css_at(&canon, &root, IMPORT_DEPTH, &mut visited, &mut remaining)
+}
+
+fn read_css_at(
+    path: &Path,
+    root: &Path,
+    depth: u8,
+    visited: &mut HashSet<PathBuf>,
+    remaining: &mut usize,
+) -> String {
+    let Ok(canon) = std::fs::canonicalize(path) else {
+        return String::new();
+    };
+    if !canon.starts_with(root) || !visited.insert(canon.clone()) {
+        return String::new();
+    }
+    let file_limit =
+        (*remaining).min(usize::try_from(super::THEME_FILE_MAX).unwrap_or(usize::MAX)) as u64;
+    if file_limit == 0 {
+        return String::new();
+    }
+    let Some(text) = super::read_bounded(&canon, file_limit) else {
+        return String::new();
+    };
+    *remaining = remaining.saturating_sub(text.len());
     let text = strip_comments(&text);
     let mut out = String::new();
     for statement in text.split(';') {
@@ -339,9 +367,15 @@ fn read_css_at(path: &Path, depth: u8) -> String {
             .strip_prefix("@import")
             .and_then(import_target)
             .filter(|_| depth > 0)
-            .and_then(|t| path.parent().map(|d| d.join(t)));
+            .and_then(|t| canon.parent().map(|d| d.join(t)));
         match import {
-            Some(child) => out.push_str(&read_css_at(&child, depth.saturating_sub(1))),
+            Some(child) => out.push_str(&read_css_at(
+                &child,
+                root,
+                depth.saturating_sub(1),
+                visited,
+                remaining,
+            )),
             None => out.push_str(statement),
         }
         out.push(';');
@@ -419,7 +453,7 @@ pub fn settings_ini() -> Option<PathBuf> {
 /// not say.
 pub fn settings_theme() -> Option<String> {
     let path = settings_ini()?;
-    let text = std::fs::read_to_string(path).ok()?;
+    let text = super::read_bounded(&path, super::THEME_FILE_MAX)?;
     text.lines().find_map(|l| {
         let (k, v) = l.split_once('=')?;
         (k.trim() == "gtk-theme-name").then(|| v.trim().trim_matches('"').to_owned())
@@ -673,5 +707,48 @@ mod tests {
         assert_eq!(theme_css("..", true), None);
         assert_eq!(theme_css(".", true), None);
         assert_eq!(theme_css("a\0b", true), None);
+    }
+
+    #[test]
+    fn rejects_symlink_escape_diamond_expansion_and_oversized_css() {
+        let base = scratch("security");
+        let outside = base.join("outside");
+        let theme = base.join("theme");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::create_dir_all(&theme).unwrap();
+
+        // Symlink inside theme pointing outside must not be read.
+        let secret = outside.join("secret.css");
+        std::fs::write(&secret, "@define-color theme_bg_color #123456;").unwrap();
+        std::os::unix::fs::symlink(&secret, theme.join("escape.css")).unwrap();
+        std::fs::write(theme.join("gtk.css"), "@import \"escape.css\";").unwrap();
+        let colors = define_colors(&read_css(&theme.join("gtk.css")), false);
+        assert!(!colors.contains_key("theme_bg_color"));
+
+        // Repeated/diamond imports are each read at most once.
+        std::fs::write(theme.join("leaf.css"), "@define-color c1 #abcdef;").unwrap();
+        std::fs::write(
+            theme.join("mid.css"),
+            "@import \"leaf.css\"; @import \"leaf.css\"; @import \"leaf.css\";",
+        )
+        .unwrap();
+        std::fs::write(
+            theme.join("diamond.css"),
+            "@import \"mid.css\"; @import \"mid.css\"; @import \"leaf.css\";",
+        )
+        .unwrap();
+        let expanded = read_css(&theme.join("diamond.css"));
+        assert_eq!(expanded.matches("#abcdef").count(), 1);
+
+        // Single file exceeding THEME_FILE_MAX is rejected.
+        let oversized = theme.join("huge.css");
+        let big = format!(
+            "@define-color theme_bg_color #112233; /* {} */",
+            "a".repeat(usize::try_from(super::super::THEME_FILE_MAX).unwrap() + 64)
+        );
+        std::fs::write(&oversized, big).unwrap();
+        assert!(read_css(&oversized).is_empty());
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

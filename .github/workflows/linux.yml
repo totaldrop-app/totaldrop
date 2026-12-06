@@ -63,6 +63,8 @@ jobs:
         run: dash packaging/test-check-package-contents.sh
       - name: Loopback smoke test script works
         run: dash packaging/test-smoke-loopback.sh
+      - name: Packaging hardening checks work
+        run: dash packaging/test-packaging-hardening.sh
       - name: Arch namcap and AUR staging scripts work
         run: |
           dash packaging/arch/test-check-namcap.sh

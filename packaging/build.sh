@@ -165,7 +165,9 @@ else
   run_docker_build -t "$image" -f "$root/packaging/containers/$df.Dockerfile" "$root/packaging/containers"
 fi
 tar -C "$root" --exclude=./target --exclude=./dist --exclude=./.git --exclude=./app/build \
-    --exclude=./app/.dart_tool --exclude=./fuzz/target \
+    --exclude=./app/.dart_tool --exclude=./app/android --exclude=./app/ios --exclude=./site \
+    --exclude=./fuzz/target --exclude=./.flatpak-builder --exclude=./flatpak-build \
+    --exclude=./flatpak-repo \
     --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner \
     --mode=u+rwX,go=rX --transform "s,^\.,$src," -cf "$work/$src.tar" .
 gzip -n "$work/$src.tar"
