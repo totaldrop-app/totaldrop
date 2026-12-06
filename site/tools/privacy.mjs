@@ -51,9 +51,9 @@ const file = (tag) => (tag === "en" ? join(pub, "privacy.html") : join(pub, "pri
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 const en = JSON.parse(readFileSync(join(pub, "i18n", "en.json"), "utf8"));
-const KEYS = ["skip", "nav.home", "nav.label", "nav.why", "nav.security", "nav.download", "lang.label", "lang.draft",
+const KEYS = ["skip", "nav.home", "nav.label", "nav.why", "nav.security", "nav.news", "nav.download", "lang.label", "lang.draft",
   "theme.toDark", "theme.toLight",
-  "foot.line", "meta.privacy.title", "meta.privacy.desc", "privacy.langs", "privacy.official", "privacy.english"];
+  "foot.line", "foot.news", "meta.privacy.title", "meta.privacy.desc", "privacy.langs", "privacy.official", "privacy.english"];
 for (const k of KEYS) if (typeof en[k] !== "string" || !en[k]) errors.push(`en.json: \`${k}\` is missing`);
 
 // Version numbers ("0.3.0-beta.2") and code examples ("7-harbor-rocket"):
@@ -139,6 +139,7 @@ ${alternates}
   <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="alternate" type="application/atom+xml" title="TotalDrop News" href="${SITE}/news/feed.xml">
   <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" fetchpriority="low" crossorigin>
   <link rel="stylesheet" href="${assetRef("styles.css")}">
@@ -155,6 +156,7 @@ ${alternates}
     <nav class="top-nav top-nav-links" aria-label="${esc(s("nav.label"))}">
       <a href="${SITE}/#why">${text("nav.why")}</a>
       <a href="${SITE}/security/">${text("nav.security")}</a>
+      <a href="${SITE}/news/">${text("nav.news")}</a>
       <a class="nav-dl" href="https://download.totaldrop.app/"><svg class="nav-dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>${text("nav.download")}</span></a>
       <button type="button" class="theme-toggle"><span class="theme-to-dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><span class="visually-hidden">${text("theme.toDark")}</span></span><span class="theme-to-light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><span class="visually-hidden">${text("theme.toLight")}</span></span></button>
     </nav>
@@ -178,7 +180,7 @@ ${others}
 
   <footer class="foot">
     <p>${text("foot.line")}</p>
-    <p class="foot-links"><a href="${SITE}/">totaldrop.app</a> <a href="mailto:privacy@totaldrop.app">privacy@totaldrop.app</a></p>
+    <p class="foot-links"><a href="${SITE}/">totaldrop.app</a> <a href="${SITE}/news/">${text("foot.news")}</a> <a href="mailto:privacy@totaldrop.app">privacy@totaldrop.app</a></p>
   </footer>
 </body>
 </html>

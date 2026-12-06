@@ -7,7 +7,7 @@
 // on the home page, and the repository link on "Read the code" (#529).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 const root = new URL("../../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf8");
@@ -40,10 +40,19 @@ test("hero.source links directly to totaldrop-app/totaldrop", () => {
 });
 
 test("every HTML page sets Mineral theme-color, color-scheme, and text-scale meta tags", () => {
+  const newsDir = new URL("site/public/news/", root);
+  const newsPosts = existsSync(newsDir)
+    ? readdirSync(newsDir, { withFileTypes: true })
+        .filter((e) => e.isDirectory())
+        .map((e) => `news/${e.name}/index.html`)
+        .sort()
+    : [];
   const pages = [
     "index.html",
     "download/index.html",
     "security/index.html",
+    "news/index.html",
+    ...newsPosts,
     "donate/index.html",
     "roadmap/index.html",
     "brand/index.html",
