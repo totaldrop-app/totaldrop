@@ -265,6 +265,7 @@
   const copyTimers = new WeakMap();
   let copyStatus = null;
   let lastAnnouncement = "";
+  let announceSeq = 0;
   function syncNodeLang(el, key) {
     const tag = document.documentElement.lang || "en";
     if (tag === "en" || has(dict, key)) { el.removeAttribute("lang"); el.removeAttribute("dir"); }
@@ -279,6 +280,7 @@
       document.body.append(copyStatus);
     }
     clearTimeout(copyTimers.get(button));
+    const seq = ++announceSeq;
     button.dataset.copiedKey = copiedKey;
     button.setAttribute("data-copied", "");
     const label = t(copiedKey);
@@ -288,7 +290,7 @@
     if (message === lastAnnouncement) message += "\u00a0";
     lastAnnouncement = message;
     copyStatus.textContent = "";
-    requestAnimationFrame(() => { if (copyStatus) copyStatus.textContent = message; });
+    requestAnimationFrame(() => { if (copyStatus && seq === announceSeq) copyStatus.textContent = message; });
     copyTimers.set(button, setTimeout(() => {
       delete button.dataset.copiedKey;
       button.removeAttribute("data-copied");
@@ -297,11 +299,11 @@
         button.textContent = t(restKey);
         syncNodeLang(button, restKey);
       }
-      if (copyStatus) copyStatus.textContent = "";
+      if (copyStatus && seq === announceSeq) copyStatus.textContent = "";
     }, 2000));
   }
 
-  // Download page: mark the card for the device in hand, and copy commands.
+  // Download page: mark the card for the device in hand in place (zero CLS, #734/#788).
   const cards = document.querySelectorAll("[data-platform]");
   if (cards.length) {
     const ua = navigator.userAgent || "";
@@ -314,12 +316,240 @@
     const mine = document.querySelector('[data-platform="' + p + '"]');
     if (mine) {
       mine.classList.add("is-yours");
-      mine.parentElement.prepend(mine);
-      // Where the desktop app is still planned, the command line works today.
+      // Where the desktop app is still planned, highlight the CLI card in place.
       const cli = document.querySelector('[data-platform="cli"]');
-      if (cli && ["macos", "windows"].includes(p)) cli.parentElement.prepend(cli);
+      if (cli && ["macos", "windows"].includes(p)) cli.classList.add("is-yours");
     }
   }
+
+  // Reusable WAI-ARIA tabs controller ([data-tabs]): selection follows focus,
+  // RTL-aware arrow keys, hidden="until-found" + beforematch sync, and inline jumpers.
+  const tabControllers = new Map();
+  document.querySelectorAll("[data-tabs]").forEach((group) => {
+    const list = group.querySelector('[role="tablist"]');
+    if (!list) return;
+    const tabs = Array.from(list.querySelectorAll('[role="tab"]'));
+    const panels = Array.from(group.children).filter((el) => el.getAttribute("role") === "tabpanel");
+    if (!tabs.length || !panels.length) return;
+    const listeners = [];
+    function activate(tab, { focus = false, scroll = true } = {}) {
+      if (!tab || !tabs.includes(tab)) return;
+      tabs.forEach((item) => {
+        const selected = item === tab;
+        item.setAttribute("aria-selected", selected ? "true" : "false");
+        item.tabIndex = selected ? 0 : -1;
+      });
+      panels.forEach((panel) => {
+        const match = panel.getAttribute("aria-labelledby") === tab.id;
+        panel.hidden = match ? false : "until-found";
+      });
+      if (scroll && typeof tab.scrollIntoView === "function") {
+        try { tab.scrollIntoView({ block: "nearest", inline: "center", container: "nearest" }); }
+        catch (e) { tab.scrollIntoView({ block: "nearest", inline: "center" }); }
+      }
+      if (focus) tab.focus();
+      listeners.forEach((fn) => fn(tab));
+    }
+    const ctrl = {
+      tabs,
+      panels,
+      activate,
+      current: () => tabs.find((item) => item.getAttribute("aria-selected") === "true") || tabs[0],
+      onChange: (fn) => listeners.push(fn),
+    };
+    tabControllers.set(group, ctrl);
+    tabs.forEach((tab) => {
+      tabControllers.set(tab, ctrl);
+      tab.addEventListener("click", () => activate(tab, { focus: false, scroll: true }));
+    });
+    list.addEventListener("keydown", (e) => {
+      const i = tabs.indexOf(document.activeElement);
+      if (i < 0) return;
+      const rtl = document.documentElement.dir === "rtl";
+      let next = -1;
+      if (e.key === "ArrowRight") next = (i + (rtl ? -1 : 1) + tabs.length) % tabs.length;
+      else if (e.key === "ArrowLeft") next = (i + (rtl ? 1 : -1) + tabs.length) % tabs.length;
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = tabs.length - 1;
+      if (next < 0) return;
+      e.preventDefault();
+      activate(tabs[next], { focus: true, scroll: true });
+    });
+    group.addEventListener("beforematch", (e) => {
+      const target = e.target;
+      const panel = target && typeof target.closest === "function" ? target.closest('[role="tabpanel"]') : null;
+      if (!panel || !panels.includes(panel)) return;
+      const tab = tabs.find((item) => item.id === panel.getAttribute("aria-labelledby"));
+      if (tab) activate(tab, { focus: false, scroll: false });
+    });
+  });
+
+  document.querySelectorAll("[data-tab-target]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tab = document.getElementById(btn.dataset.tabTarget);
+      const ctrl = tab && tabControllers.get(tab);
+      if (ctrl) ctrl.activate(tab, { focus: true, scroll: true });
+    });
+  });
+
+  // Guided Linux installation hub (/download/, #788): architecture radiogroup
+  // + dynamic command hydration from the seven canonical release links.
+  const linuxHub = document.querySelector("[data-linux-hub]");
+  if (linuxHub) {
+    const tabsEl = linuxHub.querySelector("[data-tabs]");
+    const tabsCtrl = tabsEl ? tabControllers.get(tabsEl) : null;
+    const archGroup = linuxHub.querySelector("[data-arch-group]");
+    const radios = archGroup ? Array.from(archGroup.querySelectorAll('[role="radio"]')) : [];
+    const archSlots = Array.from(linuxHub.querySelectorAll("[data-arch-slot]"));
+    const releaseRe = /^https:\/\/github\.com\/totaldrop-app\/totaldrop\/releases\/download\/(linux-v([0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?))\/([A-Za-z0-9._-]+)$/;
+    const slotDefs = [
+      { id: "arch-x64", key: "dl.linux.arch", kind: "pacman" },
+      { id: "deb-x64", key: "dl.linux.deb", kind: "apt" },
+      { id: "deb-arm64", key: "dl.linux.deb.arm", kind: "apt" },
+      { id: "rpm-x64", key: "dl.linux.rpm", kind: "dnf" },
+      { id: "rpm-arm64", key: "dl.linux.rpm.arm", kind: "dnf" },
+      { id: "flatpak-x64", key: "dl.linux.flatpak", kind: "flatpak" },
+      { id: "flatpak-arm64", key: "dl.linux.flatpak.arm", kind: "flatpak" },
+    ];
+    const CURL_HTTPS = "curl --proto '=https' --tlsv1.2 -fLO ";
+    const FLATHUB_ADD = "flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo";
+    const FLATHUB_RUN = "flatpak run app.totaldrop.TotalDrop";
+    const slotInfo = new Map();
+    let releaseVersion = "";
+    let releaseBase = "";
+
+    function setBoxCmd(box, displayText, copyText) {
+      if (!box) return;
+      const code = box.querySelector("code");
+      const btn = box.querySelector("button[data-copy]");
+      if (code) code.textContent = displayText;
+      if (btn) btn.dataset.copy = copyText;
+    }
+
+    function shaVerifyCmd(file) {
+      return "awk -v f=" + file + " '$2 == f' SHA256SUMS | sha256sum -c -";
+    }
+
+    slotDefs.forEach(({ id, key, kind }) => {
+      const link = linuxHub.querySelector('a[data-i18n="' + key + '"]');
+      const href = link ? link.getAttribute("href") : "";
+      const m = releaseRe.exec(href || "");
+      if (!m) return;
+      const tag = m[1];
+      const version = m[2];
+      const file = m[3];
+      const base = "https://github.com/totaldrop-app/totaldrop/releases/download/" + tag;
+      releaseVersion = releaseVersion || version;
+      releaseBase = releaseBase || base;
+      slotInfo.set(id, { tag, version, file, url: href, base, kind });
+
+      let displayCmd = "";
+      let copyCmd = "";
+      let localInstall = "";
+      if (kind === "pacman") {
+        displayCmd = copyCmd = "sudo pacman -U ~/Downloads/" + file;
+        localInstall = "sudo pacman -U ./" + file;
+      } else if (kind === "apt") {
+        displayCmd = copyCmd = "sudo apt install ~/Downloads/" + file;
+        localInstall = "sudo apt install ./" + file;
+      } else if (kind === "dnf") {
+        displayCmd = copyCmd = "sudo dnf install ~/Downloads/" + file;
+        localInstall = "sudo dnf install ./" + file;
+      } else if (kind === "flatpak") {
+        displayCmd = FLATHUB_ADD + " && \\\n  flatpak install --user ~/Downloads/" + file + " && \\\n  " + FLATHUB_RUN;
+        copyCmd = FLATHUB_ADD + " && flatpak install --user ~/Downloads/" + file + " && " + FLATHUB_RUN;
+        localInstall = FLATHUB_ADD + " && flatpak install --user ./" + file + " && " + FLATHUB_RUN;
+      }
+      setBoxCmd(linuxHub.querySelector('[data-slot-cmd="' + id + '"]'), displayCmd, copyCmd);
+
+      const shaCheck = shaVerifyCmd(file);
+      const oneDisplay = kind === "flatpak"
+        ? CURL_HTTPS + href + " && \\\n  " + CURL_HTTPS + base + "/SHA256SUMS && \\\n  " + shaCheck + " && \\\n  " + FLATHUB_ADD + " && \\\n  flatpak install --user ./" + file + " && \\\n  " + FLATHUB_RUN
+        : CURL_HTTPS + href + " && \\\n  " + CURL_HTTPS + base + "/SHA256SUMS && \\\n  " + shaCheck + " && \\\n  " + localInstall;
+      const oneCopy = CURL_HTTPS + href + " && " + CURL_HTTPS + base + "/SHA256SUMS && " + shaCheck + " && " + localInstall;
+      const oneBox = linuxHub.querySelector('[data-slot-oneline="' + id + '"]');
+      setBoxCmd(oneBox, oneDisplay, oneCopy);
+      const oneDetails = oneBox && typeof oneBox.closest === "function" ? oneBox.closest("details") : null;
+      if (oneDetails && oneDisplay) oneDetails.hidden = false;
+    });
+
+    if (releaseVersion) {
+      document.querySelectorAll("[data-linux-version]").forEach((el) => { el.textContent = releaseVersion; });
+    }
+
+    let activeArch = "x64";
+    function updateVerify() {
+      const tab = tabsCtrl ? tabsCtrl.current() : null;
+      const distro = (tab && tab.dataset.distro) || "arch";
+      const info = slotInfo.get(distro + "-" + activeArch) || slotInfo.get("flatpak-" + activeArch) || slotInfo.get("arch-x64");
+      if (!info) return;
+      const bundle = "totaldrop-linux-" + info.version + ".sigstore.json";
+      const shaCheck = shaVerifyCmd(info.file);
+      const shaCmd = "cd ~/Downloads && " + CURL_HTTPS + info.base + "/SHA256SUMS && " + shaCheck;
+      const shaDisp = "cd ~/Downloads && \\\n  " + CURL_HTTPS + info.base + "/SHA256SUMS && \\\n  " + shaCheck;
+      const attestCmd = "gh attestation verify ~/Downloads/" + info.file + " --repo totaldrop-app/totaldrop";
+      const bundleCmd = "cd ~/Downloads && " + CURL_HTTPS + info.base + "/" + bundle + " && gh attestation verify " + info.file + " --repo totaldrop-app/totaldrop --bundle " + bundle;
+      const bundleDisp = "cd ~/Downloads && \\\n  " + CURL_HTTPS + info.base + "/" + bundle + " && \\\n  gh attestation verify " + info.file + " --repo totaldrop-app/totaldrop --bundle " + bundle;
+      setBoxCmd(linuxHub.querySelector('[data-verify-cmd="sha"]'), shaDisp, shaCmd);
+      setBoxCmd(linuxHub.querySelector('[data-verify-cmd="attest"]'), attestCmd, attestCmd);
+      setBoxCmd(linuxHub.querySelector('[data-verify-cmd="bundle"]'), bundleDisp, bundleCmd);
+      const fileLabels = linuxHub.querySelectorAll("[data-verify-file]");
+      if (fileLabels && fileLabels.length) {
+        fileLabels.forEach((el) => { el.textContent = info.file; });
+      } else {
+        const single = linuxHub.querySelector("[data-verify-file]");
+        if (single) single.textContent = info.file;
+      }
+    }
+
+    function setArch(arch, { focus = false } = {}) {
+      if (!arch) return;
+      activeArch = arch;
+      radios.forEach((radio) => {
+        const on = radio.dataset.arch === arch;
+        radio.setAttribute("aria-checked", on ? "true" : "false");
+        radio.tabIndex = on ? 0 : -1;
+        if (on && focus) radio.focus();
+      });
+      archSlots.forEach((slot) => {
+        slot.hidden = slot.dataset.archSlot === arch ? false : "until-found";
+      });
+      updateVerify();
+    }
+
+    radios.forEach((radio) => {
+      radio.addEventListener("click", () => setArch(radio.dataset.arch));
+    });
+    if (archGroup) {
+      archGroup.addEventListener("keydown", (e) => {
+        const i = radios.indexOf(document.activeElement);
+        if (i < 0) return;
+        const rtl = document.documentElement.dir === "rtl";
+        let next = -1;
+        if (e.key === "ArrowRight" || e.key === "ArrowDown") next = (i + (rtl && e.key === "ArrowRight" ? -1 : 1) + radios.length) % radios.length;
+        else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = (i + (rtl && e.key === "ArrowLeft" ? 1 : -1) + radios.length) % radios.length;
+        else if (e.key === "Home") next = 0;
+        else if (e.key === "End") next = radios.length - 1;
+        if (next < 0) return;
+        e.preventDefault();
+        setArch(radios[next].dataset.arch, { focus: true });
+      });
+    }
+    linuxHub.addEventListener("beforematch", (e) => {
+      const target = e.target;
+      const slot = target && typeof target.closest === "function" ? target.closest("[data-arch-slot]") : null;
+      if (slot && slot.dataset.archSlot) setArch(slot.dataset.archSlot);
+    });
+    linuxHub.querySelectorAll("[data-arch-target]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const radio = document.getElementById(btn.dataset.archTarget);
+        if (radio && radio.dataset.arch) setArch(radio.dataset.arch, { focus: true });
+      });
+    });
+    if (tabsCtrl) tabsCtrl.onChange(updateVerify);
+    updateVerify();
+  }
+
   // Receive link (totaldrop.app/r#7-harbor-rocket): the code is after "#",
   // so the browser never sends it to the server, and this page sends it
   // nowhere either. It only hands it to the app.
@@ -351,12 +581,15 @@
 
   document.querySelectorAll("button[data-copy]").forEach((b) => {
     b.addEventListener("click", async () => {
+      const text = b.dataset.copy;
+      if (!text) return;
       try {
-        await navigator.clipboard.writeText(b.dataset.copy);
+        await navigator.clipboard.writeText(text);
         reportCopy(b, "dl.copied");
       } catch (e) {
-        const pre = b.previousElementSibling;
-        if (pre) window.getSelection().selectAllChildren(pre);
+        const box = b.closest(".cmd-box");
+        const pre = (box && box.querySelector("pre")) || b.previousElementSibling;
+        if (pre && window.getSelection) window.getSelection().selectAllChildren(pre);
       }
     });
   });
