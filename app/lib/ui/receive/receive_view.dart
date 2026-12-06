@@ -101,8 +101,14 @@ class _ReceiveViewState extends State<ReceiveView> {
               return;
             }
             if (vm.stage == ReceiveStage.offered) {
+              final session = vm.sessionId;
               await vm.decline();
-              if (!context.mounted || vm.stage != ReceiveStage.declined) return;
+              if (!context.mounted ||
+                  vm.stage != ReceiveStage.declined ||
+                  vm.sessionId != session ||
+                  !(ModalRoute.of(context)?.isCurrent ?? false)) {
+                return;
+              }
               vm.reset();
               Navigator.pop(context);
               return;

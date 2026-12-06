@@ -76,8 +76,8 @@ class MainActivity : FlutterActivity() {
                         text = call.argument<String>("text") ?: "",
                         stop = call.argument<String>("stop") ?: "Stop",
                     )
-                    val downloadBytes = call.argument<Number>("downloadBytes")?.toLong()
-                    val uploadBytes = call.argument<Number>("uploadBytes")?.toLong()
+                    val downloadBytes = call.argument<Number>("downloadBytes")?.toLong()?.takeIf { it >= 0 }
+                    val uploadBytes = call.argument<Number>("uploadBytes")?.toLong()?.takeIf { it >= 0 }
                     askForNotifications()
                     result.success(
                         TransferJob.begin(
@@ -89,8 +89,8 @@ class MainActivity : FlutterActivity() {
                     )
                 }
                 "update" -> {
-                    val downloadBytes = call.argument<Number>("downloadBytes")?.toLong()
-                    val uploadBytes = call.argument<Number>("uploadBytes")?.toLong()
+                    val downloadBytes = call.argument<Number>("downloadBytes")?.toLong()?.takeIf { it >= 0 }
+                    val uploadBytes = call.argument<Number>("uploadBytes")?.toLong()?.takeIf { it >= 0 }
                     result.success(
                         TransferJob.update(
                             downloadBytes = downloadBytes,
@@ -188,27 +188,38 @@ class MainActivity : FlutterActivity() {
      * shortcut (#53) or with a link (#445), as events for the Dart side
      * ([launches]). */
     private fun take(intent: Intent) {
-        // Reopened from Recents: the share was handled when it came.
-        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        when (intent.action) {
-            ACTION_SHORTCUT_SEND -> launches.send(mapOf("screen" to "send"))
-            ACTION_SHORTCUT_RECEIVE -> launches.send(mapOf("screen" to "receive"))
-            ACTION_SHORTCUT_CLIPBOARD -> launches.send(mapOf("screen" to "clipboard"))
-            // A receive link, totaldrop://r/ or https://totaldrop.app/r
-            // (#445): the Dart side reads the code out of it, strictly,
-            // through the Rust core. The activity is exported, so an
-            // explicit intent can skip the filters: only their links are
-            // taken.
-            Intent.ACTION_VIEW -> intent.data
-                ?.takeIf { isReceiveLink(it) }
-                ?.let { launches.send(mapOf("link" to it.toString())) }
-            Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> takeShare(intent)
-            // Text selected in another app, sent from its selection menu
-            // (#326). Nothing is given back to that app.
-            Intent.ACTION_PROCESS_TEXT -> {
-                SharedFiles.processedText(intent)?.let { launches.send(mapOf("screen" to "send", "text" to it)) }
-                forgetText(intent)
+        try {
+            // Reopened from Recents: the share was handled when it came.
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+            when (intent.action) {
+                ACTION_SHORTCUT_SEND -> launches.send(mapOf("screen" to "send"))
+                ACTION_SHORTCUT_RECEIVE -> launches.send(mapOf("screen" to "receive"))
+                ACTION_SHORTCUT_CLIPBOARD -> launches.send(mapOf("screen" to "clipboard"))
+                // A receive link, totaldrop://r/ or https://totaldrop.app/r
+                // (#445): the Dart side reads the code out of it, strictly,
+                // through the Rust core. The activity is exported, so an
+                // explicit intent can skip the filters: only their links are
+                // taken.
+                Intent.ACTION_VIEW -> intent.data
+                    ?.takeIf { isReceiveLink(it) }
+                    ?.let { launches.send(mapOf("link" to it.toString())) }
+                Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> takeShare(intent)
+                // Text selected in another app, sent from its selection menu
+                // (#326). Nothing is given back to that app.
+                Intent.ACTION_PROCESS_TEXT -> {
+                    SharedFiles.processedText(intent)?.let {
+                        launches.send(mapOf("screen" to "send", "text" to it))
+                    }
+                    forgetText(intent)
+                }
             }
+        } catch (e: RuntimeException) {
+            // Exported singleTask activity: malformed Parcelable extras from
+            // another app must never crash the process or abort a live transfer.
+            android.util.Log.w(
+                "TotalDrop",
+                "malformed launch intent ignored: ${e.javaClass.simpleName}",
+            )
         }
     }
 
@@ -222,15 +233,19 @@ class MainActivity : FlutterActivity() {
     /** The activity keeps its intent: the text, now handed over, need not
      * stay in it. */
     private fun forgetText(intent: Intent) {
-        intent.removeExtra(Intent.EXTRA_TEXT)
-        intent.removeExtra(Intent.EXTRA_PROCESS_TEXT)
+        try {
+            intent.removeExtra(Intent.EXTRA_TEXT)
+            intent.removeExtra(Intent.EXTRA_PROCESS_TEXT)
+        } catch (_: RuntimeException) {
+            // Corrupt extra bundle: nothing safe to remove.
+        }
     }
 
     private fun takeShare(intent: Intent) {
         val uris = SharedFiles.urisOf(intent)
         if (SharedFiles.isTextOnly(intent, uris)) {
             // A text shared from another app (#326): sent as a text.
-            val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
+            val text = SharedFiles.sharedText(intent).orEmpty()
             launches.send(mapOf("screen" to "send", "text" to text))
             forgetText(intent)
             return

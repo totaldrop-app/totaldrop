@@ -8,6 +8,8 @@ import android.content.ContentResolver
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.CancellationSignal
+import android.os.OperationCanceledException
 import android.os.Process
 import android.provider.OpenableColumns
 import java.io.File
@@ -16,6 +18,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Files shared or dragged to TotalDrop from another app (#53, #308, #632):
@@ -64,20 +67,25 @@ object SharedFiles {
     /** Room left on the disk after the copy, so the phone does not fill up. */
     const val SPARE_BYTES = 256L shl 20
 
-    /** The streams of a share intent, in order, each once. */
+    /** The streams of a share intent, in order, each once. Returns empty on
+     * malformed or unparcelable extras from external apps. */
     fun urisOf(intent: Intent): List<Uri> {
         val out = LinkedHashSet<Uri>()
-        when (intent.action) {
-            Intent.ACTION_SEND ->
-                intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let(out::add)
-            Intent.ACTION_SEND_MULTIPLE ->
-                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
-                    ?.filterNotNull()?.let(out::addAll)
-            else -> return emptyList()
-        }
-        // Some apps put the files only in ClipData, which carries the grant.
-        intent.clipData?.let { clip ->
-            for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let(out::add)
+        try {
+            when (intent.action) {
+                Intent.ACTION_SEND ->
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let(out::add)
+                Intent.ACTION_SEND_MULTIPLE ->
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                        ?.filterNotNull()?.let(out::addAll)
+                else -> return emptyList()
+            }
+            // Some apps put the files only in ClipData, which carries the grant.
+            intent.clipData?.let { clip ->
+                for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let(out::add)
+            }
+        } catch (_: RuntimeException) {
+            return emptyList()
         }
         return out.toList()
     }
@@ -129,14 +137,26 @@ object SharedFiles {
         return classifyDrag(items)
     }
 
-    /** The text of a PROCESS_TEXT intent (#326), or null when it has none. */
+    /** The text of a PROCESS_TEXT intent (#326), or null when it has none or
+     * carries malformed extras. */
     fun processedText(intent: Intent): String? =
-        intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.takeIf { it.isNotEmpty() }
+        try {
+            intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.takeIf { it.isNotEmpty() }
+        } catch (_: RuntimeException) {
+            null
+        }
+
+    /** The text of an ACTION_SEND intent, or null when missing or malformed. */
+    fun sharedText(intent: Intent): String? =
+        try {
+            intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.takeIf { it.isNotEmpty() }
+        } catch (_: RuntimeException) {
+            null
+        }
 
     /** Whether a share intent carries text and no file. */
     fun isTextOnly(intent: Intent, uris: List<Uri>): Boolean =
-        uris.isEmpty() && intent.action == Intent.ACTION_SEND &&
-            !intent.getCharSequenceExtra(Intent.EXTRA_TEXT).isNullOrEmpty()
+        uris.isEmpty() && intent.action == Intent.ACTION_SEND && sharedText(intent) != null
 
     /**
      * Whether a URI may be read for sending: see the class comment.
@@ -261,9 +281,18 @@ class ShareCopier(
 ) {
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "share-copy") }
     private val dropped = ConcurrentHashMap.newKeySet<Long>()
+    // Monotonic generation bumped by clearAll() so queued tasks from before
+    // clearAll() are aborted without running or writing under root.
+    private val generation = AtomicLong(0)
+    // Active CancellationSignal per share, cancelled on drop()/clearAll() to
+    // unblock stalled ContentProvider query() or openAssetFileDescriptor() IPCs.
+    private val signals = ConcurrentHashMap<Long, CancellationSignal>()
     // The stream each share is reading now, closed from outside to end a
     // read that waits.
     private val reading = ConcurrentHashMap<Long, InputStream>()
+
+    private fun isCancelled(id: Long, gen: Long): Boolean =
+        id in dropped || generation.get() != gen
 
     /** Copies [uris] as share [id]; [done] gets the result, or null when
      * nothing could be copied, on the worker. A dropped share gets no
@@ -276,19 +305,31 @@ class ShareCopier(
         onRelease: (() -> Unit)? = null,
         done: (SharedFiles.Copied?) -> Unit,
     ) {
+        val gen = generation.get()
         try {
             worker.execute {
                 val dir = File(root, id.toString())
+                val signal = CancellationSignal()
+                signals[id] = signal
                 val result = try {
-                    copyNow(id, uris, dir)
+                    if (isCancelled(id, gen)) {
+                        signal.cancel()
+                        null
+                    } else {
+                        copyNow(id, gen, uris, dir, signal)
+                    }
+                } catch (_: OperationCanceledException) {
+                    dir.deleteRecursively()
+                    null
                 } catch (e: Exception) {
                     android.util.Log.w("TotalDrop", "shared files could not be copied: ${e.javaClass.simpleName}")
                     dir.deleteRecursively()
                     null
                 } finally {
+                    signals.remove(id, signal)
                     onRelease?.invoke()
                 }
-                if (id in dropped) {
+                if (isCancelled(id, gen)) {
                     dir.deleteRecursively()
                 } else {
                     done(result)
@@ -305,15 +346,23 @@ class ShareCopier(
     fun drop(ids: Collection<Long>) {
         if (ids.isEmpty()) return
         dropped.addAll(ids)
-        for (id in ids) reading[id]?.let(::closeQuietly)
+        for (id in ids) {
+            signals[id]?.cancel()
+            reading[id]?.let(::closeQuietly)
+        }
         worker.execute {
             for (id in ids) File(root, id.toString()).deleteRecursively()
         }
     }
 
-    /** Deletes every copy, left from an earlier run; one still copying
-     * stops. */
+    /** Deletes every copy, left from an earlier run; every active and queued
+     * share from before this call stops. */
     fun clearAll() {
+        generation.incrementAndGet()
+        for ((id, signal) in signals) {
+            dropped.add(id)
+            signal.cancel()
+        }
         for ((id, stream) in reading) {
             dropped.add(id)
             closeQuietly(stream)
@@ -344,11 +393,20 @@ class ShareCopier(
         )
     }
 
-    private fun copyNow(id: Long, uris: List<Uri>, dir: File): SharedFiles.Copied? {
-        if (id in dropped) return null
+    private fun copyNow(
+        id: Long,
+        gen: Long,
+        uris: List<Uri>,
+        dir: File,
+        signal: CancellationSignal,
+    ): SharedFiles.Copied? {
+        if (isCancelled(id, gen)) return null
         val usable = uris.take(SharedFiles.MAX_FILES).filter(::readable)
         if (usable.isEmpty()) return null
-        val meta = usable.mapIndexed { i, uri -> query(uri, i) }
+        val meta = usable.mapIndexed { i, uri ->
+            if (isCancelled(id, gen)) throw SharedFiles.Stopped(noSpace = false)
+            query(uri, i, signal)
+        }
         val names = SharedFiles.uniqueNames(meta.map { it.first })
         // A folder of the same number from an earlier run goes first.
         dir.deleteRecursively()
@@ -361,9 +419,12 @@ class ShareCopier(
         var skipped = uris.size - usable.size
         val buffer = ByteArray(1 shl 20)
         for ((uri, name) in usable.zip(names)) {
+            if (isCancelled(id, gen)) throw SharedFiles.Stopped(noSpace = false)
             val target = File(dir, name)
             val input = try {
-                resolver.openInputStream(uri)
+                resolver.openAssetFileDescriptor(uri, "r", signal)?.createInputStream()
+            } catch (e: OperationCanceledException) {
+                throw e
             } catch (_: Exception) {
                 null
             }
@@ -375,7 +436,13 @@ class ShareCopier(
             try {
                 input.use { i ->
                     target.outputStream().use { o ->
-                        SharedFiles.copyStream(i, o, buffer, { id in dropped }, { dir.usableSpace })
+                        SharedFiles.copyStream(
+                            i,
+                            o,
+                            buffer,
+                            { isCancelled(id, gen) },
+                            { dir.usableSpace },
+                        )
                     }
                 }
             } catch (e: SharedFiles.Stopped) {
@@ -383,7 +450,7 @@ class ShareCopier(
                 throw e
             } catch (e: Exception) {
                 // This file could not be read to the end: it is left out.
-                if (id in dropped) throw e
+                if (isCancelled(id, gen)) throw e
                 target.delete()
                 skipped += 1
                 continue
@@ -400,17 +467,25 @@ class ShareCopier(
     }
 
     /** The display name (made safe) and the size, if the provider says. */
-    private fun query(uri: Uri, index: Int): Pair<String, Long?> {
+    private fun query(uri: Uri, index: Int, signal: CancellationSignal): Pair<String, Long?> {
         var name: String? = null
         var size: Long? = null
         try {
-            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
-                ?.use { c ->
-                    if (c.moveToFirst()) {
-                        if (!c.isNull(0)) name = c.getString(0)
-                        if (!c.isNull(1)) size = c.getLong(1).takeIf { it >= 0 }
-                    }
+            resolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                null,
+                null,
+                null,
+                signal,
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    if (!c.isNull(0)) name = c.getString(0)
+                    if (!c.isNull(1)) size = c.getLong(1).takeIf { it >= 0 }
                 }
+            }
+        } catch (e: OperationCanceledException) {
+            throw e
         } catch (_: Exception) {
             // Name and size stay unknown; the copy finds out the size.
         }

@@ -79,7 +79,18 @@ void main() {
       final folder = await repo.receiveFolder();
       expect(folder, '$workDownloads/TotalDrop');
       expect(Directory(folder).existsSync(), isTrue);
-      expect(File('$folder/.totaldrop-write-test').existsSync(), isFalse);
+      expect(Directory(folder).listSync(), isEmpty);
+
+      // A pre-existing .totaldrop-write-test file created by another app must
+      // not block writing or force fallback to app-private storage (#769).
+      final decoy = File('$folder/.totaldrop-write-test')
+        ..writeAsStringSync('owned by another app');
+      final folder2 = await repo.receiveFolder();
+      expect(folder2, '$workDownloads/TotalDrop');
+      expect(decoy.existsSync(), isTrue);
+      expect(Directory(folder).listSync().map((e) => e.uri.pathSegments.last), [
+        '.totaldrop-write-test',
+      ]);
     },
   );
 
