@@ -4,7 +4,7 @@
 //! `totaldrop`: the command-line client.
 
 use std::io::{IsTerminal as _, Write as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -250,14 +250,17 @@ fn help(s: &Strings) -> clap::Command {
         }
         cmd
     };
-    let cmd = Cli::command().disable_version_flag(true).arg(
-        ClapArg::new("version")
-            .short('V')
-            .long("version")
-            .action(ArgAction::Version)
-            .help(t("cliHelpVersion"))
-            .display_order(LAST),
-    );
+    let cmd = Cli::command()
+        .styles(clap::builder::styling::Styles::plain())
+        .disable_version_flag(true)
+        .arg(
+            ClapArg::new("version")
+                .short('V')
+                .long("version")
+                .action(ArgAction::Version)
+                .help(t("cliHelpVersion"))
+                .display_order(LAST),
+        );
     let mut cmd = localize("", cmd).mut_subcommands(|sub| {
         let name = sub.get_name().to_owned();
         localize(&name, sub)
@@ -624,17 +627,9 @@ async fn receive(
     let dest = match totaldrop_core::check_destination(&dest) {
         Ok(d) => d,
         Err(totaldrop_core::Error::Io(e)) => {
-            let shown = dest.display().to_string();
-            let key = match e.kind() {
-                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory => "cliNoFolder",
-                _ => "cliFolderNotWritable",
-            };
             // Said here, with the folder's name: better than any generic
             // sentence main could choose.
-            eprintln!(
-                "totaldrop: {}",
-                s.get(key, &[("folder", Arg::Text(&shown))])
-            );
+            eprintln!("totaldrop: {}", destination_error_line(&s, &dest, e.kind()));
             return Err(Failure::Shown);
         }
         Err(e) => return Err(e.into()),
@@ -647,17 +642,9 @@ async fn receive(
         && let Ok(real) = std::fs::canonicalize(&dest)
         && !sandbox::kept(&table, &real)
     {
-        let shown = dest.display().to_string();
-        let kept = sandbox::downloads().display().to_string();
         eprintln!(
             "totaldrop: {}",
-            s.get(
-                "cliFolderNotKept",
-                &[
-                    ("folder", Arg::Text(&shown)),
-                    ("downloads", Arg::Text(&kept))
-                ],
-            )
+            folder_not_kept_line(&s, &dest, &sandbox::downloads())
         );
         return Err(Failure::Shown);
     }
@@ -698,8 +685,7 @@ async fn receive(
             let more = summary.top_level.len().saturating_sub(10);
             eprintln!("  {}", s.get("cliAndMore", &[("count", count(more))]));
         }
-        let shown = dest.display().to_string();
-        s.get("cliPromptSave", &[("folder", Arg::Text(&shown))])
+        save_prompt(&s, &dest)
     };
     let yes_words = s.get("cliYes", &[]);
     let accepted = yes || {
@@ -782,11 +768,67 @@ fn ask(
     read.ok().map(|_| line)
 }
 
+fn destination_error_line(s: &Strings, dest: &Path, kind: std::io::ErrorKind) -> String {
+    let shown = visible(&dest.display().to_string());
+    let key = match kind {
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory => "cliNoFolder",
+        _ => "cliFolderNotWritable",
+    };
+    s.get(key, &[("folder", Arg::Text(&shown))])
+}
+
+fn folder_not_kept_line(s: &Strings, folder: &Path, downloads: &Path) -> String {
+    let shown = visible(&folder.display().to_string());
+    let kept = visible(&downloads.display().to_string());
+    s.get(
+        "cliFolderNotKept",
+        &[
+            ("folder", Arg::Text(&shown)),
+            ("downloads", Arg::Text(&kept)),
+        ],
+    )
+}
+
+fn save_prompt(s: &Strings, dest: &Path) -> String {
+    let shown = visible(&dest.display().to_string());
+    s.get("cliPromptSave", &[("folder", Arg::Text(&shown))])
+}
+
+fn exit_clap(err: &clap::Error) -> ExitCode {
+    // `help()` sets `Styles::plain()` so Clap emits no ANSI sequences of its
+    // own; `.ansi()` bypasses `anstream`'s stripper so untrusted 7-bit ESC
+    // sequences in arguments or `argv[0]` reach `reveal_text` intact (#778).
+    let safe = reveal_text(&err.render().ansi().to_string());
+    if err.use_stderr() {
+        let mut out = std::io::stderr().lock();
+        let _ = write!(out, "{safe}");
+        if !safe.ends_with('\n') {
+            let _ = writeln!(out);
+        }
+        let _ = out.flush();
+    } else {
+        let mut out = std::io::stdout().lock();
+        let _ = write!(out, "{safe}");
+        if !safe.ends_with('\n') {
+            let _ = writeln!(out);
+        }
+        let _ = out.flush();
+    }
+    ExitCode::from(u8::try_from(err.exit_code()).unwrap_or(2))
+}
+
 fn main() -> ExitCode {
     let strings = Arc::new(Strings::system(Domain::Cli));
-    let mut cli = match Cli::from_arg_matches(&help(&strings).get_matches()) {
+    let matches = match help(&strings).try_get_matches() {
+        Ok(m) => m,
+        Err(e) => return exit_clap(&e),
+    };
+    let mut cli = match Cli::from_arg_matches(&matches) {
         Ok(cli) => cli,
-        Err(e) => e.exit(),
+        Err(e) => {
+            let mut cmd = help(&strings);
+            return exit_clap(&e.format(&mut cmd));
+        }
     };
     if cli.relay_directory.is_some()
         || !cli.relay_directory_key.is_empty()
@@ -817,7 +859,7 @@ fn main() -> ExitCode {
     {
         Ok(rt) => rt,
         Err(e) => {
-            eprintln!("totaldrop: {e}");
+            eprintln!("totaldrop: {}", visible(&e.to_string()));
             return ExitCode::FAILURE;
         }
     };
@@ -966,14 +1008,17 @@ impl From<std::io::Error> for Failure {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
+    use std::path::Path;
+
     use super::{
-        ARG_HELP, COMMAND_HELP, Cli, What, ask, connecting_line, detail_line, error_key, help,
-        now_unix_secs, paths, resolve_relay, run_then_release, shown_text, what_to_send,
+        ARG_HELP, COMMAND_HELP, Cli, What, ask, connecting_line, destination_error_line,
+        detail_line, error_key, folder_not_kept_line, help, now_unix_secs, paths, resolve_relay,
+        run_then_release, save_prompt, shown_text, what_to_send,
     };
     use clap::FromArgMatches as _;
     use totaldrop_core::Error;
     use totaldrop_core::relay_directory::{DirectorySigningKey, sign_relay_directory};
-    use totaldrop_l10n::{Domain, Strings};
+    use totaldrop_l10n::{Domain, Strings, reveal_text};
     use totaldrop_proto::relay_directory::{CommunityRelay, MAX_RELAY_DIRECTORY_BYTES};
     use totaldrop_proto::wire::RejectReason;
 
@@ -1718,5 +1763,68 @@ mod tests {
             missing_key_err.contains("requires at least one --relay-directory-key"),
             "{missing_key_err}"
         );
+    }
+
+    /// Every folder path formatted into `cliNoFolder`, `cliFolderNotWritable`,
+    /// `cliFolderNotKept` (including `XDG_DOWNLOAD_DIR`) or `cliPromptSave`
+    /// names hidden control and Bidi characters instead of sending them raw
+    /// to the terminal (#778).
+    #[test]
+    fn destination_and_sandbox_lines_name_hidden_characters() {
+        use totaldrop_l10n::is_hidden;
+        let s = Strings::new(
+            Domain::Cli,
+            &[totaldrop_l10n::locale::parse("en").unwrap()],
+            None,
+        );
+        let folder = Path::new("/tmp/out-\x1b[31m-\u{202e}fdp.exe");
+        let downloads = Path::new("/home/ada/dl-\x1b]2;pwnd\x07-\u{2066}TotalDrop");
+
+        let missing = destination_error_line(&s, folder, std::io::ErrorKind::NotFound);
+        assert!(!missing.chars().any(is_hidden));
+        assert!(missing.contains("/tmp/out-<U+001B>[31m-<U+202E>fdp.exe"));
+
+        let unwritable = destination_error_line(&s, folder, std::io::ErrorKind::PermissionDenied);
+        assert!(!unwritable.chars().any(is_hidden));
+        assert!(unwritable.contains("Cannot write to"));
+        assert!(unwritable.contains("/tmp/out-<U+001B>[31m-<U+202E>fdp.exe"));
+
+        let not_kept = folder_not_kept_line(&s, folder, downloads);
+        assert!(!not_kept.chars().any(is_hidden));
+        assert!(not_kept.contains("/tmp/out-<U+001B>[31m-<U+202E>fdp.exe"));
+        assert!(not_kept.contains("/home/ada/dl-<U+001B>]2;pwnd<U+0007>-<U+2066>TotalDrop"));
+
+        let prompt = save_prompt(&s, folder);
+        assert!(!prompt.chars().any(is_hidden));
+        assert!(prompt.contains("/tmp/out-<U+001B>[31m-<U+202E>fdp.exe"));
+    }
+
+    /// Sanitising Clap's rendered `--help` with `reveal_text` preserves every
+    /// localized CLI help screen unchanged (#778).
+    #[test]
+    fn reveal_text_preserves_localized_help_in_every_language() {
+        let mut tags = totaldrop_l10n::available(Domain::Cli);
+        tags.extend(totaldrop_l10n::PSEUDO.iter().map(|s| (*s).to_owned()));
+        for tag in tags {
+            let s = Strings::new(
+                Domain::Cli,
+                &[totaldrop_l10n::locale::parse(&tag).unwrap()],
+                None,
+            );
+            let mut cmd = help(&s);
+            for sub in ["", "send", "receive", "code"] {
+                let rendered = match sub {
+                    "" => cmd.render_help().ansi().to_string(),
+                    _ => cmd
+                        .find_subcommand_mut(sub)
+                        .unwrap()
+                        .render_help()
+                        .ansi()
+                        .to_string(),
+                };
+                assert!(!rendered.contains("<U+"), "{tag} {sub}: {rendered}");
+                assert_eq!(reveal_text(&rendered), rendered, "{tag} {sub}");
+            }
+        }
     }
 }
