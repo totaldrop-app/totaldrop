@@ -375,20 +375,28 @@ pub async fn handshake_contact_on(
     let h = Zeroizing::new(state.get_handshake_hash().to_vec());
     let mut transport = state.into_transport_mode().map_err(contact_noise_err)?;
 
-    // Hybrid step inside Noise KK's authenticated transport:
-    //   I -> R: transport.write(ml_kem_ct (1088 B) || noise_secret_i (32 B))
-    //   R -> I: transport.write(noise_secret_r (32 B))
-    let (ss, noise_secret_i, noise_secret_r) = if initiator {
-        let (ct, ss_raw) =
+    // Hybrid PQ forward-secret + mutually authenticated step inside Noise KK's
+    // authenticated transport (#38):
+    //   I -> R: transport.write(ct_s_r (1088 B) || ek_eph_i (1184 B) || secret_i (32 B))
+    //   R -> I: transport.write(ct_eph (1088 B) || ct_s_i (1088 B) || secret_r (32 B))
+    let kem_ct_len = totaldrop_crypto::identity::KEM_CIPHERTEXT_SIZE;
+    let kem_pk_len = totaldrop_crypto::identity::KEM_PUBLIC_SIZE;
+    let flight1_len = kem_ct_len.saturating_add(kem_pk_len).saturating_add(32);
+    let flight2_len = kem_ct_len.saturating_add(kem_ct_len).saturating_add(32);
+
+    let (ss_combined, hybrid_input) = if initiator {
+        let eph_kem =
+            totaldrop_crypto::identity::EphemeralKemKey::generate().map_err(|_| Error::Random)?;
+        let ek_eph_i = eph_kem.public();
+        let (ct_s_r, ss_s_r_raw) =
             kem_encapsulate(input.peer.ml_kem_ek()).map_err(|_| Error::ContactAuth)?;
-        let ss = Zeroizing::new(ss_raw);
+        let ss_s_r = Zeroizing::new(ss_s_r_raw);
         let mut secret_i = Zeroizing::new([0u8; 32]);
         getrandom::fill(&mut *secret_i).map_err(|_| Error::Random)?;
 
-        let mut payload = Zeroizing::new(Vec::with_capacity(
-            totaldrop_crypto::identity::KEM_CIPHERTEXT_SIZE.saturating_add(32),
-        ));
-        payload.extend_from_slice(&ct);
+        let mut payload = Zeroizing::new(Vec::with_capacity(flight1_len));
+        payload.extend_from_slice(&ct_s_r);
+        payload.extend_from_slice(&ek_eph_i);
         payload.extend_from_slice(&*secret_i);
 
         let mut buf = vec![0u8; NOISE_MAX];
@@ -404,61 +412,129 @@ pub async fn handshake_contact_on(
         let rn = transport
             .read_message(&msg, &mut rbuf)
             .map_err(contact_noise_err)?;
-        if rn != 32 {
+        if rn != flight2_len {
             return Err(Error::ContactAuth);
         }
+        let Some(ct_eph) = rbuf.get(..kem_ct_len) else {
+            return Err(Error::ContactAuth);
+        };
+        let Some(ct_s_i) = rbuf.get(kem_ct_len..kem_ct_len.saturating_add(kem_ct_len)) else {
+            return Err(Error::ContactAuth);
+        };
+        let Some(sr_slice) = rbuf.get(kem_ct_len.saturating_add(kem_ct_len)..flight2_len) else {
+            return Err(Error::ContactAuth);
+        };
         let mut secret_r = Zeroizing::new([0u8; 32]);
-        if let Some(slice) = rbuf.get(..32) {
-            secret_r.copy_from_slice(slice);
-        } else {
-            return Err(Error::ContactAuth);
-        }
-        (ss, secret_i, secret_r)
+        secret_r.copy_from_slice(sr_slice);
+
+        let ss_eph = Zeroizing::new(
+            eph_kem
+                .decapsulate(ct_eph)
+                .map_err(|_| Error::ContactAuth)?,
+        );
+        drop(eph_kem);
+        let ss_s_i = Zeroizing::new(
+            input
+                .keys
+                .decapsulate(ct_s_i)
+                .map_err(|_| Error::ContactAuth)?,
+        );
+        let ss_combined = Zeroizing::new(totaldrop_crypto::channel::combine_contact_kem_secrets(
+            &ss_eph, &ss_s_r, &ss_s_i,
+        ));
+
+        let mut transcript = Zeroizing::new(Vec::with_capacity(
+            h.len()
+                .saturating_add(64)
+                .saturating_add(ct_s_r.len())
+                .saturating_add(ek_eph_i.len())
+                .saturating_add(ct_eph.len())
+                .saturating_add(ct_s_i.len()),
+        ));
+        transcript.extend_from_slice(&h);
+        transcript.extend_from_slice(&*secret_i);
+        transcript.extend_from_slice(&*secret_r);
+        transcript.extend_from_slice(&ct_s_r);
+        transcript.extend_from_slice(&ek_eph_i);
+        transcript.extend_from_slice(ct_eph);
+        transcript.extend_from_slice(ct_s_i);
+        (ss_combined, transcript)
     } else {
         let msg = expect_frame(&mut recv, NOISE_MAX).await?;
         let mut rbuf = Zeroizing::new(vec![0u8; NOISE_MAX]);
         let rn = transport
             .read_message(&msg, &mut rbuf)
             .map_err(contact_noise_err)?;
-        let expected_len = totaldrop_crypto::identity::KEM_CIPHERTEXT_SIZE.saturating_add(32);
-        if rn != expected_len {
+        if rn != flight1_len {
             return Err(Error::ContactAuth);
         }
-        let Some(ct) = rbuf.get(..totaldrop_crypto::identity::KEM_CIPHERTEXT_SIZE) else {
+        let Some(ct_s_r) = rbuf.get(..kem_ct_len) else {
             return Err(Error::ContactAuth);
         };
-        let Some(si_slice) =
-            rbuf.get(totaldrop_crypto::identity::KEM_CIPHERTEXT_SIZE..expected_len)
-        else {
+        let Some(ek_eph_i) = rbuf.get(kem_ct_len..kem_ct_len.saturating_add(kem_pk_len)) else {
+            return Err(Error::ContactAuth);
+        };
+        let Some(si_slice) = rbuf.get(kem_ct_len.saturating_add(kem_pk_len)..flight1_len) else {
             return Err(Error::ContactAuth);
         };
         let mut secret_i = Zeroizing::new([0u8; 32]);
         secret_i.copy_from_slice(si_slice);
-        let ss = Zeroizing::new(input.keys.decapsulate(ct).map_err(|_| Error::ContactAuth)?);
+
+        let ss_s_r = Zeroizing::new(
+            input
+                .keys
+                .decapsulate(ct_s_r)
+                .map_err(|_| Error::ContactAuth)?,
+        );
+        let (ct_eph, ss_eph_raw) = kem_encapsulate(ek_eph_i).map_err(|_| Error::ContactAuth)?;
+        let ss_eph = Zeroizing::new(ss_eph_raw);
+        let (ct_s_i, ss_s_i_raw) =
+            kem_encapsulate(input.peer.ml_kem_ek()).map_err(|_| Error::ContactAuth)?;
+        let ss_s_i = Zeroizing::new(ss_s_i_raw);
 
         let mut secret_r = Zeroizing::new([0u8; 32]);
         getrandom::fill(&mut *secret_r).map_err(|_| Error::Random)?;
+
+        let mut payload = Zeroizing::new(Vec::with_capacity(flight2_len));
+        payload.extend_from_slice(&ct_eph);
+        payload.extend_from_slice(&ct_s_i);
+        payload.extend_from_slice(&*secret_r);
+
         let mut buf = vec![0u8; NOISE_MAX];
         let n = transport
-            .write_message(&*secret_r, &mut buf)
+            .write_message(&payload, &mut buf)
             .map_err(contact_noise_err)?;
+        drop(payload);
         buf.truncate(n);
         write_frame(&mut send, &buf).await?;
-        (ss, secret_i, secret_r)
+
+        let ss_combined = Zeroizing::new(totaldrop_crypto::channel::combine_contact_kem_secrets(
+            &ss_eph, &ss_s_r, &ss_s_i,
+        ));
+
+        let mut transcript = Zeroizing::new(Vec::with_capacity(
+            h.len()
+                .saturating_add(64)
+                .saturating_add(ct_s_r.len())
+                .saturating_add(ek_eph_i.len())
+                .saturating_add(ct_eph.len())
+                .saturating_add(ct_s_i.len()),
+        ));
+        transcript.extend_from_slice(&h);
+        transcript.extend_from_slice(&*secret_i);
+        transcript.extend_from_slice(&*secret_r);
+        transcript.extend_from_slice(ct_s_r);
+        transcript.extend_from_slice(ek_eph_i);
+        transcript.extend_from_slice(&ct_eph);
+        transcript.extend_from_slice(&ct_s_i);
+        (ss_combined, transcript)
     };
 
-    let mut hybrid_input = Zeroizing::new(Vec::with_capacity(h.len().saturating_add(64)));
-    hybrid_input.extend_from_slice(&h);
-    hybrid_input.extend_from_slice(&*noise_secret_i);
-    hybrid_input.extend_from_slice(&*noise_secret_r);
-
-    let (k_i2r, k_r2i) = session_keys(&hybrid_input, &ss);
+    let (k_i2r, k_r2i) = session_keys(&hybrid_input, &ss_combined);
     let (k_i2r, k_r2i) = (Zeroizing::new(k_i2r), Zeroizing::new(k_r2i));
-    let verification = totaldrop_crypto::channel::verification_indices(&hybrid_input, &ss);
+    let verification = totaldrop_crypto::channel::verification_indices(&hybrid_input, &ss_combined);
     drop(hybrid_input);
-    drop(noise_secret_i);
-    drop(noise_secret_r);
-    drop(ss);
+    drop(ss_combined);
     drop(h);
     drop(transport);
 
@@ -884,11 +960,14 @@ mod tests {
             let h = state.get_handshake_hash().to_vec();
             let mut transport = state.into_transport_mode().unwrap();
 
-            let (mut ct, ss) = kem_encapsulate(id_b.ml_kem_ek()).unwrap();
-            ct[0] ^= 0x01; // Flip 1 bit of ML-KEM ciphertext!
+            let eph_kem = totaldrop_crypto::identity::EphemeralKemKey::generate().unwrap();
+            let ek_eph_i = eph_kem.public();
+            let (mut ct_s_r, ss_s_r) = kem_encapsulate(id_b.ml_kem_ek()).unwrap();
+            ct_s_r[0] ^= 0x01; // Flip 1 bit of ML-KEM ciphertext!
             let secret_i = [0x11u8; 32];
             let mut payload = Vec::new();
-            payload.extend_from_slice(&ct);
+            payload.extend_from_slice(&ct_s_r);
+            payload.extend_from_slice(&ek_eph_i);
             payload.extend_from_slice(&secret_i);
             let mut buf = vec![0u8; NOISE_MAX];
             let n = transport.write_message(&payload, &mut buf).unwrap();
@@ -898,13 +977,25 @@ mod tests {
             let msg = expect_frame(&mut recv, NOISE_MAX).await.unwrap();
             let mut rbuf = vec![0u8; NOISE_MAX];
             let rn = transport.read_message(&msg, &mut rbuf).unwrap();
-            assert_eq!(rn, 32);
+            let kem_ct_len = totaldrop_crypto::identity::KEM_CIPHERTEXT_SIZE;
+            assert_eq!(rn, kem_ct_len * 2 + 32);
+            let ct_eph = &rbuf[..kem_ct_len];
+            let ct_s_i = &rbuf[kem_ct_len..kem_ct_len * 2];
+            let secret_r = &rbuf[kem_ct_len * 2..kem_ct_len * 2 + 32];
+            let ss_eph = eph_kem.decapsulate(ct_eph).unwrap();
+            let ss_s_i = ka.decapsulate(ct_s_i).unwrap();
+            let ss_combined =
+                totaldrop_crypto::channel::combine_contact_kem_secrets(&ss_eph, &ss_s_r, &ss_s_i);
 
             let mut hybrid_input = Vec::new();
             hybrid_input.extend_from_slice(&h);
             hybrid_input.extend_from_slice(&secret_i);
-            hybrid_input.extend_from_slice(&rbuf[..32]);
-            let (k_i2r, k_r2i) = session_keys(&hybrid_input, &ss);
+            hybrid_input.extend_from_slice(secret_r);
+            hybrid_input.extend_from_slice(&ct_s_r);
+            hybrid_input.extend_from_slice(&ek_eph_i);
+            hybrid_input.extend_from_slice(ct_eph);
+            hybrid_input.extend_from_slice(ct_s_i);
+            let (k_i2r, k_r2i) = session_keys(&hybrid_input, &ss_combined);
             let (mut sealer, mut opener) = session(k_i2r, k_r2i, true);
             send_control(&mut sealer, &mut send, &Control::Confirm)
                 .await
@@ -956,10 +1047,13 @@ mod tests {
             let h = state.get_handshake_hash().to_vec();
             let mut transport = state.into_transport_mode().unwrap();
 
-            let (ct, ss) = kem_encapsulate(id_b.ml_kem_ek()).unwrap();
+            let eph_kem = totaldrop_crypto::identity::EphemeralKemKey::generate().unwrap();
+            let ek_eph_i = eph_kem.public();
+            let (ct_s_r, ss_s_r) = kem_encapsulate(id_b.ml_kem_ek()).unwrap();
             let secret_i = [0x22u8; 32];
             let mut payload = Vec::new();
-            payload.extend_from_slice(&ct);
+            payload.extend_from_slice(&ct_s_r);
+            payload.extend_from_slice(&ek_eph_i);
             payload.extend_from_slice(&secret_i);
             let mut buf = vec![0u8; NOISE_MAX];
             let n = transport.write_message(&payload, &mut buf).unwrap();
@@ -969,13 +1063,25 @@ mod tests {
             let msg = expect_frame(&mut recv, NOISE_MAX).await.unwrap();
             let mut rbuf = vec![0u8; NOISE_MAX];
             let rn = transport.read_message(&msg, &mut rbuf).unwrap();
-            assert_eq!(rn, 32);
+            let kem_ct_len = totaldrop_crypto::identity::KEM_CIPHERTEXT_SIZE;
+            assert_eq!(rn, kem_ct_len * 2 + 32);
+            let ct_eph = &rbuf[..kem_ct_len];
+            let ct_s_i = &rbuf[kem_ct_len..kem_ct_len * 2];
+            let secret_r = &rbuf[kem_ct_len * 2..kem_ct_len * 2 + 32];
+            let ss_eph = eph_kem.decapsulate(ct_eph).unwrap();
+            let ss_s_i = ka.decapsulate(ct_s_i).unwrap();
+            let ss_combined =
+                totaldrop_crypto::channel::combine_contact_kem_secrets(&ss_eph, &ss_s_r, &ss_s_i);
 
             let mut hybrid_input = Vec::new();
             hybrid_input.extend_from_slice(&h);
             hybrid_input.extend_from_slice(&secret_i);
-            hybrid_input.extend_from_slice(&rbuf[..32]);
-            let (k_i2r, k_r2i) = session_keys(&hybrid_input, &ss);
+            hybrid_input.extend_from_slice(secret_r);
+            hybrid_input.extend_from_slice(&ct_s_r);
+            hybrid_input.extend_from_slice(&ek_eph_i);
+            hybrid_input.extend_from_slice(ct_eph);
+            hybrid_input.extend_from_slice(ct_s_i);
+            let (k_i2r, k_r2i) = session_keys(&hybrid_input, &ss_combined);
             let (mut sealer, _opener) = session(k_i2r, k_r2i, true);
             send_control(
                 &mut sealer,
@@ -1000,6 +1106,45 @@ mod tests {
                 },
             ),
         );
+        assert!(matches!(rb, Err(Error::ContactAuth)), "responder: {rb:?}");
+    }
+
+    #[tokio::test]
+    async fn contact_handshake_authenticates_initiator_static_pq_key() {
+        // Simulate a quantum adversary who recovered Alice's X25519 static key
+        // (and Ed25519 signing key) but does NOT possess Alice's ML-KEM-768
+        // private key: responder's static PQ encapsulation to Alice's pinned
+        // ml_kem_ek must reject the impersonator with Error::ContactAuth.
+        let (_ea, _eb, ca, cb) = quic_pair().await;
+        let ka = DeviceKeys::generate().unwrap();
+        let kb = DeviceKeys::generate().unwrap();
+        let id_a = identity_of(&ka);
+        let id_b = identity_of(&kb);
+
+        let mut forged_seeds = ka.to_seeds();
+        forged_seeds.kem_seed[0] ^= 0xff;
+        let forged_ka = DeviceKeys::from_seeds(&forged_seeds);
+        let nonce = [0x9Eu8; 32];
+
+        let (ra, rb) = tokio::join!(
+            handshake_contact_send(
+                &ca,
+                ContactHandshakeInput {
+                    keys: &forged_ka,
+                    peer: &id_b,
+                    session_nonce: nonce,
+                },
+            ),
+            handshake_contact_receive(
+                &cb,
+                ContactHandshakeInput {
+                    keys: &kb,
+                    peer: &id_a,
+                    session_nonce: nonce,
+                },
+            ),
+        );
+        assert!(matches!(ra, Err(Error::ContactAuth)), "initiator: {ra:?}");
         assert!(matches!(rb, Err(Error::ContactAuth)), "responder: {rb:?}");
     }
 }

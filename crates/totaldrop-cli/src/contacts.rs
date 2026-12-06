@@ -323,13 +323,20 @@ pub(crate) fn prepare_send_contact(
             return Err(ExitCode::FAILURE);
         }
     };
+    let room_hint = match totaldrop_core::contact::random_room_hint() {
+        Ok(r) => r,
+        Err(e) => {
+            print_contact_error(s, &e, query, &mut stderr);
+            return Err(ExitCode::FAILURE);
+        }
+    };
     let env = MeetEnvelope {
         version: CONTACT_VERSION,
         nonce,
         sender_id: store.own_id(),
         sent_at_utc: now,
         expires_at_utc: now.saturating_add(3600),
-        room_hint: format!("meet-{}", contact.record().id.short_hex()),
+        room_hint,
         endpoint_key: ep.public(),
         relay_url: relay_url.filter(|u| !u.is_empty()),
     };

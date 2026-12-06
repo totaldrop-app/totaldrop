@@ -240,6 +240,53 @@ impl DeviceKeys {
     }
 }
 
+/// Single-use ephemeral ML-KEM-768 keypair for post-quantum forward secrecy
+/// in saved-contact handshakes. Its seed is wiped from memory on drop.
+#[derive(Zeroize, ZeroizeOnDrop)]
+pub struct EphemeralKemKey {
+    seed: [u8; 64],
+}
+
+impl core::fmt::Debug for EphemeralKemKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("EphemeralKemKey(..)")
+    }
+}
+
+impl EphemeralKemKey {
+    /// Generate a fresh ephemeral ML-KEM-768 keypair from the OS CSPRNG.
+    pub fn generate() -> Result<Self, Error> {
+        Ok(Self { seed: random()? })
+    }
+
+    fn decapsulation_key(&self) -> ml_kem::DecapsulationKey<MlKem768> {
+        ml_kem::DecapsulationKey::<MlKem768>::from_seed(Seed::from(self.seed))
+    }
+
+    /// Return the 1184-byte ML-KEM-768 encapsulation key.
+    pub fn public(&self) -> Vec<u8> {
+        self.decapsulation_key()
+            .encapsulation_key()
+            .to_bytes()
+            .to_vec()
+    }
+
+    /// Decapsulate an ML-KEM-768 ciphertext sent to this ephemeral key.
+    pub fn decapsulate(&self, ciphertext: &[u8]) -> Result<[u8; 32], Error> {
+        if ciphertext.len() != KEM_CIPHERTEXT_SIZE {
+            return Err(Error::Malformed);
+        }
+        let mut ss = self
+            .decapsulation_key()
+            .decapsulate_slice(ciphertext)
+            .map_err(|_| Error::Malformed)?;
+        let mut out = [0u8; 32];
+        out.copy_from_slice(&ss);
+        ss.zeroize();
+        Ok(out)
+    }
+}
+
 /// Encapsulate a fresh shared secret to a peer's ML-KEM-768 key. Returns the
 /// ciphertext to send and the shared secret.
 pub fn kem_encapsulate(peer_kem_public: &[u8]) -> Result<(Vec<u8>, [u8; 32]), Error> {

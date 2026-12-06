@@ -1082,14 +1082,11 @@ fn main() -> ExitCode {
                         &target,
                         relay_opt,
                     ) {
-                        Ok((petname, enc)) => {
-                            let slot =
-                                totaldrop_proto::contact::ContactId(enc.inbox_id).short_hex();
-                            Ok(Some(Err(Failure::Core(totaldrop_core::Error::Connect(
-                                format!(
-                                    "contact {petname} (daily inbox {slot}): contact inbox transport awaits server deployment (#37)"
-                                ),
-                            )))))
+                        Ok((_petname, _enc)) => Ok(Some(Err(Failure::Core(
+                            totaldrop_core::Error::Rendezvous(
+                                "contact inbox transport awaits server deployment (#37)".into(),
+                            ),
+                        ))))
                         }
                         Err(code) => {
                             runtime.shutdown_background();
