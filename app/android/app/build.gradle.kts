@@ -15,7 +15,7 @@ plugins {
 // supply ANDROID_UPLOAD_STORE_FILE or android/key.properties (never committed).
 // Without either, release builds use the debug key unless
 // TOTALDROP_REQUIRE_RELEASE_KEY is set.
-val unsignedRelease = !System.getenv("TOTALDROP_UNSIGNED_RELEASE").isNullOrEmpty()
+val unsignedRelease = System.getenv("TOTALDROP_UNSIGNED_RELEASE") == "1"
 val keyProperties = Properties().apply {
     val f = rootProject.file("key.properties")
     if (f.exists()) f.inputStream().use { load(it) }

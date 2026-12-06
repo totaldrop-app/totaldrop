@@ -1,4 +1,8 @@
 {
+  ".github/workflows/android-release.yml:99-120": [
+    "- name: Sign the release bundle",
+    "build/app/outputs/bundle/release/app-release.aab"
+  ],
   ".github/workflows/android.yml:38": [
     "- run: flutter analyze"
   ],
@@ -50,9 +54,9 @@
     "run: node --check site/public/app.js && node --check site/public/lang.js && node --check site/public/msg.js && node --check site/functions/_middleware.js",
     "run: node --test site/tools/test-security-txt.mjs"
   ],
-  "app/android/app/build.gradle.kts:23-62": [
-    "val envStoreFile: String? = System.getenv(\"ANDROID_UPLOAD_STORE_FILE\")",
-    "keyAlias = System.getenv(\"ANDROID_UPLOAD_ALIAS\") ?: \"upload\""
+  "app/android/app/build.gradle.kts:18-63": [
+    "val unsignedRelease = System.getenv(\"TOTALDROP_UNSIGNED_RELEASE\") == \"1\"",
+    "keyPassword = password"
   ],
   "app/lib/data/settings_repository.dart:13-17": [
     "static const _serverKey = 'rendezvous_server';",

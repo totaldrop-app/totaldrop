@@ -27,8 +27,14 @@ test("android-release.yml isolates upload keystore from Flutter/Gradle build and
   assert.match(signBlock, /umask 077/);
   assert.match(signBlock, /trap 'rm -f "\$RUNNER_TEMP\/upload\.jks"' EXIT/);
   assert.match(signBlock, /unset KEYSTORE/);
-  assert.match(signBlock, /jarsigner[\s\S]*-storepass:env ANDROID_UPLOAD_PASSWORD/);
-  assert.match(signBlock, /jarsigner -verify -strict/);
+  assert.match(signBlock, /jarsigner -digestalg SHA-256[\s\S]*-storepass:env ANDROID_UPLOAD_PASSWORD/);
+  assert.match(
+    signBlock,
+    /jarsigner -verify -strict[\s\S]*-keystore "\$RUNNER_TEMP\/upload\.jks"[\s\S]*-storepass:env ANDROID_UPLOAD_PASSWORD/,
+  );
+
+  const gradle = read("app/android/app/build.gradle.kts");
+  assert.match(gradle, /System\.getenv\("TOTALDROP_UNSIGNED_RELEASE"\)\s*==\s*"1"/);
 });
 
 test("project-board-sync.yml never runs on pull_request or pull_request_target", () => {
@@ -71,7 +77,7 @@ test("linux-release.yml handles stable package names without tilde under bash -e
 test("core.yml audits fuzz/Cargo.toml with cargo-deny and fuzz.yml pins cargo-fuzz version", () => {
   const core = read(".github/workflows/core.yml");
   assert.match(core, /manifest-path:\s*\.\/fuzz\/Cargo\.toml/);
-  assert.match(core, /command-arguments:\s*--config \.\/deny\.toml/);
+  assert.match(core, /arguments:\s*--all-features --config \.\/deny\.toml/);
 
   const fuzz = read(".github/workflows/fuzz.yml");
   assert.match(fuzz, /cargo install cargo-fuzz --version \d+\.\d+\.\d+ --locked/);
@@ -80,5 +86,5 @@ test("core.yml audits fuzz/Cargo.toml with cargo-deny and fuzz.yml pins cargo-fu
 test("ci.yml secrets job uses pipefail and scans merge commits", () => {
   const ci = read(".github/workflows/ci.yml");
   assert.match(ci, /git -c core\.quotePath=false log -m --format= --name-only -z/);
-  assert.match(ci, /--log-opts="-m --cc --text \$RANGE"/);
+  assert.match(ci, /--log-opts="--diff-merges=first-parent --text \$RANGE"/);
 });

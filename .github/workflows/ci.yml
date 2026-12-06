@@ -316,7 +316,7 @@ jobs:
             ghcr.io/gitleaks/gitleaks:v8.30.0@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9 \
             git --no-banner --redact --verbose --config /cfg/gitleaks.toml \
             --gitleaks-ignore-path /cfg --ignore-gitleaks-allow \
-            --log-opts="-m --cc --text $RANGE" /repo
+            --log-opts="--diff-merges=first-parent --text $RANGE" /repo
 
   # Agent instruction and governance files (CLAUDE.md, AGENTS.md, .claude/**,
   # .github/copilot-instructions.md, .github/CODEOWNERS, etc.) must never

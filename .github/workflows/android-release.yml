@@ -114,7 +114,10 @@ jobs:
             -keypass:env ANDROID_UPLOAD_PASSWORD \
             build/app/outputs/bundle/release/app-release.aab \
             "$ANDROID_UPLOAD_ALIAS"
-          jarsigner -verify -strict build/app/outputs/bundle/release/app-release.aab
+          jarsigner -verify -strict \
+            -keystore "$RUNNER_TEMP/upload.jks" \
+            -storepass:env ANDROID_UPLOAD_PASSWORD \
+            build/app/outputs/bundle/release/app-release.aab
       - name: Signed with the upload key
         env:
           # SHA-256 of the upload certificate registered with Google Play.

@@ -249,6 +249,13 @@ repos:
         files: ^tools/(test-scorecard-dismiss|dismiss-scorecard-alerts)\.mjs$
         pass_filenames: false
 
+      - id: workflow-hardening
+        name: workflow hardening checks pass
+        language: system
+        entry: node --test tools/test-workflow-hardening.mjs
+        files: ^(\.github/workflows/|app/android/app/build\.gradle\.kts$|tools/test-workflow-hardening\.mjs$)
+        pass_filenames: false
+
       - id: test-patterns
         name: weak test patterns (docs/surec.md)
         language: system
