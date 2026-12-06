@@ -12,7 +12,7 @@ This file guides Claude Code sessions working in this repository.
   - The interface matches the system theme 100 percent on every platform. On Linux, KDE, Hyprland, and Omarchy are supported. All three are checked at every step.
   - During a transfer, the mark plays the exact same animation as on the website.
 - Secrets (`key.properties`, signing key passphrase) are never read and never added to the repository.
-- Packages are built only in CI; CI outputs (e.g. `.aab` for Play Console) are downloaded locally under `~/Projects/totaldrop/dist`.
+- Packages are built only in CI; CI outputs (e.g. `.aab` for Play Console) are uploaded as workflow artifacts (for local download under `~/Projects/totaldrop/dist`) and, when `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` is configured in `play-release`, uploaded as a **`draft`** release to Google Play Console (`docs/play-release.md`) so a maintainer still reviews and presses Publish in Play Console.
   The only exception is Flathub: Flathub builds the Flatpak on its own infrastructure from the `packaging/flatpak` recipe and the tagged source, and signs it with its own key; the same recipe is also built on every PR in our CI ([decision 0014](docs/kararlar/0014-steam-deck.md)).
 - Skills live in the repository under `.claude/skills/<name>/SKILL.md`; Claude Code discovers them automatically from the clone (#458). Skills are agent instructions and are written in English. At the start of every task, load the skills below matching the area of the folders being changed (if multiple areas apply, load all of them; the branch name is only a hint — the folders decide). `software-engineering-discipline` always applies; for tasks with no matching row in the table, load only that one:
 

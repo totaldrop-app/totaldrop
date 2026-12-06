@@ -297,7 +297,12 @@ elle bakar.
      `ssh://aur@aur.archlinux.org/totaldrop-bin.git` (the AUR submission
      guidelines require human review before pushing), copy `PKGBUILD` and
      `.SRCINFO` into each clone, commit, and push `master`.
-9. Android'de CI'ın imzaladığı paket Play Console'a yüklenir. Bundan önce
+9. Android'de CI'ın imzaladığı paket `play-release` ortamında
+   `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` tanımlıysa Google Play Console'a
+   yalnızca taslak (`draft`) sürüm olarak yüklenir (`docs/play-release.md`);
+   aksi hâlde `play-bundle` yapıtı indirilir. Her iki durumda da Play
+   Console'da inceleyip **Yayınla (Publish)** düğmesine basma adımı sorumlu
+   bakımcıda kalır. Bundan önce
    `https://totaldrop.app/.well-known/assetlinks.json` yayında olmalıdır
    (sitenin dağıtım sonrası denetimi `server/tools/probe.mjs` bunu sınar):
    Android, `https://totaldrop.app/r` bağlantılarını uygulamaya ancak bu

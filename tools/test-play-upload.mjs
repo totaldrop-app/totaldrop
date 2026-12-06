@@ -517,3 +517,11 @@ test("CLI entry point validates flags and fails closed on empty values", () => {
   assert.equal(emptyTrack.status, 1);
   assert.match(emptyTrack.stderr, /invalid Google Play track/);
 });
+
+test("android-release.yml restricts tag-triggered Play uploads to draft status only", () => {
+  const workflow = readFileSync(join(REPO_ROOT, ".github/workflows/android-release.yml"), "utf8");
+  assert.match(workflow, /--status draft/);
+  assert.doesNotMatch(workflow, /--status "\$PLAY_STATUS"/);
+  assert.doesNotMatch(workflow, /--user-fraction "\$PLAY_USER_FRACTION"/);
+  assert.match(workflow, /""\|draft\)/);
+});
