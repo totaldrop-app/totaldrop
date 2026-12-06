@@ -324,29 +324,51 @@
   // so the browser never sends it to the server, and this page sends it
   // nowhere either. It only hands it to the app.
   if (PAGE === "receive") {
-    window.addEventListener("hashchange", () => location.reload());
-    // Turkish İ/ı and Arabic-Indic or Persian digits must not make a valid
-    // code look invalid; the app then gets the plain ASCII form.
-    let hash = "";
-    try { hash = decodeURIComponent(location.hash.slice(1)); } catch (e) { hash = ""; }
-    const raw = hash.trim()
-      .replace(/[İIı]/g, "i")
-      .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-      .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
-      .toLowerCase();
-    const ok = /^[0-9]{1,6}(-[a-z]{3,8}){2,3}$/.test(raw);
-    document.getElementById(ok ? "r-has-code" : "r-no-code").hidden = false;
-    if (ok) {
-      document.getElementById("r-code").textContent = raw;
-      document.getElementById("r-open").href = "totaldrop://r/" + raw;
-      const copy = document.getElementById("r-copy");
-      copy.addEventListener("click", async () => {
-        try {
-          await navigator.clipboard.writeText(raw);
-          reportCopy(copy, "r.copied");
-        } catch (e) { window.getSelection().selectAllChildren(document.getElementById("r-code")); }
-      });
-    }
+    const isAndroid = /android/i.test(navigator.userAgent || "");
+    const hasCodeEl = document.getElementById("r-has-code");
+    const noCodeEl = document.getElementById("r-no-code");
+    const codeEl = document.getElementById("r-code");
+    const openEl = document.getElementById("r-open");
+    const copyEl = document.getElementById("r-copy");
+    let currentCode = "";
+
+    const renderReceive = () => {
+      // Turkish İ/ı and Arabic-Indic or Persian digits must not make a valid
+      // code look invalid; the app then gets the plain ASCII form.
+      let hash = "";
+      try { hash = decodeURIComponent(location.hash.slice(1)); } catch (e) { hash = ""; }
+      const raw = hash.trim()
+        .replace(/[İIı]/g, "i")
+        .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+        .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+        .toLowerCase();
+      const ok = /^[0-9]{1,6}(-[a-z]{3,8}){2,3}$/.test(raw);
+      hasCodeEl.hidden = !ok;
+      noCodeEl.hidden = ok;
+      currentCode = ok ? raw : "";
+      if (ok) {
+        codeEl.textContent = raw;
+        // On Android, pin the fallback link to TotalDrop's package so no other
+        // app claiming the custom totaldrop:// scheme can intercept the code (#507).
+        openEl.href = isAndroid
+          ? "intent://r/" + raw + "#Intent;scheme=totaldrop;package=app.totaldrop;end"
+          : "totaldrop://r/" + raw;
+        copyEl.textContent = t("r.copy");
+      } else {
+        codeEl.textContent = "";
+        openEl.href = "#";
+      }
+    };
+
+    copyEl.addEventListener("click", async () => {
+      if (!currentCode) return;
+      try {
+        await navigator.clipboard.writeText(currentCode);
+        reportCopy(copyEl, "r.copied");
+      } catch (e) { window.getSelection().selectAllChildren(codeEl); }
+    });
+    window.addEventListener("hashchange", renderReceive);
+    renderReceive();
   }
 
   document.querySelectorAll("button[data-copy]").forEach((b) => {
