@@ -3,6 +3,7 @@
 set -e
 
 BASEDIR=$(cd "$(dirname "$0")" && pwd)
+export CARGOKIT_RUN_BUILD_TOOL="$BASEDIR/run_build_tool.sh"
 BUILD_TOOL_PKG_DIR="$BASEDIR/build_tool"
 
 mkdir -p "$CARGOKIT_TOOL_TEMP_DIR"
