@@ -61,6 +61,8 @@ jobs:
       - run: dash packaging/test-check-cli-version.sh
       - name: Package contents check works
         run: dash packaging/test-check-package-contents.sh
+      - name: Loopback smoke test script works
+        run: dash packaging/test-smoke-loopback.sh
       - name: Arch namcap and AUR staging scripts work
         run: |
           dash packaging/arch/test-check-namcap.sh
@@ -259,6 +261,18 @@ jobs:
               done
             '
           done
+      # Cross-built portable desktop tarballs (armhf, ppc64le, riscv64, s390x)
+      # execute their bundled usr/lib-compat dynamic linker, bundled Qt 6.8
+      # runtime (totaldrop-desktop --version), and CLI encrypted loopback
+      # transfer under qemu-user in a --network none container (#761).
+      - name: Smoke test cross portable bundle under QEMU (loopback transfer)
+        if: ${{ matrix.format == 'appimage' && (matrix.arch == 'armhf' || matrix.arch == 'ppc64le' || matrix.arch == 'riscv64' || matrix.arch == 's390x') }}
+        env:
+          TARGET_ARCH: ${{ matrix.target_arch }}
+        run: |
+          set -- dist/packages/totaldrop-desktop-*.tar.gz
+          [ $# -eq 1 ] && [ -f "$1" ] || { echo "expected one portable desktop tarball" >&2; exit 1; }
+          packaging/smoke-package.sh appimage "$TARGET_ARCH" "$1"
       # Uploaded even when the check fails, to look inside the package.
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

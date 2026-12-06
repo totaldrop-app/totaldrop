@@ -18,6 +18,8 @@ When you change the system theme, the app switches to the new theme without a re
 
 After every change, this is checked with screenshots in all of these environments, in the light and the dark theme.
 
+**Fallback bundle exception (AppImage and portable `.tar.gz`, approved by `@ozdil`, 6 December 2026, [#761](https://github.com/totaldrop-app/totaldrop/issues/761)):** Native distribution packages (`.deb`, `.rpm`, Arch `.pkg.tar.zst`, and Flatpak) are the primary Linux installs and satisfy the full native system-theme rule above, including `org.kde.desktop` / `qqc2-desktop-style` and Breeze icons on KDE Plasma. Universal `.AppImage` and portable desktop `.tar.gz` bundles (`packaging/appimage/`) are fallback formats for systems without a native package: because they bundle a self-contained Debian 13 Qt 6.8 runtime, loading host KDE/Qt style plugins built against a different Qt ABI crashes startup. `AppRun` therefore isolates Qt to the bundled `Fusion` control style and `xdgdesktopportal` platform theme (never loading unbundled host plugins), while TotalDrop's QML theme layer (`linux/src/theme/`) continues to follow Plasma, Hyprland, Omarchy, and GNOME light/dark palettes, accent colours, and live theme switches from `kdeglobals`, `colors.toml`, `gtk.css`, and the portal.
+
 ### Language and region
 
 The language, the regional formats and the text direction also come from the system ([decision 0008](kararlar/0008-diller-ve-bolgeler.md)):
