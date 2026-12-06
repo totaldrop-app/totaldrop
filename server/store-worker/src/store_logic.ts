@@ -15,7 +15,16 @@
 //   directly to `BlobStore.putStream` and streams `GET` payloads directly from
 //   `BlobStore.getStream` to the client response.
 
-import { decodeMap, encodeMap, optText, reqBytes, reqMap, reqText, reqU64 } from "./cbor.ts";
+import {
+  assertKnownKeys,
+  decodeMap,
+  encodeMap,
+  optText,
+  reqBytes,
+  reqMap,
+  reqText,
+  reqU64,
+} from "./cbor.ts";
 import { RateLimiter, TOO_MANY } from "./limit.ts";
 import {
   MAX_POW_DIFFICULTY,
@@ -127,7 +136,10 @@ export interface StoreIndexBackend {
   getEntryChunkStats(id: string, entry: number): EntryChunkStats;
   finalizeContainer(id: string): void;
   deleteContainer(id: string): string[];
-  recordReport(id: string, category: string): number;
+  listPendingBlobDeletes?(limit: number): string[];
+  ackPendingBlobDeletes?(keys: string[]): void;
+  hasPendingBlobDeletes?(): boolean;
+  recordReport(id: string, reporterHash: string, category: string): number;
   containerCount(): number;
   finalizedBytes(): number;
   unfinalizedReservedBytes(): number;
@@ -565,6 +577,31 @@ function pendingChunkTotals(
   return { count, bytes };
 }
 
+async function drainPendingBlobDeletes(rt: StoreRuntime, fallbackKeys: string[] = []): Promise<number> {
+  if (rt.index.listPendingBlobDeletes && rt.index.ackPendingBlobDeletes) {
+    let drained = 0;
+    for (;;) {
+      const batch = rt.index.listPendingBlobDeletes(1000);
+      if (batch.length === 0) break;
+      try {
+        await deleteBlobsBatched(rt.blobs, batch);
+      } catch {
+        if (rt.onStateMutated) {
+          await rt.onStateMutated();
+        }
+        break;
+      }
+      rt.index.ackPendingBlobDeletes(batch);
+      drained += batch.length;
+    }
+    return drained;
+  }
+  if (fallbackKeys.length > 0) {
+    await deleteBlobsBatched(rt.blobs, fallbackKeys);
+  }
+  return fallbackKeys.length;
+}
+
 async function expireExpiredContainers(rt: StoreRuntime, nowSec: number): Promise<string[]> {
   const pending = pendingPutMap(rt);
   if (rt.index.listExpiredContainers) {
@@ -585,11 +622,11 @@ async function expireExpiredContainers(rt: StoreRuntime, nowSec: number): Promis
     } else {
       keys.push(...rt.index.sweepExpired(nowSec));
     }
-    await deleteBlobsBatched(rt.blobs, keys);
+    await drainPendingBlobDeletes(rt, keys);
     return keys;
   }
   const keys = rt.index.sweepExpired(nowSec);
-  await deleteBlobsBatched(rt.blobs, keys);
+  await drainPendingBlobDeletes(rt, keys);
   return keys;
 }
 
@@ -624,7 +661,7 @@ export function createStoreCoordinator(rt: StoreRuntime): StoreCoordinator {
         if (nowSec >= effectiveExpiry(meta)) {
           clearPendingForContainer(pending, input.id);
           const keys = rt.index.deleteContainer(input.id);
-          await deleteBlobsBatched(rt.blobs, keys);
+          await drainPendingBlobDeletes(rt, keys);
           return { ok: false, status: 404, reason: "expired" };
         }
         if (meta.finalized) {
@@ -904,7 +941,9 @@ export function createStoreCoordinator(rt: StoreRuntime): StoreCoordinator {
           let manifestBytes: number;
           try {
             const root = decodeMap(body, MAX_STORE_CONTROL_BYTES);
+            assertKnownKeys(root, new Set([1, 2, 3, 4, 5]));
             const powMap = reqMap(root, 1);
+            assertKnownKeys(powMap, new Set([1, 2, 3, 4, 5]));
             powNonce = reqBytes(powMap, 1, 32);
             const diffBig = reqU64(powMap, 2);
             if (diffBig > BigInt(MAX_POW_DIFFICULTY)) throw new Error("diff");
@@ -1034,7 +1073,7 @@ export function createStoreCoordinator(rt: StoreRuntime): StoreCoordinator {
             if (lockedNowSec >= effectiveExpiry(meta)) {
               clearPendingForContainer(pending, route.id);
               const keys = rt.index.deleteContainer(route.id);
-              await deleteBlobsBatched(rt.blobs, keys);
+              await drainPendingBlobDeletes(rt, keys);
               return errResponse(404, "expired");
             }
             if (meta.finalized) return errResponse(409, "already finalized");
@@ -1068,7 +1107,7 @@ export function createStoreCoordinator(rt: StoreRuntime): StoreCoordinator {
             if (lockedNowSec >= effectiveExpiry(meta)) {
               clearPendingForContainer(pending, route.id);
               const keys = rt.index.deleteContainer(route.id);
-              await deleteBlobsBatched(rt.blobs, keys);
+              await drainPendingBlobDeletes(rt, keys);
               return errResponse(404, "expired");
             }
             if (!(await verifyDeleteToken(bearer, meta.deleteTokenHash))) {
@@ -1076,7 +1115,7 @@ export function createStoreCoordinator(rt: StoreRuntime): StoreCoordinator {
             }
             clearPendingForContainer(pending, route.id);
             const keys = rt.index.deleteContainer(route.id);
-            await deleteBlobsBatched(rt.blobs, keys);
+            await drainPendingBlobDeletes(rt, keys);
             return new Response(null, { status: 204 });
           });
         }
@@ -1088,6 +1127,7 @@ export function createStoreCoordinator(rt: StoreRuntime): StoreCoordinator {
           let category: string;
           try {
             const root = decodeMap(body, MAX_STORE_CONTROL_BYTES);
+            assertKnownKeys(root, new Set([1, 2]));
             category = reqText(root, 1);
             if (!ABUSE_CATEGORIES.has(category)) throw new Error("category");
             const note = optText(root, 2);
@@ -1102,6 +1142,10 @@ export function createStoreCoordinator(rt: StoreRuntime): StoreCoordinator {
           } catch {
             return errResponse(400, "invalid abuse report");
           }
+          const reporterHash = await computeClientHash(
+            rt.index.getMacSecret(),
+            `report:${clientKey}`,
+          );
           return withContainerLock(rt, route.id, async () => {
             const lockedNowSec = Math.floor(rt.nowMs() / 1000);
             const meta = rt.index.getContainer(route.id);
@@ -1109,14 +1153,17 @@ export function createStoreCoordinator(rt: StoreRuntime): StoreCoordinator {
             if (lockedNowSec >= effectiveExpiry(meta)) {
               clearPendingForContainer(pending, route.id);
               const keys = rt.index.deleteContainer(route.id);
-              await deleteBlobsBatched(rt.blobs, keys);
+              await drainPendingBlobDeletes(rt, keys);
               return errResponse(404, "expired");
             }
-            const count = rt.index.recordReport(route.id, category);
+            if (!meta.finalized) {
+              return errResponse(404, "not found");
+            }
+            const count = rt.index.recordReport(route.id, reporterHash, category);
             if (rt.config.autoTakedownReports > 0 && count >= rt.config.autoTakedownReports) {
               clearPendingForContainer(pending, route.id);
               const keys = rt.index.deleteContainer(route.id);
-              await deleteBlobsBatched(rt.blobs, keys);
+              await drainPendingBlobDeletes(rt, keys);
             }
             return new Response(null, { status: 202, headers: { "content-length": "0" } });
           });

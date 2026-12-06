@@ -115,17 +115,24 @@ class Reader {
 
   private readArg(info: number): bigint {
     if (info < 24) return BigInt(info);
-    if (info === 24) return BigInt(this.nextByte());
+    if (info === 24) {
+      const val = BigInt(this.nextByte());
+      if (val < 24n) throw new Error("non-canonical CBOR integer");
+      return val;
+    }
     if (info === 25) {
       const b0 = this.nextByte();
       const b1 = this.nextByte();
-      return BigInt((b0 << 8) | b1);
+      const val = BigInt((b0 << 8) | b1);
+      if (val <= 0xffn) throw new Error("non-canonical CBOR integer");
+      return val;
     }
     if (info === 26) {
       let acc = 0n;
       for (let i = 0; i < 4; i++) {
         acc = (acc << 8n) | BigInt(this.nextByte());
       }
+      if (acc <= 0xffffn) throw new Error("non-canonical CBOR integer");
       return acc;
     }
     if (info === 27) {
@@ -133,6 +140,7 @@ class Reader {
       for (let i = 0; i < 8; i++) {
         acc = (acc << 8n) | BigInt(this.nextByte());
       }
+      if (acc <= 0xffffffffn) throw new Error("non-canonical CBOR integer");
       return acc;
     }
     throw new Error("unsupported CBOR additional info");
@@ -165,6 +173,7 @@ class Reader {
         if (countBig > BigInt(MAX_MAP_KEYS)) throw new Error("too many map keys");
         const count = Number(countBig);
         const map = new Map<number, CborValue>();
+        let prevKey: number | null = null;
         for (let i = 0; i < count; i++) {
           const kHead = this.nextByte();
           if ((kHead >>> 5) !== 0) throw new Error("map key must be unsigned integer");
@@ -172,6 +181,10 @@ class Reader {
           if (kBig > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("map key out of range");
           const key = Number(kBig);
           if (map.has(key)) throw new Error("duplicate map key");
+          if (prevKey !== null && key < prevKey) {
+            throw new Error("non-canonical map key order");
+          }
+          prevKey = key;
           map.set(key, this.readValue(depth + 1));
         }
         return map;
@@ -186,7 +199,7 @@ class Reader {
   }
 }
 
-/** Strictly decode a top-level CBOR map, rejecting trailing bytes and duplicates. */
+/** Strictly decode a top-level CBOR map, rejecting trailing bytes, duplicates, and non-canonical order/integers. */
 export function decodeMap(data: Uint8Array, maxBytes = 16 * 1024): Map<number, CborValue> {
   if (data.length > maxBytes) throw new Error("CBOR message too large");
   const reader = new Reader(data);
@@ -194,6 +207,15 @@ export function decodeMap(data: Uint8Array, maxBytes = 16 * 1024): Map<number, C
   if (reader.remaining !== 0) throw new Error("trailing bytes after CBOR message");
   if (!(val instanceof Map)) throw new Error("top-level CBOR value must be a map");
   return val;
+}
+
+/** Reject any integer keys outside the schema's permitted set. */
+export function assertKnownKeys(map: Map<number, CborValue>, allowed: ReadonlySet<number>): void {
+  for (const key of map.keys()) {
+    if (!allowed.has(key)) {
+      throw new Error(`unknown map key ${key}`);
+    }
+  }
 }
 
 export function reqU64(map: Map<number, CborValue>, key: number): bigint {

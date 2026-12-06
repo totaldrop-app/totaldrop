@@ -126,11 +126,15 @@ class SqliteStoreIndex implements StoreIndexBackend {
         expires_at INTEGER NOT NULL
       );
       CREATE TABLE IF NOT EXISTS reports (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
         container_id TEXT NOT NULL,
-        category TEXT NOT NULL
+        reporter_hash TEXT NOT NULL,
+        category TEXT NOT NULL,
+        PRIMARY KEY (container_id, reporter_hash)
       );
       CREATE INDEX IF NOT EXISTS idx_reports_cid ON reports (container_id);
+      CREATE TABLE IF NOT EXISTS pending_blob_deletes (
+        blob_key TEXT PRIMARY KEY
+      );
     `);
 
     const rows = this.sql.exec<{ v: ArrayBuffer }>("SELECT v FROM meta WHERE k = 'mac_secret'").toArray();
@@ -295,20 +299,61 @@ class SqliteStoreIndex implements StoreIndexBackend {
     for (const c of chunkRows) {
       keys.push(chunkBlobKey(id, c.entry_idx, c.chunk_idx));
     }
+    for (const k of keys) {
+      this.sql.exec("INSERT OR IGNORE INTO pending_blob_deletes (blob_key) VALUES (?)", k);
+    }
     this.sql.exec("DELETE FROM chunks WHERE container_id = ?", id);
     this.sql.exec("DELETE FROM reports WHERE container_id = ?", id);
     this.sql.exec("DELETE FROM containers WHERE id = ?", id);
     return keys;
   }
 
-  recordReport(id: string, category: string): number {
+  listPendingBlobDeletes(limit: number): string[] {
+    const rows = this.sql
+      .exec<{ blob_key: string }>(
+        "SELECT blob_key FROM pending_blob_deletes ORDER BY blob_key LIMIT ?",
+        limit,
+      )
+      .toArray();
+    return rows.map((r) => r.blob_key);
+  }
+
+  ackPendingBlobDeletes(keys: string[]): void {
+    for (const k of keys) {
+      this.sql.exec("DELETE FROM pending_blob_deletes WHERE blob_key = ?", k);
+    }
+  }
+
+  hasPendingBlobDeletes(): boolean {
+    const rows = this.sql
+      .exec<{ blob_key: string }>("SELECT blob_key FROM pending_blob_deletes LIMIT 1")
+      .toArray();
+    return rows.length > 0;
+  }
+
+  recordReport(id: string, reporterHash: string, category: string): number {
     if (!this.getContainer(id)) return 0;
+    const already = this.sql
+      .exec<{ reporter_hash: string }>(
+        "SELECT reporter_hash FROM reports WHERE container_id = ? AND reporter_hash = ?",
+        id,
+        reporterHash,
+      )
+      .toArray();
     const countRows = this.sql
       .exec<{ c: number }>("SELECT COUNT(*) AS c FROM reports WHERE container_id = ?", id)
       .toArray();
     const existing = countRows[0]?.c ?? 0;
+    if (already.length > 0) {
+      return existing;
+    }
     if (existing < MAX_REPORTS_PER_CONTAINER) {
-      this.sql.exec("INSERT INTO reports (container_id, category) VALUES (?, ?)", id, category);
+      this.sql.exec(
+        "INSERT INTO reports (container_id, reporter_hash, category) VALUES (?, ?, ?)",
+        id,
+        reporterHash,
+        category,
+      );
       return existing + 1;
     }
     return existing;
@@ -483,9 +528,9 @@ export class StoreIndex extends DurableObject<Env> {
     if (nextExp !== null) {
       target = Math.max(now + 1_000, nextExp * 1_000);
     }
-    if (this.limiter.size > 0) {
-      const rateAt = now + ALARM_RATE_INTERVAL_MS;
-      target = target === null ? rateAt : Math.min(target, rateAt);
+    if (this.limiter.size > 0 || this.index.hasPendingBlobDeletes()) {
+      const retryAt = now + ALARM_RATE_INTERVAL_MS;
+      target = target === null ? retryAt : Math.min(target, retryAt);
     }
     if (target === null) return;
     const current = await this.ctx.storage.getAlarm();

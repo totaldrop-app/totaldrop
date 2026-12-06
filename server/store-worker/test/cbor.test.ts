@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   type CborValue,
+  assertKnownKeys,
   decodeMap,
   encodeMap,
   optText,
@@ -62,6 +63,28 @@ test("rejects trailing bytes, duplicate keys, oversized messages, and non-map ro
     () => decodeMap(new Uint8Array([0xa2, 0x01, 0x61, 0x61, 0x01, 0x61, 0x62])),
     /duplicate/,
   );
+
+  // Non-canonical descending key order: {2: "b", 1: "a"}
+  assert.throws(
+    () => decodeMap(new Uint8Array([0xa2, 0x02, 0x61, 0x62, 0x01, 0x61, 0x61])),
+    /non-canonical map key order/,
+  );
+
+  // Non-canonical overlong integer encoding: {1: 5} with 5 encoded as 0x18 0x05
+  assert.throws(
+    () => decodeMap(new Uint8Array([0xa1, 0x01, 0x18, 0x05])),
+    /non-canonical CBOR integer/,
+  );
+
+  // Non-canonical 2-byte integer for 0xff
+  assert.throws(
+    () => decodeMap(new Uint8Array([0xa1, 0x01, 0x19, 0x00, 0xff])),
+    /non-canonical CBOR integer/,
+  );
+
+  // Unknown key helper rejects unexpected fields
+  const parsed = decodeMap(encodeMap([[1, "ok"], [99, "extra"]]));
+  assert.throws(() => assertKnownKeys(parsed, new Set([1])), /unknown map key 99/);
 
   // Non-map root (unsigned int 1)
   assert.throws(() => decodeMap(new Uint8Array([0x01])), /map/);

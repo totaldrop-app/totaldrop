@@ -76,7 +76,8 @@ class MemoryIndex implements StoreIndexBackend {
   private readonly containers = new Map<string, ContainerMeta>();
   private readonly chunks = new Map<string, Map<string, number>>();
   private readonly nonces = new Map<string, number>();
-  private readonly reports = new Map<string, string[]>();
+  private readonly reports = new Map<string, Map<string, string>>();
+  readonly pendingBlobDeletes = new Set<string>();
 
   getMacSecret(): Uint8Array {
     return this.secret;
@@ -151,17 +152,29 @@ class MemoryIndex implements StoreIndexBackend {
         keys.push(chunkBlobKey(id, Number(e), Number(i)));
       }
     }
+    for (const k of keys) this.pendingBlobDeletes.add(k);
     this.containers.delete(id);
     this.chunks.delete(id);
     this.reports.delete(id);
     return keys;
   }
-  recordReport(id: string, category: string): number {
+  listPendingBlobDeletes(limit: number): string[] {
+    return [...this.pendingBlobDeletes].sort().slice(0, limit);
+  }
+  ackPendingBlobDeletes(keys: string[]): void {
+    for (const k of keys) this.pendingBlobDeletes.delete(k);
+  }
+  hasPendingBlobDeletes(): boolean {
+    return this.pendingBlobDeletes.size > 0;
+  }
+  recordReport(id: string, reporterHash: string, category: string): number {
     if (!this.containers.has(id)) return 0;
-    const list = this.reports.get(id) ?? [];
-    if (list.length < MAX_REPORTS_PER_CONTAINER) list.push(category);
-    this.reports.set(id, list);
-    return list.length;
+    const map = this.reports.get(id) ?? new Map<string, string>();
+    if (!map.has(reporterHash) && map.size < MAX_REPORTS_PER_CONTAINER) {
+      map.set(reporterHash, category);
+    }
+    this.reports.set(id, map);
+    return map.size;
   }
   containerCount(): number {
     return this.containers.size;
@@ -519,7 +532,9 @@ test("full lifecycle: banner, PoW + replay guard, upload, finalize, GET, expiry 
   assert.equal(gotC.status, 200);
   assert.deepEqual(new Uint8Array(await gotC.arrayBuffer()), chunkCt);
 
-  // Abuse reports: 2nd report triggers auto-takedown and deletes R2 blobs!
+  // Abuse reports: duplicate report from the same client is deduplicated
+  // idempotently without triggering auto-takedown; a second distinct client
+  // triggers auto-takedown and deletes R2 blobs!
   const repBody = encodeMap([
     [1, "malware"],
     [2, "reported without key"],
@@ -551,10 +566,25 @@ test("full lifecycle: banner, PoW + replay guard, upload, finalize, GET, expiry 
     ).status,
     202,
   );
+  assert.equal(blobs.map.size, 2, "duplicate report from same client must not trigger takedown");
+  assert.equal(index.containerCount(), 1);
+  assert.equal(
+    (
+      await handleStoreRequest(
+        new Request(`https://store.totaldrop.app/v0/store/${id}/report`, {
+          method: "POST",
+          body: repBody,
+        }),
+        clientOf("198.51.100.99"),
+        rt,
+      )
+    ).status,
+    202,
+  );
   assert.equal(blobs.map.size, 0);
   assert.equal(index.containerCount(), 0);
 
-  // Second container: test DELETE with wrong vs valid delete token.
+  // Second container: test unfinalized report 404 and DELETE with wrong vs valid delete token.
   const pow2 = await solveChallenge(rt, client);
   const alloc2 = await handleStoreRequest(
     new Request("https://store.totaldrop.app/v0/store/alloc", {
@@ -573,6 +603,20 @@ test("full lifecycle: banner, PoW + replay guard, upload, finalize, GET, expiry 
   const m2 = decodeMap(new Uint8Array(await alloc2.arrayBuffer()));
   const id2 = encodeB64Url(reqBytes(m2, 1, 16));
   const up2 = `Bearer ${encodeB64Url(reqBytes(m2, 2, 32))}`;
+  assert.equal(
+    (
+      await handleStoreRequest(
+        new Request(`https://store.totaldrop.app/v0/store/${id2}/report`, {
+          method: "POST",
+          body: repBody,
+        }),
+        client,
+        rt,
+      )
+    ).status,
+    404,
+    "unfinalized container must not accept abuse reports",
+  );
   await handleStoreRequest(
     new Request(`https://store.totaldrop.app/v0/store/${id2}/manifest`, {
       method: "PUT",
@@ -2215,4 +2259,163 @@ test("streaming isolation: Durable Object coordinator never calls putStream or g
   assert.equal(gotC.status, 200);
   assert.equal(gotC.headers.get("content-length"), "48");
   assert.deepEqual(new Uint8Array(await gotC.arrayBuffer()), chk);
+});
+
+test("transient R2 deleteMany failure queues pending_blob_deletes and retries on next sweep (Y8)", async () => {
+  let failDeletes = true;
+  let alarmScheduled = 0;
+  const inner = new MemoryBlobs();
+  const flakyBlobs: BlobStore = {
+    putStream: (k, b, n) => inner.putStream(k, b, n),
+    getStream: (k) => inner.getStream(k),
+    async deleteMany(keys) {
+      if (failDeletes) {
+        throw new Error("simulated transient R2 503");
+      }
+      await inner.deleteMany(keys);
+    },
+  };
+  const { rt, index } = makeRuntime({}, 100, flakyBlobs);
+  rt.onStateMutated = async () => {
+    alarmScheduled += 1;
+  };
+  const client = clientOf("198.51.100.77");
+  const delTok = new Uint8Array(32).fill(0x55);
+  const delBearer = `Bearer ${encodeB64Url(delTok)}`;
+  const { id, upBearer } = await allocTestContainer(rt, client, 64n, 32n, delTok);
+
+  assert.equal(
+    (
+      await handleStoreRequest(
+        new Request(`https://store.totaldrop.app/v0/store/${id}/manifest`, {
+          method: "PUT",
+          headers: { authorization: upBearer, "content-length": "32" },
+          body: new Uint8Array(32).fill(0xaa),
+        }),
+        client,
+        rt,
+      )
+    ).status,
+    204,
+  );
+  assert.equal(
+    (
+      await handleStoreRequest(
+        new Request(`https://store.totaldrop.app/v0/store/${id}/chunks/0/0`, {
+          method: "PUT",
+          headers: { authorization: upBearer, "content-length": "32" },
+          body: new Uint8Array(32).fill(0xbb),
+        }),
+        client,
+        rt,
+      )
+    ).status,
+    204,
+  );
+  assert.equal(
+    (
+      await handleStoreRequest(
+        new Request(`https://store.totaldrop.app/v0/store/${id}/finalize`, {
+          method: "POST",
+          headers: { authorization: upBearer },
+        }),
+        client,
+        rt,
+      )
+    ).status,
+    204,
+  );
+
+  // DELETE succeeds with 204 and immediately hides the container (404),
+  // while leaving the blob keys durably queued in pending_blob_deletes!
+  const beforeAlarm = alarmScheduled;
+  assert.equal(
+    (
+      await handleStoreRequest(
+        new Request(`https://store.totaldrop.app/v0/store/${id}`, {
+          method: "DELETE",
+          headers: { authorization: delBearer },
+        }),
+        client,
+        rt,
+      )
+    ).status,
+    204,
+  );
+  assert.equal(
+    (
+      await handleStoreRequest(
+        new Request(`https://store.totaldrop.app/v0/store/${id}/manifest`),
+        client,
+        rt,
+      )
+    ).status,
+    404,
+  );
+  assert.equal(inner.map.size, 2, "R2 still holds blobs while deleteMany is failing");
+  assert.equal(index.pendingBlobDeletes.size, 2, "blob keys must remain queued for retry");
+  assert.ok(alarmScheduled > beforeAlarm, "retry alarm must be scheduled on R2 delete failure");
+
+  // Once R2 recovers, the next alarm sweep drains the queue and deletes both blobs!
+  failDeletes = false;
+  await runSweep(rt);
+  assert.equal(inner.map.size, 0, "retry sweep must delete queued R2 blobs");
+  assert.equal(index.pendingBlobDeletes.size, 0, "pending delete queue must be acked empty");
+});
+
+test("rejects unknown CBOR keys on alloc and report endpoints (D3)", async () => {
+  const { rt } = makeRuntime({ autoTakedownReports: 2 }, 100);
+  const client = clientOf("198.51.100.88");
+  const delTok = new Uint8Array(32).fill(0x66);
+  const pow = await solveChallenge(rt, client);
+
+  // Unknown key 99 on StoreAllocRequest -> 400
+  const badAlloc = await handleStoreRequest(
+    new Request("https://store.totaldrop.app/v0/store/alloc", {
+      method: "POST",
+      body: encodeMap([
+        [1, pow],
+        [2, BigInt(MIN_TTL_SECS)],
+        [3, await hashDeleteToken(delTok)],
+        [4, 32n],
+        [5, 32n],
+        [99, "extra"],
+      ]),
+    }),
+    client,
+    rt,
+  );
+  assert.equal(badAlloc.status, 400);
+
+  // Unknown key 99 on AbuseReport -> 400
+  const { id, upBearer } = await allocTestContainer(rt, client, 32n, 32n, delTok);
+  await handleStoreRequest(
+    new Request(`https://store.totaldrop.app/v0/store/${id}/manifest`, {
+      method: "PUT",
+      headers: { authorization: upBearer, "content-length": "32" },
+      body: new Uint8Array(32).fill(0xaa),
+    }),
+    client,
+    rt,
+  );
+  await handleStoreRequest(
+    new Request(`https://store.totaldrop.app/v0/store/${id}/finalize`, {
+      method: "POST",
+      headers: { authorization: upBearer },
+    }),
+    client,
+    rt,
+  );
+  const badRep = await handleStoreRequest(
+    new Request(`https://store.totaldrop.app/v0/store/${id}/report`, {
+      method: "POST",
+      body: encodeMap([
+        [1, "spam"],
+        [99, "unexpected"],
+      ]),
+    }),
+    client,
+    rt,
+  );
+  assert.equal(badRep.status, 400);
 });
