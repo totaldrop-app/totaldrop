@@ -244,6 +244,12 @@
     <color type="primary" scheme_preference="light">#E2DCF6</color>
     <color type="primary" scheme_preference="dark">#1E1648</color>
   </branding>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Send and receive files end-to-end encrypted with a short code or QR code</caption>
+      <image type="source" width="1228" height="824">https://raw.githubusercontent.com/totaldrop-app/totaldrop/835247931f199f47a3408c4fad1c34e1f39e0171/docs/assets/linux.png</image>
+    </screenshot>
+  </screenshots>
   <provides>
     <binary>totaldrop-desktop</binary>
     <binary>totaldrop</binary>
