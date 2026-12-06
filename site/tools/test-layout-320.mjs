@@ -87,18 +87,18 @@ function mediaDeclarations(query, selector) {
   return found;
 }
 
-test("buildChecks produces exact 35 x 10 = 350 checks covering all tags and pages (#481)", () => {
+test("buildChecks produces exact 35 x 11 = 385 checks covering all tags and pages (#481)", () => {
   assert.equal(TAGS.length, 35, "expected 35 languages in site/public/lang.js");
   const checks = buildChecks(TAGS);
-  assert.equal(checks.length, 350, "expected 35 languages x 10 pages = 350 checks");
+  assert.equal(checks.length, 385, "expected 35 languages x 11 pages = 385 checks");
 
-  const expectedPages = ["home", "download", "security", "roadmap", "donate", "team", "brand", "privacy", "receive", "notfound"];
+  const expectedPages = ["home", "download", "security", "news", "roadmap", "donate", "team", "brand", "privacy", "receive", "notfound"];
   for (const tag of TAGS) {
     const forTag = checks.filter((c) => c.tag === tag);
     assert.deepEqual(
       forTag.map((c) => c.page),
       expectedPages,
-      `${tag}: expected all 10 pages in order`,
+      `${tag}: expected all 11 pages in order`,
     );
     for (const c of forTag) {
       assert.equal(c.expectedLang, tag);
@@ -111,6 +111,7 @@ test("buildChecks produces exact 35 x 10 = 350 checks covering all tags and page
     home: "/",
     download: "/download/",
     security: "/security/",
+    news: "/news/",
     roadmap: "/roadmap/",
     donate: "/donate/",
     team: "/team/",

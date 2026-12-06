@@ -59,7 +59,7 @@ const CHROME_PATH_NAMES = [
   "chromium-browser",
 ];
 
-/** Builds the exact matrix of 10 pages x N languages (350 checks for 35 tags). */
+/** Builds the exact matrix of 11 pages x N languages (385 checks for 35 tags). */
 export function buildChecks(tags = TAGS) {
   const checks = [];
   for (const tag of tags) {
@@ -68,6 +68,7 @@ export function buildChecks(tags = TAGS) {
       { tag, page: "home", path: `${prefix}/`, dynamic: false, expectedLang: tag },
       { tag, page: "download", path: `${prefix}/download/`, dynamic: false, expectedLang: tag },
       { tag, page: "security", path: `${prefix}/security/`, dynamic: false, expectedLang: tag },
+      { tag, page: "news", path: `${prefix}/news/`, dynamic: false, expectedLang: tag },
       { tag, page: "roadmap", path: `${prefix}/roadmap/`, dynamic: false, expectedLang: tag },
       { tag, page: "donate", path: `${prefix}/donate/`, dynamic: false, expectedLang: tag },
       { tag, page: "team", path: `${prefix}/team/`, dynamic: false, expectedLang: tag },

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en">
+  <id>https://totaldrop.app/news/</id>
+  <title>TotalDrop News</title>
+  <subtitle>Release highlights, protocol milestones, formal verification updates, and engineering notes from TotalDrop.</subtitle>
+  <link href="https://totaldrop.app/news/feed.xml" rel="self" type="application/atom+xml"/>
+  <link href="https://totaldrop.app/news/" rel="alternate" type="text/html"/>
+  <updated>2026-12-06T00:00:00Z</updated>
+  <author>
+    <name>TotalDrop Contributors</name>
+    <uri>https://totaldrop.app/team/</uri>
+  </author>
+  <rights>GPL-3.0-or-later — The TotalDrop Contributors</rights>
+  <entry>
+    <id>https://totaldrop.app/news/2026-12-06-mineral-design-system/</id>
+    <title>Introducing Mineral: precision surfaces, zero trackers, and zero FOUC</title>
+    <link href="https://totaldrop.app/news/2026-12-06-mineral-design-system/" rel="alternate" type="text/html"/>
+    <updated>2026-12-06T00:00:00Z</updated>
+    <published>2026-12-06T00:00:00Z</published>
+    <category term="engineering" label="Engineering"/>
+    <summary type="text">How ADR 0022 moved totaldrop.app to neutral Mineral surfaces, self-hosted IBM Plex Mono, zero-cookie theme switching, an interactive Protocol v0 walkthrough, and a dedicated security architecture page.</summary>
+  </entry>
+  <entry>
+    <id>https://totaldrop.app/news/2026-12-04-linux-beta-7-and-streaming-cbor/</id>
+    <title>Linux 0.3.0-beta.7, zero-DOM streaming CBOR, and guided installs</title>
+    <link href="https://totaldrop.app/news/2026-12-04-linux-beta-7-and-streaming-cbor/" rel="alternate" type="text/html"/>
+    <updated>2026-12-04T00:00:00Z</updated>
+    <published>2026-12-04T00:00:00Z</published>
+    <category term="release" label="Release"/>
+    <summary type="text">Linux 0.3.0-beta.7 and CLI 0.2.0-beta.6 ship with router port mapping and unified packages, streaming CBOR cuts peak manifest memory from ~1 GiB to 74 MiB, and download.totaldrop.app adds guided distro steps.</summary>
+  </entry>
+  <entry>
+    <id>https://totaldrop.app/news/2026-12-04-hybrid-handshake-tamarin/</id>
+    <title>Proving TotalDrop&apos;s post-quantum hybrid handshake in Tamarin</title>
+    <link href="https://totaldrop.app/news/2026-12-04-hybrid-handshake-tamarin/" rel="alternate" type="text/html"/>
+    <updated>2026-12-04T00:00:00Z</updated>
+    <published>2026-12-04T00:00:00Z</published>
+    <category term="security" label="Security"/>
+    <summary type="text">formal/hybrid-handshake.spthy verifies 15 Tamarin lemmas and 7 single-fault mutants across CPace, Noise XXpsk3, ML-KEM-768, and the 4-word SAS—bringing CI to 7 models, 76 lemmas, and 34 mutants.</summary>
+  </entry>
+</feed>
