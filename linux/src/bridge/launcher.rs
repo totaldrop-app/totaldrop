@@ -22,14 +22,6 @@ pub mod qobject {
         type QStringList = cxx_qt_lib::QStringList;
     }
 
-    #[namespace = "totaldrop"]
-    unsafe extern "C++" {
-        include!("totaldrop-linux/src/bridge/launcher.h");
-
-        /// Give Qt the token to activate the window with; see `launcher.h`.
-        fn set_activation_token(token: &QString);
-    }
-
     extern "RustQt" {
         /// Files, links and screens to open.
         #[qobject]
@@ -70,11 +62,13 @@ impl cxx_qt::Initialize for qobject::Launcher {
     fn initialize(self: Pin<&mut Self>) {
         let thread = self.qt_thread();
         instance::listen(move |o| {
+            // Never mutate process `environ` (e.g. `qputenv("XDG_ACTIVATION_TOKEN")`)
+            // once worker threads are running: doing so is POSIX UB and races
+            // with concurrent `std::env::var_os` reads on Tokio/notify threads (#770).
+            // `Main.qml` raises and requests activation on receipt of `opened`.
+            let _ = &o.token;
             // Gone with the window: nothing is left to show it in.
             let _ = thread.queue(move |obj| {
-                if let Some(t) = &o.token {
-                    qobject::set_activation_token(&QString::from(t.as_str()));
-                }
                 obj.opened(list(o.request.args()));
             });
         });

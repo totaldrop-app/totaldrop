@@ -175,6 +175,28 @@ QtObject {
     }
 
     function name(text) {
-        return text
+        if (typeof text !== "string") return ""
+        let out = ""
+        for (let i = 0; i < text.length; i++) {
+            const cp = text.codePointAt(i)
+            if (cp > 0xFFFF) i++
+            const hidden = cp !== 0x200C && cp !== 0x200D && (
+                cp <= 0x001F || (cp >= 0x007F && cp <= 0x009F) ||
+                cp === 0x00AD || cp === 0x061C ||
+                (cp >= 0x200B && cp <= 0x200F) ||
+                (cp >= 0x2028 && cp <= 0x202E) ||
+                (cp >= 0x2060 && cp <= 0x206F) ||
+                cp === 0xFEFF ||
+                (cp >= 0xFDD0 && cp <= 0xFDEF) ||
+                (cp & 0xFFFE) === 0xFFFE
+            )
+            if (hidden) {
+                const hex = cp.toString(16).toUpperCase()
+                out += "<U+" + (hex.length < 4 ? "0000".slice(hex.length) + hex : hex) + ">"
+            } else {
+                out += String.fromCodePoint(cp)
+            }
+        }
+        return out
     }
 }

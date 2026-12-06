@@ -81,6 +81,7 @@ ColumnLayout {
     Label {
         visible: text !== ""
         text: r.body
+        textFormat: Text.PlainText
         color: Theme.ink
         wrapMode: Text.Wrap
         horizontalAlignment: Text.AlignHCenter
@@ -169,6 +170,7 @@ ColumnLayout {
         // May hold the other side's cancel reason: hidden direction
         // characters are shown, not obeyed.
         text: Strings.name(r.detail)
+        textFormat: TextEdit.PlainText
         readOnly: true
         selectByMouse: true
         wrapMode: Text.Wrap
