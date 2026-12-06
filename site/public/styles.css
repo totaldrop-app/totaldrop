@@ -1002,6 +1002,62 @@ pre.cmd {
 .pf-route-slot { margin: 0; padding: 0; border: 0; background: transparent; min-width: 0; }
 .pf-slot-inner { display: flex; flex-direction: column; gap: var(--s8); min-width: 0; }
 
+/* Security architecture page (/security/, #792) */
+.sec-diagram-wrap {
+  margin: 0;
+  padding: var(--s24);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s16);
+  min-width: 0;
+}
+.sec-diagram-wrap figcaption { color: var(--text-2); font-size: 0.9375rem; max-width: 52rem; }
+.sec-diagram { width: 100%; height: auto; display: block; direction: ltr; }
+.sd-boundary { fill: var(--bg-raised); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 5; }
+.sd-badge { font-family: var(--mono); font-size: 11px; font-weight: 600; fill: var(--accent); }
+.sd-node { fill: var(--surface); stroke: var(--rule); stroke-width: 1.5; }
+.sd-peer { stroke: var(--accent); }
+.sd-srv { fill: var(--bg-raised); stroke: var(--outline); }
+.sd-title { font-family: var(--display); font-size: 15px; font-weight: 700; fill: var(--text); }
+.sd-sub { font-family: var(--mono); font-size: 11.5px; fill: var(--text-2); }
+.sd-direct { stroke: var(--success); stroke-width: 2.5; }
+.sd-pill { fill: var(--surface); stroke: var(--success); stroke-width: 1.5; }
+.sd-pill-text { font-family: var(--mono); font-size: 11.5px; font-weight: 600; fill: var(--success); }
+.sd-link { stroke: var(--outline); stroke-width: 1.4; stroke-dasharray: 4 4; }
+.fuzz-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14.5rem), 1fr));
+  gap: var(--s16);
+}
+.fuzz-grid li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: var(--s16);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  min-width: 0;
+}
+.fuzz-grid code {
+  font-family: var(--mono);
+  font-size-adjust: from-font;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--accent);
+  direction: ltr;
+  unicode-bidi: isolate;
+  overflow-wrap: anywhere;
+}
+.fuzz-grid span { font-size: 0.9rem; color: var(--text-2); }
+@media (max-width: 40rem) { .sec-diagram-wrap { padding: var(--s16); } }
+
 @media (scripting: none) {
   .theme-toggle { display: none; }
   .tech-tabs [role="tablist"] { display: none; }

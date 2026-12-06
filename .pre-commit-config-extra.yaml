@@ -166,6 +166,13 @@ repos:
         files: ^site/(public/(index\.html|app\.js|styles\.css|i18n/)|tools/test-protocol-flow\.mjs$)|^(formal|fuzz)/
         pass_filenames: false
 
+      - id: site-security-page
+        name: site /security/ architecture page, formal matrix, and fuzz list
+        language: system
+        entry: node --test site/tools/test-security-page.mjs
+        files: ^site/(public/(security/index\.html|styles\.css|i18n/)|tools/test-security-page\.mjs$)|^(formal|fuzz)/
+        pass_filenames: false
+
       # --- Every change (ci.yml) ---
       - id: changelog-tool
         name: the changelog tool works
