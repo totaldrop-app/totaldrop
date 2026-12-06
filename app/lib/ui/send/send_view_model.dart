@@ -423,9 +423,12 @@ class SendViewModel extends ChangeNotifier {
       }
       return;
     }
-    if (generation != _generation) {
+    if (generation != _generation || _stopper != stopper) {
       // Prepared just before a stop: release the code now, not at GC.
       session.dispose();
+      if (generation == _generation && stage == SendStage.preparing) {
+        stopToSelection();
+      }
       return;
     }
     code = session.code;
@@ -515,7 +518,24 @@ class SendViewModel extends ChangeNotifier {
   /// (#194). The notification's Stop stops it.
   void _keepGoing({int? bytes}) {
     _keptAlive = true;
-    unawaited(_keeper.begin(TransferDirection.sending, cancel, bytes: bytes));
+    unawaited(
+      _keeper.begin(
+        TransferDirection.sending,
+        _stoppedFromNotice,
+        bytes: bytes,
+      ),
+    );
+  }
+
+  /// Stop on the notification. While preparing, return to selection so a
+  /// late prepareSend() cannot flash a dead code; once waiting or moving,
+  /// stop the core transfer as usual.
+  void _stoppedFromNotice() {
+    if (stage == SendStage.preparing) {
+      stopToSelection();
+    } else {
+      cancel();
+    }
   }
 
   void _release() {

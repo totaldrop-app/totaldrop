@@ -2,12 +2,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'dart:io';
+import 'dart:math';
 
 import 'package:path_provider/path_provider.dart';
 
 import '../src/rust/api/transfer.dart' as bridge;
 import 'downloads_storage.dart';
 import 'settings_repository.dart';
+
+final _probeRandom = Random.secure();
+
+String _probeName() {
+  final hex = List<String>.generate(
+    8,
+    (_) => _probeRandom.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ).join();
+  return '.totaldrop-probe-$hex';
+}
 
 /// The single way the UI reaches the Rust core.
 class TransferRepository {
@@ -117,9 +128,13 @@ class TransferRepository {
       final shared = Directory('$publicDownloads/TotalDrop');
       try {
         await shared.create(recursive: true);
-        final probe = File('${shared.path}/.totaldrop-write-test');
-        await probe.writeAsString('');
-        await probe.delete();
+        final probe = File('${shared.path}/${_probeName()}');
+        await probe.create(exclusive: true);
+        try {
+          await probe.delete();
+        } on FileSystemException {
+          // Best-effort cleanup of the empty probe file.
+        }
         return shared.path;
       } on FileSystemException {
         // Fall through to the app folder.

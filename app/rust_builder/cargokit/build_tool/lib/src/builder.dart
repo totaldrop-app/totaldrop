@@ -147,13 +147,50 @@ class RustBuilder {
   CargoBuildOptions? get _buildOptions =>
       environment.crateOptions.cargo[environment.configuration];
 
-  String get _toolchain => _buildOptions?.toolchain.name ?? 'stable';
+  String get _toolchain =>
+      _buildOptions?.toolchain.name ?? _pinnedToolchain() ?? 'stable';
   String get _effectiveToolchain => _resolvedToolchain ?? _toolchain;
+
+  String? _pinnedToolchain() {
+    final envToolchain = Platform.environment['RUSTUP_TOOLCHAIN']?.trim();
+    if (envToolchain != null && envToolchain.isNotEmpty) {
+      return envToolchain;
+    }
+    var dir = Directory(environment.manifestDir).absolute;
+    for (var i = 0; i < 6; i++) {
+      final f = File(path.join(dir.path, 'rust-toolchain.toml'));
+      if (f.existsSync()) {
+        final match = RegExp(r'^\s*channel\s*=\s*"([^"]+)"', multiLine: true)
+            .firstMatch(f.readAsStringSync());
+        if (match != null) {
+          return match.group(1);
+        }
+      }
+      final parent = dir.parent;
+      if (parent.path == dir.path) break;
+      dir = parent;
+    }
+    return null;
+  }
+
+  bool _hasCargoLock() {
+    var dir = Directory(environment.manifestDir).absolute;
+    for (var i = 0; i < 6; i++) {
+      if (File(path.join(dir.path, 'Cargo.lock')).existsSync()) {
+        return true;
+      }
+      final parent = dir.parent;
+      if (parent.path == dir.path) break;
+      dir = parent;
+    }
+    return false;
+  }
 
   /// Returns the path of directory containing build artifacts.
   Future<String> build() async {
     final extraArgs = _buildOptions?.flags ?? [];
     final manifestPath = path.join(environment.manifestDir, 'Cargo.toml');
+    final useLocked = !extraArgs.contains('--locked') && _hasCargoLock();
     runCommand(
       'rustup',
       [
@@ -163,6 +200,7 @@ class RustBuilder {
         (target.android == null && environment.glibcVersion != null)
             ? 'zigbuild'
             : 'build',
+        if (useLocked) '--locked',
         ...extraArgs,
         '--manifest-path',
         manifestPath,

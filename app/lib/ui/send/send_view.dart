@@ -116,7 +116,7 @@ class SendView extends StatelessWidget {
                         final session = vm.sessionId;
                         if (await _confirmStop(context) &&
                             context.mounted &&
-                            vm.stage == SendStage.connected &&
+                            vm.busy &&
                             vm.sessionId == session) {
                           vm.stopToSelection();
                         }
@@ -128,7 +128,7 @@ class SendView extends StatelessWidget {
                         final session = vm.sessionId;
                         if (await _confirmStop(context) &&
                             context.mounted &&
-                            vm.stage == SendStage.transferring &&
+                            vm.busy &&
                             vm.sessionId == session) {
                           vm.stopToSelection();
                         }

@@ -45,6 +45,10 @@ class _Rust implements RustLibApi {
       ShownText(text: text, short: false, hidden: text.contains('\u202E'));
 
   @override
+  QrGrid crateApiTransferQrForCode({required String code}) =>
+      QrGrid(modules: '${'10' * 220}1', width: 21);
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -224,4 +228,170 @@ void main() {
       expect(find.text('invoice\u202Egpj.exe'), findsNothing);
     },
   );
+
+  testWidgets(
+    'SendView confirmed Stop aborts even if peer accepts during dialog (#769)',
+    (tester) async {
+      final repo = FakeRepository();
+      final vm = SendViewModel(repository: repo, fileSource: FakeFileSource())
+        ..addFakeFileForTest('secret.pdf');
+
+      await tester.pumpWidget(_app(SendView(viewModel: vm)));
+      final l = await AppLocalizations.delegate.load(const Locale('en'));
+
+      unawaited(vm.start());
+      repo.prepared.complete(FakeSession());
+      await tester.pump();
+      repo.events.add(
+        const TransferEvent(
+          kind: EventKind.connected,
+          words: ['alpha', 'bravo', 'charlie'],
+          done: 0,
+          total: 0,
+          summary: null,
+          error: null,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(vm.stage, SendStage.connected);
+
+      await tester.scrollUntilVisible(
+        find.widgetWithText(OutlinedButton, l.stop),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
+      await tester.tap(find.widgetWithText(OutlinedButton, l.stop));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text(l.cancelTransferTitle), findsOneWidget);
+
+      // While the confirmation dialog is open, the peer accepts and progress
+      // transitions SendStage.connected -> SendStage.transferring.
+      repo.events.add(
+        const TransferEvent(
+          kind: EventKind.progress,
+          words: [],
+          done: 1024,
+          total: 4096,
+          summary: null,
+          error: null,
+        ),
+      );
+      await tester.pump();
+      expect(vm.stage, SendStage.transferring);
+
+      // Confirming Stop MUST still abort the transfer.
+      await tester.tap(find.widgetWithText(FilledButton, l.stop));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(vm.stage, SendStage.picking);
+      expect(repo.stoppers.single.stopped, isTrue);
+    },
+  );
+
+  testWidgets(
+    'ReceiveView PopScope decline does not pop a route pushed on top during await (#769)',
+    (tester) async {
+      final repo = FakeRepository();
+      final vm = ReceiveViewModel(repository: repo);
+      vm.setInput('7-harbor-rocket');
+      unawaited(vm.connect());
+      repo.connected.complete(FakeOffer());
+      await tester.pump();
+      expect(vm.stage, ReceiveStage.offered);
+
+      repo.declining = Completer<void>();
+
+      late NavigatorState nav;
+      await tester.pumpWidget(
+        _app(
+          Builder(
+            builder: (context) {
+              nav = Navigator.of(context);
+              return const Scaffold(body: Text('Home'));
+            },
+          ),
+        ),
+      );
+
+      unawaited(
+        nav.push(
+          MaterialPageRoute<void>(builder: (_) => ReceiveView(viewModel: vm)),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // Trigger PopScope decline, then push another route while decline is in flight.
+      unawaited(nav.maybePop());
+      await tester.pump();
+      expect(vm.stage, ReceiveStage.declined);
+
+      unawaited(
+        nav.push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('OverlayScreen')),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('OverlayScreen'), findsOneWidget);
+
+      // Completing decline must NOT pop OverlayScreen.
+      repo.declining!.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('OverlayScreen'), findsOneWidget);
+    },
+  );
+
+  test('SendViewModel notification stop during prepareSend disposes late session cleanly (#769)', () async {
+    final repo = FakeRepository();
+    final keep = FakeKeepAlive();
+    final vm = SendViewModel(repository: repo, keepAlive: keep)
+      ..addFakeFileForTest('notes.txt');
+
+    unawaited(vm.start());
+    expect(vm.stage, SendStage.preparing);
+    expect(keep.onStop, isNotNull);
+
+    // Simulate notification Stop before prepareSend resolves.
+    keep.onStop!();
+    expect(vm.stage, SendStage.picking);
+    expect(repo.stoppers.single.stopped, isTrue);
+
+    final late = FakeSession();
+    repo.prepared.complete(late);
+    await pumpEventQueue();
+
+    expect(late.disposed, isTrue);
+    expect(vm.stage, SendStage.picking);
+    expect(vm.code, isNull);
+  });
+
+  test('SendViewModel.start guards against cancel() racing prepareSend completion (#769)', () async {
+    final repo = FakeRepository();
+    final keep = FakeKeepAlive();
+    final vm = SendViewModel(repository: repo, keepAlive: keep)
+      ..addFakeFileForTest('notes.txt');
+
+    unawaited(vm.start());
+    expect(vm.stage, SendStage.preparing);
+
+    // Direct cancel() clears _stopper without incrementing _generation.
+    vm.cancel();
+    expect(repo.stoppers.single.stopped, isTrue);
+
+    final late = FakeSession();
+    repo.prepared.complete(late);
+    await pumpEventQueue();
+
+    expect(late.disposed, isTrue);
+    expect(vm.stage, SendStage.picking);
+    expect(vm.code, isNull);
+  });
 }
