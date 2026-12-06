@@ -50,7 +50,7 @@
     "run: node --check site/public/app.js && node --check site/public/lang.js && node --check site/public/msg.js && node --check site/functions/_middleware.js",
     "run: node --test site/tools/test-security-txt.mjs"
   ],
-  "app/android/app/build.gradle.kts:22-61": [
+  "app/android/app/build.gradle.kts:23-62": [
     "val envStoreFile: String? = System.getenv(\"ANDROID_UPLOAD_STORE_FILE\")",
     "keyAlias = System.getenv(\"ANDROID_UPLOAD_ALIAS\") ?: \"upload\""
   ],
