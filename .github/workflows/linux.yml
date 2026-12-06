@@ -65,6 +65,10 @@ jobs:
         run: |
           dash packaging/arch/test-check-namcap.sh
           dash packaging/arch/test-prepare-aur.sh
+      - name: Linux store and repository staging scripts work
+        run: |
+          dash packaging/stores/test-prepare-omarchy.sh
+          dash packaging/stores/test-stores.sh
       - name: Flatpak crate list
         run: node --test tools/test-flatpak-cargo-sources.mjs
       # The desktop entry and the file-manager menus are written from

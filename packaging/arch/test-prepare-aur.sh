@@ -175,4 +175,43 @@ sed "s/^sha256sums=('SKIP')$/sha256sums=('deadbeef')/" "$real_pb" > "$tmp/no-ski
 expect_fail "source PKGBUILD without SKIP placeholder" "expected exactly one sha256sums" \
   --pkgbuild "$tmp/no-skip.PKGBUILD" --tag "linux-v$ver" --source-sha256 "$src_sha" --out "$tmp/e14" --no-srcinfo
 
+# 7. Multi-arch 4-arch SHA256SUMS (x86_64, aarch64, armv7h, riscv64).
+arm64_sha=3333333333333333333333333333333333333333333333333333333333333333
+armv7_sha=4444444444444444444444444444444444444444444444444444444444444444
+riscv_sha=5555555555555555555555555555555555555555555555555555555555555555
+cat > "$tmp/multi.sums" <<EOF
+$bin_sha  totaldrop-${pkgver}-3-x86_64.pkg.tar.zst
+$arm64_sha  totaldrop-${pkgver}-3-aarch64.pkg.tar.zst
+$armv7_sha  totaldrop-${pkgver}-3-armv7h.pkg.tar.zst
+$riscv_sha  totaldrop-${pkgver}-3-riscv64.pkg.tar.zst
+EOF
+out_multi="$tmp/out_multi"
+if sh "$prep" --tag "linux-v$ver" --source-sha256 "$src_sha" \
+  --sha256sums "$tmp/multi.sums" --out "$out_multi" --no-srcinfo > "$tmp/out" 2>&1; then
+  mb="$out_multi/totaldrop-bin/PKGBUILD"
+  if grep -qxF "arch=('x86_64' 'aarch64' 'armv7h' 'riscv64')" "$mb" &&
+     grep -qxF "_upstream_rel=3" "$mb" &&
+     grep -qxF "sha256sums_x86_64=('$bin_sha')" "$mb" &&
+     grep -qxF "sha256sums_aarch64=('$arm64_sha')" "$mb" &&
+     grep -qxF "sha256sums_armv7h=('$armv7_sha')" "$mb" &&
+     grep -qxF "sha256sums_riscv64=('$riscv_sha')" "$mb" &&
+     grep -qF "bsdtar --no-same-owner" "$mb"; then
+    pass_msg "multi-arch 4-arch SHA256SUMS generates per-arch sources and checksums"
+  else
+    fail_msg "multi-arch 4-arch SHA256SUMS" "missing expected per-arch lines"
+    sed 's/^/     /' "$mb"
+  fi
+else
+  fail_msg "multi-arch 4-arch SHA256SUMS" "command failed"
+  sed 's/^/     /' "$tmp/out"
+fi
+
+# 8. Mismatched pkgrel across Arch architectures is rejected.
+cat > "$tmp/mismatch-rel.sums" <<EOF
+$bin_sha  totaldrop-${pkgver}-1-x86_64.pkg.tar.zst
+$arm64_sha  totaldrop-${pkgver}-2-aarch64.pkg.tar.zst
+EOF
+expect_fail "mismatched Arch pkgrel across architectures" "mismatched Arch pkgrel" \
+  --tag "linux-v$ver" --source-sha256 "$src_sha" --sha256sums "$tmp/mismatch-rel.sums" --out "$tmp/e15" --no-srcinfo
+
 exit "$failed"

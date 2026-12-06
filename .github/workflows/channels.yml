@@ -1,0 +1,219 @@
+# Distribution channels: stages verified store/repository submission bundles
+# whenever a GitHub release is published (or manually via workflow_dispatch),
+# following ADR 0015 (Option 3: CI is the single source of binaries; named
+# distribution build farms build from the exact tagged source).
+#
+# Staging jobs run with read-only permissions and zero secrets, uploading
+# auditable artifacts. Automated external pushes stay gated behind protected
+# approval environments (`linux-release` / `cli-release`) and explicit secrets.
+#
+# Note: Release tags staged via workflow_dispatch must contain
+# `packaging/stores/` (i.e., releases tagged on or after #789).
+name: Channels
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to stage (linux-vX.Y.Z[-pre] or cli-vX.Y.Z[-pre])"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    name: Resolve and verify release tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      kind: ${{ steps.meta.outputs.kind }}
+      commit_sha: ${{ steps.meta.outputs.commit_sha }}
+      source_sha256: ${{ steps.meta.outputs.source_sha256 }}
+      source_sha512: ${{ steps.meta.outputs.source_sha512 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag=${INPUT_TAG:-$EVENT_TAG}
+          # Reject empty tags, CR/LF, whitespace, or any character outside
+          # [A-Za-z0-9._-] before regex matching to prevent GITHUB_OUTPUT injection.
+          case "$tag" in
+            ""|*[!A-Za-z0-9._-]*)
+              echo "channels: invalid characters in tag" >&2
+              if [ "$EVENT_NAME" = workflow_dispatch ]; then exit 1; fi
+              echo "tag=" >> "$GITHUB_OUTPUT"
+              echo "kind=other" >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
+          esac
+          if ! printf '%s\n' "$tag" | grep -Eq '^(linux|cli)-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z][0-9A-Za-z]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z][0-9A-Za-z]*))*)?$'; then
+            echo "channels: non-Linux/CLI release tag" >&2
+            if [ "$EVENT_NAME" = workflow_dispatch ]; then exit 1; fi
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            echo "kind=other" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "$tag" in
+            linux-v*) kind=linux ;;
+            cli-v*)   kind=cli ;;
+          esac
+
+          # Verify the exact git tag exists and sits on origin/main, then pin
+          # downstream jobs to its immutable commit SHA (never a bare tag name).
+          git fetch --no-tags origin "refs/tags/${tag}:refs/tags/${tag}"
+          commit_sha=$(git rev-parse --verify "refs/tags/${tag}^{commit}")
+          git merge-base --is-ancestor "$commit_sha" origin/main
+
+          {
+            echo "tag=$tag"
+            echo "kind=$kind"
+            echo "commit_sha=$commit_sha"
+          } >> "$GITHUB_OUTPUT"
+
+          if [ "$kind" = linux ]; then
+            url="https://github.com/${GITHUB_REPOSITORY}/archive/refs/tags/${tag}.tar.gz"
+            curl -fsSL --proto '=https' --tlsv1.2 -o source.tar.gz "$url"
+            tar_sha=$(gzip -dc source.tar.gz | git get-tar-commit-id)
+            if [ "$tar_sha" != "$commit_sha" ]; then
+              echo "channels: tarball commit ($tar_sha) does not match pinned tag commit ($commit_sha)" >&2
+              exit 1
+            fi
+            sha256=$(sha256sum source.tar.gz | awk '{print $1}')
+            sha512=$(sha512sum source.tar.gz | awk '{print $1}')
+            {
+              echo "source_sha256=$sha256"
+              echo "source_sha512=$sha512"
+            } >> "$GITHUB_OUTPUT"
+            mkdir -p release-assets
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'SHA256SUMS' --dir release-assets
+          elif [ "$kind" = cli ]; then
+            mkdir -p release-assets
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'SHA256SUMS' --dir release-assets
+          fi
+      - if: steps.meta.outputs.kind == 'linux' || steps.meta.outputs.kind == 'cli'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-sha256sums
+          path: release-assets/SHA256SUMS
+          if-no-files-found: error
+
+  stage-linux-stores:
+    name: Stage Linux stores (AUR, Omarchy, Flathub, COPR/OBS, Nixpkgs, aports, AppImageHub, Snap)
+    needs: resolve
+    if: needs.resolve.outputs.kind == 'linux'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.resolve.outputs.commit_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-sha256sums
+          path: release-assets
+      - name: Verify tagged commit versions agree
+        env:
+          TAG: ${{ needs.resolve.outputs.tag }}
+        run: packaging/check-versions.sh "$TAG"
+      - name: Build Arch lint container for AUR and Omarchy checks
+        run: docker build -q -t totaldrop-build-arch -f packaging/containers/arch.Dockerfile packaging/containers
+      - name: Stage AUR (totaldrop and multi-arch totaldrop-bin)
+        env:
+          TAG: ${{ needs.resolve.outputs.tag }}
+          SRC_SHA256: ${{ needs.resolve.outputs.source_sha256 }}
+        run: |
+          packaging/arch/prepare-aur.sh \
+            --tag "$TAG" \
+            --source-sha256 "$SRC_SHA256" \
+            --sha256sums release-assets/SHA256SUMS \
+            --docker \
+            --out staged/aur
+      - name: Stage Omarchy Package Repository (omacom/omarchy-pkgs)
+        env:
+          TAG: ${{ needs.resolve.outputs.tag }}
+          SRC_SHA256: ${{ needs.resolve.outputs.source_sha256 }}
+        run: |
+          packaging/stores/prepare-omarchy.sh \
+            --tag "$TAG" \
+            --source-sha256 "$SRC_SHA256" \
+            --docker \
+            --out staged/omarchy
+      - name: Stage Flathub (app.totaldrop.TotalDrop)
+        env:
+          TAG: ${{ needs.resolve.outputs.tag }}
+          SRC_SHA256: ${{ needs.resolve.outputs.source_sha256 }}
+        run: |
+          packaging/stores/prepare-flathub.sh \
+            --tag "$TAG" \
+            --source-sha256 "$SRC_SHA256" \
+            --out staged/flathub
+      - name: Stage Fedora COPR (and openSUSE OBS when opensuse spec exists)
+        env:
+          TAG: ${{ needs.resolve.outputs.tag }}
+          SRC_SHA256: ${{ needs.resolve.outputs.source_sha256 }}
+        run: |
+          packaging/stores/prepare-copr-obs.sh \
+            --tag "$TAG" \
+            --source-sha256 "$SRC_SHA256" \
+            --out staged/copr-obs
+      - name: Stage Nixpkgs, Alpine aports, AppImageHub/AM, and Snap Store
+        env:
+          TAG: ${{ needs.resolve.outputs.tag }}
+          SRC_SHA256: ${{ needs.resolve.outputs.source_sha256 }}
+          SRC_SHA512: ${{ needs.resolve.outputs.source_sha512 }}
+        run: |
+          packaging/stores/prepare-community-stores.sh \
+            --tag "$TAG" \
+            --source-sha256 "$SRC_SHA256" \
+            --source-sha512 "$SRC_SHA512" \
+            --out staged/community
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: totaldrop-linux-store-bundles-${{ needs.resolve.outputs.tag }}
+          path: staged/
+          if-no-files-found: error
+
+  stage-homebrew-tap:
+    name: Stage Homebrew / Linuxbrew tap (totaldrop-cli)
+    needs: resolve
+    if: needs.resolve.outputs.kind == 'cli'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.resolve.outputs.commit_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-sha256sums
+          path: release-assets
+      - name: Stage Formula/totaldrop-cli.rb
+        env:
+          TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          packaging/stores/prepare-homebrew.sh \
+            --tag "$TAG" \
+            --sha256sums release-assets/SHA256SUMS \
+            --out staged/homebrew-tap
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: totaldrop-homebrew-tap-${{ needs.resolve.outputs.tag }}
+          path: staged/homebrew-tap/
+          if-no-files-found: error
