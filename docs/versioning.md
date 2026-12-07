@@ -83,7 +83,7 @@ Every native package or store version is derived deterministically from
 | Arch (`PKGBUILD`) | `pkgver=0.3.0_beta.7` |
 | Alpine (`APKBUILD`) | `_ver=0.3.0-beta.7`, `pkgver=0.3.0_beta7` (`pkgrel=0`) |
 | Debian (`debian/changelog`) | `0.3.0~beta.7-1` |
-| RPM (`totaldrop.spec`) | `Version: 0.3.0~beta.7` |
+| RPM (`totaldrop.spec`, `totaldrop-opensuse.spec`) | `Version: 0.3.0~beta.7` |
 | AppStream | `0.3.0~beta.7` (`type="development"` before final, `type="stable"` on final) |
 | Nix Flake (`flake.nix`) | Reads `linux/Cargo.toml` directly (`0.3.0-beta.7`) |
 | Snap (`snapcraft.yaml`) | `version: "0.3.0-beta.7"` |

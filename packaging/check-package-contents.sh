@@ -157,6 +157,7 @@ EOF
   case $format in
   deb) bindings=python3-nautilus; weak='recommends|suggests'; hard=depends ;;
   rpm) bindings=nautilus-python; weak='recommends|suggests'; hard=depends ;;
+  opensuse) bindings=python3-nautilus; weak='recommends|suggests'; hard=depends ;;
   arch) bindings=nautilus-python; weak=optdepend; hard=depend ;;
   alpine)
     # Alpine does not package nautilus-python and .apk has no weak-dependency
@@ -261,6 +262,12 @@ for arg in "$@"; do
     list='dpkg-deb --fsys-tarfile "$1" | tar -t'
     # Prints "Field: value" for each field present, nothing for the rest.
     fields='dpkg-deb -f "$1" Depends Pre-Depends Recommends Suggests | sed "s/^Pre-Depends:/Depends:/"' ;;
+  *.opensuse.*.rpm) format=opensuse image=totaldrop-build-opensuse
+    list='rpm -qlp "$1"'
+    fields='r=$(rpm -qp --requires "$1"); m=$(rpm -qp --recommends "$1"); s=$(rpm -qp --suggests "$1")
+      printf "%s\n" "$r" | sed "s/^/depends: /"
+      [ -z "$m" ] || printf "%s\n" "$m" | sed "s/^/recommends: /"
+      [ -z "$s" ] || printf "%s\n" "$s" | sed "s/^/suggests: /"' ;;
   *.rpm) format=rpm image=totaldrop-build-rpm
     list='rpm -qlp "$1"'
     fields='r=$(rpm -qp --requires "$1"); m=$(rpm -qp --recommends "$1"); s=$(rpm -qp --suggests "$1")
