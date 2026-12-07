@@ -38,6 +38,9 @@ const MAX_LINGERING_FULL = 8;
  * Rust server; otherwise anyone who knows a nameplate could hold
  * connections on someone else's mailbox until it expires. */
 const CLAIM_TIMEOUT = 10_000;
+/** Retry interval when a scary retirement could not reach Directory during
+ * finish() (typically during an attack wave; #768). */
+const RETIRE_RETRY_DELAY = 30_000;
 
 /** Most messages one side may post. */
 const MAX_MESSAGES_PER_SIDE = 32;
@@ -51,7 +54,14 @@ export interface Env {
 
 type Attachment = { conn: string; side: number | null; opened?: number; ended?: boolean };
 
-type Meta = { nameplate: number; mailbox: string; token: string; created: number };
+type Meta = { nameplate: number; mailbox: string; token: string; created: number; scared: number };
+
+type Tombstone = {
+  until: number;
+  nameplate: number | null;
+  mailbox: string | null;
+  retire: number;
+};
 
 class Refusal extends Error {}
 
@@ -67,14 +77,16 @@ export class Mailbox extends DurableObject<Env> {
   }
 
   private schema(): void {
-    this.ctx.storage.sql.exec(`
+    const sql = this.ctx.storage.sql;
+    sql.exec(`
         CREATE TABLE IF NOT EXISTS meta (
           id INTEGER PRIMARY KEY CHECK (id = 0),
           nameplate INTEGER NOT NULL,
           mailbox TEXT NOT NULL,
           token TEXT NOT NULL,
           created INTEGER NOT NULL,
-          released INTEGER NOT NULL DEFAULT 0
+          released INTEGER NOT NULL DEFAULT 0,
+          scared INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS sides (
           side INTEGER PRIMARY KEY,
@@ -90,24 +102,52 @@ export class Mailbox extends DurableObject<Env> {
         );
         CREATE TABLE IF NOT EXISTS tombstone (
           id INTEGER PRIMARY KEY CHECK (id = 0),
-          until INTEGER NOT NULL
+          until INTEGER NOT NULL,
+          nameplate INTEGER,
+          mailbox TEXT,
+          retire INTEGER NOT NULL DEFAULT 0
         );
       `);
+    // Upgrade live DOs that created meta/tombstone before these columns existed.
+    const metaCols = new Set(
+      sql
+        .exec<{ name: string }>("PRAGMA table_info(meta)")
+        .toArray()
+        .map((c) => c.name),
+    );
+    if (!metaCols.has("scared")) {
+      sql.exec("ALTER TABLE meta ADD COLUMN scared INTEGER NOT NULL DEFAULT 0");
+    }
+    const tombCols = new Set(
+      sql
+        .exec<{ name: string }>("PRAGMA table_info(tombstone)")
+        .toArray()
+        .map((c) => c.name),
+    );
+    if (!tombCols.has("nameplate")) {
+      sql.exec("ALTER TABLE tombstone ADD COLUMN nameplate INTEGER");
+    }
+    if (!tombCols.has("mailbox")) {
+      sql.exec("ALTER TABLE tombstone ADD COLUMN mailbox TEXT");
+    }
+    if (!tombCols.has("retire")) {
+      sql.exec("ALTER TABLE tombstone ADD COLUMN retire INTEGER NOT NULL DEFAULT 0");
+    }
   }
 
   private meta(): Meta | null {
     return (
       this.ctx.storage.sql
-        .exec<Meta>("SELECT nameplate, mailbox, token, created FROM meta WHERE id = 0")
+        .exec<Meta>("SELECT nameplate, mailbox, token, created, scared FROM meta WHERE id = 0")
         .toArray()[0] ?? null
     );
   }
 
-  private tombstoneUntil(): number | null {
+  private tombstone(): Tombstone | null {
     return (
       this.ctx.storage.sql
-        .exec<{ until: number }>("SELECT until FROM tombstone WHERE id = 0")
-        .toArray()[0]?.until ?? null
+        .exec<Tombstone>("SELECT until, nameplate, mailbox, retire FROM tombstone WHERE id = 0")
+        .toArray()[0] ?? null
     );
   }
 
@@ -163,7 +203,7 @@ export class Mailbox extends DurableObject<Env> {
    * record from the directory in trusted headers. */
   async fetch(request: Request): Promise<Response> {
     const now = Date.now();
-    if (this.finished || this.tombstoneUntil() !== null) {
+    if (this.finished || this.tombstone() !== null) {
       return this.rejectUpgrade("unknown nameplate");
     }
     let meta = this.meta();
@@ -186,7 +226,7 @@ export class Mailbox extends DurableObject<Env> {
         token,
         created,
       );
-      meta = { nameplate, mailbox, token, created };
+      meta = { nameplate, mailbox, token, created, scared: 0 };
       await this.ctx.storage.setAlarm(created + LIMITS.unclaimedTtl);
     }
     const all = this.ctx.getWebSockets();
@@ -393,30 +433,35 @@ export class Mailbox extends DurableObject<Env> {
     const allClosed = !other || other.closed;
     if (scary || allClosed) sql.exec("DELETE FROM pending");
     if (scary) {
+      sql.exec("UPDATE meta SET scared = 1 WHERE id = 0");
       this.retired = true;
       await this.release(meta, true);
     }
     if (allClosed) await this.finish(meta, null);
   }
 
-  private async release(meta: Meta, retire: boolean): Promise<void> {
+  private async release(meta: Meta, retire: boolean): Promise<boolean> {
     const sql = this.ctx.storage.sql;
     const done = sql
-      .exec<{ released: number }>("SELECT released FROM meta WHERE id = 0")
+      .exec<{ released: number; scared: number }>("SELECT released, scared FROM meta WHERE id = 0")
       .toArray()[0];
-    if (!done || done.released) return;
+    if (!done || done.released) return true;
+    const shouldRetire = retire || this.retired || meta.scared === 1 || done.scared === 1;
     const outcome = await withRetry(() =>
-      this.directory().release(meta.nameplate, meta.mailbox, retire || this.retired),
+      this.directory().release(meta.nameplate, meta.mailbox, shouldRetire),
     );
-    if (!outcome.ok) return;
+    if (!outcome.ok) return false;
     if (this.meta()) {
       sql.exec("UPDATE meta SET released = 1 WHERE id = 0");
     }
+    return true;
   }
 
   /** Tell everyone still here, close their sockets, release the nameplate
    * and erase every trace of the mailbox. A PII-free tombstone stays until
-   * `mailboxTtl` so a racing upgrade cannot resurrect a finished mailbox. */
+   * `mailboxTtl` so a racing upgrade cannot resurrect a finished mailbox;
+   * if a scary retirement could not reach Directory, the tombstone carries
+   * `(nameplate, mailbox, retire=1)` until the tombstone alarm delivers it. */
   private async finish(meta: Meta, reason: string | null): Promise<void> {
     if (this.finished) return;
     this.finished = true;
@@ -429,14 +474,26 @@ export class Mailbox extends DurableObject<Env> {
       }
       this.shut(ws, 1000, reason ?? "closed");
     }
-    await this.release(meta, this.retired);
+    const shouldRetire = this.retired || meta.scared === 1;
+    const released = await this.release(meta, shouldRetire);
+    const retryRetire = !released && shouldRetire;
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
     this.schema();
+    const now = Date.now();
     const until = meta.created + LIMITS.mailboxTtl;
-    if (Date.now() < until) {
-      this.ctx.storage.sql.exec("INSERT INTO tombstone (id, until) VALUES (0, ?)", until);
-      await this.ctx.storage.setAlarm(until);
+    if (now < until || retryRetire) {
+      const tombUntil = Math.max(until, retryRetire ? now + RETIRE_RETRY_DELAY : until);
+      this.ctx.storage.sql.exec(
+        "INSERT INTO tombstone (id, until, nameplate, mailbox, retire) VALUES (0, ?, ?, ?, ?)",
+        tombUntil,
+        retryRetire ? meta.nameplate : null,
+        retryRetire ? meta.mailbox : null,
+        retryRetire ? 1 : 0,
+      );
+      await this.ctx.storage.setAlarm(
+        retryRetire ? Math.min(tombUntil, now + RETIRE_RETRY_DELAY) : tombUntil,
+      );
     }
   }
 
@@ -454,14 +511,26 @@ export class Mailbox extends DurableObject<Env> {
     const now = Date.now();
     const meta = this.meta();
     if (!meta) {
-      const until = this.tombstoneUntil();
-      if (until === null) return;
-      if (now >= until) {
+      const tomb = this.tombstone();
+      if (!tomb) return;
+      if (tomb.retire === 1 && tomb.nameplate !== null && tomb.mailbox !== null) {
+        const { nameplate, mailbox } = tomb;
+        const outcome = await withRetry(() => this.directory().release(nameplate, mailbox, true));
+        if (outcome.ok) {
+          this.ctx.storage.sql.exec(
+            "UPDATE tombstone SET nameplate = NULL, mailbox = NULL, retire = 0 WHERE id = 0",
+          );
+        } else if (now < tomb.until) {
+          await this.ctx.storage.setAlarm(Math.min(tomb.until, now + RETIRE_RETRY_DELAY));
+          return;
+        }
+      }
+      if (now >= tomb.until) {
         await this.ctx.storage.deleteAll();
         this.schema();
         await this.ctx.storage.deleteAlarm();
       } else {
-        await this.ctx.storage.setAlarm(until);
+        await this.ctx.storage.setAlarm(tomb.until);
       }
       return;
     }
