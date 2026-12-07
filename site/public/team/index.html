@@ -24,7 +24,7 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" fetchpriority="low" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=9888cadfad">
+  <link rel="stylesheet" href="/styles.css?v=939ccbcac1">
   <script src="/lang.js?v=f3b3dd05e7" data-redirect></script>
 </head>
 <body data-page="team">
@@ -59,6 +59,7 @@
         <div><dt data-i18n="tm.s.langs">Languages</dt><dd>35</dd></div>
       </dl>
       <!-- /team:stats -->
+      <p class="tm-jump"><a href="#join" data-i18n="tm.open.jump">See where we need help</a></p>
     </section>
 
     <section class="block" aria-labelledby="tm-people">
@@ -302,6 +303,77 @@
       </ul>
       <!-- /team:areas -->
       <p class="note"><span data-i18n="tm.data">Figures from GitHub. Last updated:</span> <!-- team:date --><time datetime="2026-12-03">2026-12-03</time><!-- /team:date --></p>
+    </section>
+
+    <section class="block" id="join">
+      <h2 id="tm-join-title" data-i18n="tm.open.title">Where we need help</h2>
+      <p class="block-lede" data-i18n="tm.open.lede">TotalDrop is an independent, volunteer open-source project with no company or paid roles. All apps share one Rust core, so taking on a platform or discipline shares the workload directly.</p>
+      <div class="open-roles">
+        <article class="open-role" id="join-security">
+          <h3 id="open-sec-t" data-i18n="tm.open.sec.t">Security and cryptography</h3>
+          <p data-i18n="tm.open.sec.d">Review the shared Rust core, protocol parsers and threat model; expand cargo-fuzz targets and Tamarin formal proofs before version 1.0.</p>
+          <ul class="tags" role="list"><li>Rust</li><li>Tamarin</li><li>cargo-fuzz</li></ul>
+          <footer class="role-links">
+            <a href="https://github.com/totaldrop-app/totaldrop/issues/41" aria-labelledby="open-sec-s open-sec-t"><span id="open-sec-s" data-i18n="tm.open.start">Starting point</span></a>
+            <a href="mailto:hello@totaldrop.app?subject=TotalDrop%20contributor%3A%20Security%20and%20cryptography" aria-labelledby="open-sec-w open-sec-t"><span id="open-sec-w" data-i18n="tm.open.write">Write to us</span></a>
+          </footer>
+        </article>
+        <article class="open-role" id="join-linux">
+          <h3 id="open-linux-t" data-i18n="tm.open.linux.t">Linux desktop and packaging</h3>
+          <p data-i18n="tm.open.linux.d">Maintain the Qt 6 and Wayland desktop app, desktop integration, and deb, rpm, Arch AUR and Flatpak packages on x86-64 and ARM64.</p>
+          <ul class="tags" role="list"><li>Qt 6</li><li>Wayland</li><li data-i18n="tm.open.tag.pkg">Packaging</li></ul>
+          <footer class="role-links">
+            <a href="https://github.com/totaldrop-app/totaldrop/issues/726" aria-labelledby="open-linux-s open-linux-t"><span id="open-linux-s" data-i18n="tm.open.start">Starting point</span></a>
+            <a href="mailto:hello@totaldrop.app?subject=TotalDrop%20contributor%3A%20Linux%20desktop%20and%20packaging" aria-labelledby="open-linux-w open-linux-t"><span id="open-linux-w" data-i18n="tm.open.write">Write to us</span></a>
+          </footer>
+        </article>
+        <article class="open-role" id="join-windows">
+          <h3 id="open-win-t" data-i18n="tm.open.win.t">Windows</h3>
+          <p data-i18n="tm.open.win.d">Build the native Windows 11 app in WinUI 3 on the shared Rust core, with File Explorer integration and x86-64 and ARM64 MSIX packaging.</p>
+          <ul class="tags" role="list"><li>WinUI 3</li><li>Rust</li><li>MSIX</li></ul>
+          <footer class="role-links">
+            <a href="https://github.com/totaldrop-app/totaldrop/issues/33" aria-labelledby="open-win-s open-win-t"><span id="open-win-s" data-i18n="tm.open.start">Starting point</span></a>
+            <a href="mailto:hello@totaldrop.app?subject=TotalDrop%20contributor%3A%20Windows" aria-labelledby="open-win-w open-win-t"><span id="open-win-w" data-i18n="tm.open.write">Write to us</span></a>
+          </footer>
+        </article>
+        <article class="open-role" id="join-macos">
+          <h3 id="open-mac-t" data-i18n="tm.open.mac.t">macOS</h3>
+          <p data-i18n="tm.open.mac.d">Build the native Mac app on the shared Rust core (toolkit to be decided, ADR 0009), with Finder integration, menu bar support and signed, notarised builds.</p>
+          <ul class="tags" role="list"><li>Rust</li><li>Finder</li><li>ADR 0009</li></ul>
+          <footer class="role-links">
+            <a href="https://github.com/totaldrop-app/totaldrop/issues/82" aria-labelledby="open-mac-s open-mac-t"><span id="open-mac-s" data-i18n="tm.open.start">Starting point</span></a>
+            <a href="mailto:hello@totaldrop.app?subject=TotalDrop%20contributor%3A%20macOS" aria-labelledby="open-mac-w open-mac-t"><span id="open-mac-w" data-i18n="tm.open.write">Write to us</span></a>
+          </footer>
+        </article>
+        <article class="open-role" id="join-ios">
+          <h3 id="open-ios-t" data-i18n="tm.open.ios.t">iOS and iPadOS</h3>
+          <p data-i18n="tm.open.ios.d">Build the native iPhone and iPad app on the shared Rust core (toolkit to be decided, ADR 0009), with Share Sheet, Files integration and camera QR scanning.</p>
+          <ul class="tags" role="list"><li>Rust</li><li>Share Sheet</li><li>ADR 0009</li></ul>
+          <footer class="role-links">
+            <a href="https://github.com/totaldrop-app/totaldrop/issues/35" aria-labelledby="open-ios-s open-ios-t"><span id="open-ios-s" data-i18n="tm.open.start">Starting point</span></a>
+            <a href="mailto:hello@totaldrop.app?subject=TotalDrop%20contributor%3A%20iOS%20and%20iPadOS" aria-labelledby="open-ios-w open-ios-t"><span id="open-ios-w" data-i18n="tm.open.write">Write to us</span></a>
+          </footer>
+        </article>
+        <article class="open-role" id="join-android">
+          <h3 id="open-android-t" data-i18n="tm.open.android.t">Android</h3>
+          <p data-i18n="tm.open.android.d">Help improve the Flutter and Material 3 app, Kotlin native bridge, background transfers, QR scanning, upcoming foldable layouts and Google Play beta testing.</p>
+          <ul class="tags" role="list"><li>Flutter</li><li>Kotlin</li><li>Material 3</li></ul>
+          <footer class="role-links">
+            <a href="https://github.com/totaldrop-app/totaldrop/labels/area%3A%20android" aria-labelledby="open-android-s open-android-t"><span id="open-android-s" data-i18n="tm.open.start">Starting point</span></a>
+            <a href="mailto:hello@totaldrop.app?subject=TotalDrop%20contributor%3A%20Android" aria-labelledby="open-android-w open-android-t"><span id="open-android-w" data-i18n="tm.open.write">Write to us</span></a>
+          </footer>
+        </article>
+        <article class="open-role" id="join-l10n">
+          <h3 id="open-l10n-t" data-i18n="tm.open.l10n.t">Translations and review</h3>
+          <p data-i18n="tm.open.l10n.d">Review draft translations in your native language across the apps, command line and website. English and Turkish are reviewed; 33 languages still need a native speaker.</p>
+          <ul class="tags" role="list"><li>ARB / JSON</li><li data-i18n="tm.open.tag.langs">35 languages</li></ul>
+          <footer class="role-links">
+            <a href="https://github.com/totaldrop-app/totaldrop/blob/main/docs/ceviri.md" aria-labelledby="open-l10n-s open-l10n-t"><span id="open-l10n-s" data-i18n="tm.open.guide">Translation guide</span></a>
+            <a href="mailto:hello@totaldrop.app?subject=TotalDrop%20contributor%3A%20Translations%20and%20review" aria-labelledby="open-l10n-w open-l10n-t"><span id="open-l10n-w" data-i18n="tm.open.write">Write to us</span></a>
+          </footer>
+        </article>
+      </div>
+      <p class="note" data-i18n="tm.open.note">Not sure which role fits? Pick any open issue on GitHub or write to hello@totaldrop.app.</p>
     </section>
 
     <section class="block" aria-labelledby="tm-how">
