@@ -157,6 +157,14 @@ for arg in "$@"; do
       [ -z "$m" ] || printf "%s\n" "$m" | sed "s/^/recommends: /"
       [ -z "$s" ] || printf "%s\n" "$s" | sed "s/^/suggests: /"' ;;
   *.pkg.tar.zst) format=arch image=totaldrop-build-arch
+    case $name in
+      *-aarch64.pkg.tar.zst) image=totaldrop-build-arch-aarch64 ;;
+      *-armv7h.pkg.tar.zst)  image=totaldrop-build-arch-armv7h ;;
+      *-riscv64.pkg.tar.zst) image=totaldrop-build-arch-riscv64 ;;
+    esac
+    if ! docker image inspect "$image" >/dev/null 2>&1; then
+      image=totaldrop-build-arch
+    fi
     list='bsdtar -tf "$1"'
     # .PKGINFO says "depend = …" and "optdepend = …: why".
     fields='bsdtar -xOf "$1" .PKGINFO | sed -n "s/^\(depend\|optdepend\) = /\1: /p"' ;;

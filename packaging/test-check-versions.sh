@@ -308,6 +308,16 @@ expect fail "an extra @ in the Flatpak container tag before @sha256:" \
   "$fp_df (tag) says 'kde-$fp_rt@extra', expected 'kde-$fp_rt'" \
   "edit $fp_df 's|:kde-$fp_rt@sha256:|:kde-$fp_rt@extra@sha256:|'
    edit $wf/linux.yml 's|:kde-$fp_rt@sha256:|:kde-$fp_rt@extra@sha256:|'"
+expect fail "arch.Dockerfile without a @sha256 digest" \
+  "must pin a @sha256 digest" \
+  "edit packaging/containers/arch.Dockerfile 's|@sha256:[0-9a-f]*||'
+   edit packaging/containers/arch-cross.Dockerfile 's|@sha256:[0-9a-f]*||'"
+expect fail "arch-cross.Dockerfile base digest drift" \
+  "packaging/containers/arch-cross.Dockerfile (base)" \
+  "edit packaging/containers/arch-cross.Dockerfile 's|@sha256:[0-9a-f]*|@sha256:$other_sum|'"
+expect fail "arch-cross.Dockerfile Rust pin drift" \
+  "packaging/containers/arch-cross.Dockerfile (Rust)" \
+  "edit packaging/containers/arch-cross.Dockerfile 's|toolchain install [0-9.]*|toolchain install 1.0.0|'"
 
 # #761: AppImage container base digest, Rust/RUSTUP pins, runtime tag/sha256, and rcc options.
 ai_df=packaging/containers/appimage.Dockerfile

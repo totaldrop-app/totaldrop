@@ -58,8 +58,9 @@ fi
 rust=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$root/rust-toolchain.toml" | head -1)
 [ -n "$rust" ] || fail "no channel in rust-toolchain.toml"
 for f in .github/workflows/core.yml .github/workflows/linux.yml packaging/build.sh \
-  packaging/containers/arch.Dockerfile packaging/containers/debian.Dockerfile \
-  packaging/containers/fedora.Dockerfile packaging/containers/appimage.Dockerfile; do
+  packaging/containers/arch.Dockerfile packaging/containers/arch-cross.Dockerfile \
+  packaging/containers/debian.Dockerfile packaging/containers/fedora.Dockerfile \
+  packaging/containers/appimage.Dockerfile; do
   [ -f "$root/$f" ] || { fail "$f: missing"; continue; }
   # A file on this list with no pin left is a pin that was lost.
   vs=$(grep -oE "(RUSTUP_TOOLCHAIN[=:] *[\"']?|TOTALDROP_RUST=|rust-version: *[\"']?|--default-toolchain |toolchain install )[0-9]+\.[0-9]+\.[0-9]+" "$root/$f" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+$' || true)
@@ -226,8 +227,18 @@ EOF
 
 base=$(sed -n 's/^FROM \(archlinux:[^ ]*\).*/\1/p' "$root/packaging/containers/arch.Dockerfile" | head -1)
 check=$(sed -n 's/^ *container: *\(archlinux:[^ ]*\).*/\1/p' "$root/.github/workflows/linux.yml" | head -1)
-[ -n "$base" ] || fail "no archlinux FROM in packaging/containers/arch.Dockerfile"
-same ".github/workflows/linux.yml (container)" "$check" "$base"
+if [ -z "$base" ]; then
+  fail "no archlinux FROM in packaging/containers/arch.Dockerfile"
+else
+  printf '%s' "$base" | grep -qE '@sha256:[0-9a-f]{64}$' ||
+    fail "packaging/containers/arch.Dockerfile: image '$base' must pin a @sha256 digest"
+  same ".github/workflows/linux.yml (container)" "$check" "$base"
+  arch_cross_base=
+  if [ -f "$root/packaging/containers/arch-cross.Dockerfile" ]; then
+    arch_cross_base=$(sed -n 's/^FROM \(archlinux:[^ ]*\).*/\1/p' "$root/packaging/containers/arch-cross.Dockerfile" | head -1)
+  fi
+  same "packaging/containers/arch-cross.Dockerfile (base)" "$arch_cross_base" "$base"
+fi
 
 # The Flatpak job's container image (#601): Dependabot updates its @sha256
 # digest in flatpak.Dockerfile, linux.yml uses the exact same image, and its

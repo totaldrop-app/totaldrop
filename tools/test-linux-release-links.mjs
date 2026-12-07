@@ -646,3 +646,55 @@ test("resolvePackages accepts Universal AppImage and Portable Desktop tar.gz bun
     /multiple AppImage packages match x86_64/,
   );
 });
+
+test("resolvePackages accepts multi-arch Arch packages and enforces pkgrel parity", () => {
+  const baseNames = [
+    "totaldrop-0.3.0_beta.7-1-x86_64.pkg.tar.zst",
+    "totaldrop_0.3.0.beta.7-1_amd64.deb",
+    "totaldrop-0.3.0.beta.7-1.fc44.x86_64.rpm",
+    "totaldrop-0.3.0-beta.7-x86_64.flatpak",
+    "totaldrop_0.3.0.beta.7-1_arm64.deb",
+    "totaldrop-0.3.0.beta.7-1.fc44.aarch64.rpm",
+    "totaldrop-0.3.0-beta.7-aarch64.flatpak",
+  ];
+  const extraArch = [
+    "totaldrop-0.3.0_beta.7-1-aarch64.pkg.tar.zst",
+    "totaldrop-0.3.0_beta.7-1-armv7h.pkg.tar.zst",
+    "totaldrop-0.3.0_beta.7-1-riscv64.pkg.tar.zst",
+  ];
+  const resolved = resolvePackages("linux-v0.3.0-beta.7", [
+    ...baseNames,
+    ...extraArch,
+  ]);
+  assert.equal(
+    resolved.packages.archX64,
+    "totaldrop-0.3.0_beta.7-1-x86_64.pkg.tar.zst",
+  );
+  assert.throws(
+    () =>
+      resolvePackages("linux-v0.3.0-beta.7", [
+        ...baseNames,
+        "totaldrop-0.3.0_beta.7-1-aarch64.pkg.tar.zst",
+      ]),
+    /incomplete multi-arch Arch packages.*missing armv7h, riscv64/,
+  );
+  assert.throws(
+    () =>
+      resolvePackages("linux-v0.3.0-beta.7", [
+        ...baseNames,
+        "totaldrop-0.3.0_beta.7-2-aarch64.pkg.tar.zst",
+        "totaldrop-0.3.0_beta.7-1-armv7h.pkg.tar.zst",
+        "totaldrop-0.3.0_beta.7-1-riscv64.pkg.tar.zst",
+      ]),
+    /Arch pkgrel mismatch between x86_64/,
+  );
+  assert.throws(
+    () =>
+      resolvePackages("linux-v0.3.0-beta.7", [
+        ...baseNames,
+        "totaldrop-0.3.0_beta.7-1-aarch64.pkg.tar.zst",
+        "totaldrop-0.3.0_beta.7-2-aarch64.pkg.tar.zst",
+      ]),
+    /multiple Arch packages match aarch64/,
+  );
+});
