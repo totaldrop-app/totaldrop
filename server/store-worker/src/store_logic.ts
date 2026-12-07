@@ -47,8 +47,10 @@ export const MIN_TTL_SECS = 3_600;
 export const MAX_TTL_SECS = 604_800;
 export const DEFAULT_UPLOAD_TTL_SECS = 3_600;
 export const MAX_STORE_CONTROL_BYTES = 16 * 1024;
+export const ENCRYPTED_MANIFEST_SALT_BYTES = 24;
+export const MIN_ENCRYPTED_MANIFEST_BYTES = ENCRYPTED_MANIFEST_SALT_BYTES + 16;
 export const MIN_ENCRYPTED_BLOB_BYTES = 16;
-export const MAX_ENCRYPTED_MANIFEST_BYTES = 16 * 1024 * 1024 + 16;
+export const MAX_ENCRYPTED_MANIFEST_BYTES = 16 * 1024 * 1024 + MIN_ENCRYPTED_MANIFEST_BYTES;
 export const MAX_ENCRYPTED_CHUNK_BYTES = 1_048_576 + 16;
 export const MAX_ABUSE_NOTE_BYTES = 512;
 export const MAX_REPORTS_PER_CONTAINER = 64;
@@ -683,7 +685,7 @@ export function createStoreCoordinator(rt: StoreRuntime): StoreCoordinator {
             }
             if (
               input.contentLength !== meta.manifestBytes ||
-              input.contentLength < MIN_ENCRYPTED_BLOB_BYTES
+              input.contentLength < MIN_ENCRYPTED_MANIFEST_BYTES
             ) {
               return { ok: false, status: 400, reason: "manifest length mismatch" };
             }
@@ -789,7 +791,7 @@ export function createStoreCoordinator(rt: StoreRuntime): StoreCoordinator {
               discardBlobKey: input.blobKey,
             };
           }
-          if (input.bytes !== fresh.manifestBytes || input.bytes < MIN_ENCRYPTED_BLOB_BYTES) {
+          if (input.bytes !== fresh.manifestBytes || input.bytes < MIN_ENCRYPTED_MANIFEST_BYTES) {
             return {
               ok: false,
               status: 400,
@@ -966,7 +968,7 @@ export function createStoreCoordinator(rt: StoreRuntime): StoreCoordinator {
             declaredBytes = Number(declBig);
 
             const manBig = reqU64(root, 5);
-            if (manBig < BigInt(MIN_ENCRYPTED_BLOB_BYTES)) {
+            if (manBig < BigInt(MIN_ENCRYPTED_MANIFEST_BYTES)) {
               return errResponse(400, "invalid manifest size");
             }
             if (manBig > BigInt(MAX_ENCRYPTED_MANIFEST_BYTES)) {
@@ -1268,7 +1270,7 @@ export async function handleWorkerRequest(
         }
         if (
           route.kind === "manifest" &&
-          (body.byteLength !== auth.expectedBytes || body.byteLength < MIN_ENCRYPTED_BLOB_BYTES)
+          (body.byteLength !== auth.expectedBytes || body.byteLength < MIN_ENCRYPTED_MANIFEST_BYTES)
         ) {
           await coordinator.abortPut(route.id, auth.blobKey);
           return errResponse(400, "manifest length mismatch");

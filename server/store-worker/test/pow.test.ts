@@ -68,7 +68,10 @@ test("PoW MAC, solution verification, delete token hash, and strict route parser
   const tamperedMac = mac.slice();
   tamperedMac[0] = (tamperedMac[0] ?? 0) ^ 1;
   assert.ok(!(await verifyPowMac(secret, nonce, difficulty, expiresAt, tamperedMac)));
-  await assert.rejects(() => computePowMac(new Uint8Array(16), nonce, difficulty, expiresAt));
+  await assert.rejects(
+    () => computePowMac(new Uint8Array(16), nonce, difficulty, expiresAt),
+    { name: "RangeError", message: /HMAC key must be 32 bytes/ },
+  );
 
   // Cross-implementation golden vectors (exact match with crates/totaldrop-crypto/src/link.rs).
   const digest42 = await powHash(nonce, difficulty, expiresAt, mac, 42n);

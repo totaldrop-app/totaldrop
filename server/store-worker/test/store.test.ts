@@ -14,6 +14,7 @@ import {
   BANNER,
   MAX_ENCRYPTED_CHUNK_BYTES,
   MAX_ENCRYPTED_MANIFEST_BYTES,
+  MIN_ENCRYPTED_MANIFEST_BYTES,
   MAX_REPORTS_PER_CONTAINER,
   MAX_TTL_SECS,
   MIN_TTL_SECS,
@@ -435,7 +436,7 @@ test("full lifecycle: banner, PoW + replay guard, upload, finalize, GET, expiry 
     [2, BigInt(MIN_TTL_SECS)],
     [3, delHash],
     [4, 64n],
-    [5, 32n],
+    [5, 64n],
   ]);
 
   const allocResp = await handleStoreRequest(
@@ -472,7 +473,7 @@ test("full lifecycle: banner, PoW + replay guard, upload, finalize, GET, expiry 
   );
 
   // Upload manifest & chunk & finalize.
-  const manifestCt = new Uint8Array(32).fill(0xaa);
+  const manifestCt = new Uint8Array(64).fill(0xaa);
   const chunkCt = new Uint8Array(32).fill(0xbb);
   assert.equal(
     (
@@ -594,7 +595,7 @@ test("full lifecycle: banner, PoW + replay guard, upload, finalize, GET, expiry 
         [2, BigInt(MIN_TTL_SECS)],
         [3, delHash],
         [4, 32n],
-        [5, 32n],
+        [5, 64n],
       ]),
     }),
     client,
@@ -672,7 +673,7 @@ test("full lifecycle: banner, PoW + replay guard, upload, finalize, GET, expiry 
         [2, BigInt(MIN_TTL_SECS)],
         [3, delHash],
         [4, 32n],
-        [5, 32n],
+        [5, 64n],
       ]),
     }),
     client,
@@ -751,7 +752,7 @@ test("concurrent PUT /chunks exceeding declaredBytes cannot bypass quota or leav
   const { rt, index, containerLocks } = makeRuntime({}, 100, deferred);
   const client = clientOf("198.51.100.10");
   const delTok = new Uint8Array(32).fill(0x71);
-  const { id, upBearer } = await allocTestContainer(rt, client, 64n, 32n, delTok);
+  const { id, upBearer } = await allocTestContainer(rt, client, 64n, 64n, delTok);
 
   const chunkA = new Uint8Array(48).fill(0x11);
   const chunkB = new Uint8Array(48).fill(0x22);
@@ -805,7 +806,7 @@ test("concurrent PUT /chunks exceeding declaredBytes cannot bypass quota or leav
 
   // Also test headerless concurrent PUTs (cl === null): all three stream without
   // blocking the DO, then commitPut enforces quota and cleans up both orphans!
-  const c2 = await allocTestContainer(rt, client, 64n, 32n, delTok);
+  const c2 = await allocTestContainer(rt, client, 64n, 64n, delTok);
   const q0 = handleStoreRequest(
     new Request(`https://store.totaldrop.app/v0/store/${c2.id}/chunks/0/0`, {
       method: "PUT",
@@ -854,7 +855,7 @@ test("DELETE racing in-flight PUT /chunks and PUT /manifest leaves zero orphan b
 
   // Case 1: DELETE completes immediately while PUT /chunks is streaming to R2;
   // when PUT finishes and calls commitPut, commitPut returns 404 and deletes the orphan!
-  const c1 = await allocTestContainer(rt, client, 64n, 32n, delTok);
+  const c1 = await allocTestContainer(rt, client, 64n, 64n, delTok);
   const putChunk = handleStoreRequest(
     new Request(`https://store.totaldrop.app/v0/store/${c1.id}/chunks/0/0`, {
       method: "PUT",
@@ -886,12 +887,12 @@ test("DELETE racing in-flight PUT /chunks and PUT /manifest leaves zero orphan b
   assert.equal(containerLocks.size, 0);
 
   // Case 2: DELETE completes immediately while PUT /manifest is streaming to R2.
-  const c2 = await allocTestContainer(rt, client, 64n, 32n, delTok);
+  const c2 = await allocTestContainer(rt, client, 64n, 64n, delTok);
   const putMan = handleStoreRequest(
     new Request(`https://store.totaldrop.app/v0/store/${c2.id}/manifest`, {
       method: "PUT",
-      headers: { authorization: c2.upBearer, "content-length": "32" },
-      body: new Uint8Array(32).fill(0xbb),
+      headers: { authorization: c2.upBearer, "content-length": "64" },
+      body: new Uint8Array(64).fill(0xbb),
     }),
     client,
     rt,
@@ -917,7 +918,7 @@ test("DELETE racing in-flight PUT /chunks and PUT /manifest leaves zero orphan b
   assert.equal(containerLocks.size, 0);
 
   // Case 3: Defense-in-depth post-blobs.put check cleans up if container vanishes during R2 I/O.
-  const c3 = await allocTestContainer(rt, client, 64n, 32n, delTok);
+  const c3 = await allocTestContainer(rt, client, 64n, 64n, delTok);
   deferred.setOnPutHook(() => {
     index.deleteContainer(c3.id);
   });
@@ -946,14 +947,14 @@ test("POST /finalize racing in-flight PUT /chunks cannot mutate finalized contai
   const { rt, index, containerLocks } = makeRuntime({}, 100, deferred);
   const client = clientOf("198.51.100.12");
   const delTok = new Uint8Array(32).fill(0x73);
-  const { id, upBearer } = await allocTestContainer(rt, client, 128n, 32n, delTok);
+  const { id, upBearer } = await allocTestContainer(rt, client, 128n, 64n, delTok);
 
   // Upload manifest first.
   const manPut = handleStoreRequest(
     new Request(`https://store.totaldrop.app/v0/store/${id}/manifest`, {
       method: "PUT",
-      headers: { authorization: upBearer, "content-length": "32" },
-      body: new Uint8Array(32).fill(0xdd),
+      headers: { authorization: upBearer, "content-length": "64" },
+      body: new Uint8Array(64).fill(0xdd),
     }),
     client,
     rt,
@@ -1015,12 +1016,12 @@ test("POST /finalize racing in-flight PUT /chunks cannot mutate finalized contai
   assert.equal(containerLocks.size, 0);
 
   // Defense-in-depth: if container becomes finalized mid-R2 put, chunk is rolled back and not exposed.
-  const c2 = await allocTestContainer(rt, client, 128n, 32n, delTok);
+  const c2 = await allocTestContainer(rt, client, 128n, 64n, delTok);
   const m2 = handleStoreRequest(
     new Request(`https://store.totaldrop.app/v0/store/${c2.id}/manifest`, {
       method: "PUT",
       headers: { authorization: c2.upBearer },
-      body: new Uint8Array(32).fill(0xee),
+      body: new Uint8Array(64).fill(0xee),
     }),
     client,
     rt,
@@ -1052,12 +1053,12 @@ test("POST /finalize racing in-flight PUT /chunks cannot mutate finalized contai
   );
 
   // Clean handling of R2 put error leaves SQLite and R2 clean.
-  const c3 = await allocTestContainer(rt, client, 128n, 32n, delTok);
+  const c3 = await allocTestContainer(rt, client, 128n, 64n, delTok);
   const failPut = handleStoreRequest(
     new Request(`https://store.totaldrop.app/v0/store/${c3.id}/manifest`, {
       method: "PUT",
       headers: { authorization: c3.upBearer },
-      body: new Uint8Array(32).fill(0xff),
+      body: new Uint8Array(64).fill(0xff),
     }),
     client,
     rt,
@@ -1111,7 +1112,7 @@ test("unauthenticated PUT /manifest rejects without draining or buffering multi-
 
   // Existing container with missing/wrong upload token -> 403 without pulling a single byte.
   const delTok = new Uint8Array(32).fill(0x75);
-  const { id } = await allocTestContainer(rt, client, 64n, 32n, delTok);
+  const { id } = await allocTestContainer(rt, client, 64n, 64n, delTok);
   const s2 = makeLazyStream();
   const req2 = new Request(`https://store.totaldrop.app/v0/store/${id}/manifest`, {
     method: "PUT",
@@ -1192,7 +1193,7 @@ test("HTTP contract parity: query strings, disallowed methods with body, finaliz
             [2, BigInt(MIN_TTL_SECS)],
             [3, await hashDeleteToken(delTok)],
             [4, 1_073_741_825n],
-            [5, 32n],
+            [5, 64n],
           ]),
         }),
         client,
@@ -1221,9 +1222,30 @@ test("HTTP contract parity: query strings, disallowed methods with body, finaliz
     ).status,
     413,
   );
+  // Undersized manifest_bytes (< MIN_ENCRYPTED_MANIFEST_BYTES = 40) -> 400.
+  const powSmallMan = await solveChallenge(rt, client);
+  assert.equal(
+    (
+      await handleStoreRequest(
+        new Request("https://store.totaldrop.app/v0/store/alloc", {
+          method: "POST",
+          body: encodeMap([
+            [1, powSmallMan],
+            [2, BigInt(MIN_TTL_SECS)],
+            [3, await hashDeleteToken(delTok)],
+            [4, 32n],
+            [5, BigInt(MIN_ENCRYPTED_MANIFEST_BYTES - 1)],
+          ]),
+        }),
+        client,
+        rt,
+      )
+    ).status,
+    400,
+  );
 
   // POST /finalize with non-empty body -> 400.
-  const { id, upBearer } = await allocTestContainer(rt, client, 64n, 32n, delTok);
+  const { id, upBearer } = await allocTestContainer(rt, client, 64n, 64n, delTok);
   const finNonEmpty = await handleStoreRequest(
     new Request(`https://store.totaldrop.app/v0/store/${id}/finalize`, {
       method: "POST",
@@ -1243,7 +1265,7 @@ test("rejects non-OWS Unicode whitespace in Content-Length and Authorization, ba
   const client = clientOf("198.51.100.15");
   const delTok = new Uint8Array(32).fill(0x76);
   const delBearer = `Bearer ${encodeB64Url(delTok)}`;
-  const { id, upBearer } = await allocTestContainer(rt, client, 64n, 32n, delTok);
+  const { id, upBearer } = await allocTestContainer(rt, client, 64n, 64n, delTok);
 
   // 1. Non-OWS Unicode whitespace in Content-Length (U+00A0 NBSP) -> 400 ("malformed content-length").
   const nbspPutCl = await handleStoreRequest(
@@ -1251,9 +1273,9 @@ test("rejects non-OWS Unicode whitespace in Content-Length and Authorization, ba
       method: "PUT",
       headers: {
         authorization: upBearer,
-        "content-length": "\u00A032\u00A0",
+        "content-length": "\u00A064\u00A0",
       },
-      body: new Uint8Array(32).fill(0x11),
+      body: new Uint8Array(64).fill(0x11),
     }),
     client,
     rt,
@@ -1285,7 +1307,7 @@ test("rejects non-OWS Unicode whitespace in Content-Length and Authorization, ba
     new Request(`https://store.totaldrop.app/v0/store/${id}/manifest`, {
       method: "PUT",
       headers: { authorization: `\u00A0${upBearer}` },
-      body: new Uint8Array(32).fill(0x11),
+      body: new Uint8Array(64).fill(0x11),
     }),
     client,
     rt,
@@ -1302,9 +1324,9 @@ test("rejects non-OWS Unicode whitespace in Content-Length and Authorization, ba
       method: "PUT",
       headers: {
         authorization: `\t${upBearer}\t`,
-        "content-length": " 32 ",
+        "content-length": " 64 ",
       },
-      body: new Uint8Array(32).fill(0x22),
+      body: new Uint8Array(64).fill(0x22),
     }),
     client,
     rt,
@@ -1442,9 +1464,9 @@ test("write-once rejects duplicate puts with 409 while cleaning up failed or rac
   const { rt, index } = makeRuntime({}, 100, flaky);
   const client = clientOf("198.51.100.16");
   const delTok = new Uint8Array(32).fill(0x77);
-  const { id, upBearer } = await allocTestContainer(rt, client, 128n, 32n, delTok);
+  const { id, upBearer } = await allocTestContainer(rt, client, 128n, 64n, delTok);
 
-  const manifestCt = new Uint8Array(32).fill(0xaa);
+  const manifestCt = new Uint8Array(64).fill(0xaa);
   const chunkCt = new Uint8Array(32).fill(0xbb);
 
   // Commit manifest and chunk 0/0 first.
@@ -1502,7 +1524,7 @@ test("write-once rejects duplicate puts with 409 while cleaning up failed or rac
     new Request(`https://store.totaldrop.app/v0/store/${id}/manifest`, {
       method: "PUT",
       headers: { authorization: upBearer },
-      body: new Uint8Array(32).fill(0xdd),
+      body: new Uint8Array(64).fill(0xdd),
     }),
     client,
     rt,
@@ -1548,7 +1570,7 @@ test("write-once rejects duplicate puts with 409 while cleaning up failed or rac
   assert.deepEqual(new Uint8Array(await gotChunk.arrayBuffer()), chunkCt);
 
   // First-time R2 putStream() failures MUST run best-effort delete cleanup and release pending lock.
-  const c2 = await allocTestContainer(rt, client, 128n, 32n, delTok);
+  const c2 = await allocTestContainer(rt, client, 128n, 64n, delTok);
   flaky.failNextPut = true;
   const firstManFail = await handleStoreRequest(
     new Request(`https://store.totaldrop.app/v0/store/${c2.id}/manifest`, {
@@ -1580,7 +1602,7 @@ test("write-once rejects duplicate puts with 409 while cleaning up failed or rac
   assert.equal(index.hasChunk(c2.id, 0, 0), false);
 
   // Post-put defense-in-depth rejection when container finalizes mid-stream cleans up the orphaned new blob.
-  const c3 = await allocTestContainer(rt, client, 128n, 32n, delTok);
+  const c3 = await allocTestContainer(rt, client, 128n, 64n, delTok);
   assert.equal(
     (
       await handleStoreRequest(
@@ -1648,7 +1670,7 @@ test("edge precheck and DO enforce Content-Length parity on all GET routes and p
   const { rt } = makeRuntime({}, 100);
   const client = clientOf("198.51.100.17");
   const delTok = new Uint8Array(32).fill(0x78);
-  const { id, upBearer } = await allocTestContainer(rt, client, 128n, 32n, delTok);
+  const { id, upBearer } = await allocTestContainer(rt, client, 128n, 64n, delTok);
 
   assert.equal(
     (
@@ -1656,7 +1678,7 @@ test("edge precheck and DO enforce Content-Length parity on all GET routes and p
         new Request(`https://store.totaldrop.app/v0/store/${id}/manifest`, {
           method: "PUT",
           headers: { authorization: upBearer },
-          body: new Uint8Array(32).fill(0xaa),
+          body: new Uint8Array(64).fill(0xaa),
         }),
         client,
         rt,
@@ -2043,7 +2065,7 @@ test("enforces fixed chunk size (1 MiB + 16 except final chunk) and maxChunksPer
     rt,
     client,
     BigInt(MAX_ENCRYPTED_CHUNK_BYTES * 4),
-    32n,
+    64n,
     new Uint8Array(32).fill(0x52),
   );
 
@@ -2179,7 +2201,7 @@ test("streaming isolation: Durable Object coordinator never calls putStream or g
         [2, BigInt(MIN_TTL_SECS)],
         [3, await hashDeleteToken(delTok)],
         [4, 64n],
-        [5, 32n],
+        [5, 64n],
       ]),
     }),
     client,
@@ -2192,14 +2214,14 @@ test("streaming isolation: Durable Object coordinator never calls putStream or g
   const upBearer = `Bearer ${encodeB64Url(reqBytes(allocMap, 2, 32))}`;
 
   // Stream manifest & chunk PUT with explicit Content-Length -> MUST NOT touch DO blobs!
-  const man = new Uint8Array(32).fill(0xaa);
+  const man = new Uint8Array(64).fill(0xaa);
   const chk = new Uint8Array(48).fill(0xbb);
   assert.equal(
     (
       await handleWorkerRequest(
         new Request(`https://store.totaldrop.app/v0/store/${id}/manifest`, {
           method: "PUT",
-          headers: { authorization: upBearer, "content-length": "32" },
+          headers: { authorization: upBearer, "content-length": "64" },
           body: man,
         }),
         client,
@@ -2247,7 +2269,7 @@ test("streaming isolation: Durable Object coordinator never calls putStream or g
     edgeBlobs,
   );
   assert.equal(gotM.status, 200);
-  assert.equal(gotM.headers.get("content-length"), "32");
+  assert.equal(gotM.headers.get("content-length"), "64");
   assert.deepEqual(new Uint8Array(await gotM.arrayBuffer()), man);
 
   const gotC = await handleWorkerRequest(
@@ -2282,15 +2304,15 @@ test("transient R2 deleteMany failure queues pending_blob_deletes and retries on
   const client = clientOf("198.51.100.77");
   const delTok = new Uint8Array(32).fill(0x55);
   const delBearer = `Bearer ${encodeB64Url(delTok)}`;
-  const { id, upBearer } = await allocTestContainer(rt, client, 64n, 32n, delTok);
+  const { id, upBearer } = await allocTestContainer(rt, client, 64n, 64n, delTok);
 
   assert.equal(
     (
       await handleStoreRequest(
         new Request(`https://store.totaldrop.app/v0/store/${id}/manifest`, {
           method: "PUT",
-          headers: { authorization: upBearer, "content-length": "32" },
-          body: new Uint8Array(32).fill(0xaa),
+          headers: { authorization: upBearer, "content-length": "64" },
+          body: new Uint8Array(64).fill(0xaa),
         }),
         client,
         rt,
@@ -2378,7 +2400,7 @@ test("rejects unknown CBOR keys on alloc and report endpoints (D3)", async () =>
         [2, BigInt(MIN_TTL_SECS)],
         [3, await hashDeleteToken(delTok)],
         [4, 32n],
-        [5, 32n],
+        [5, 64n],
         [99, "extra"],
       ]),
     }),
@@ -2388,12 +2410,12 @@ test("rejects unknown CBOR keys on alloc and report endpoints (D3)", async () =>
   assert.equal(badAlloc.status, 400);
 
   // Unknown key 99 on AbuseReport -> 400
-  const { id, upBearer } = await allocTestContainer(rt, client, 32n, 32n, delTok);
+  const { id, upBearer } = await allocTestContainer(rt, client, 32n, 64n, delTok);
   await handleStoreRequest(
     new Request(`https://store.totaldrop.app/v0/store/${id}/manifest`, {
       method: "PUT",
-      headers: { authorization: upBearer, "content-length": "32" },
-      body: new Uint8Array(32).fill(0xaa),
+      headers: { authorization: upBearer, "content-length": "64" },
+      body: new Uint8Array(64).fill(0xaa),
     }),
     client,
     rt,
