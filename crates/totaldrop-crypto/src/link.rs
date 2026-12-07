@@ -12,9 +12,19 @@
 //! K_content  = derive_key("totaldrop TD0 link content",  link_key || container_id)
 //! ```
 //!
-//! The encrypted manifest is sealed with ChaCha20-Poly1305 under `K_manifest`,
-//! nonce `[0u8; 12]` (unique per random `(link_key, container_id)`), and
-//! `AAD = "totaldrop TD0 link manifest" || container_id`. File chunks reuse
+//! Each call to [`seal_link_manifest`] draws a fresh 24-byte random `salt`
+//! from the OS CSPRNG, derives a fresh per-seal 32-byte key:
+//!
+//! ```text
+//! K_seal = blake3::derive_key("totaldrop TD0 link manifest seal", K_manifest || container_id || salt)
+//! ```
+//!
+//! seals the manifest with ChaCha20-Poly1305 under `K_seal`, nonce `[0u8; 12]`,
+//! and `AAD = "totaldrop TD0 link manifest" || container_id || salt`, and
+//! prepends `salt` to the ciphertext (`salt[24] || ciphertext || tag[16]`).
+//! Because every seal uses a fresh 192-bit random salt to derive an independent
+//! AEAD key, repeated seals under the same `(link_key, container_id)` cannot
+//! reuse a ChaCha20 keystream or Poly1305 one-time key. File chunks reuse
 //! [`crate::EntryCipher`] with `K_content` and `container_id`.
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
@@ -50,8 +60,19 @@ pub const MAX_POW_DIFFICULTY: u8 = 32;
 /// Maximum plaintext length of a link manifest, in bytes (16 MiB).
 pub const MAX_LINK_MANIFEST_PLAINTEXT: usize = 16 * 1024 * 1024;
 
+/// Length of the per-seal random salt prepended to an encrypted manifest, in
+/// bytes (192 bits).
+pub const MANIFEST_SALT_SIZE: usize = 24;
+
+/// Total byte overhead of a sealed link manifest (`MANIFEST_SALT_SIZE + TAG_SIZE`
+/// = 40 bytes).
+pub const MANIFEST_OVERHEAD: usize = MANIFEST_SALT_SIZE + TAG_SIZE;
+
 /// AAD prefix for offline link manifest encryption (27 bytes).
 pub const LINK_MANIFEST_AAD_PREFIX: &[u8; 27] = b"totaldrop TD0 link manifest";
+
+/// BLAKE3 `derive_key` context string for per-seal manifest subkeys.
+pub const LINK_MANIFEST_SEAL_DOMAIN: &str = "totaldrop TD0 link manifest seal";
 
 /// Domain separator for stateless store PoW challenge MACs (29 bytes).
 pub const POW_CHALLENGE_DOMAIN: &[u8; 29] = b"totaldrop TD0 store challenge";
@@ -62,8 +83,8 @@ pub const POW_DOMAIN: &[u8; 23] = b"totaldrop TD0 store pow";
 /// Domain separator for hashing store delete tokens (26 bytes).
 pub const DELETE_TOKEN_DOMAIN: &[u8; 26] = b"totaldrop TD0 store delete";
 
-/// Fixed all-zero 12-byte nonce for manifest encryption under a single-use
-/// derived `K_manifest`.
+/// Fixed all-zero 12-byte nonce used once under each fresh per-seal key
+/// `K_seal` derived from `(K_manifest, container_id, salt)`.
 const MANIFEST_NONCE: [u8; 12] = [0u8; 12];
 
 /// The 32-byte secret key carried in the `#` fragment of an offline link.
@@ -150,9 +171,10 @@ impl Eq for DeleteToken {}
 /// The derived 32-byte key `K_manifest` used to seal and open an offline
 /// container's encrypted manifest. Wiped from memory on drop.
 ///
-/// Deliberately non-`Clone`: [`seal_link_manifest`] consumes this key by value
-/// so the fixed all-zero manifest nonce cannot be reused to seal a second
-/// manifest under the same `(LinkKey, container_id)`.
+/// [`seal_link_manifest`] derives a fresh per-seal ChaCha20-Poly1305 subkey
+/// from `(K_manifest, container_id, random 24-byte salt)` on every call, so
+/// sealing cannot repeat a keystream or Poly1305 one-time key even if a caller
+/// retries under the same `(LinkKey, container_id)`.
 #[derive(Zeroize, ZeroizeOnDrop)]
 pub struct LinkManifestKey([u8; 32]);
 
@@ -215,34 +237,51 @@ pub fn derive_link_keys(link_key: &LinkKey, container_id: &[u8; CONTAINER_ID_SIZ
     LinkKeys { manifest, content }
 }
 
-fn manifest_aad(container_id: &[u8; CONTAINER_ID_SIZE]) -> [u8; 27 + CONTAINER_ID_SIZE] {
-    let mut aad = [0u8; 27 + CONTAINER_ID_SIZE];
-    let (prefix, id) = aad.split_at_mut(27);
+fn derive_manifest_seal_key(
+    key: &LinkManifestKey,
+    container_id: &[u8; CONTAINER_ID_SIZE],
+    salt: &[u8; MANIFEST_SALT_SIZE],
+) -> [u8; 32] {
+    let mut material = [0u8; 32 + CONTAINER_ID_SIZE + MANIFEST_SALT_SIZE];
+    let (key_part, rest) = material.split_at_mut(32);
+    let (id_part, salt_part) = rest.split_at_mut(CONTAINER_ID_SIZE);
+    key_part.copy_from_slice(key.as_bytes());
+    id_part.copy_from_slice(container_id);
+    salt_part.copy_from_slice(salt);
+
+    let seal_key = blake3::derive_key(LINK_MANIFEST_SEAL_DOMAIN, &material);
+    material.zeroize();
+    seal_key
+}
+
+fn manifest_aad(
+    container_id: &[u8; CONTAINER_ID_SIZE],
+    salt: &[u8; MANIFEST_SALT_SIZE],
+) -> [u8; 27 + CONTAINER_ID_SIZE + MANIFEST_SALT_SIZE] {
+    let mut aad = [0u8; 27 + CONTAINER_ID_SIZE + MANIFEST_SALT_SIZE];
+    let (prefix, rest) = aad.split_at_mut(27);
+    let (id, salt_part) = rest.split_at_mut(CONTAINER_ID_SIZE);
     prefix.copy_from_slice(LINK_MANIFEST_AAD_PREFIX);
     id.copy_from_slice(container_id);
+    salt_part.copy_from_slice(salt);
     aad
 }
 
-/// Seal an encoded offline link manifest with ChaCha20-Poly1305.
-///
-/// Consumes `key` (`K_manifest`) by value (and wipes it on drop) so the fixed
-/// all-zero nonce `[0u8; 12]` cannot be reused to seal a second manifest under
-/// the same `(LinkKey, container_id)`. Uses
-/// `AAD = "totaldrop TD0 link manifest" || container_id`.
-pub fn seal_link_manifest(
-    key: LinkManifestKey,
+fn seal_link_manifest_with_salt(
+    key: &LinkManifestKey,
     container_id: &[u8; CONTAINER_ID_SIZE],
+    salt: &[u8; MANIFEST_SALT_SIZE],
     plaintext: &[u8],
 ) -> Result<Vec<u8>, Error> {
     if plaintext.len() > MAX_LINK_MANIFEST_PLAINTEXT {
         return Err(Error::Malformed);
     }
-    let aad = manifest_aad(container_id);
-    let mut raw_key = *key.as_bytes();
-    let cipher = ChaCha20Poly1305::new(&Key::from(raw_key));
-    raw_key.zeroize();
+    let aad = manifest_aad(container_id, salt);
+    let mut seal_key = derive_manifest_seal_key(key, container_id, salt);
+    let cipher = ChaCha20Poly1305::new(&Key::from(seal_key));
+    seal_key.zeroize();
     let nonce = Nonce::from(MANIFEST_NONCE);
-    cipher
+    let body = cipher
         .encrypt(
             &nonce,
             Payload {
@@ -250,31 +289,61 @@ pub fn seal_link_manifest(
                 aad: &aad,
             },
         )
-        .map_err(|_| Error::Malformed)
+        .map_err(|_| Error::Malformed)?;
+    let mut out = Vec::with_capacity(MANIFEST_SALT_SIZE.saturating_add(body.len()));
+    out.extend_from_slice(salt);
+    out.extend_from_slice(&body);
+    Ok(out)
 }
 
-/// Open and authenticate an encrypted offline link manifest.
+/// Seal an encoded offline link manifest with ChaCha20-Poly1305.
 ///
-/// Returns [`Error::Malformed`] if the ciphertext is shorter than the Poly1305
-/// tag or larger than `MAX_LINK_MANIFEST_PLAINTEXT + TAG_SIZE`, and
+/// Draws a fresh 24-byte random `salt` from the OS CSPRNG, derives a per-seal
+/// subkey `K_seal = blake3::derive_key("totaldrop TD0 link manifest seal",
+/// K_manifest || container_id || salt)`, seals `plaintext` with nonce
+/// `[0u8; 12]` and `AAD = "totaldrop TD0 link manifest" || container_id ||
+/// salt`, and returns `salt || ciphertext || tag`.
+pub fn seal_link_manifest(
+    key: &LinkManifestKey,
+    container_id: &[u8; CONTAINER_ID_SIZE],
+    plaintext: &[u8],
+) -> Result<Vec<u8>, Error> {
+    if plaintext.len() > MAX_LINK_MANIFEST_PLAINTEXT {
+        return Err(Error::Malformed);
+    }
+    let mut salt = [0u8; MANIFEST_SALT_SIZE];
+    getrandom::fill(&mut salt).map_err(|_| Error::Random)?;
+    seal_link_manifest_with_salt(key, container_id, &salt, plaintext)
+}
+
+/// Open and authenticate an encrypted offline link manifest (`salt ||
+/// ciphertext || tag`).
+///
+/// Returns [`Error::Malformed`] if the input is shorter than
+/// [`MANIFEST_OVERHEAD`] (40 bytes) or larger than
+/// `MAX_LINK_MANIFEST_PLAINTEXT + MANIFEST_OVERHEAD`, and
 /// [`Error::Inauthentic`] if authentication fails.
 pub fn open_link_manifest(
     key: &LinkManifestKey,
     container_id: &[u8; CONTAINER_ID_SIZE],
     ciphertext: &[u8],
 ) -> Result<Vec<u8>, Error> {
-    let max_ct = MAX_LINK_MANIFEST_PLAINTEXT.saturating_add(TAG_SIZE);
-    if ciphertext.len() < TAG_SIZE || ciphertext.len() > max_ct {
+    let max_ct = MAX_LINK_MANIFEST_PLAINTEXT.saturating_add(MANIFEST_OVERHEAD);
+    if ciphertext.len() < MANIFEST_OVERHEAD || ciphertext.len() > max_ct {
         return Err(Error::Malformed);
     }
-    let aad = manifest_aad(container_id);
-    let cipher = ChaCha20Poly1305::new(&Key::from(*key.as_bytes()));
+    let (salt_slice, body) = ciphertext.split_at(MANIFEST_SALT_SIZE);
+    let salt: &[u8; MANIFEST_SALT_SIZE] = salt_slice.try_into().map_err(|_| Error::Malformed)?;
+    let aad = manifest_aad(container_id, salt);
+    let mut seal_key = derive_manifest_seal_key(key, container_id, salt);
+    let cipher = ChaCha20Poly1305::new(&Key::from(seal_key));
+    seal_key.zeroize();
     let nonce = Nonce::from(MANIFEST_NONCE);
     cipher
         .decrypt(
             &nonce,
             Payload {
-                msg: ciphertext,
+                msg: body,
                 aad: &aad,
             },
         )
@@ -513,11 +582,19 @@ mod tests {
         let other_keys = derive_link_keys(&LinkKey::from_bytes([0x99; 32]), &id);
 
         let pt = b"deterministic CBOR manifest bytes";
-        let ct = seal_link_manifest(sender_keys.manifest, &id, pt).unwrap();
-        assert_eq!(ct.len(), pt.len() + TAG_SIZE);
+        let ct = seal_link_manifest(&sender_keys.manifest, &id, pt).unwrap();
+        assert_eq!(ct.len(), pt.len() + MANIFEST_OVERHEAD);
+
+        // Sealing the same plaintext twice under the same (LinkKey, container_id)
+        // draws a fresh random salt and produces a distinct ciphertext.
+        let ct2 = seal_link_manifest(&sender_keys.manifest, &id, pt).unwrap();
+        assert_ne!(&ct[..MANIFEST_SALT_SIZE], &ct2[..MANIFEST_SALT_SIZE]);
+        assert_ne!(&ct[MANIFEST_SALT_SIZE..], &ct2[MANIFEST_SALT_SIZE..]);
 
         let opened = open_link_manifest(&receiver_keys.manifest, &id, &ct).unwrap();
         assert_eq!(opened, pt);
+        let opened2 = open_link_manifest(&receiver_keys.manifest, &id, &ct2).unwrap();
+        assert_eq!(opened2, pt);
 
         // Wrong container ID fails AAD authentication.
         assert_eq!(
@@ -529,16 +606,23 @@ mod tests {
             open_link_manifest(&other_keys.manifest, &id, &ct),
             Err(Error::Inauthentic)
         );
-        // Flipped bit fails authentication.
-        let mut tampered = ct.clone();
-        tampered[0] ^= 0x01;
+        // Flipped bit in salt prefix fails authentication.
+        let mut tampered_salt = ct.clone();
+        tampered_salt[0] ^= 0x01;
         assert_eq!(
-            open_link_manifest(&receiver_keys.manifest, &id, &tampered),
+            open_link_manifest(&receiver_keys.manifest, &id, &tampered_salt),
             Err(Error::Inauthentic)
         );
-        // Truncated below tag size is Malformed.
+        // Flipped bit in ciphertext/tag body fails authentication.
+        let mut tampered_body = ct.clone();
+        tampered_body[MANIFEST_SALT_SIZE] ^= 0x01;
         assert_eq!(
-            open_link_manifest(&receiver_keys.manifest, &id, &ct[..TAG_SIZE - 1]),
+            open_link_manifest(&receiver_keys.manifest, &id, &tampered_body),
+            Err(Error::Inauthentic)
+        );
+        // Truncated below MANIFEST_OVERHEAD (salt + tag) is Malformed.
+        assert_eq!(
+            open_link_manifest(&receiver_keys.manifest, &id, &ct[..MANIFEST_OVERHEAD - 1]),
             Err(Error::Malformed)
         );
         // Empty plaintext seals and opens cleanly under a fresh key.
@@ -546,7 +630,8 @@ mod tests {
         let empty_id = [0x44; 16];
         let empty_sender = derive_link_keys(&empty_key, &empty_id);
         let empty_receiver = derive_link_keys(&empty_key, &empty_id);
-        let empty_ct = seal_link_manifest(empty_sender.manifest, &empty_id, b"").unwrap();
+        let empty_ct = seal_link_manifest(&empty_sender.manifest, &empty_id, b"").unwrap();
+        assert_eq!(empty_ct.len(), MANIFEST_OVERHEAD);
         assert_eq!(
             open_link_manifest(&empty_receiver.manifest, &empty_id, &empty_ct).unwrap(),
             b""
@@ -556,13 +641,14 @@ mod tests {
     #[test]
     fn link_manifest_rejects_oversized_inputs() {
         let id = [0x10; 16];
+        let seal_key = LinkManifestKey::from_bytes([0x55; 32]);
         let huge_pt = vec![0u8; MAX_LINK_MANIFEST_PLAINTEXT + 1];
         assert_eq!(
-            seal_link_manifest(LinkManifestKey::from_bytes([0x55; 32]), &id, &huge_pt),
+            seal_link_manifest(&seal_key, &id, &huge_pt),
             Err(Error::Malformed)
         );
         let open_key = LinkManifestKey::from_bytes([0x55; 32]);
-        let huge_ct = vec![0u8; MAX_LINK_MANIFEST_PLAINTEXT + TAG_SIZE + 1];
+        let huge_ct = vec![0u8; MAX_LINK_MANIFEST_PLAINTEXT + MANIFEST_OVERHEAD + 1];
         assert_eq!(
             open_link_manifest(&open_key, &id, &huge_ct),
             Err(Error::Malformed)
@@ -752,11 +838,12 @@ mod tests {
 
     #[test]
     fn golden_link_kdf_and_manifest_seal_vectors() {
-        // Known-answer vectors for derive_link_keys and seal_link_manifest,
-        // independently verified against the BLAKE3 derive_key specification
-        // and OpenSSL RFC 8439 ChaCha20-Poly1305.
+        // Known-answer vectors for derive_link_keys, derive_manifest_seal_key,
+        // and seal_link_manifest_with_salt, independently verified against the
+        // BLAKE3 derive_key specification and OpenSSL RFC 8439 ChaCha20-Poly1305.
         let link_key = LinkKey::from_bytes([0x11u8; LINK_KEY_SIZE]);
         let container_id = [0x22u8; CONTAINER_ID_SIZE];
+        let salt = [0x33u8; MANIFEST_SALT_SIZE];
         let plaintext = b"totaldrop link manifest vector";
 
         let sender_keys = derive_link_keys(&link_key, &container_id);
@@ -769,10 +856,18 @@ mod tests {
             "3ff98d03a1b5bc586e79e408a7abf0c94d1717b2fc02ab8f679df5c8a0edfda3"
         );
 
-        let sealed = seal_link_manifest(sender_keys.manifest, &container_id, plaintext).unwrap();
+        let seal_key = derive_manifest_seal_key(&sender_keys.manifest, &container_id, &salt);
+        assert_eq!(
+            hex(&seal_key),
+            "77293502592de35d6e17b63bae1d3518a2e81c32bde9ac8f62a38ba3a88ee14b"
+        );
+
+        let sealed =
+            seal_link_manifest_with_salt(&sender_keys.manifest, &container_id, &salt, plaintext)
+                .unwrap();
         assert_eq!(
             hex(&sealed),
-            "73e0f293aee66761384cbc6110eaa09ca951001ec1802306068cdb2b78db46026d18bd9a657cbc904ef17e091676"
+            "333333333333333333333333333333333333333333333333fffc6a6039d441961cbd8fe32f90988cb2fe70c023b8b5a8a409e413c07a90720e895ec098ea370430bd5991e6ad"
         );
 
         let receiver_keys = derive_link_keys(&link_key, &container_id);

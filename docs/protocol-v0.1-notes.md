@@ -696,17 +696,19 @@ pre-code human cryptography review package lives in
     - The manifest is a deterministic CBOR map `LinkManifest` with ascending
       integer keys (encoded/decoded with the zero-DOM streaming CBOR cursor):
       `{1: container_id (16 B), 2: entries (array of Entry), 3: total_size (u64), 4: chunk_size (u64, must be 1 MiB), 5?: text (bool)}`.
-    - The manifest bytes are sealed once with ChaCha20-Poly1305 under
-      `K_manifest`, fixed nonce `[0u8; 12]`, and
-      `AAD = "totaldrop TD0 link manifest" || container_id` (43 bytes).
-      In `totaldrop-crypto::link`, `LinkManifestKey` is move-only (non-`Clone`)
-      and `seal_link_manifest` consumes it by value so a caller cannot reuse
-      the all-zero nonce to seal a second manifest under the same
-      `(link_key, container_id)`. The receiver MUST verify that the decrypted
-      `manifest.container_id` equals the `container_id` parsed from the link,
-      validate every `SafePath` and size/entry limit, and check each file's
-      BLAKE3 hash before placing it using the same no-clobber path-confinement
-      rules as section 8.
+    - Each call to `seal_link_manifest` draws a fresh 24-byte random `salt`
+      from the OS CSPRNG, derives a per-seal ChaCha20-Poly1305 subkey
+      `K_seal = derive_key("totaldrop TD0 link manifest seal", K_manifest || container_id || salt)`,
+      seals the manifest under `K_seal`, nonce `[0u8; 12]`, and
+      `AAD = "totaldrop TD0 link manifest" || container_id || salt` (67 bytes),
+      and prepends `salt` to the ciphertext (`salt[24] || ciphertext || tag[16]`,
+      40 bytes overhead). Because every seal derives a fresh 256-bit AEAD key
+      from a 192-bit random salt, retrying a seal under the same
+      `(link_key, container_id)` cannot reuse a keystream or Poly1305 one-time
+      key. The receiver MUST verify that the decrypted `manifest.container_id`
+      equals the `container_id` parsed from the link, validate every `SafePath`
+      and size/entry limit, and check each file's BLAKE3 hash before placing it
+      using the same no-clobber path-confinement rules as section 8.
     - Each entry's file chunks are sealed with `EntryCipher::new(&K_content, container_id, entry_index)`
       using the same 1 MiB STREAM construction as section 8.
 
@@ -742,7 +744,7 @@ pre-code human cryptography review package lives in
         (104-byte input).
     - **Allocation, write-once upload, download, revocation, and abuse reporting:**
       - `POST /v0/store/alloc` accepts CBOR `StoreAllocRequest`
-        `{1: pow (PowSolution), 2: ttl_secs (3600..=604800), 3: delete_token_hash (32 B), 4: declared_bytes (<= MAX_CONTAINER_BYTES), 5: manifest_bytes (16..=MAX_ENCRYPTED_MANIFEST_BYTES)}`
+        `{1: pow (PowSolution), 2: ttl_secs (3600..=604800), 3: delete_token_hash (32 B), 4: declared_bytes (<= MAX_CONTAINER_BYTES), 5: manifest_bytes (40..=MAX_ENCRYPTED_MANIFEST_BYTES)}`
         and returns `201 Created` with CBOR `StoreAllocResponse`
         `{1: container_id (16 B), 2: upload_token (32 B), 3: expires_at (u64)}`.
         Early-stage hosted defaults are `100 MiB`/container and `1 GiB`
@@ -750,10 +752,10 @@ pre-code human cryptography review package lives in
         servers may configure up to `MAX_CONTAINER_BYTES` (`1 GiB`).
       - `PUT /v0/store/<id>/manifest`, `PUT /v0/store/<id>/chunks/<entry>/<idx>`,
         and `POST /v0/store/<id>/finalize` authenticate via Bearer `upload_token`.
-        To enforce the fixed-nonce write-once invariant server-side as well,
-        the store server MUST refuse a second `PUT /v0/store/<id>/manifest`
-        and any overwrite of an already-uploaded `PUT /v0/store/<id>/chunks/<entry>/<idx>`
-        with HTTP `409 Conflict`.
+        To keep uploads write-once server-side as well, the store server MUST
+        refuse a second `PUT /v0/store/<id>/manifest` and any overwrite of an
+        already-uploaded `PUT /v0/store/<id>/chunks/<entry>/<idx>` with HTTP
+        `409 Conflict`.
       - `GET /v0/store/<id>/manifest` and `GET /v0/store/<id>/chunks/<entry>/<idx>`
         return `200 OK` only when finalized, not deleted, and `now < expires_at`
         (hard lifetime bounded to `1 hour..=7 days`).
