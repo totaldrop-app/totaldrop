@@ -1734,6 +1734,7 @@ impl PathSocket {
         Self::build(inner, None, false)
     }
 
+    #[cfg(test)]
     pub(crate) fn with_reset_tokens(
         inner: Arc<dyn AsyncUdpSocket>,
         reset_tokens: Arc<ResetTokens>,
