@@ -681,8 +681,8 @@ mod unix_signals {
     }
 
     fn send_signal(pid: u32, sig: &str) {
-        let status = Command::new("kill")
-            .args(["-s", sig, &pid.to_string()])
+        let status = Command::new("sh")
+            .args(["-c", "kill -s \"$1\" \"$2\"", "_", sig, &pid.to_string()])
             .status()
             .unwrap();
         assert!(status.success(), "kill -s {sig} {pid} failed: {status}");
