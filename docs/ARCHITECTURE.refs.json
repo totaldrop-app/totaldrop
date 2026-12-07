@@ -540,9 +540,9 @@
   "server/relay-worker/src/pair-core.ts:159": [
     "export class PairCore<S extends RelaySocket = RelaySocket> {"
   ],
-  "server/relay-worker/src/pair-core.ts:184-192": [
-    "sessionBytes(): number {",
-    "}"
+  "server/relay-worker/src/pair-core.ts:196-197": [
+    "this.maxSessionBytes = parsePositiveInt(host.env.SESSION_BYTES, SESSION_BYTES);",
+    "this.maxSessionTime = parsePositiveInt(host.env.SESSION_TIME_MS, SESSION_TIME);"
   ],
   "server/relay-worker/src/pair-core.ts:534": [
     "async alarm(now: number = Date.now()): Promise<void> {"
@@ -664,6 +664,10 @@
   ],
   "server/totaldrop-relay/src/lib.rs:42": [
     "pub struct Config {"
+  ],
+  "server/totaldrop-relay/src/lib.rs:88-97": [
+    "fn from_env_with(mut get: impl FnMut(&str) -> Option<String>) -> Self {",
+    "}"
   ],
   "server/totaldrop-relay/src/main.rs:20-24": [
     "let mut args = std::env::args().skip(1);",
