@@ -5,10 +5,10 @@
 # Check that a built package carries the file-manager menus (#303) and
 # only suggests the Nautilus Python bindings, never requires them (#319).
 #
-#   packaging/check-package-contents.sh dist/packages/totaldrop-….deb|.rpm|.pkg.tar.zst|.AppImage|.tar.gz …
+#   packaging/check-package-contents.sh dist/packages/totaldrop-….deb|.rpm|.pkg.tar.zst|.apk|.AppImage|.tar.gz …
 #   packaging/check-package-contents.sh --flatpak DIR
 #   packaging/check-package-contents.sh --snap FILE
-#   packaging/check-package-contents.sh --check deb|rpm|arch|flatpak|appimage|snap|cli FILES DEPS
+#   packaging/check-package-contents.sh --check deb|rpm|arch|alpine|flatpak|appimage|snap|cli FILES DEPS
 #
 # The first form reads the package with its own distribution's tools, in
 # the image packaging/build.sh built it in (totaldrop-build-…), so it runs
@@ -69,7 +69,7 @@ LICENSES/Apache-2.0.txt"
 
 # check FORMAT FILES DEPS: FILES lists the package's paths, DEPS holds its
 # dependency fields, one "field: value" per line, field names lowercase:
-# depends, recommends, suggests (deb, rpm) or depend, optdepend (arch).
+# depends, recommends, suggests (deb, rpm) or depend, optdepend (arch, alpine).
 check() {
   format=$1 files=$2 deps=$3 bad=0
   if [ "$format" = cli ]; then
@@ -158,6 +158,18 @@ EOF
   deb) bindings=python3-nautilus; weak='recommends|suggests'; hard=depends ;;
   rpm) bindings=nautilus-python; weak='recommends|suggests'; hard=depends ;;
   arch) bindings=nautilus-python; weak=optdepend; hard=depend ;;
+  alpine)
+    # Alpine does not package nautilus-python and .apk has no weak-dependency
+    # field; verify hard dependencies were read and never pull in Nautilus
+    # Python bindings (#319, #783).
+    if ! grep -Eqi '^depend:' "$deps"; then
+      echo "no depend field was read from the package" >&2; bad=1
+    fi
+    if grep -Ei '^depend:' "$deps" | grep -Eq '(^|[^A-Za-z0-9_.+-])(nautilus-python|python3-nautilus)([^A-Za-z0-9_.+-]|$)'; then
+      echo "nautilus-python bindings are required (depend); they must not be required" >&2; bad=1
+    fi
+    [ "$bad" = 0 ] && echo "file-manager menus installed, no hard Nautilus Python binding dependency"
+    return "$bad" ;;
   flatpak) [ "$bad" = 0 ] && echo "no file-manager menus, as expected"; return "$bad" ;;
   appimage)
     for req in $appimage_required; do
@@ -235,7 +247,7 @@ run() {
     "$image" sh -ec "$1" sh "/pkg/$name"
 }
 
-[ $# -ge 1 ] || { echo "one or more .deb, .rpm, .pkg.tar.zst, .AppImage or .tar.gz packages" >&2; exit 2; }
+[ $# -ge 1 ] || { echo "one or more .deb, .rpm, .pkg.tar.zst, .apk, .AppImage or .tar.gz packages" >&2; exit 2; }
 failed=0
 for arg in "$@"; do
   [ -f "$arg" ] || { echo "not a file: $arg" >&2; exit 2; }
@@ -274,6 +286,21 @@ for arg in "$@"; do
     echo "--- $name"
     check "$format" "$tmp/files" "$tmp/deps" || failed=1
     continue ;;
+  *.apk) format=alpine image=totaldrop-build-alpine
+    case $name in
+      *-x86_64.apk)      image=totaldrop-build-alpine-x86_64 ;;
+      *-aarch64.apk)     image=totaldrop-build-alpine-aarch64 ;;
+      *-armv7.apk)       image=totaldrop-build-alpine-armv7 ;;
+      *-ppc64le.apk)     image=totaldrop-build-alpine-ppc64le ;;
+      *-riscv64.apk)     image=totaldrop-build-alpine-riscv64 ;;
+      *-loongarch64.apk) image=totaldrop-build-alpine-loongarch64 ;;
+    esac
+    if ! docker image inspect "$image" >/dev/null 2>&1; then
+      image=totaldrop-build-alpine
+    fi
+    list='bsdtar -tf "$1"'
+    # Alpine .PKGINFO lists each runtime dependency on a "depend = …" line.
+    fields='bsdtar -xOf "$1" .PKGINFO | sed -n "s/^depend = /depend: /p"' ;;
   *) echo "unknown package type: $name" >&2; exit 2 ;;
   esac
   run "$list" > "$tmp/files.raw"
