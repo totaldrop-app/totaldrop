@@ -101,7 +101,7 @@ export const ALLOWLIST = [
     test: "reconnecting_on_a_pair_does_not_reset_its_time_limit",
     rule: "sleep-before-assert",
     reason:
-      "Black-box relay pair deadline check: sleeps halfway through the 1,800 ms window before reconnecting to prove the original session deadline is kept (#190).",
+      "Black-box relay pair deadline check: sleeps halfway through the 6,000 ms window before reconnecting to prove the original session deadline is kept (#190, #819).",
   },
   {
     file: "crates/totaldrop-core/src/path.rs",
