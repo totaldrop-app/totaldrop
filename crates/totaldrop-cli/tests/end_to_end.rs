@@ -88,7 +88,7 @@ async fn relay() -> (String, String, Option<totaldrop_relay::Relay>) {
 /// Small per-pair relay limits for reconnect enforcement tests (#190); the
 /// second relay Worker in `.github/workflows/server.yml` gets the same values.
 const TEST_RELAY_BYTES: u64 = 2_000;
-const TEST_RELAY_TIME: Duration = Duration::from_millis(1_800);
+const TEST_RELAY_TIME: Duration = Duration::from_millis(6_000);
 
 async fn limited_relay() -> String {
     if let Ok(url) = std::env::var("TOTALDROP_TEST_RELAY_LIMITED") {
@@ -1710,6 +1710,16 @@ async fn cutting_one_relay_socket_mid_transfer_still_finishes() {
     std::fs::remove_dir_all(dest).unwrap();
 }
 
+/// Serialize tests that share the single-threaded local `relay-limited`
+/// Worker under CI so concurrent Durable Object upgrades do not contend
+/// against a pair's `SESSION_TIME_MS` window (#819).
+async fn limited_relay_lock() -> tokio::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> = std::sync::OnceLock::new();
+    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
+        .lock()
+        .await
+}
+
 /// Reconnecting on the same pair does not reset a key's byte limit on either
 /// relay, while the other key keeps its own independent allowance (#190).
 #[tokio::test(flavor = "multi_thread")]
@@ -1735,6 +1745,7 @@ async fn reconnecting_on_a_pair_does_not_reset_its_byte_limit() {
         }
     }
 
+    let _limited = limited_relay_lock().await;
     let relay = limited_relay().await;
     let (a, b) = (
         EndpointKey::generate().unwrap(),
@@ -1786,6 +1797,7 @@ async fn reconnecting_on_a_pair_does_not_reset_its_byte_limit() {
 async fn reconnecting_on_a_pair_does_not_reset_its_time_limit() {
     use totaldrop_core::transport::EndpointKey;
 
+    let _limited = limited_relay_lock().await;
     let relay = limited_relay().await;
     let (a, b) = (
         EndpointKey::generate().unwrap(),
@@ -1793,14 +1805,14 @@ async fn reconnecting_on_a_pair_does_not_reset_its_time_limit() {
     );
 
     let mut a_ws = relay_sign_in(&relay, &a, &b.public()).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(900)).await;
+    tokio::time::sleep(TEST_RELAY_TIME / 2).await;
     a_ws.close(None).await.unwrap();
 
-    // Reconnect halfway through the 1,800 ms window: must close near the
-    // original 1,800 ms mark, well before 900 + 1,800 ms.
+    // Reconnect halfway through TEST_RELAY_TIME (6,000 ms): must close near
+    // the original 6,000 ms mark, well before 3,000 + 6,000 ms.
     let mut a_ws2 = relay_sign_in(&relay, &a, &b.public()).await.unwrap();
     assert!(
-        relay_closes(&mut a_ws2, Duration::from_millis(1_350)).await,
+        relay_closes(&mut a_ws2, TEST_RELAY_TIME * 3 / 4).await,
         "reconnected socket outlived the pair's original session deadline"
     );
 }
