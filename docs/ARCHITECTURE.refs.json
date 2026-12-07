@@ -573,7 +573,7 @@
     "/** A nameplate stays retired this long after a counted scary close. */",
     "cooldown: 10 * 60_000,"
   ],
-  "server/rendezvous-worker/src/directory.ts:249": [
+  "server/rendezvous-worker/src/directory.ts:244": [
     "async lookup(n: number, client: string): Promise<Lookup | null | { error: string }> {"
   ],
   "server/rendezvous-worker/src/directory.ts:26": [
@@ -629,24 +629,24 @@
   "server/rendezvous-worker/src/limit.ts:114": [
     "export class RateLimiter {"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:164": [
+  "server/rendezvous-worker/src/mailbox.ts:204": [
     "async fetch(request: Request): Promise<Response> {"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:259": [
+  "server/rendezvous-worker/src/mailbox.ts:299": [
     "async webSocketMessage(ws: WebSocket, data: ArrayBuffer | string): Promise<void> {"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:394": [
+  "server/rendezvous-worker/src/mailbox.ts:434": [
     "if (scary || allClosed) sql.exec(\"DELETE FROM pending\");"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:443": [
+  "server/rendezvous-worker/src/mailbox.ts:500": [
     "async webSocketClose(ws: WebSocket): Promise<void> {"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:453": [
+  "server/rendezvous-worker/src/mailbox.ts:510": [
     "async alarm(): Promise<void> {"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:69-90": [
+  "server/rendezvous-worker/src/mailbox.ts:79-110": [
     "private schema(): void {",
-    ");"
+    "`);"
   ],
   "server/totaldrop-relay/Cargo.toml:18": [
     "totaldrop-proto = { version = \"0.2.0-beta.6\", path = \"../../crates/totaldrop-proto\" }"

@@ -390,3 +390,130 @@ test("production wrangler.jsonc never overrides SESSION_BYTES or SESSION_TIME_MS
   );
 });
 
+test("signingIn rejects pipelined frames while Ed25519 verification is in flight (#768)", async () => {
+  const [a, , pairName] = await generatePairIdentities();
+  const doEnv = new FakeDurableObjectEnv();
+  const { core } = doEnv.wake();
+
+  let sA!: FakeSocket;
+  assert.equal(await core.accept(pairName, () => (sA = new FakeSocket()), 1_000), 101);
+  const hello = await signHello(a, sA.backing.sent[0]!);
+
+  const realVerify = crypto.subtle.verify.bind(crypto.subtle);
+  let releaseVerify!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    releaseVerify = resolve;
+  });
+  let verifyEntered!: () => void;
+  const entered = new Promise<void>((resolve) => {
+    verifyEntered = resolve;
+  });
+
+  crypto.subtle.verify = async (...args) => {
+    verifyEntered();
+    await gate;
+    return realVerify(...args);
+  };
+
+  try {
+    const firstSignIn = core.onMessage(sA, hello, 1_010);
+    await entered;
+
+    // A pipelined frame arrives while verifySignature() is still suspended.
+    await core.onMessage(sA, hello, 1_015);
+    assert.deepEqual(sA.backing.closeCalls[0], { code: 1008, reason: "bad hello" });
+
+    // Once verifySignature() resolves, the closed socket must NOT receive OK.
+    releaseVerify();
+    await firstSignIn;
+    assert.equal(sA.backing.sent.length, 1);
+  } finally {
+    crypto.subtle.verify = realVerify;
+  }
+});
+
+test("forward rejects malformed datagram frames matching totaldrop_proto::relay::parse_frame (#768)", async () => {
+  const [a, b, pairName] = await generatePairIdentities();
+  const doEnv = new FakeDurableObjectEnv();
+  const { core } = doEnv.wake();
+
+  let sA!: FakeSocket;
+  let sB!: FakeSocket;
+  assert.equal(await core.accept(pairName, () => (sA = new FakeSocket()), 1_000), 101);
+  assert.equal(await core.accept(pairName, () => (sB = new FakeSocket()), 1_000), 101);
+  await core.onMessage(sA, await signHello(a, sA.backing.sent[0]!), 1_010);
+  await core.onMessage(sB, await signHello(b, sB.backing.sent[0]!), 1_010);
+
+  // Valid destination key followed by a 0-length datagram header + 1 trailing byte.
+  const bad = new Uint8Array(32 + 3);
+  bad.set(unhex(b.hex), 0);
+  bad[32] = 0;
+  bad[33] = 0;
+  bad[34] = 0xff;
+  await core.onMessage(sA, bad.buffer, 1_020);
+  assert.deepEqual(sA.backing.closeCalls[0], { code: 1008, reason: "bad frame" });
+  assert.deepEqual(sB.backing.closeCalls[0], { code: 1000, reason: "peer left" });
+});
+
+test("#190 reconnect: late close of replaced socket without closed flag does not cascade (#768)", async () => {
+  const [a, b, pairName] = await generatePairIdentities();
+  const doEnv = new FakeDurableObjectEnv();
+  let { core, socketOf } = doEnv.wake();
+
+  let sA1!: FakeSocket;
+  let sB!: FakeSocket;
+  assert.equal(await core.accept(pairName, () => (sA1 = new FakeSocket()), 1_000), 101);
+  assert.equal(await core.accept(pairName, () => (sB = new FakeSocket()), 1_000), 101);
+  await core.onMessage(sA1, await signHello(a, sA1.backing.sent[0]!), 1_010);
+  await core.onMessage(sB, await signHello(b, sB.backing.sent[0]!), 1_010);
+
+  let sA2!: FakeSocket;
+  assert.equal(await core.accept(pairName, () => (sA2 = new FakeSocket()), 1_020), 101);
+  await core.onMessage(sA2, await signHello(a, sA2.backing.sent[0]!), 1_030);
+  assert.deepEqual(sA1.backing.closeCalls[0], { code: 1000, reason: "replaced" });
+  assert.equal(sB.backing.closeCalls.length, 0);
+
+  // Even after hibernation AND even if sA1's attachment lacked closed/ended flags,
+  // end(sA1) must detect the live replacement sA2 and never cascade to sB or sA2.
+  const attA1 = sA1.deserializeAttachment() as Attachment;
+  delete attA1.closed;
+  delete attA1.ended;
+  sA1.serializeAttachment(attA1);
+  sA1.readyState = OPEN;
+
+  ({ core, socketOf } = doEnv.wake());
+  const wokenA1 = socketOf(sA1.backing);
+  const wokenA2 = socketOf(sA2.backing);
+  const wokenB = socketOf(sB.backing);
+  await core.end(wokenA1);
+
+  assert.equal(wokenB.backing.closeCalls.length, 0);
+  assert.equal(wokenA2.backing.closeCalls.length, 0);
+  assert.equal(wokenB.readyState, OPEN);
+  assert.equal(wokenA2.readyState, OPEN);
+
+  // Forwarding between wokenA2 and wokenB still works after sA1's late close.
+  const before = wokenB.backing.sent.length;
+  await core.onMessage(wokenA2, makeDatagramFrame(b.hex, 4, 0xde), 1_050);
+  const forwarded = wokenB.backing.sent[before]!;
+  assert.deepEqual(forwarded.subarray(0, 32), a.pub);
+  assert.deepEqual(forwarded.subarray(34), new Uint8Array([0xde, 0xde, 0xde, 0xde]));
+});
+
+test("closing the active signed-in socket cascades to close the peer (#768)", async () => {
+  const [a, b, pairName] = await generatePairIdentities();
+  const doEnv = new FakeDurableObjectEnv();
+  const { core } = doEnv.wake();
+
+  let sA!: FakeSocket;
+  let sB!: FakeSocket;
+  assert.equal(await core.accept(pairName, () => (sA = new FakeSocket()), 1_000), 101);
+  assert.equal(await core.accept(pairName, () => (sB = new FakeSocket()), 1_000), 101);
+  await core.onMessage(sA, await signHello(a, sA.backing.sent[0]!), 1_010);
+  await core.onMessage(sB, await signHello(b, sB.backing.sent[0]!), 1_010);
+
+  await core.end(sA);
+  assert.deepEqual(sA.backing.closeCalls[0], { code: 1000, reason: "closed" });
+  assert.deepEqual(sB.backing.closeCalls[0], { code: 1000, reason: "peer left" });
+});
+

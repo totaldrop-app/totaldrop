@@ -121,24 +121,6 @@ export class Directory extends DurableObject<DirectoryEnv> {
     const mailboxCutoff = now - LIMITS.mailboxTtl;
     const restUntil = now + LIMITS.cooldown;
     this.ctx.storage.transactionSync(() => {
-      sql.exec(
-        `WITH doomed(n) AS (
-           SELECT n FROM (
-             SELECT n FROM active WHERE full = 0 AND created < ?1 ORDER BY created, n LIMIT ?3
-           )
-           UNION ALL
-           SELECT n FROM (
-             SELECT n FROM active WHERE full = 1 AND created < ?2 ORDER BY created, n LIMIT ?3
-           )
-           LIMIT ?3
-         )
-         INSERT OR REPLACE INTO resting (n, until, retired)
-         SELECT n, ?4, 0 FROM doomed`,
-        unclaimedCutoff,
-        mailboxCutoff,
-        limit,
-        restUntil,
-      );
       const removed = sql
         .exec<{ n: number }>(
           `DELETE FROM active
@@ -159,6 +141,19 @@ export class Directory extends DurableObject<DirectoryEnv> {
         )
         .toArray();
       if (removed.length > 0) {
+        // Cloudflare DO SQLite caps bound parameters at 100 per statement:
+        // 45 rows * 2 params = 90 params per bulk INSERT.
+        const batchSize = 45;
+        for (let i = 0; i < removed.length; i += batchSize) {
+          const chunk = removed.slice(i, i + batchSize);
+          const placeholders = chunk.map(() => "(?, ?, 0)").join(", ");
+          const params: number[] = [];
+          for (const row of chunk) params.push(row.n, restUntil);
+          sql.exec(
+            `INSERT OR REPLACE INTO resting (n, until, retired) VALUES ${placeholders}`,
+            ...params,
+          );
+        }
         sql.exec("UPDATE state SET active = max(0, active - ?) WHERE id = 0", removed.length);
       }
     });

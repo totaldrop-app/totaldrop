@@ -1080,51 +1080,193 @@ mod tests {
         }
     }
 
+    fn dummy_nameplate(now: Instant) -> Nameplate {
+        Nameplate {
+            created: now,
+            token: [0; 16],
+            mailbox: [0; 16],
+            sides: Vec::new(),
+            pending: Vec::new(),
+            pending_bytes: 0,
+            scared: false,
+        }
+    }
+
     #[test]
-    fn nameplate_pool_allocates_reuses_rested_and_never_reuses_retired() {
+    fn nameplate_cooldown_avoids_reuse_while_range_available_then_returns_lowest_first() {
         let cfg = Config {
-            max_nameplates: 1,
+            max_nameplates: 4, // range = 16
             retire_for: Duration::from_secs(60 * 60),
             ..Config::default()
         };
         let mut st = State::default();
         let t0 = Instant::now();
-        // Range is max_nameplates * 4 = 4.
-        let mut allocated = Vec::new();
-        for _ in 0..4 {
+
+        // Allocate 1, 2, 3 and free 3 then 1.
+        for expected in [1, 2, 3] {
             let n = st.free_nameplate(t0, &cfg).unwrap();
-            allocated.push(n);
-            st.nameplates.insert(
-                n,
-                Nameplate {
-                    created: t0,
-                    token: [0; 16],
-                    mailbox: [0; 16],
-                    sides: Vec::new(),
-                    pending: Vec::new(),
-                    pending_bytes: 0,
-                    scared: false,
-                },
-            );
+            assert_eq!(n, expected);
+            st.nameplates.insert(n, dummy_nameplate(t0));
         }
-        assert_eq!(allocated, vec![1, 2, 3, 4]);
+        st.remove(3, t0);
+        st.remove(1, t0);
+
+        // Case 1: during COOLDOWN while high < 4 * max_nameplates, neither 1 nor 3 is reused.
+        let t_mid = t0 + COOLDOWN - Duration::from_secs(1);
+        let n4 = st.free_nameplate(t_mid, &cfg).unwrap();
+        assert_eq!(n4, 4);
+        st.nameplates.insert(n4, dummy_nameplate(t_mid));
+
+        // Case 2: once COOLDOWN ends, freed numbers return lowest-first from `pool` (1 before 3).
+        let t_after = t0 + COOLDOWN;
+        assert_eq!(st.free_nameplate(t_after, &cfg), Some(1));
+        assert_eq!(st.free_nameplate(t_after, &cfg), Some(3));
+        assert_eq!(st.free_nameplate(t_after, &cfg), Some(5));
+    }
+
+    #[test]
+    fn nameplate_retired_stays_out_even_under_cooling_fallback() {
+        let cfg = Config {
+            max_nameplates: 1, // range = 4
+            retire_for: Duration::from_secs(60 * 60),
+            ..Config::default()
+        };
+        let mut st = State::default();
+        let t0 = Instant::now();
+        for expected in [1, 2, 3, 4] {
+            let n = st.free_nameplate(t0, &cfg).unwrap();
+            assert_eq!(n, expected);
+            st.nameplates.insert(n, dummy_nameplate(t0));
+        }
         assert_eq!(st.free_nameplate(t0, &cfg), None);
 
-        // Retire 1, cool 2 and 3.
+        // Case 3: retire 1, cool 3 then 2; range is exhausted so fallback uses `cooling_order`.
         st.retire(1, t0);
         st.remove(1, t0);
-        st.remove(2, t0);
         st.remove(3, t0);
-        // Before cooldown expires, fallback returns the lowest cooling number (2), never retired 1.
+        st.remove(2, t0);
+        // Fallback hands out lowest cooling numbers (2 then 3), never retired 1.
         assert_eq!(
             st.free_nameplate(t0 + Duration::from_secs(1), &cfg),
             Some(2)
         );
-        // After cooldown expires, 3 moves to `pool` and is returned; retired 1 is still blocked.
-        assert_eq!(st.free_nameplate(t0 + COOLDOWN, &cfg), Some(3));
+        st.nameplates.insert(2, dummy_nameplate(t0));
+        assert_eq!(
+            st.free_nameplate(t0 + Duration::from_secs(1), &cfg),
+            Some(3)
+        );
+        st.nameplates.insert(3, dummy_nameplate(t0));
+        // Even with 1 free and range exhausted, 1 stays out for `retire_for`.
         assert_eq!(st.free_nameplate(t0 + COOLDOWN, &cfg), None);
-        // After retirement expires, 1 moves to `pool` and becomes available again.
+        assert_eq!(
+            st.free_nameplate(t0 + cfg.retire_for - Duration::from_secs(1), &cfg),
+            None
+        );
+        // After `retire_for`, 1 returns via `pool`.
         assert_eq!(st.free_nameplate(t0 + cfg.retire_for, &cfg), Some(1));
+    }
+
+    #[test]
+    fn nameplate_stale_retired_and_cooling_queue_entries_do_not_prematurely_release() {
+        let cfg = Config {
+            max_nameplates: 1, // range = 4
+            retire_for: Duration::from_secs(60 * 60),
+            ..Config::default()
+        };
+        let mut st = State::default();
+        let t0 = Instant::now();
+        for expected in [1, 2, 3, 4] {
+            let n = st.free_nameplate(t0, &cfg).unwrap();
+            assert_eq!(n, expected);
+            st.nameplates.insert(n, dummy_nameplate(t0));
+        }
+
+        // Case 4a (retired -> freed -> re-allocated -> re-retired, with a stale first queue entry):
+        // Retire 1 at t0, then simulate a second retirement after reuse while an older queue entry
+        // `(t0, 1)` still sits ahead of the newer `(t1, 1)` in `retired_queue`.
+        st.retire(1, t0);
+        st.remove(1, t0);
+        let t_first_end = t0 + cfg.retire_for;
+        assert_eq!(st.free_nameplate(t_first_end, &cfg), Some(1));
+        st.nameplates.insert(1, dummy_nameplate(t_first_end));
+        let t_second_retire = t_first_end + Duration::from_secs(10);
+        st.retire(1, t_second_retire);
+        st.remove(1, t_second_retire);
+        // Also place a stale earlier entry ahead in `retired_queue` (as happens when a number is
+        // re-retired before its previous queue slot was popped) and confirm `free_rested` skips it.
+        st.retired_queue.push_front((t0, 1));
+        let t_before_second_end = t_second_retire + cfg.retire_for - Duration::from_secs(1);
+        st.free_rested(t_before_second_end, &cfg);
+        assert!(
+            !st.pool.contains(&1),
+            "stale retired_queue entry must not put re-retired number into pool"
+        );
+        assert!(st.retired.contains_key(&1));
+        assert_eq!(st.free_nameplate(t_before_second_end, &cfg), None);
+        assert_eq!(
+            st.free_nameplate(t_second_retire + cfg.retire_for, &cfg),
+            Some(1)
+        );
+
+        // Case 4b (cooling_order fallback leaves a stale `(t0, 2)` in `cooling_queue`):
+        st.remove(2, t0);
+        let t_fallback = t0 + Duration::from_secs(1);
+        assert_eq!(st.free_nameplate(t_fallback, &cfg), Some(2));
+        st.nameplates.insert(2, dummy_nameplate(t_fallback));
+        let t_recooled = t0 + Duration::from_secs(30);
+        st.remove(2, t_recooled);
+        // At `t0 + COOLDOWN`, the stale `(t0, 2)` entry is popped and ignored because `cooling[2] == t_recooled`.
+        st.free_rested(t0 + COOLDOWN, &cfg);
+        assert!(
+            !st.pool.contains(&2),
+            "stale cooling_queue entry must not move re-cooled number into pool early"
+        );
+        assert!(st.cooling.contains_key(&2));
+        assert_eq!(st.free_nameplate(t_recooled + COOLDOWN, &cfg), Some(2));
+    }
+
+    #[tokio::test]
+    async fn allocate_returns_nameplate_to_pool_when_outbox_try_send_fails() {
+        // Case 5: when `outbox.try_send` fails during Allocate, the nameplate returns to `pool`.
+        let server = Server::new(Config::default());
+        let (closed_outbox, rx) = mpsc::channel::<ServerMessage>(1);
+        drop(rx);
+        let mut held: Held = None;
+        let err = server
+            .on_message(
+                1,
+                Route::Allocate,
+                &closed_outbox,
+                &mut held,
+                ClientMessage::Allocate,
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err, "closed");
+        {
+            let st = server.state.lock().await;
+            assert!(st.nameplates.is_empty());
+            assert!(
+                st.pool.contains(&1),
+                "failed try_send must return nameplate 1 to pool"
+            );
+        }
+        // The next successful Allocate receives nameplate 1 back rather than losing it.
+        let (ok_outbox, mut ok_rx) = mpsc::channel::<ServerMessage>(4);
+        let res = server
+            .on_message(
+                2,
+                Route::Allocate,
+                &ok_outbox,
+                &mut held,
+                ClientMessage::Allocate,
+            )
+            .await;
+        assert_eq!(res, Err("done"));
+        match ok_rx.recv().await.unwrap() {
+            ServerMessage::Allocated { nameplate, .. } => assert_eq!(nameplate, 1),
+            other => panic!("expected Allocated(1), got {other:?}"),
+        }
     }
 
     #[tokio::test]
@@ -1137,15 +1279,22 @@ mod tests {
             .await
             .unwrap();
 
-        // Invalid path is rejected at HTTP upgrade with 404 (not 101).
-        let stream = TcpStream::connect(addr).await.unwrap();
-        let err = tokio_tungstenite::client_async(format!("ws://{addr}/v0/mailbox/+1"), stream)
-            .await
-            .unwrap_err();
-        assert!(
-            matches!(err, tokio_tungstenite::tungstenite::Error::Http(ref r) if r.status() == 404),
-            "expected HTTP 404, got {err:?}"
-        );
+        // Invalid mailbox paths are rejected at HTTP upgrade with 404 (not 101), matching Worker regex.
+        for bad_path in [
+            "/v0/mailbox/01",
+            "/v0/mailbox/+1",
+            "/v0/mailbox/0",
+            "/v0/mailbox/4294967296",
+        ] {
+            let stream = TcpStream::connect(addr).await.unwrap();
+            let err = tokio_tungstenite::client_async(format!("ws://{addr}{bad_path}"), stream)
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(err, tokio_tungstenite::tungstenite::Error::Http(ref r) if r.status() == 404),
+                "expected HTTP 404 for {bad_path}, got {err:?}"
+            );
+        }
 
         // Non-allocate message on /v0/allocate returns "only allocate here".
         let stream = TcpStream::connect(addr).await.unwrap();
@@ -1265,7 +1414,10 @@ mod tests {
             st.scary.push_back(Instant::now());
         }
         assert_eq!(server.scary_count().await, 1);
-        tokio::time::sleep(Duration::from_millis(80)).await;
+        let deadline = Instant::now().checked_add(Duration::from_secs(2)).unwrap();
+        while server.scary_count().await > 0 && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
         assert_eq!(server.scary_count().await, 0);
 
         task.abort();

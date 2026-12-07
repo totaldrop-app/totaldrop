@@ -310,15 +310,15 @@ into their own UI state: Qt properties on Linux
    everything else returns 404 (`server/rendezvous-worker/src/index.ts:189`).
 3. `mailbox()` queries the single directory object:
    `DIRECTORY.getByName("directory").lookup` (`server/rendezvous-worker/src/index.ts:137`,
-   `server/rendezvous-worker/src/directory.ts:249`). None of the client's
+   `server/rendezvous-worker/src/directory.ts:244`). None of the client's
    headers are forwarded; only the `x-td-*` headers constructed by the
    Worker (`server/rendezvous-worker/src/index.ts:146-151`).
 4. Mailbox object: `MAILBOX.getByName(record.mailbox).fetch`
    (`server/rendezvous-worker/src/index.ts:159`) → `Mailbox.fetch`
-   (`server/rendezvous-worker/src/mailbox.ts:164`) → messages in
-   `webSocketMessage` (`server/rendezvous-worker/src/mailbox.ts:259`),
-   closing and expiry in `webSocketClose` (`server/rendezvous-worker/src/mailbox.ts:443`)
-   and `alarm` (`server/rendezvous-worker/src/mailbox.ts:453`). Retries
+   (`server/rendezvous-worker/src/mailbox.ts:204`) → messages in
+   `webSocketMessage` (`server/rendezvous-worker/src/mailbox.ts:299`),
+   closing and expiry in `webSocketClose` (`server/rendezvous-worker/src/mailbox.ts:500`)
+   and `alarm` (`server/rendezvous-worker/src/mailbox.ts:510`). Retries
    for occasional platform "internal error" responses live in `withRetry`
    (`server/rendezvous-worker/src/retry.ts`, #119).
 5. The relay Worker follows the same pattern:
@@ -372,19 +372,20 @@ There is no database on the client.
 | `state` | `id = 0`, `high`, `active` | Highest nameplate and active count (single row) |
 
 **`Mailbox`** (rendezvous; one instance per code):
-`server/rendezvous-worker/src/mailbox.ts:69-90`
+`server/rendezvous-worker/src/mailbox.ts:79-110`
 
 | Table | Columns | Purpose |
 | --- | --- | --- |
-| `meta` | `id = 0`, `nameplate`, `mailbox`, `token`, `created`, `released` | The mailbox itself |
+| `meta` | `id = 0`, `nameplate`, `mailbox`, `token`, `created`, `released`, `scared` | The mailbox itself |
 | `sides` | `side` PK, `conn`, `posted`, `closed` | Connections of the two sides |
 | `pending` | `id`, `from_side`, `phase`, `body` | **Encrypted** messages waiting until the peer arrives |
+| `tombstone` | `id = 0`, `until`, `nameplate`, `mailbox`, `retire` | Blocks zombie re-init until `mailboxTtl` and retries failed scary retirements |
 
 Lifetimes: unclaimed mailbox 15 min, mailbox at most 60 min
 (`server/rendezvous-worker/src/directory.ts:16`,
 `server/rendezvous-worker/src/directory.ts:18`). `pending` is deleted once
 both sides close or on a wrong code
-(`server/rendezvous-worker/src/mailbox.ts:394`).
+(`server/rendezvous-worker/src/mailbox.ts:434`).
 
 **`Pair`** (relay; one instance per key pair): no custom SQL tables. Per-socket
 state is kept as a WebSocket attachment (`Attachment`,
