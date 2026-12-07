@@ -1398,6 +1398,8 @@ server.listen(0, "127.0.0.1", () => {
             }
             conn.send_close_notify();
             let _ = conn.write_tls(&mut tcp);
+            let _ = tcp.flush();
+            let _ = tcp.shutdown(std::net::Shutdown::Write);
             drop(tcp);
 
             let negotiated = NegotiatedTls::from_connection(&conn);
@@ -1484,6 +1486,13 @@ sock.on("error", (err) => {
                 }
                 conn.send_close_notify();
                 let _ = conn.write_tls(&mut tcp);
+                let _ = tcp.flush();
+                // Half-close write side and drain the client's close_notify/FIN
+                // before dropping the socket so Windows Winsock does not emit a
+                // TCP RST while the Node client is finishing `sock.end()`.
+                let _ = tcp.shutdown(std::net::Shutdown::Write);
+                let mut drain = [0u8; 256];
+                while matches!(tcp.read(&mut drain), Ok(n) if n > 0) {}
                 let info = NegotiatedTls::from_connection(&conn);
                 (line, info)
             });
