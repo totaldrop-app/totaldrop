@@ -8,13 +8,14 @@
 #   packaging/build.sh rpm               -> dist/packages/
 #   packaging/build.sh arch [arch]       -> dist/packages/
 #   packaging/build.sh appimage [arch]   -> dist/packages/
+#   packaging/build.sh alpine [arch]     -> dist/packages/
 #   packaging/build.sh cli <rust-target> -> dist/packages/
 #
 # Each format has its own recipe (packaging/debian, packaging/rpm,
-# packaging/arch, packaging/appimage, packaging/cli) and its own build image
-# (packaging/containers), so they never affect each other.
+# packaging/arch, packaging/appimage, packaging/alpine, packaging/cli) and its
+# own build image (packaging/containers), so they never affect each other.
 set -eu
-format=${1:?usage: packaging/build.sh deb [arch] | rpm | arch [arch] | appimage [arch] | cli <rust-target>}
+format=${1:?usage: packaging/build.sh deb [arch] | rpm | arch [arch] | appimage [arch] | alpine [arch] | cli <rust-target>}
 arg2=${2:-}
 root=$(cd "$(dirname "$0")/.." && pwd)
 
@@ -41,6 +42,8 @@ target_arch=""
 host_arch=$(uname -m)
 arch_target=""
 arch_cross=0
+alpine_target=""
+alpine_cross=0
 deb_arch=""
 deb_cross=0
 if [ "$format" = appimage ]; then
@@ -60,6 +63,21 @@ elif [ "$format" = arch ]; then
       arch_cross=1
     fi
   fi
+elif [ "$format" = alpine ]; then
+  if [ -n "$arg2" ]; then
+    case "$arg2" in
+      x86_64|aarch64|armv7|ppc64le|riscv64|loongarch64) alpine_target=$arg2 ;;
+      *) echo "unsupported Alpine architecture: $arg2" >&2; exit 2 ;;
+    esac
+  else
+    alpine_target=$host_arch
+  fi
+  if [ "$alpine_target" != "$host_arch" ]; then
+    case "$alpine_target" in
+      armv7|ppc64le|riscv64|loongarch64) alpine_cross=1 ;;
+      *) echo "native runner required for Alpine $alpine_target (host is $host_arch)" >&2; exit 2 ;;
+    esac
+  fi
 elif [ "$format" = deb ]; then
   if [ -n "$arg2" ]; then
     case "$arg2" in
@@ -76,14 +94,15 @@ elif [ -n "$arg2" ]; then
   exit 2
 fi
 
-work=$root/dist/work-$format${target_arch:+-$target_arch}${arch_target:+-$arch_target}${deb_arch:+-$deb_arch}; rm -rf "$work"; mkdir -p "$work"
+work=$root/dist/work-$format${target_arch:+-$target_arch}${arch_target:+-$arch_target}${alpine_target:+-$alpine_target}${deb_arch:+-$deb_arch}; rm -rf "$work"; mkdir -p "$work"
 image=totaldrop-build-$format
 case $format in
   deb) df=debian ;;
   rpm) df=fedora ;;
   arch) df=arch ;;
   appimage) df=appimage ;;
-  *) echo "deb, rpm, arch, appimage or cli" >&2; exit 2 ;;
+  alpine) df=alpine; image="totaldrop-build-alpine-$alpine_target" ;;
+  *) echo "deb, rpm, arch, appimage, alpine or cli" >&2; exit 2 ;;
 esac
 
 if [ "$format" = appimage ] && [ -n "$target_arch" ] && [ "$target_arch" != "$host_arch" ]; then
@@ -96,6 +115,9 @@ elif [ "$format" = arch ] && [ "$arch_cross" -eq 1 ]; then
   image="totaldrop-build-arch-$arch_target"
   docker build -q --build-arg "ARCH_TARGET=$arch_target" -t "$image" \
     -f "$root/packaging/containers/arch-cross.Dockerfile" "$root/packaging/containers" >/dev/null
+elif [ "$format" = alpine ] && [ "$alpine_cross" -eq 1 ]; then
+  docker build -q --build-arg "ALPINE_TARGET=$alpine_target" -t "$image" \
+    -f "$root/packaging/containers/alpine-cross.Dockerfile" "$root/packaging/containers" >/dev/null
 else
   docker build -q -t "$image" -f "$root/packaging/containers/$df.Dockerfile" "$root/packaging/containers" >/dev/null
 fi
@@ -196,5 +218,108 @@ appimage)
   for f in "$work"/out/*.AppImage "$work"/out/totaldrop-desktop-*.tar.gz; do
     [ -e "$f" ] && cp "$f" "$out/"
   done ;;
+alpine)
+  mkdir -p "$work/pkg"
+  cp "$root/packaging/alpine/APKBUILD" "$work/pkg/APKBUILD"
+  mv "$work/$src.tar.gz" "$work/pkg/totaldrop-$ver.tar.gz"
+  if [ "$alpine_cross" -eq 1 ]; then
+    case "$alpine_target" in
+      armv7)       rust_target=armv7-unknown-linux-musleabihf;  alpine_chost=armv7-alpine-linux-musleabihf ;;
+      ppc64le)     rust_target=powerpc64le-unknown-linux-musl;  alpine_chost=powerpc64le-alpine-linux-musl ;;
+      riscv64)     rust_target=riscv64gc-unknown-linux-musl;    alpine_chost=riscv64-alpine-linux-musl ;;
+      loongarch64) rust_target=loongarch64-unknown-linux-musl;  alpine_chost=loongarch64-alpine-linux-musl ;;
+      *) echo "unsupported Alpine cross architecture: $alpine_target" >&2; exit 2 ;;
+    esac
+    target_under=$(printf '%s' "$rust_target" | LC_ALL=C tr '-' '_')
+    target_upper=$(printf '%s' "$rust_target" | LC_ALL=C tr 'a-z-' 'A-Z_')
+    docker run --rm \
+      -e SOURCE_DATE_EPOCH \
+      -e "TD_ARCH=$alpine_target" \
+      -e "TD_CHOST=$alpine_chost" \
+      -e "TD_RUST_TARGET=$rust_target" \
+      -e "CC_${target_under}=/usr/local/bin/cross-clang" \
+      -e "CXX_${target_under}=/usr/local/bin/cross-clang++" \
+      -e "AR_${target_under}=/usr/local/bin/cross-ar" \
+      -e "CARGO_TARGET_${target_upper}_LINKER=/usr/local/bin/cross-clang++" \
+      -e "TD_UID=$(id -u)" \
+      -e "TD_GID=$(id -g)" \
+      -v "$work:/w" "$image" sh -ec '
+        trap '\''chown -R "$TD_UID:$TD_GID" /w'\'' EXIT
+        trap '\''exit 130'\'' INT
+        trap '\''exit 143'\'' TERM
+        mkdir -p /tmp/abuild-keys /tmp/abuild-home/.abuild /tmp/packages
+        openssl genrsa -out /tmp/abuild-keys/totaldrop-ephemeral.rsa 2048 2>/dev/null
+        openssl rsa -in /tmp/abuild-keys/totaldrop-ephemeral.rsa -pubout -out /tmp/abuild-keys/totaldrop-ephemeral.rsa.pub 2>/dev/null
+        cp /tmp/abuild-keys/totaldrop-ephemeral.rsa.pub /etc/apk/keys/totaldrop-ephemeral.rsa.pub
+        cat > /tmp/abuild-home/.abuild/abuild.conf <<EOF
+PACKAGER="TotalDrop <hello@totaldrop.app>"
+PACKAGER_PRIVKEY="/tmp/abuild-keys/totaldrop-ephemeral.rsa"
+PACKAGER_PUBKEY="/tmp/abuild-keys/totaldrop-ephemeral.rsa.pub"
+export CFLAGS="-O2 -pipe -fstack-protector-strong -Wformat -Werror=format-security"
+export CXXFLAGS="-O2 -pipe -fstack-protector-strong -Wformat -Werror=format-security -D_GLIBCXX_ASSERTIONS=1"
+export LDFLAGS="-Wl,--as-needed,-O1,--sort-common -Wl,-z,relro -Wl,-z,now"
+export RUSTFLAGS="-C target-feature=-crt-static"
+export CARGO_PROFILE_RELEASE_LTO="false"
+EOF
+        chown -R builder:abuild /tmp/abuild-keys /tmp/abuild-home /tmp/packages /w
+        env \
+          HOME=/tmp/abuild-home \
+          TOTALDROP_RUST=1.99.1 \
+          TOTALDROP_RUST_TARGET="$TD_RUST_TARGET" \
+          RUSTUP_HOME=/opt/rustup \
+          CARGO_HOME=/opt/cargo \
+          PATH=/usr/local/bin:/opt/cargo/bin:$PATH \
+          SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
+          ABUILD_LAST_COMMIT="" \
+          CARCH="$TD_ARCH" \
+          CHOST="$TD_CHOST" \
+          CBUILDROOT="/sysroot/$TD_ARCH" \
+          QMAKE=/usr/local/bin/cross-qmake6 \
+          PKG_CONFIG=/usr/local/bin/cross-pkg-config \
+          PKG_CONFIG_ALLOW_CROSS=1 \
+          su -s /bin/sh builder -c '\''set -eu; export HOME=/tmp/abuild-home; cd /w/pkg; abuild -d -P /tmp/packages -s /w/pkg checksum; abuild -d -P /tmp/packages -s /w/pkg'\''
+        set -- /tmp/packages/w/"$TD_ARCH"/totaldrop-*.apk
+        [ "$#" -eq 1 ] && [ -f "$1" ] || { echo "expected one Alpine package for $TD_ARCH" >&2; exit 1; }
+        base=$(basename -- "$1" .apk)
+        cp "$1" "/w/${base}-${TD_ARCH}.apk"
+      '
+  else
+    docker run --rm \
+      -e SOURCE_DATE_EPOCH \
+      -e "TD_ARCH=$alpine_target" \
+      -e "TD_UID=$(id -u)" \
+      -e "TD_GID=$(id -g)" \
+      -v "$work:/w" "$image" sh -ec '
+        trap '\''chown -R "$TD_UID:$TD_GID" /w'\'' EXIT
+        trap '\''exit 130'\'' INT
+        trap '\''exit 143'\'' TERM
+        mkdir -p /tmp/abuild-keys /tmp/abuild-home/.abuild /tmp/packages
+        openssl genrsa -out /tmp/abuild-keys/totaldrop-ephemeral.rsa 2048 2>/dev/null
+        openssl rsa -in /tmp/abuild-keys/totaldrop-ephemeral.rsa -pubout -out /tmp/abuild-keys/totaldrop-ephemeral.rsa.pub 2>/dev/null
+        cp /tmp/abuild-keys/totaldrop-ephemeral.rsa.pub /etc/apk/keys/totaldrop-ephemeral.rsa.pub
+        cat > /tmp/abuild-home/.abuild/abuild.conf <<EOF
+PACKAGER="TotalDrop <hello@totaldrop.app>"
+PACKAGER_PRIVKEY="/tmp/abuild-keys/totaldrop-ephemeral.rsa"
+PACKAGER_PUBKEY="/tmp/abuild-keys/totaldrop-ephemeral.rsa.pub"
+export RUSTFLAGS="-C target-feature=-crt-static"
+export CARGO_PROFILE_RELEASE_LTO="false"
+EOF
+        chown -R builder:abuild /tmp/abuild-keys /tmp/abuild-home /tmp/packages /w
+        env \
+          HOME=/tmp/abuild-home \
+          TOTALDROP_RUST=1.99.1 \
+          RUSTUP_HOME=/opt/rustup \
+          CARGO_HOME=/opt/cargo \
+          PATH=/opt/cargo/bin:$PATH \
+          SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
+          ABUILD_LAST_COMMIT="" \
+          su -s /bin/sh builder -c '\''set -eu; export HOME=/tmp/abuild-home; cd /w/pkg; abuild -d -P /tmp/packages -s /w/pkg checksum; abuild -d -P /tmp/packages -s /w/pkg'\''
+        set -- /tmp/packages/w/"$TD_ARCH"/totaldrop-*.apk
+        [ "$#" -eq 1 ] && [ -f "$1" ] || { echo "expected one Alpine package for $TD_ARCH" >&2; exit 1; }
+        base=$(basename -- "$1" .apk)
+        cp "$1" "/w/${base}-${TD_ARCH}.apk"
+      '
+  fi
+  cp "$work"/*.apk "$out/" ;;
 esac
 ls -la "$out"
