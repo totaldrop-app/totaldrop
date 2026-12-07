@@ -16,6 +16,7 @@
 #   opensuse  <rpm-arch>      dist/packages/totaldrop-<ver>.opensuse.<arch>.rpm
 #   appimage  <target-arch>   dist/packages/totaldrop-desktop-<ver>-<arch>.tar.gz
 #   arch      <arch>          dist/packages/totaldrop-<ver>-<arch>.pkg.tar.zst
+#   alpine    <alpine-arch>   dist/packages/totaldrop-<ver>-r<rel>-<arch>.apk
 set -eu
 
 format=${1:?usage: packaging/smoke-package.sh <format> <arch-or-target> <package-file>}
@@ -111,6 +112,17 @@ case "$format" in
       armv7h)  image="totaldrop-build-arch-armv7h";  qarch=arm;     sysroot=/sysroot/armv7h;  ld_path=/usr/lib ;;
       riscv64) image="totaldrop-build-arch-riscv64"; qarch=riscv64; sysroot=/sysroot/riscv64; ld_path=/usr/lib ;;
       *) echo "smoke-package: unsupported Arch architecture: $target" >&2; exit 2 ;;
+    esac ;;
+  alpine)
+    image="totaldrop-build-alpine-$target"
+    case "$target" in
+      x86_64)      [ "$host_m" = x86_64 ]  || qarch=x86_64 ;;
+      aarch64)     [ "$host_m" = aarch64 ] || qarch=aarch64 ;;
+      armv7)       qarch=arm;         sysroot=/sysroot/armv7;       ld_path=/lib:/usr/lib ;;
+      ppc64le)     qarch=ppc64le;     sysroot=/sysroot/ppc64le;     ld_path=/lib:/usr/lib ;;
+      riscv64)     qarch=riscv64;     sysroot=/sysroot/riscv64;     ld_path=/lib:/usr/lib ;;
+      loongarch64) qarch=loongarch64; sysroot=/sysroot/loongarch64; ld_path=/lib:/usr/lib ;;
+      *) echo "smoke-package: unsupported Alpine architecture: $target" >&2; exit 2 ;;
     esac ;;
   *)
     echo "smoke-package: unsupported format: $format" >&2
@@ -229,7 +241,7 @@ docker run --rm --pull=never --network none -u "$(id -u):$(id -g)" \
         done
         [ -n "$loader" ] || { echo "missing dynamic loader in portable bundle" >&2; exit 1; }
         ld_path="$bundle/usr/lib:$bundle/usr/lib-compat:/usr/lib/$TD_MULTIARCH" ;;
-      arch)
+      arch|alpine)
         bsdtar -xf "$TD_PKG" -C /tmp/ext
         cli=/tmp/ext/usr/bin/totaldrop
         desktop=/tmp/ext/usr/bin/totaldrop-desktop ;;

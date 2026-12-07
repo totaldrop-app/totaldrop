@@ -224,17 +224,21 @@ expect fail "the Flatpak key in a module nested in totaldrop" "$fp: CXX_QT_AUTOR
 # One license.
 flake=flake.nix
 snap=packaging/snap/snapcraft.yaml
+alpine_pkg=packaging/alpine/APKBUILD
 expect fail "the metainfo with only the GPL" "$meta (project_license)" \
   "edit $meta 's|<project_license>.*</project_license>|<project_license>GPL-3.0-or-later</project_license>|'"
 expect fail "the PKGBUILD with another license" "$arch (license)" \
   "edit $arch \"s|'MIT OR Apache-2.0'|'MIT'|\""
 expect fail "the Snap with only the GPL" "$snap (license)" \
   "edit $snap 's|^license:.*|license: GPL-3.0-or-later|'"
+expect fail "the APKBUILD with another license" "$alpine_pkg (license)" \
+  "edit $alpine_pkg 's|MIT OR Apache-2.0|MIT|'"
 expect pass "a license added everywhere" \
   "edit $spec 's|^License:.*|& AND OFL-1.1|'
    edit $meta 's|</project_license>| AND OFL-1.1&|'
    edit $arch \"s|'MIT OR Apache-2.0')|'MIT OR Apache-2.0' 'OFL-1.1')|\"
-   edit $snap 's|^license:.*|& AND OFL-1.1|'"
+   edit $snap 's|^license:.*|& AND OFL-1.1|'
+   edit $alpine_pkg 's|^license=\"\\(.*\\)\"\$|license=\"\\1 AND OFL-1.1\"|'"
 
 # Snap recipe checks (#762).
 expect fail "Snap version ahead of linux/Cargo.toml" "$snap (version)" \
@@ -250,6 +254,8 @@ expect fail "Snap grade stable on pre-1.0 version" "$snap (grade)" \
 expect fail "Snap grade devel on 1.0.0 stable release" "$snap (grade)" \
   "edit linux/Cargo.toml 's|^version = \".*\"|version = \"1.0.0\"|'
    edit $arch 's|^_ver=.*|_ver=1.0.0|'
+   edit $alpine_pkg 's|^_ver=.*|_ver=1.0.0|'
+   edit $alpine_pkg 's|^pkgver=.*|pkgver=1.0.0|'
    edit $spec 's|^%global upstream_version .*|%global upstream_version 1.0.0|'
    edit $spec 's|^Version:.*|Version:        1.0.0|'
    edit packaging/debian/changelog '1s|([^)]*)|(1.0.0-1)|'
@@ -258,6 +264,8 @@ expect fail "Snap grade devel on 1.0.0 stable release" "$snap (grade)" \
 expect pass "Snap grade stable on 1.0.0 stable release" \
   "edit linux/Cargo.toml 's|^version = \".*\"|version = \"1.0.0\"|'
    edit $arch 's|^_ver=.*|_ver=1.0.0|'
+   edit $alpine_pkg 's|^_ver=.*|_ver=1.0.0|'
+   edit $alpine_pkg 's|^pkgver=.*|pkgver=1.0.0|'
    edit $spec 's|^%global upstream_version .*|%global upstream_version 1.0.0|'
    edit $spec 's|^Version:.*|Version:        1.0.0|'
    edit packaging/debian/changelog '1s|([^)]*)|(1.0.0-1)|'
@@ -368,6 +376,30 @@ expect fail "flake.nix with a hardcoded multiline string version" \
 expect fail "flake.nix with an inline hardcoded version" \
   "$flake: version must be read from Cargo.toml, not hardcoded" \
   "edit $flake 's|pname = \"totaldrop\";|pname = \"totaldrop\"; version = \"9.9.9\";|'"
+
+# Alpine APKBUILD version, CXX_QT_AUTORCC_OPTIONS, base digest and rustup pins (#783).
+expect fail "APKBUILD _ver mismatch" "$alpine_pkg (_ver)" \
+  "edit $alpine_pkg 's|^_ver=.*|_ver=9.9.9|'"
+expect fail "APKBUILD pkgver mismatch" "$alpine_pkg (pkgver)" \
+  "edit $alpine_pkg 's|^pkgver=.*|pkgver=9.9.9|'"
+expect fail "APKBUILD build() without CXX_QT_AUTORCC_OPTIONS" "$alpine_pkg (CXX_QT_AUTORCC_OPTIONS set in)" \
+  "edit $alpine_pkg '/^build()/,/^}/{/CXX_QT_AUTORCC_OPTIONS/d;}'"
+expect fail "APKBUILD check() without CXX_QT_AUTORCC_OPTIONS" "$alpine_pkg (CXX_QT_AUTORCC_OPTIONS set in)" \
+  "edit $alpine_pkg '/^check()/,/^}/{/CXX_QT_AUTORCC_OPTIONS/d;}'"
+expect fail "alpine-cross.Dockerfile digest drift" "packaging/containers/alpine-cross.Dockerfile (base)" \
+  "edit packaging/containers/alpine-cross.Dockerfile 's|@sha256:[0-9a-f]*|@sha256:0000000000000000000000000000000000000000000000000000000000000000|'"
+expect fail "alpine.Dockerfile without @sha256 digest" "must pin a @sha256 digest" \
+  "edit packaging/containers/alpine.Dockerfile 's|@sha256:[0-9a-f]*||'
+   edit packaging/containers/alpine-cross.Dockerfile 's|@sha256:[0-9a-f]*||'"
+expect fail "alpine.Dockerfile Rust pin mismatch" "packaging/containers/alpine.Dockerfile (Rust)" \
+  "edit packaging/containers/alpine.Dockerfile 's|--default-toolchain [0-9.]*|--default-toolchain 1.0.0|'"
+expect fail "alpine-cross.Dockerfile Rust pin mismatch" "packaging/containers/alpine-cross.Dockerfile (Rust)" \
+  "edit packaging/containers/alpine-cross.Dockerfile 's|--default-toolchain [0-9.]*|--default-toolchain 1.0.0|'"
+expect fail "alpine.Dockerfile RUSTUP_VERSION drift" "packaging/containers/alpine.Dockerfile (RUSTUP_VERSION)" \
+  "edit packaging/containers/alpine.Dockerfile 's|^ARG RUSTUP_VERSION=.*|ARG RUSTUP_VERSION=1.0.0|'
+   edit packaging/containers/alpine-cross.Dockerfile 's|^ARG RUSTUP_VERSION=.*|ARG RUSTUP_VERSION=1.0.0|'"
+expect fail "alpine-cross.Dockerfile RUSTUP_SHA256 drift" "packaging/containers/alpine-cross.Dockerfile (RUSTUP_* ARGs)" \
+  "edit packaging/containers/alpine-cross.Dockerfile 's|^ARG RUSTUP_SHA256_X86_64=.*|ARG RUSTUP_SHA256_X86_64=0000|'"
 
 # #450: package install scripts never run in CI. Each case names the line
 # it breaks, so the check must find that very line.

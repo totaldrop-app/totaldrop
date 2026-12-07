@@ -196,6 +196,14 @@ const PORTABLE_DESKTOP_ARCHES = [
 ];
 const SNAP_ARCHES = ["amd64", "arm64"];
 const EXTRA_ARCH_ARCHES = ["aarch64", "armv7h", "riscv64"];
+const ALPINE_ARCHES = [
+  "x86_64",
+  "aarch64",
+  "armv7",
+  "ppc64le",
+  "riscv64",
+  "loongarch64",
+];
 const EXTRA_DEB_ARCHES = ["armhf", "ppc64el", "riscv64", "s390x"];
 const LINUX_CLI_TARGETS = [
   "x86_64-unknown-linux-musl",
@@ -228,6 +236,12 @@ export function resolvePackages(tag, names) {
   const extraArchRe = new RegExp(
     `^totaldrop-${archVer}-([1-9]\\d*)-(${EXTRA_ARCH_ARCHES.join("|")})\\.pkg\\.tar\\.zst$`,
   );
+  const apkVer = escapeRegExp(
+    version.replace(/-([A-Za-z]+)\.(\d+)$/, "_$1$2").replaceAll("-", "_"),
+  );
+  const alpineRe = new RegExp(
+    `^totaldrop-${apkVer}-r(0|[1-9]\\d*)-(${ALPINE_ARCHES.join("|")})\\.apk$`,
+  );
   const debRpmVer = escapeRegExp(version.replace("-", "."));
   const extraDebRe = new RegExp(
     `^totaldrop_${debRpmVer}-([1-9]\\d*)_(${EXTRA_DEB_ARCHES.join("|")})\\.deb$`,
@@ -239,6 +253,7 @@ export function resolvePackages(tag, names) {
   const portableDesktops = new Map();
   const snaps = new Map();
   const extraArchPkgs = new Map();
+  const alpinePkgs = new Map();
   const extraDebs = new Map();
   const cliTargets = new Map();
   let cliVersion = null;
@@ -308,6 +323,17 @@ export function resolvePackages(tag, names) {
       extraArchPkgs.set(arch, { name, rel });
       continue;
     }
+    const apkm = alpineRe.exec(name);
+    if (apkm) {
+      const [, rel, arch] = apkm;
+      if (alpinePkgs.has(arch)) {
+        throw new Error(
+          `multiple Alpine packages match ${arch}: "${safeText(alpinePkgs.get(arch).name)}" and "${safeText(name)}"`,
+        );
+      }
+      alpinePkgs.set(arch, { name, rel });
+      continue;
+    }
 
     const dm = extraDebRe.exec(name);
     if (dm) {
@@ -359,6 +385,22 @@ export function resolvePackages(tag, names) {
     if (entry.rel !== suffixes.archX64) {
       throw new Error(
         `Arch pkgrel mismatch between x86_64 (${safeText(packages.archX64)}) and ${arch} (${safeText(entry.name)})`,
+      );
+    }
+  }
+  if (alpinePkgs.size > 0 && alpinePkgs.size !== ALPINE_ARCHES.length) {
+    const missingAlpine = ALPINE_ARCHES.filter((a) => !alpinePkgs.has(a));
+    throw new Error(
+      `incomplete multi-arch Alpine packages for ${tag}: missing ${missingAlpine.join(", ")}`,
+    );
+  }
+  let alpineRef = null;
+  for (const [arch, entry] of alpinePkgs) {
+    if (!alpineRef) {
+      alpineRef = { arch, ...entry };
+    } else if (entry.rel !== alpineRef.rel) {
+      throw new Error(
+        `Alpine pkgrel mismatch between ${alpineRef.arch} (${safeText(alpineRef.name)}) and ${arch} (${safeText(entry.name)})`,
       );
     }
   }
