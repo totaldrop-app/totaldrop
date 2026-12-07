@@ -6,7 +6,7 @@
 #
 #   packaging/build.sh deb [arch]        -> dist/packages/
 #   packaging/build.sh rpm               -> dist/packages/
-#   packaging/build.sh arch              -> dist/packages/
+#   packaging/build.sh arch [arch]       -> dist/packages/
 #   packaging/build.sh appimage [arch]   -> dist/packages/
 #   packaging/build.sh cli <rust-target> -> dist/packages/
 #
@@ -14,7 +14,7 @@
 # packaging/arch, packaging/appimage, packaging/cli) and its own build image
 # (packaging/containers), so they never affect each other.
 set -eu
-format=${1:?usage: packaging/build.sh deb [arch] | rpm | arch | appimage [arch] | cli <rust-target>}
+format=${1:?usage: packaging/build.sh deb [arch] | rpm | arch [arch] | appimage [arch] | cli <rust-target>}
 arg2=${2:-}
 root=$(cd "$(dirname "$0")/.." && pwd)
 
@@ -27,6 +27,9 @@ fi
 ver=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/linux/Cargo.toml" | head -1)
 # One timestamp for the source tarball and every packager: the last commit's.
 SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$root" log -1 --format=%ct 2>/dev/null || date +%s)}
+case "$SOURCE_DATE_EPOCH" in
+  ""|*[!0-9]*) echo "invalid SOURCE_DATE_EPOCH: $SOURCE_DATE_EPOCH" >&2; exit 2 ;;
+esac
 export SOURCE_DATE_EPOCH
 # The recipes themselves keep build times out of the Qt resources
 # (CXX_QT_AUTORCC_OPTIONS, #252, #266), so a build straight from a recipe is
@@ -36,27 +39,44 @@ out=$root/dist/packages; mkdir -p "$out"
 
 target_arch=""
 host_arch=$(uname -m)
-if [ "$format" = appimage ] && [ -n "$arg2" ]; then
-  case "$arg2" in
-    x86_64|aarch64|armhf|ppc64le|riscv64|s390x) target_arch=$arg2 ;;
-    *) echo "unsupported AppImage/portable architecture: $arg2" >&2; exit 2 ;;
-  esac
-fi
-
+arch_target=""
+arch_cross=0
 deb_arch=""
 deb_cross=0
-if [ "$format" = deb ] && [ -n "$arg2" ]; then
-  case "$arg2" in
-    amd64|arm64|armhf|ppc64el|riscv64|s390x) deb_arch=$arg2 ;;
-    *) echo "unsupported Debian architecture: $arg2" >&2; exit 2 ;;
-  esac
-  host_deb_arch=$(case "$host_arch" in x86_64) echo amd64 ;; aarch64) echo arm64 ;; *) echo "$host_arch" ;; esac)
-  if [ "$deb_arch" != "$host_deb_arch" ]; then
-    deb_cross=1
+if [ "$format" = appimage ]; then
+  if [ -n "$arg2" ]; then
+    case "$arg2" in
+      x86_64|aarch64|armhf|ppc64le|riscv64|s390x) target_arch=$arg2 ;;
+      *) echo "unsupported AppImage/portable architecture: $arg2" >&2; exit 2 ;;
+    esac
   fi
+elif [ "$format" = arch ]; then
+  if [ -n "$arg2" ]; then
+    case "$arg2" in
+      x86_64|aarch64|armv7h|riscv64) arch_target=$arg2 ;;
+      *) echo "unsupported Arch architecture: $arg2" >&2; exit 2 ;;
+    esac
+    if [ "$arch_target" != x86_64 ]; then
+      arch_cross=1
+    fi
+  fi
+elif [ "$format" = deb ]; then
+  if [ -n "$arg2" ]; then
+    case "$arg2" in
+      amd64|arm64|armhf|ppc64el|riscv64|s390x) deb_arch=$arg2 ;;
+      *) echo "unsupported Debian architecture: $arg2" >&2; exit 2 ;;
+    esac
+    host_deb_arch=$(case "$host_arch" in x86_64) echo amd64 ;; aarch64) echo arm64 ;; *) echo "$host_arch" ;; esac)
+    if [ "$deb_arch" != "$host_deb_arch" ]; then
+      deb_cross=1
+    fi
+  fi
+elif [ -n "$arg2" ]; then
+  echo "unexpected architecture argument for $format: $arg2" >&2
+  exit 2
 fi
 
-work=$root/dist/work-$format${target_arch:+-$target_arch}${deb_arch:+-$deb_arch}; rm -rf "$work"; mkdir -p "$work"
+work=$root/dist/work-$format${target_arch:+-$target_arch}${arch_target:+-$arch_target}${deb_arch:+-$deb_arch}; rm -rf "$work"; mkdir -p "$work"
 image=totaldrop-build-$format
 case $format in
   deb) df=debian ;;
@@ -72,6 +92,10 @@ if [ "$format" = appimage ] && [ -n "$target_arch" ] && [ "$target_arch" != "$ho
 elif [ "$format" = deb ] && [ "$deb_cross" -eq 1 ]; then
   docker build -q --build-arg "DEB_ARCH=$deb_arch" -t "$image" \
     -f "$root/packaging/containers/debian-cross.Dockerfile" "$root/packaging/containers" >/dev/null
+elif [ "$format" = arch ] && [ "$arch_cross" -eq 1 ]; then
+  image="totaldrop-build-arch-$arch_target"
+  docker build -q --build-arg "ARCH_TARGET=$arch_target" -t "$image" \
+    -f "$root/packaging/containers/arch-cross.Dockerfile" "$root/packaging/containers" >/dev/null
 else
   docker build -q -t "$image" -f "$root/packaging/containers/$df.Dockerfile" "$root/packaging/containers" >/dev/null
 fi
@@ -109,12 +133,56 @@ rpm)
 arch)
   cp "$root/packaging/arch/PKGBUILD" "$work/"
   mv "$work/$src.tar.gz" "$work/totaldrop-$ver.tar.gz"
-  docker run --rm -e SOURCE_DATE_EPOCH -v "$work:/w" "$image" sh -ec "
-    chown -R builder /w && cd /w
-    sudo -u builder env TOTALDROP_RUST=1.99.1 RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo \
-      PATH=/opt/cargo/bin:\$PATH SOURCE_DATE_EPOCH=\$SOURCE_DATE_EPOCH \
-      makepkg -sf --noconfirm
-    chown -R $(id -u):$(id -g) /w"
+  if [ "$arch_cross" -eq 1 ]; then
+    case "$arch_target" in
+      aarch64) rust_target=aarch64-unknown-linux-gnu ;;
+      armv7h)  rust_target=armv7-unknown-linux-gnueabihf ;;
+      riscv64) rust_target=riscv64gc-unknown-linux-gnu ;;
+      *) echo "unsupported Arch cross architecture: $arch_target" >&2; exit 2 ;;
+    esac
+    target_under=$(printf '%s' "$rust_target" | LC_ALL=C tr '-' '_')
+    target_upper=$(printf '%s' "$rust_target" | LC_ALL=C tr 'a-z-' 'A-Z_')
+    docker run --rm \
+      -e SOURCE_DATE_EPOCH \
+      -e "TD_ARCH=$arch_target" \
+      -e "TD_RUST_TARGET=$rust_target" \
+      -e "TD_TARGET_UNDER=$target_under" \
+      -e "TD_TARGET_UPPER=$target_upper" \
+      -e "TD_UID=$(id -u)" \
+      -e "TD_GID=$(id -g)" \
+      -v "$work:/w" "$image" sh -ec '
+        trap '\''chown -R "$TD_UID:$TD_GID" /w'\'' EXIT
+        trap '\''exit 130'\'' INT
+        trap '\''exit 143'\'' TERM
+        chown -R builder /w && cd /w
+        cp /etc/makepkg.conf /tmp/makepkg-cross.conf
+        printf "\nCARCH=\"%s\"\nCFLAGS=\"-O2 -pipe -fexceptions -fstack-protector-strong -Wp,-D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security\"\nCXXFLAGS=\"\$CFLAGS -Wp,-D_GLIBCXX_ASSERTIONS\"\nLDFLAGS=\"-Wl,-O1 -Wl,--sort-common -Wl,--as-needed -Wl,-z,relro -Wl,-z,now\"\nOPTIONS=(!strip !docs !libtool !staticlibs emptydirs zipman purge !debug !lto)\n" "$TD_ARCH" >> /tmp/makepkg-cross.conf
+        sudo -u builder env \
+          TOTALDROP_RUST=1.99.1 \
+          TOTALDROP_RUST_TARGET="$TD_RUST_TARGET" \
+          RUSTUP_HOME=/opt/rustup \
+          CARGO_HOME=/opt/cargo \
+          PATH=/opt/cargo/bin:$PATH \
+          SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
+          QMAKE=/usr/local/bin/cross-qmake6 \
+          PKG_CONFIG=/usr/local/bin/cross-pkg-config \
+          PKG_CONFIG_ALLOW_CROSS=1 \
+          "CC_${TD_TARGET_UNDER}=/usr/local/bin/cross-clang" \
+          "CXX_${TD_TARGET_UNDER}=/usr/local/bin/cross-clang++" \
+          "AR_${TD_TARGET_UNDER}=/usr/local/bin/cross-ar" \
+          "CARGO_TARGET_${TD_TARGET_UPPER}_LINKER=/usr/local/bin/cross-clang++" \
+          makepkg --config /tmp/makepkg-cross.conf -sf --nodeps --noconfirm
+      '
+  else
+    docker run --rm -e SOURCE_DATE_EPOCH -e "TD_UID=$(id -u)" -e "TD_GID=$(id -g)" -v "$work:/w" "$image" sh -ec '
+      trap '\''chown -R "$TD_UID:$TD_GID" /w'\'' EXIT
+      trap '\''exit 130'\'' INT
+      trap '\''exit 143'\'' TERM
+      chown -R builder /w && cd /w
+      sudo -u builder env TOTALDROP_RUST=1.99.1 RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo \
+        PATH=/opt/cargo/bin:$PATH SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
+        makepkg -sf --noconfirm'
+  fi
   cp "$work"/*.pkg.tar.zst "$out/" ;;
 appimage)
   docker run --rm -u "$(id -u):$(id -g)" \
