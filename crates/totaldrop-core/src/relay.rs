@@ -1771,15 +1771,28 @@ mod tests {
         let gate = Gate::default();
         gate.open();
         let link = spawn_with(url, own, peer.public(), pipes, gate, LIMITS);
-        let first_ws = sign_in(&relay).await;
+        let mut first_ws = sign_in(&relay).await;
         let fallback = Fallback::new(tokio::sync::mpsc::channel(1).0);
         let change = crate::path::NetworkChange::new();
         link.park(&fallback);
         link.reconnect_on(&change);
+        // Wait deterministically for the parked link to close `first_ws`,
+        // populate `changes`, and enter its `pipes.outgoing.recv()` wait by
+        // draining a throwaway datagram while `fallback` is still direct.
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while first_ws.next().await.is_some() {}
+        })
+        .await
+        .expect("parked link did not close the initial relay socket");
         drop(first_ws);
-        // Let the parked link enter its `pipes.outgoing.recv()` wait with
-        // `changes` already populated.
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        out.send(vec![0; 8]).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while out.capacity() < out.max_capacity() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("parked link did not enter its outgoing wait loop");
 
         fallback.set_moved(true);
         change.notify();
