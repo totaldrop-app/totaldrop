@@ -34,12 +34,9 @@ and cannot reach each other directly. The relay server does two jobs:
   single-use keys (`/v0/relay/<key A>-<key B>`). There the server accepts
   only these two keys and carries packets only between them; nobody else
   can get in between.
-- The server keeps no record of addresses or traffic; the self-hosted relay
-  writes nothing to disk, and the Cloudflare relay keeps only each pair's
-  start time and per-key byte counts in its object storage until the 6-hour
-  limit window ends.
-- Every transfer is limited: at most 32 GiB sent per key and 6 hours per
-  pair, counted across reconnects.
+- The server keeps no record of addresses, keys or traffic; it writes
+  nothing to disk.
+- Every transfer is limited: at most 32 GiB and 6 hours.
 - The receiver uses the relay server that the sender reported in `HINTS`.
   This address can only be `wss://`.
 
@@ -127,8 +124,23 @@ other side has not arrived yet; meanwhile it sends a ping every 2 seconds.
 As long as the relay server answers the ping, the connection is not
 considered dead, so it can wait for a side that arrives late.
 
-A transfer that starts over the relay, however, does not move to a direct
-path later. That move (QUIC connection migration) is the next step.
+A transfer that starts over the relay moves to a direct path automatically
+when one opens ([#32](https://github.com/totaldrop-app/totaldrop/issues/32)),
+except in privacy mode. Once the Noise + ML-KEM handshake finishes, both
+sides keep listening for direct QUIC probes on the transfer's UDP socket
+(pinned to the peer's single-use endpoint key) and periodically dial the
+peer's announced addresses with exponential backoff (starting at 2 seconds,
+up to 30 seconds). Once a bidirectional direct probe completes its 4-step
+reliable stream commit (`TDM0` → `TDA0` → `TDG0` → `TDO0`, exchanging
+direction-separated dual TLS 1.3 exporter channel bindings across the main
+and probe connections alongside each side's outgoing 1-RTT `RELAY_PEER`
+destination CIDs over the authenticated probe), both sides route the
+existing QUIC connection's packets directly between their UDP sockets, park
+and close their relay WebSockets so no further transfer bytes go through
+the relay, stop accepting further handshakes on the endpoint, and keep
+watching the direct path with the same 8-second fallback if it later drops.
+Because QUIC stays on the same connection, the Noise + ML-KEM session keys
+and verification words remain unchanged.
 
 ## Implementation
 

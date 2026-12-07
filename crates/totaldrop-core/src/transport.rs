@@ -810,7 +810,6 @@ async fn keep_dialling(endpoint: &quinn::Endpoint, addr: SocketAddr) -> Result<q
     }
 }
 
-#[allow(dead_code)] // Wired by lib.rs in #32 part 3/3.
 mod migration {
     use super::SERVER_NAME;
     use std::net::SocketAddr;
@@ -1509,13 +1508,10 @@ mod migration {
 #[cfg(test)]
 use migration::{
     MIGRATE_ACK, MIGRATE_BINDING_LEN, MIGRATE_GO, MIGRATE_HEADER_LEN, MIGRATE_OK, MIGRATE_REQ,
-    decode_migrate_dcids_body, decode_migrate_dcids_header, encode_migrate_dcids, migrate_binding,
-    read_migrate_dcids, spawn_direct_sources,
+    MigrateSchedule, decode_migrate_dcids_body, decode_migrate_dcids_header, encode_migrate_dcids,
+    migrate_binding, read_migrate_dcids, spawn_direct_sources,
 };
-#[allow(unused_imports, reason = "Wired by lib.rs in #32 part 3/3")]
-pub(crate) use migration::{
-    MIGRATE_SCHEDULE, MigrateRole, MigrateSchedule, Migration, spawn_migration,
-};
+pub(crate) use migration::{MIGRATE_SCHEDULE, MigrateRole, Migration, spawn_migration};
 
 /// Connections for tests in other modules.
 #[cfg(test)]
