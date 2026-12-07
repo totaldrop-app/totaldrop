@@ -192,8 +192,8 @@ fn contacts_cli_lifecycle_sanitization_and_l10n() {
             .contains("blocked")
     );
 
-    // 6b. `send --to Alicia` under Turkish locale emits localized cliErrConnect + sanitized detail line
-    // and NO hardcoded English `totaldrop: contact ...` line.
+    // 6b. `send --to Alicia` under Turkish locale emits localized cliErrRendezvous
+    // and sanitized detail line without leaking petnames or daily inbox slots (D2).
     let send_alicia = run_cli(
         &["send", "--text", "hi", "--to", "Alicia"],
         &store_path,
@@ -202,7 +202,9 @@ fn contacts_cli_lifecycle_sanitization_and_l10n() {
     assert!(!send_alicia.status.success());
     let send_err = String::from_utf8(send_alicia.stderr).unwrap();
     assert!(!send_err.contains("totaldrop: contact "));
-    assert!(send_err.contains("daily inbox "));
+    assert!(!send_err.contains("Alicia"));
+    assert!(!send_err.contains("daily inbox "));
+    assert!(send_err.contains("contact inbox transport awaits server deployment (#37)"));
 
     // 7. Delete Alicia and verify store becomes empty.
     let del = run_cli(

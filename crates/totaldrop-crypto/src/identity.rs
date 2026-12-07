@@ -86,6 +86,8 @@ pub struct DeviceSeeds {
     pub static_secret: [u8; 32],
     /// 64-byte ML-KEM-768 decapsulation seed.
     pub kem_seed: [u8; 64],
+    /// 32-byte FIPS 204 ML-DSA-65 signing seed.
+    pub pq_signing_seed: [u8; 32],
 }
 
 impl core::fmt::Debug for DeviceSeeds {
@@ -130,11 +132,12 @@ impl DeviceKeys {
 
     /// Reconstruct a [`DeviceKeys`] bundle from previously persisted seeds.
     #[must_use]
-    pub fn from_seeds(seeds: &DeviceSeeds) -> Self {
+    pub fn from_device_seeds(seeds: &DeviceSeeds) -> Self {
         Self {
             signing_seed: seeds.signing_seed,
             static_secret: seeds.static_secret,
             kem_seed: seeds.kem_seed,
+            pq_signing_seed: seeds.pq_signing_seed,
         }
     }
 
@@ -145,6 +148,7 @@ impl DeviceKeys {
             signing_seed: self.signing_seed,
             static_secret: self.static_secret,
             kem_seed: self.kem_seed,
+            pq_signing_seed: self.pq_signing_seed,
         }
     }
 
@@ -256,7 +260,9 @@ impl core::fmt::Debug for EphemeralKemKey {
 impl EphemeralKemKey {
     /// Generate a fresh ephemeral ML-KEM-768 keypair from the OS CSPRNG.
     pub fn generate() -> Result<Self, Error> {
-        Ok(Self { seed: random()? })
+        let mut seed = [0u8; 64];
+        getrandom::fill(&mut seed).map_err(|_| Error::Random)?;
+        Ok(Self { seed })
     }
 
     fn decapsulation_key(&self) -> ml_kem::DecapsulationKey<MlKem768> {
@@ -687,7 +693,8 @@ mod tests {
         let keys = DeviceKeys::generate().unwrap();
         let seeds = keys.to_seeds();
         assert_eq!(format!("{seeds:?}"), "DeviceSeeds(..)");
-        let restored = DeviceKeys::from_seeds(&seeds);
+        let restored = DeviceKeys::from_device_seeds(&seeds);
+        assert_eq!(restored.pq_signing_public(), keys.pq_signing_public());
         assert_eq!(keys.signing_public(), restored.signing_public());
         assert_eq!(keys.static_public(), restored.static_public());
         assert_eq!(keys.kem_public(), restored.kem_public());

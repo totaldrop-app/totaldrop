@@ -1082,11 +1082,10 @@ fn main() -> ExitCode {
                         &target,
                         relay_opt,
                     ) {
-                        Ok((_petname, _enc)) => Ok(Some(Err(Failure::Core(
-                            totaldrop_core::Error::Rendezvous(
+                        Ok((_petname, _enc)) => {
+                            Ok(Some(Err(Failure::Core(totaldrop_core::Error::Rendezvous(
                                 "contact inbox transport awaits server deployment (#37)".into(),
-                            ),
-                        ))))
+                            )))))
                         }
                         Err(code) => {
                             runtime.shutdown_background();

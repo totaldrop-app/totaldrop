@@ -106,67 +106,67 @@
     "totaldrop-relay = { version = \"0.1.0-beta.1\", path = \"../../server/totaldrop-relay\" }",
     "totaldrop-rendezvous = { version = \"0.1.0-beta.1\", path = \"../../server/totaldrop-rendezvous\" }"
   ],
-  "crates/totaldrop-cli/src/main.rs:1001": [
+  "crates/totaldrop-cli/src/main.rs:1027": [
+    "let route = paths(cli.relay, cli.stun, cli.relay_only);"
+  ],
+  "crates/totaldrop-cli/src/main.rs:1028-1031": [
+    "if route.relay_only && route.relay.is_empty() {",
+    "}"
+  ],
+  "crates/totaldrop-cli/src/main.rs:1056": [
     "Command::Send {"
   ],
-  "crates/totaldrop-cli/src/main.rs:1027": [
+  "crates/totaldrop-cli/src/main.rs:1108": [
     "Command::Receive { code, out, yes } => run_then_release("
   ],
-  "crates/totaldrop-cli/src/main.rs:1056-1081": [
+  "crates/totaldrop-cli/src/main.rs:1137-1162": [
     "match result {",
     "}"
   ],
-  "crates/totaldrop-cli/src/main.rs:1087": [
+  "crates/totaldrop-cli/src/main.rs:1168": [
     "fn detail_line(e: &totaldrop_core::Error) -> String {"
   ],
-  "crates/totaldrop-cli/src/main.rs:1095": [
+  "crates/totaldrop-cli/src/main.rs:1176": [
     "fn error_key(e: &totaldrop_core::Error, sending: bool) -> &'static str {"
   ],
-  "crates/totaldrop-cli/src/main.rs:285": [
+  "crates/totaldrop-cli/src/main.rs:333": [
     "if let Ok(val) = std::env::var(\"TOTALDROP_TEST_GATEWAY\") {"
   ],
-  "crates/totaldrop-cli/src/main.rs:298": [
+  "crates/totaldrop-cli/src/main.rs:346": [
     "fn paths(relay: Option<String>, stun: Option<String>, relay_only: bool) -> PathOptions {"
   ],
-  "crates/totaldrop-cli/src/main.rs:34": [
+  "crates/totaldrop-cli/src/main.rs:35": [
     "#[arg(long, global = true, env = \"TOTALDROP_SERVER\")]"
   ],
-  "crates/totaldrop-cli/src/main.rs:39": [
+  "crates/totaldrop-cli/src/main.rs:40": [
     "#[arg(long, global = true, env = \"TOTALDROP_RELAY\")]"
   ],
-  "crates/totaldrop-cli/src/main.rs:43": [
+  "crates/totaldrop-cli/src/main.rs:44": [
     "#[arg(long, global = true, env = \"TOTALDROP_STUN\")]"
   ],
-  "crates/totaldrop-cli/src/main.rs:634": [
+  "crates/totaldrop-cli/src/main.rs:682": [
     "async fn send("
   ],
-  "crates/totaldrop-cli/src/main.rs:645": [
+  "crates/totaldrop-cli/src/main.rs:693": [
     "words: if strong { 3 } else { 2 },"
   ],
-  "crates/totaldrop-cli/src/main.rs:652": [
+  "crates/totaldrop-cli/src/main.rs:700": [
     "What::Files(files) => PreparedSend::new(&opts, files.clone()).await,"
   ],
-  "crates/totaldrop-cli/src/main.rs:679": [
+  "crates/totaldrop-cli/src/main.rs:727": [
     "let report = prepared.run_with(printer(Arc::clone(&s)), stop).await?;"
   ],
-  "crates/totaldrop-cli/src/main.rs:703": [
+  "crates/totaldrop-cli/src/main.rs:751": [
     "async fn receive("
   ],
-  "crates/totaldrop-cli/src/main.rs:757": [
+  "crates/totaldrop-cli/src/main.rs:805": [
     "IncomingOffer::connect_with(&ReceiveOptions { server, paths }, &code, &stop).await?;"
   ],
-  "crates/totaldrop-cli/src/main.rs:840": [
+  "crates/totaldrop-cli/src/main.rs:888": [
     ".accept_with(&dest, printer(Arc::clone(&s)), &stop)"
   ],
-  "crates/totaldrop-cli/src/main.rs:933": [
+  "crates/totaldrop-cli/src/main.rs:981": [
     "fn main() -> ExitCode {"
-  ],
-  "crates/totaldrop-cli/src/main.rs:979": [
-    "let route = paths(cli.relay, cli.stun, cli.relay_only);"
-  ],
-  "crates/totaldrop-cli/src/main.rs:980-983": [
-    "if route.relay_only && route.relay.is_empty() {",
-    "}"
   ],
   "crates/totaldrop-cli/tests/end_to_end.rs:28": [
     "if let Ok(url) = std::env::var(\"TOTALDROP_TEST_SERVER\") {"
@@ -187,11 +187,11 @@
   "crates/totaldrop-core/Cargo.toml:4": [
     "license = \"MIT OR Apache-2.0\""
   ],
-  "crates/totaldrop-core/src/error.rs:10-38": [
+  "crates/totaldrop-core/src/error.rs:10-41": [
     "pub enum Error {",
     "}"
   ],
-  "crates/totaldrop-core/src/error.rs:68-92": [
+  "crates/totaldrop-core/src/error.rs:74-98": [
     "pub enum Cause {",
     "}"
   ],
@@ -383,13 +383,13 @@
   "crates/totaldrop-crypto/src/channel.rs:116": [
     "pub fn session_keys(handshake_hash: &[u8], kem_secret: &[u8; 32]) -> ([u8; 32], [u8; 32]) {"
   ],
-  "crates/totaldrop-crypto/src/channel.rs:131": [
+  "crates/totaldrop-crypto/src/channel.rs:149": [
     "pub fn verification_indices(handshake_hash: &[u8], kem_secret: &[u8; 32]) -> [u16; 4] {"
   ],
-  "crates/totaldrop-crypto/src/channel.rs:166": [
+  "crates/totaldrop-crypto/src/channel.rs:184": [
     "pub struct Sealer {"
   ],
-  "crates/totaldrop-crypto/src/channel.rs:172": [
+  "crates/totaldrop-crypto/src/channel.rs:190": [
     "pub struct Opener {"
   ],
   "crates/totaldrop-crypto/src/channel.rs:32": [
@@ -520,12 +520,12 @@
   "linux/src/instance.rs:644": [
     "std::env::var_os(\"CI\").is_none(),"
   ],
-  "linux/src/main.rs:56-59": [
-    "let has_display =",
-    "// SAFETY: no other thread exists yet."
+  "linux/src/main.rs:57-60": [
+    "std::env::var_os(\"WAYLAND_DISPLAY\").is_some() || std::env::var_os(\"DISPLAY\").is_some();",
+    "unsafe { std::env::set_var(\"QT_QPA_PLATFORMTHEME\", \"gtk3\") };"
   ],
-  "linux/src/main.rs:81": [
-    "let style = choose_style(&session);"
+  "linux/src/main.rs:82": [
+    "if std::env::var_os(\"QT_QUICK_CONTROLS_STYLE\").is_none() {"
   ],
   "linux/src/settings.rs:12-17": [
     "pub struct Settings {",

@@ -749,12 +749,13 @@ impl ContactStore {
     }
 
     fn serialize_plaintext(&self) -> Result<Zeroizing<Vec<u8>>, ContactError> {
-        let mut buf = Zeroizing::new(Vec::with_capacity(256));
-        buf.push(1u8); // inner format version 1 (adds persisted replay guard)
+        let mut buf = Zeroizing::new(Vec::with_capacity(288));
+        buf.push(1u8); // inner format version 1 (persisted replay guard + PQ signing seed)
         let seeds = self.own_keys.to_seeds();
         buf.extend_from_slice(&seeds.signing_seed);
         buf.extend_from_slice(&seeds.static_secret);
         buf.extend_from_slice(&seeds.kem_seed);
+        buf.extend_from_slice(&seeds.pq_signing_seed);
 
         let count = u32::try_from(self.contacts.len()).map_err(|_| ContactError::StoreCorrupted)?;
         buf.extend_from_slice(&count.to_be_bytes());
@@ -787,15 +788,16 @@ impl ContactStore {
     fn deserialize_plaintext(plain: &[u8]) -> Result<Self, ContactError> {
         let mut cursor = SliceCursor::new(plain);
         let version = cursor.read_u8()?;
-        if version != 0 && version != 1 {
+        if version != 1 {
             return Err(ContactError::StoreCorrupted);
         }
         let seeds = DeviceSeeds {
             signing_seed: cursor.read_array::<32>()?,
             static_secret: cursor.read_array::<32>()?,
             kem_seed: cursor.read_array::<64>()?,
+            pq_signing_seed: cursor.read_array::<32>()?,
         };
-        let own_keys = DeviceKeys::from_seeds(&seeds);
+        let own_keys = DeviceKeys::from_device_seeds(&seeds);
 
         let count =
             usize::try_from(cursor.read_u32()?).map_err(|_| ContactError::StoreCorrupted)?;
@@ -1628,8 +1630,9 @@ mod tests {
     fn deserialize_plaintext_enforces_all_store_invariants() {
         let (store_a, _, _, now) = paired_stores();
         let bob = store_a.contacts()[0].clone();
-        let mut store_dup =
-            ContactStore::new(DeviceKeys::from_seeds(&store_a.own_keys().to_seeds()));
+        let mut store_dup = ContactStore::new(DeviceKeys::from_device_seeds(
+            &store_a.own_keys().to_seeds(),
+        ));
         store_dup.contacts.push(bob.clone());
         store_dup.contacts.push(bob.clone());
         let plain_dup = store_dup.serialize_plaintext().unwrap();
@@ -1639,8 +1642,9 @@ mod tests {
         ));
 
         // Self-contact rejected on deserialize.
-        let mut store_self =
-            ContactStore::new(DeviceKeys::from_seeds(&store_a.own_keys().to_seeds()));
+        let mut store_self = ContactStore::new(DeviceKeys::from_device_seeds(
+            &store_a.own_keys().to_seeds(),
+        ));
         let own_cert = issue_certificate(store_self.own_keys());
         let (self_c, _) = pair_contact(
             &own_cert,
@@ -1660,8 +1664,9 @@ mod tests {
         ));
 
         // Active + blocked overlap rejected on deserialize.
-        let mut store_overlap =
-            ContactStore::new(DeviceKeys::from_seeds(&store_a.own_keys().to_seeds()));
+        let mut store_overlap = ContactStore::new(DeviceKeys::from_device_seeds(
+            &store_a.own_keys().to_seeds(),
+        ));
         store_overlap.contacts.push(bob.clone());
         store_overlap.blocked.insert(bob.record().id);
         let plain_overlap = store_overlap.serialize_plaintext().unwrap();
@@ -1671,8 +1676,9 @@ mod tests {
         ));
 
         // Confusable petname rejected on deserialize.
-        let mut store_confusable =
-            ContactStore::new(DeviceKeys::from_seeds(&store_a.own_keys().to_seeds()));
+        let mut store_confusable = ContactStore::new(DeviceKeys::from_device_seeds(
+            &store_a.own_keys().to_seeds(),
+        ));
         let kc = DeviceKeys::generate().unwrap();
         let cert_c = issue_certificate(&kc);
         let (confusable, _) = pair_contact(
