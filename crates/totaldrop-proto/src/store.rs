@@ -62,10 +62,18 @@ pub const MAX_STORE_ERROR_BYTES: usize = 512;
 /// Maximum encoded size of a store control CBOR message, in bytes (16 KiB).
 pub const MAX_STORE_CONTROL_BYTES: usize = 16 * 1024;
 
-/// Maximum size of an AEAD-encrypted manifest blob (16 MiB + 16-byte tag).
-pub const MAX_ENCRYPTED_MANIFEST_BYTES: usize = limits::MAX_MANIFEST_BYTES + 16;
+/// Size of the per-seal random salt prefix on an encrypted manifest, in bytes
+/// (must match `totaldrop_crypto::link::MANIFEST_SALT_SIZE`).
+pub const ENCRYPTED_MANIFEST_SALT_BYTES: usize = 24;
 
-/// Minimum size of an AEAD-encrypted manifest or chunk blob (16-byte tag).
+/// Minimum size of an AEAD-encrypted manifest blob (24-byte salt + 16-byte tag).
+pub const MIN_ENCRYPTED_MANIFEST_BYTES: usize = ENCRYPTED_MANIFEST_SALT_BYTES + 16;
+
+/// Maximum size of an AEAD-encrypted manifest blob (16 MiB + 24-byte salt + 16-byte tag).
+pub const MAX_ENCRYPTED_MANIFEST_BYTES: usize =
+    limits::MAX_MANIFEST_BYTES + MIN_ENCRYPTED_MANIFEST_BYTES;
+
+/// Minimum size of an AEAD-encrypted file chunk blob (16-byte tag).
 pub const MIN_ENCRYPTED_BLOB_BYTES: usize = 16;
 
 /// Maximum size of an AEAD-encrypted file chunk blob (1 MiB + 16-byte tag).
@@ -810,7 +818,7 @@ pub struct StoreAllocRequest {
     pub delete_token_hash: [u8; 32],
     /// Field 4: declared total encrypted chunk bytes (`<= MAX_CONTAINER_BYTES`).
     pub declared_bytes: u64,
-    /// Field 5: exact encrypted manifest length (`16..=MAX_ENCRYPTED_MANIFEST_BYTES`).
+    /// Field 5: exact encrypted manifest length (`MIN_ENCRYPTED_MANIFEST_BYTES..=MAX_ENCRYPTED_MANIFEST_BYTES`).
     pub manifest_bytes: u64,
 }
 
@@ -853,7 +861,7 @@ impl StoreAllocRequest {
             return Err(WireError::Limit("container size"));
         }
         let manifest_bytes = f.u64(5)?;
-        let min_manifest = u64::try_from(MIN_ENCRYPTED_BLOB_BYTES).unwrap_or(16);
+        let min_manifest = u64::try_from(MIN_ENCRYPTED_MANIFEST_BYTES).unwrap_or(40);
         let max_manifest = u64::try_from(MAX_ENCRYPTED_MANIFEST_BYTES).unwrap_or(u64::MAX);
         if manifest_bytes < min_manifest {
             return Err(WireError::Field(5));
@@ -1451,7 +1459,7 @@ mod tests {
         );
         // Undersized / oversized manifest -> Field(5) / Limit.
         let tiny_manifest = StoreAllocRequest {
-            manifest_bytes: 15,
+            manifest_bytes: (MIN_ENCRYPTED_MANIFEST_BYTES as u64) - 1,
             ..req.clone()
         };
         assert_eq!(
