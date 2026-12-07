@@ -298,10 +298,10 @@ Step by step:
      starts after 400 ms and the relay after 1200 ms
      (`crates/totaldrop-core/src/transport.rs:547`, `crates/totaldrop-core/src/transport.rs:551`).
    - If a direct path wins, the relay connection is parked and
-     `path::Fallback` (`crates/totaldrop-core/src/path.rs:115`) watches
+     `path::Fallback` (`crates/totaldrop-core/src/path.rs:120`) watches
      the path, switching to the relay after 8 s of silence
-     (`crates/totaldrop-core/src/path.rs:86` `FALLBACK_SILENCE`). The state
-     is a named type: `Keep` (`crates/totaldrop-core/src/lib.rs:346`).
+     (`crates/totaldrop-core/src/path.rs:91` `FALLBACK_SILENCE`). The state
+     is a named type: `Keep` (`crates/totaldrop-core/src/lib.rs:345`).
    - `secure::handshake_on` (`crates/totaldrop-core/src/secure.rs:135`):
      Noise XXpsk3 (`crates/totaldrop-core/src/secure.rs:16`), followed by
      ML-KEM-768 and four verification words
