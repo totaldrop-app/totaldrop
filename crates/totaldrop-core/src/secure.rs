@@ -538,7 +538,7 @@ pub async fn handshake_contact_on(
     drop(h);
     drop(transport);
 
-    let (mut sealer, mut opener) = session(*k_i2r, *k_r2i, initiator);
+    let (mut sealer, mut opener) = session(&k_i2r, &k_r2i, initiator);
     drop(k_i2r);
     drop(k_r2i);
 
@@ -996,7 +996,7 @@ mod tests {
             hybrid_input.extend_from_slice(ct_eph);
             hybrid_input.extend_from_slice(ct_s_i);
             let (k_i2r, k_r2i) = session_keys(&hybrid_input, &ss_combined);
-            let (mut sealer, mut opener) = session(k_i2r, k_r2i, true);
+            let (mut sealer, mut opener) = session(&k_i2r, &k_r2i, true);
             send_control(&mut sealer, &mut send, &Control::Confirm)
                 .await
                 .unwrap();
@@ -1082,7 +1082,7 @@ mod tests {
             hybrid_input.extend_from_slice(ct_eph);
             hybrid_input.extend_from_slice(ct_s_i);
             let (k_i2r, k_r2i) = session_keys(&hybrid_input, &ss_combined);
-            let (mut sealer, _opener) = session(k_i2r, k_r2i, true);
+            let (mut sealer, _opener) = session(&k_i2r, &k_r2i, true);
             send_control(
                 &mut sealer,
                 &mut send,
@@ -1123,7 +1123,7 @@ mod tests {
 
         let mut forged_seeds = ka.to_seeds();
         forged_seeds.kem_seed[0] ^= 0xff;
-        let forged_ka = DeviceKeys::from_seeds(&forged_seeds);
+        let forged_ka = DeviceKeys::from_device_seeds(&forged_seeds);
         let nonce = [0x9Eu8; 32];
 
         let (ra, rb) = tokio::join!(

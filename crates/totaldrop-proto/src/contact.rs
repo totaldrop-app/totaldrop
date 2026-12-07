@@ -186,6 +186,8 @@ impl ContactIdentity {
                 kem_key: ml_kem_ek.clone(),
                 created,
                 signature: [0u8; 64],
+                pq_signing_key: None,
+                pq_signature: None,
             },
         }
     }
