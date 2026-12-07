@@ -44,6 +44,7 @@ jobs:
           - { name: arch, format: arch, arg: "" }
           - { name: deb, format: deb, arg: "" }
           - { name: rpm, format: rpm, arg: "" }
+          - { name: opensuse, format: opensuse, arg: "" }
           - { name: appimage, format: appimage, arg: "" }
           - { name: alpine, format: alpine, arg: "" }
           - { name: cli-x86_64-musl, format: cli, arg: x86_64-unknown-linux-musl }

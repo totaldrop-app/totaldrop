@@ -57,21 +57,60 @@ This package contains the desktop app, which follows the desktop's theme
 %autosetup -n %{srcname}
 
 %build
-export QMAKE=%{_qt6_bindir}/qmake
 # No build times in the embedded Qt resources (#252, #266; why:
 # packaging/check-versions.sh). %check sets it too, so its tests build the
 # same Qt resources as the package.
 export CXX_QT_AUTORCC_OPTIONS=--format-version:1:--no-zstd
+%if 0%{?totaldrop_cross}
+unset PKG_CONFIG_PATH
+export QMAKE=/usr/local/bin/cross-qmake6
+export PKG_CONFIG=/usr/local/bin/cross-pkg-config
+export PKG_CONFIG_ALLOW_CROSS=1
+case "%{_target_cpu}" in
+  ppc64le)
+    rust_target=powerpc64le-unknown-linux-gnu
+    export CC_powerpc64le_unknown_linux_gnu=/usr/local/bin/cross-clang
+    export CXX_powerpc64le_unknown_linux_gnu=/usr/local/bin/cross-clang++
+    export AR_powerpc64le_unknown_linux_gnu=/usr/local/bin/cross-ar
+    export CARGO_TARGET_POWERPC64LE_UNKNOWN_LINUX_GNU_LINKER=/usr/local/bin/cross-clang++ ;;
+  s390x)
+    rust_target=s390x-unknown-linux-gnu
+    export CC_s390x_unknown_linux_gnu=/usr/local/bin/cross-clang
+    export CXX_s390x_unknown_linux_gnu=/usr/local/bin/cross-clang++
+    export AR_s390x_unknown_linux_gnu=/usr/local/bin/cross-ar
+    export CARGO_TARGET_S390X_UNKNOWN_LINUX_GNU_LINKER=/usr/local/bin/cross-clang++ ;;
+  *)
+    echo "unsupported cross RPM architecture: %{_target_cpu}" >&2
+    exit 1 ;;
+esac
+cargo build --release --locked --target "$rust_target" -p totaldrop-linux -p totaldrop-cli
+%else
+export QMAKE=%{_qt6_bindir}/qmake
 cargo build --release --locked -p totaldrop-linux -p totaldrop-cli
+%endif
 
 %install
+%if 0%{?totaldrop_cross}
+case "%{_target_cpu}" in
+  ppc64le) rust_target=powerpc64le-unknown-linux-gnu ;;
+  s390x)   rust_target=s390x-unknown-linux-gnu ;;
+  *)
+    echo "unsupported cross RPM architecture: %{_target_cpu}" >&2
+    exit 1 ;;
+esac
+packaging/linux/install.sh %{buildroot} %{_prefix} "target/$rust_target/release"
+%else
 packaging/linux/install.sh %{buildroot} %{_prefix} target/release
+%endif
 
 %check
 export CXX_QT_AUTORCC_OPTIONS=--format-version:1:--no-zstd
 desktop-file-validate %{buildroot}%{_datadir}/applications/app.totaldrop.TotalDrop.desktop
 appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/app.totaldrop.TotalDrop.metainfo.xml
+%if !0%{?totaldrop_cross}
+export QMAKE=%{_qt6_bindir}/qmake
 cargo test --release --locked -p totaldrop-linux -p totaldrop-proto
+%endif
 
 %files
 %license LICENSES/GPL-3.0-or-later.txt LICENSES/MIT.txt LICENSES/Apache-2.0.txt LICENSING.md
