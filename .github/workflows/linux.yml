@@ -85,13 +85,15 @@ jobs:
         run: dash packaging/appimage/test_install_user.sh
 
   # Native x86_64 and ARM64 packages plus Debian 13 multiarch cross-builds
-  # (armhf, riscv64, ppc64el, s390x; #86, #727), Universal .AppImage (x86_64,
-  # aarch64, armhf), and Portable Desktop .tar.gz bundles (6 arches; #761).
-  # Debian i386 Qt 6 GUI builds are deferred because upstream cxx-qt-lib 0.10.0
-  # fails static_assert on QVariant size (20 vs 16 bytes) under Linux i386 SysV
-  # ABI (alignof(double)==4); 32-bit x86 Linux users are served by the
-  # i686-unknown-linux-musl CLI job below. Arch has no official ARM64 Docker
-  # image; Arch ARM/32/RISC-V builds follow in #726 Phase 4.
+  # (armhf, riscv64, ppc64el, s390x; #86, #727), Fedora 44 cross-builds
+  # (ppc64le, s390x) and openSUSE Tumbleweed builds (x86_64, aarch64, armv7hl,
+  # ppc64le, riscv64, s390x; #758), Universal .AppImage (x86_64, aarch64,
+  # armhf), and Portable Desktop .tar.gz bundles (6 arches; #761).
+  # Debian i386 and openSUSE i586 Qt 6 GUI builds are deferred because upstream
+  # cxx-qt-lib 0.10.0 fails static_assert on QVariant size (20 vs 16 bytes)
+  # under Linux i386 SysV ABI (alignof(double)==4); 32-bit x86 Linux users are
+  # served by the i686-unknown-linux-musl CLI job below. Arch has no official
+  # ARM64 Docker image; Arch ARM/32/RISC-V builds follow in #726 Phase 4.
   package:
     name: Package (${{ matrix.format }}, ${{ matrix.arch }})
     needs: check
@@ -102,13 +104,21 @@ jobs:
         include:
           - { format: arch, arch: x86_64, runner: ubuntu-latest }
           - { format: deb, arch: x86_64, deb_arch: amd64, runner: ubuntu-latest }
-          - { format: rpm, arch: x86_64, runner: ubuntu-latest }
+          - { format: rpm, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
           - { format: deb, arch: aarch64, deb_arch: arm64, runner: ubuntu-24.04-arm }
-          - { format: rpm, arch: aarch64, runner: ubuntu-24.04-arm }
+          - { format: rpm, arch: aarch64, target_arch: aarch64, runner: ubuntu-24.04-arm }
           - { format: deb, arch: armhf, deb_arch: armhf, runner: ubuntu-latest }
           - { format: deb, arch: riscv64, deb_arch: riscv64, runner: ubuntu-latest }
           - { format: deb, arch: ppc64el, deb_arch: ppc64el, runner: ubuntu-latest }
           - { format: deb, arch: s390x, deb_arch: s390x, runner: ubuntu-latest }
+          - { format: rpm, arch: ppc64le, target_arch: ppc64le, runner: ubuntu-latest }
+          - { format: rpm, arch: s390x, target_arch: s390x, runner: ubuntu-latest }
+          - { format: opensuse, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
+          - { format: opensuse, arch: aarch64, target_arch: aarch64, runner: ubuntu-24.04-arm }
+          - { format: opensuse, arch: armv7hl, target_arch: armv7hl, runner: ubuntu-latest }
+          - { format: opensuse, arch: ppc64le, target_arch: ppc64le, runner: ubuntu-latest }
+          - { format: opensuse, arch: riscv64, target_arch: riscv64, runner: ubuntu-latest }
+          - { format: opensuse, arch: s390x, target_arch: s390x, runner: ubuntu-latest }
           - { format: appimage, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
           - { format: appimage, arch: aarch64, target_arch: aarch64, runner: ubuntu-24.04-arm }
           - { format: appimage, arch: armhf, target_arch: armhf, runner: ubuntu-latest }
@@ -133,6 +143,7 @@ jobs:
         run: |
           case $FORMAT in
             arch) packaging/check-package-contents.sh dist/packages/*.pkg.tar.zst ;;
+            opensuse) packaging/check-package-contents.sh dist/packages/*.rpm ;;
             appimage) packaging/check-package-contents.sh dist/packages/* ;;
             *) packaging/check-package-contents.sh dist/packages/*."$FORMAT" ;;
           esac
@@ -293,6 +304,19 @@ jobs:
           set -- dist/packages/*.deb
           [ $# -eq 1 ] && [ -f "$1" ] || { echo "expected one .deb package" >&2; exit 1; }
           packaging/smoke-package.sh deb "$DEB_ARCH" "$1"
+      # Cross-built RPMs cannot run cargo test in %check, so execute the
+      # packaged CLI (loopback encrypted transfer against a local rendezvous
+      # server) and totaldrop-desktop --version under qemu-user in a
+      # --network none container against the target sysroot (#758).
+      - name: Smoke test RPM under QEMU (loopback transfer)
+        if: ${{ (matrix.format == 'rpm' && (matrix.arch == 'ppc64le' || matrix.arch == 's390x')) || (matrix.format == 'opensuse' && (matrix.arch == 'armv7hl' || matrix.arch == 'ppc64le' || matrix.arch == 'riscv64' || matrix.arch == 's390x')) }}
+        env:
+          FORMAT: ${{ matrix.format }}
+          TARGET_ARCH: ${{ matrix.target_arch }}
+        run: |
+          set -- dist/packages/*.rpm
+          [ $# -eq 1 ] && [ -f "$1" ] || { echo "expected one .rpm package" >&2; exit 1; }
+          packaging/smoke-package.sh "$FORMAT" "$TARGET_ARCH" "$1"
       # Uploaded even when the check fails, to look inside the package.
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
