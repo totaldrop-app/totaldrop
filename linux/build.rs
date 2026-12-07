@@ -12,8 +12,15 @@ use std::process::Command;
 
 use cxx_qt_build::{CxxQtBuilder, QmlFile, QmlModule};
 
+fn pkg_config_program() -> std::ffi::OsString {
+    match env::var_os("PKG_CONFIG") {
+        Some(v) if !v.is_empty() => v,
+        _ => "pkg-config".into(),
+    }
+}
+
 fn pkg_config_var(pkg: &str, var: &str) -> Option<String> {
-    let out = Command::new("pkg-config")
+    let out = Command::new(pkg_config_program())
         .args([&format!("--variable={var}"), pkg])
         .output()
         .ok()?;
@@ -62,7 +69,7 @@ fn run_wayland_scanner(
 }
 
 fn pkg_config_libs(pkg: &str) -> Result<Vec<String>, Box<dyn Error>> {
-    let out = Command::new("pkg-config")
+    let out = Command::new(pkg_config_program())
         .args(["--libs", pkg])
         .output()
         .map_err(|e| format!("failed to run pkg-config --libs {pkg}: {e}"))?;
@@ -161,6 +168,7 @@ fn qt6_qpa_include_dir() -> Result<Option<PathBuf>, Box<dyn Error>> {
 fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo::rerun-if-env-changed=QMAKE");
     println!("cargo::rerun-if-env-changed=WAYLAND_SCANNER");
+    println!("cargo::rerun-if-env-changed=PKG_CONFIG");
     println!("cargo::rerun-if-env-changed=PKG_CONFIG_PATH");
     println!("cargo::rerun-if-env-changed=PKG_CONFIG_LIBDIR");
     println!("cargo::rerun-if-changed=src/bridge/wayland_parent.h");
