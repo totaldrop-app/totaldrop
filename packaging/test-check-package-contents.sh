@@ -42,6 +42,13 @@ usr/bin/totaldrop
 usr/share/kio/servicemenus/app.totaldrop.TotalDrop.send.desktop
 usr/share/nemo/actions/app.totaldrop.TotalDrop.nemo_action
 usr/share/nautilus-python/extensions/totaldrop_nautilus.py'
+alpine_files='.SIGN.RSA.totaldrop-ephemeral.rsa.pub
+.PKGINFO
+usr/
+usr/bin/totaldrop
+usr/share/kio/servicemenus/app.totaldrop.TotalDrop.send.desktop
+usr/share/nemo/actions/app.totaldrop.TotalDrop.nemo_action
+usr/share/nautilus-python/extensions/totaldrop_nautilus.py'
 
 deb_deps='Depends: libc6 (>= 2.38), qt6-base-dev (>= 6.8) | libqt6core6t64, hicolor-icon-theme
 Recommends: xdg-desktop-portal-gtk | xdg-desktop-portal-kde, fonts-noto-core
@@ -55,11 +62,16 @@ arch_deps='depend: qt6-base
 depend: qt6-declarative
 optdepend: qqc2-desktop-style: Breeze controls under KDE Plasma
 optdepend: nautilus-python: "Send with TotalDrop" in the Nautilus menu'
+alpine_deps='depend: qt6-qtbase
+depend: qt6-qtdeclarative
+depend: so:libQt6Core.so.6
+depend: so:libc.musl-x86_64.so.1'
 
 # Each format as it is built today.
 expect pass "deb as built" deb "$deb_files" "$deb_deps"
 expect pass "rpm as built" rpm "$rpm_files" "$rpm_deps"
 expect pass "arch as built" arch "$arch_files" "$arch_deps"
+expect pass "alpine as built" alpine "$alpine_files" "$alpine_deps"
 
 # A menu dropped from the package.
 for m in kio/servicemenus/app.totaldrop.TotalDrop.send.desktop \
@@ -68,6 +80,7 @@ for m in kio/servicemenus/app.totaldrop.TotalDrop.send.desktop \
   expect fail "deb without $m" deb "$(printf '%s\n' "$deb_files" | grep -vF "$m")" "$deb_deps"
   expect fail "rpm without $m" rpm "$(printf '%s\n' "$rpm_files" | grep -vF "$m")" "$rpm_deps"
   expect fail "arch without $m" arch "$(printf '%s\n' "$arch_files" | grep -vF "$m")" "$arch_deps"
+  expect fail "alpine without $m" alpine "$(printf '%s\n' "$alpine_files" | grep -vF "$m")" "$alpine_deps"
 done
 # A menu only in a folder of the same name somewhere else.
 expect fail "menu in the wrong folder" rpm \
@@ -94,6 +107,10 @@ expect fail "rpm requires the bindings" rpm "$rpm_files" \
   "$(printf '%s\ndepends: nautilus-python\n' "$rpm_deps")"
 expect fail "arch depends on the bindings" arch "$arch_files" \
   "$(printf '%s\ndepend: nautilus-python\n' "$arch_deps")"
+expect fail "alpine depends on nautilus-python" alpine "$alpine_files" \
+  "$(printf '%s\ndepend: nautilus-python\n' "$alpine_deps")"
+expect fail "alpine depends on python3-nautilus" alpine "$alpine_files" \
+  "$(printf '%s\ndepend: python3-nautilus\n' "$alpine_deps")"
 
 # No hard dependency read: the fields were not read at all, and the
 # "required" check would pass on nothing.
@@ -103,6 +120,8 @@ expect fail "rpm with no requires read" rpm "$rpm_files" \
   "$(printf '%s\n' "$rpm_deps" | grep -v '^depends:')"
 expect fail "arch with no depend read" arch "$arch_files" \
   "$(printf '%s\n' "$arch_deps" | grep -v '^depend:')"
+expect fail "alpine with no depend read" alpine "$alpine_files" \
+  "$(printf '%s\n' "$alpine_deps" | grep -v '^depend:')"
 
 # The Flatpak: its files/ folder is /app, and the menus must not be in it.
 flatpak_files='./bin/totaldrop

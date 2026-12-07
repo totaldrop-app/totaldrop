@@ -38,6 +38,8 @@ const MOVING_DEBIAN_TAGS = new Set([
 
 const MOVING_FEDORA_TAGS = new Set(["latest", "rawhide", "branched"]);
 
+const MOVING_ALPINE_TAGS = new Set(["latest", "edge"]);
+
 /** Structured error thrown by check-eol extraction, fetching, and evaluation. */
 export class EolCheckError extends Error {
   constructor(code, message) {
@@ -342,6 +344,34 @@ export function parseContainerImage(fromOrRef, source = "<dockerfile>", lineNumb
       image: rawRef,
       label: `Fedora ${cycle}`,
       product: "fedora",
+      matchBy: "cycle",
+      cycle,
+      codename: null,
+    };
+  }
+
+  if (repo === "alpine" || repo === "docker.io/library/alpine") {
+    const lower = tag.toLowerCase();
+    if (MOVING_ALPINE_TAGS.has(lower) || /^[1-9]\d*$/.test(tag)) {
+      throw new EolCheckError(
+        "MOVING_IMAGE_TAG",
+        `${where}: moving Alpine tag "${safeTag}" has no fixed release cycle`,
+      );
+    }
+    const m = /^([1-9]\d*)\.(\d+)(?:\.\d+)?$/.exec(tag);
+    if (!m) {
+      throw new EolCheckError(
+        "INVALID_IMAGE_TAG",
+        `${where}: unrecognized Alpine release tag "${safeTag}"`,
+      );
+    }
+    const cycle = `${m[1]}.${m[2]}`;
+    return {
+      kind: "eol",
+      source,
+      image: rawRef,
+      label: `Alpine ${cycle} (${safeTag})`,
+      product: "alpine-linux",
       matchBy: "cycle",
       cycle,
       codename: null,

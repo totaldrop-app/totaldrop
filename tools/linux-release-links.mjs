@@ -194,6 +194,14 @@ const PORTABLE_DESKTOP_ARCHES = [
   "riscv64",
   "s390x",
 ];
+const ALPINE_ARCHES = [
+  "x86_64",
+  "aarch64",
+  "armv7",
+  "ppc64le",
+  "riscv64",
+  "loongarch64",
+];
 
 export function resolvePackages(tag, names) {
   const version = parseTag(tag);
@@ -205,11 +213,18 @@ export function resolvePackages(tag, names) {
   const portableDesktopRe = new RegExp(
     `^totaldrop-desktop-${verEsc}-(${PORTABLE_DESKTOP_ARCHES.join("|")})\\.tar\\.gz$`,
   );
+  const apkVer = escapeRegExp(
+    version.replace(/-([A-Za-z]+)\.(\d+)$/, "_$1$2").replaceAll("-", "_"),
+  );
+  const alpineRe = new RegExp(
+    `^totaldrop-${apkVer}-r(0|[1-9]\\d*)-(${ALPINE_ARCHES.join("|")})\\.apk$`,
+  );
   const packages = {};
   const extras = [];
   const suffixes = {};
   const appImages = new Map();
   const portableDesktops = new Map();
+  const alpinePkgs = new Map();
 
   for (const name of names) {
     let matchedSlot = null;
@@ -253,6 +268,18 @@ export function resolvePackages(tag, names) {
       continue;
     }
 
+    const apkm = alpineRe.exec(name);
+    if (apkm) {
+      const [, rel, arch] = apkm;
+      if (alpinePkgs.has(arch)) {
+        throw new Error(
+          `multiple Alpine packages match ${arch}: "${safeText(alpinePkgs.get(arch).name)}" and "${safeText(name)}"`,
+        );
+      }
+      alpinePkgs.set(arch, { name, rel });
+      continue;
+    }
+
     extras.push(safeText(name));
   }
 
@@ -262,6 +289,22 @@ export function resolvePackages(tag, names) {
     if (missing.length) parts.push(`missing package(s) for ${tag}: ${missing.join(", ")}`);
     if (extras.length) parts.push(`unexpected package(s) for ${tag}: ${extras.join(", ")}`);
     throw new Error(parts.join("; "));
+  }
+  if (alpinePkgs.size > 0 && alpinePkgs.size !== ALPINE_ARCHES.length) {
+    const missingAlpine = ALPINE_ARCHES.filter((a) => !alpinePkgs.has(a));
+    throw new Error(
+      `incomplete multi-arch Alpine packages for ${tag}: missing ${missingAlpine.join(", ")}`,
+    );
+  }
+  let alpineRef = null;
+  for (const [arch, entry] of alpinePkgs) {
+    if (!alpineRef) {
+      alpineRef = { arch, ...entry };
+    } else if (entry.rel !== alpineRef.rel) {
+      throw new Error(
+        `Alpine pkgrel mismatch between ${alpineRef.arch} (${safeText(alpineRef.name)}) and ${arch} (${safeText(entry.name)})`,
+      );
+    }
   }
   if (suffixes.debX64 !== suffixes.debArm64) {
     throw new Error(

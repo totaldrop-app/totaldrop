@@ -628,6 +628,7 @@ test("resolvePackages accepts Universal AppImage and Portable Desktop tar.gz bun
       ]),
     /unexpected package/,
   );
+
   assert.throws(
     () =>
       resolvePackages(SAMPLE_TAG, [
@@ -636,6 +637,7 @@ test("resolvePackages accepts Universal AppImage and Portable Desktop tar.gz bun
       ]),
     /unexpected package/,
   );
+
   assert.throws(
     () =>
       resolvePackages(SAMPLE_TAG, [
@@ -644,5 +646,81 @@ test("resolvePackages accepts Universal AppImage and Portable Desktop tar.gz bun
         "totaldrop-99.88.77-beta.1-x86_64.AppImage",
       ]),
     /multiple AppImage packages match x86_64/,
+  );
+});
+
+test("accepts 6-arch Alpine .apk assets in SHA256SUMS and catches Alpine pkgrel/duplicate/arch errors", () => {
+  const alpineAssets = [
+    "totaldrop-99.88.77_beta1-r0-x86_64.apk",
+    "totaldrop-99.88.77_beta1-r0-aarch64.apk",
+    "totaldrop-99.88.77_beta1-r0-armv7.apk",
+    "totaldrop-99.88.77_beta1-r0-ppc64le.apk",
+    "totaldrop-99.88.77_beta1-r0-riscv64.apk",
+    "totaldrop-99.88.77_beta1-r0-loongarch64.apk",
+  ];
+  const spec = resolvePackages(SAMPLE_TAG, [...SAMPLE_PACKAGES, ...alpineAssets]);
+  assert.equal(spec.version, "99.88.77-beta.1");
+  assert.equal(spec.nameSet.size, 7);
+
+  // Stable tag without pre-release suffix.
+  const stableTag = "linux-v99.88.78";
+  const stableBase = [
+    "totaldrop-99.88.78-1-x86_64.pkg.tar.zst",
+    "totaldrop_99.88.78-1_amd64.deb",
+    "totaldrop-99.88.78-1.fc99.x86_64.rpm",
+    "totaldrop-99.88.78-x86_64.flatpak",
+    "totaldrop_99.88.78-1_arm64.deb",
+    "totaldrop-99.88.78-1.fc99.aarch64.rpm",
+    "totaldrop-99.88.78-aarch64.flatpak",
+    "totaldrop-99.88.78-r0-x86_64.apk",
+    "totaldrop-99.88.78-r0-aarch64.apk",
+    "totaldrop-99.88.78-r0-armv7.apk",
+    "totaldrop-99.88.78-r0-ppc64le.apk",
+    "totaldrop-99.88.78-r0-riscv64.apk",
+    "totaldrop-99.88.78-r0-loongarch64.apk",
+  ];
+  assert.equal(resolvePackages(stableTag, stableBase).version, "99.88.78");
+
+  // Incomplete Alpine architecture subset.
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop-99.88.77_beta1-r0-x86_64.apk",
+      ]),
+    /incomplete multi-arch Alpine packages.*missing aarch64, armv7, ppc64le, riscv64, loongarch64/,
+  );
+
+  // Duplicate Alpine architecture.
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        ...alpineAssets,
+        "totaldrop-99.88.77_beta1-r1-armv7.apk",
+      ]),
+    /multiple Alpine packages match armv7/,
+  );
+
+  // Mismatched Alpine pkgrel between architectures.
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        ...alpineAssets.slice(0, -2),
+        "totaldrop-99.88.77_beta1-r1-riscv64.apk",
+        "totaldrop-99.88.77_beta1-r0-loongarch64.apk",
+      ]),
+    /Alpine pkgrel mismatch between x86_64 .* and riscv64/,
+  );
+
+  // Unsupported Alpine architecture (s390x has no Rust musl target).
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop-99.88.77_beta1-r0-s390x.apk",
+      ]),
+    /unexpected package\(s\).*s390x\.apk/,
   );
 });
