@@ -14,6 +14,9 @@ import {
   OK,
   OPEN,
   PairCore,
+  SESSION_BYTES,
+  SESSION_TIME,
+  parsePositiveInt,
   type Attachment,
   type PairEnv,
   type PairHost,
@@ -515,5 +518,33 @@ test("closing the active signed-in socket cascades to close the peer (#768)", as
   await core.end(sA);
   assert.deepEqual(sA.backing.closeCalls[0], { code: 1000, reason: "closed" });
   assert.deepEqual(sB.backing.closeCalls[0], { code: 1000, reason: "peer left" });
+});
+
+test("SESSION_BYTES and SESSION_TIME_MS default to 32 GiB / 6 h, validate strictly, and parse once at construction (ADR 0027)", () => {
+  assert.equal(SESSION_BYTES, 32 * 1024 * 1024 * 1024);
+  assert.equal(SESSION_TIME, 6 * 60 * 60 * 1000);
+
+  const defaults = new FakeDurableObjectEnv({}).wake().core;
+  assert.equal(defaults.sessionBytes(), SESSION_BYTES);
+  assert.equal(defaults.sessionTime(), SESSION_TIME);
+
+  const customEnv: PairEnv = {
+    SESSION_BYTES: " 2147483648 ",
+    SESSION_TIME_MS: "7200000",
+  };
+  const custom = new FakeDurableObjectEnv(customEnv).wake().core;
+  assert.equal(custom.sessionBytes(), 2 * 1024 * 1024 * 1024);
+  assert.equal(custom.sessionTime(), 2 * 60 * 60 * 1000);
+
+  // Parsed once at construction: later mutation of env does not re-parse on hot path.
+  customEnv.SESSION_BYTES = "1024";
+  customEnv.SESSION_TIME_MS = "1000";
+  assert.equal(custom.sessionBytes(), 2 * 1024 * 1024 * 1024);
+  assert.equal(custom.sessionTime(), 2 * 60 * 60 * 1000);
+
+  for (const bad of ["", "  ", "0", "-5", "1.5", "0x10", "1e6", "2GiB", "999999999999999999999"]) {
+    assert.equal(parsePositiveInt(bad, SESSION_BYTES), SESSION_BYTES, `bytes: ${bad}`);
+    assert.equal(parsePositiveInt(bad, SESSION_TIME), SESSION_TIME, `time: ${bad}`);
+  }
 });
 
