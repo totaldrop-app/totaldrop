@@ -324,7 +324,6 @@ impl MainDcids {
         self.ids.get(..usize::from(self.len)).unwrap_or_default()
     }
 
-    #[allow(dead_code)] // Used by #32 part 2/3.
     pub(crate) fn is_empty(&self) -> bool {
         self.len == 0
     }
@@ -379,13 +378,11 @@ enum PathState {
     /// Started direct at `peer`; moved onto the relay after silence (#185).
     DirectOnRelay(SocketAddr),
     /// Started on `RELAY_PEER`; watching for a direct path to open (#32).
-    #[allow(dead_code)] // Constructed by #32 part 2/3.
     Relay,
     /// Started on `RELAY_PEER`; this side verified a direct probe with `peer`
     /// and rewrites incoming `main_conn` short-header packets carrying `dcids`
     /// from `peer` to `RELAY_PEER` while keeping outgoing `RELAY_PEER`
     /// datagrams on the relay until the commit handshake completes (#32).
-    #[allow(dead_code)] // Constructed by #32 part 2/3.
     RelayAcceptingDirect { peer: SocketAddr, dcids: MainDcids },
     /// Started on `RELAY_PEER` and migrated to `peer` (#32): outgoing
     /// `RELAY_PEER` datagrams go directly to `peer`, incoming `main_conn`
@@ -507,7 +504,6 @@ struct FallbackState {
     /// Server configuration with QUIC peer migration disabled (`migration(false)`)
     /// used exclusively for direct migration probes so an active probe cannot
     /// be migrated onto `RELAY_PEER` or a spoofed address (#32).
-    #[allow(dead_code)] // Used by #32 part 2/3.
     probe_server: OnceLock<Arc<quinn::ServerConfig>>,
     /// Stateless-reset tokens issued by the QUIC endpoint on this socket.
     reset_tokens: Option<Arc<ResetTokens>>,
@@ -565,14 +561,12 @@ impl Fallback {
 
     /// Attach the endpoint's `migration(false)` server config for `#32` direct
     /// probes.
-    #[allow(dead_code)] // Used by #32 part 2/3.
     pub(crate) fn set_probe_server(&self, server: Arc<quinn::ServerConfig>) {
         let _ = self.0.probe_server.set(server);
     }
 
     /// Return the endpoint's `migration(false)` server config for `#32` direct
     /// probes.
-    #[allow(dead_code)] // Used by #32 part 2/3.
     pub(crate) fn probe_server(&self) -> Option<Arc<quinn::ServerConfig>> {
         self.0.probe_server.get().cloned()
     }
@@ -910,7 +904,6 @@ impl Fallback {
     /// Lock the socket into privacy mode (`relay_only`): only `RELAY_PEER`
     /// traffic is sent or received; direct UDP sends and receives are dropped
     /// silently so the device emits zero direct UDP packets (T6).
-    #[allow(dead_code)] // Used by #32 parts 2/3 & 3/3.
     pub(crate) fn set_relay_only(&self) {
         if let Ok(mut r) = self.0.routing.write() {
             r.state = PathState::RelayOnly;
@@ -918,7 +911,6 @@ impl Fallback {
     }
 
     /// Mark a relayed connection as watching for a direct path to open (#32).
-    #[allow(dead_code)] // Used by #32 part 2/3.
     pub(crate) fn start_relay(&self) {
         if let Ok(mut r) = self.0.routing.write()
             && r.state == PathState::Initial
@@ -931,7 +923,6 @@ impl Fallback {
     /// (received over the Ed25519-pinned TLS 1.3 direct probe) from `peer` as
     /// `RELAY_PEER` while keeping outgoing `RELAY_PEER` packets on the relay
     /// until the commit handshake finishes (#32).
-    #[allow(dead_code)] // Used by #32 part 2/3.
     pub(crate) fn accept_direct_upgrade(&self, peer: SocketAddr, dcids: MainDcids) -> bool {
         let peer = canonical(peer);
         if is_relay(peer) || dcids.is_empty() {
@@ -948,7 +939,6 @@ impl Fallback {
 
     /// Revert [`Self::accept_direct_upgrade`] if the probe commit handshake
     /// fails, times out, or is cancelled before completing (#32).
-    #[allow(dead_code)] // Used by #32 part 2/3.
     pub(crate) fn revert_direct_upgrade(&self, peer: SocketAddr) {
         let peer = canonical(peer);
         if let Ok(mut r) = self.0.routing.write()
@@ -961,7 +951,6 @@ impl Fallback {
     /// Complete `#32` migration onto `peer`: outgoing `RELAY_PEER` traffic
     /// goes directly to `peer`, and incoming `main_conn` short-header packets
     /// from `peer` carrying its authenticated `dcids` appear as `RELAY_PEER`.
-    #[allow(dead_code)] // Used by #32 part 2/3.
     pub(crate) fn finish_direct_upgrade(&self, peer: SocketAddr) -> bool {
         let peer = canonical(peer);
         let upgraded = if let Ok(mut r) = self.0.routing.write()
@@ -1035,7 +1024,6 @@ impl Fallback {
 
     /// Return the non-evicting set of outgoing 1-RTT destination CIDs this
     /// endpoint stamped onto packets addressed to `RELAY_PEER` (#32).
-    #[allow(dead_code)] // Used by #32 part 2/3.
     pub(crate) fn relay_tx_dcids(&self) -> Option<MainDcids> {
         let r = self.0.routing.read().ok()?;
         (!r.relay_tx_dcids.is_empty()).then_some(r.relay_tx_dcids)
@@ -1513,7 +1501,6 @@ impl Watch {
     }
 
     /// Wrap a background migration/watch task handle so it aborts on drop.
-    #[allow(dead_code)] // Used by #32 parts 2/3 & 3/3.
     pub(crate) fn from_handle(handle: tokio::task::JoinHandle<()>) -> Self {
         Self(handle)
     }
@@ -1552,7 +1539,6 @@ impl PathSocket {
         Self::build(inner, Some(reset_tokens), false)
     }
 
-    #[allow(dead_code)] // Used by #32 part 2/3.
     pub(crate) fn with_options(
         inner: Arc<dyn AsyncUdpSocket>,
         reset_tokens: Arc<ResetTokens>,
