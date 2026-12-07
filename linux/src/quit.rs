@@ -369,6 +369,18 @@ mod tests {
         go.notify_waiters();
     }
 
+    #[cfg(unix)]
+    fn send_signal(sig: &str, pid: u32) {
+        // Use POSIX `sh`'s built-in `kill` rather than an external `kill`
+        // binary, which minimal packaging containers (such as AppImage) do not
+        // install.
+        let status = std::process::Command::new("sh")
+            .args(["-c", "kill -s \"$1\" \"$2\"", "_", sig, &pid.to_string()])
+            .status()
+            .unwrap();
+        assert!(status.success(), "kill -s {sig} {pid} failed: {status}");
+    }
+
     /// `SIGTERM` and `SIGHUP` invoke the window quit callback and report
     /// their signal exit codes (`143` and `129`), while an unsignalled run
     /// keeps Qt's own exit code (#527). Signals are sent inside a dedicated
@@ -399,11 +411,7 @@ mod tests {
             let rt = runtime();
             let notified = QUIT.notified();
             EXIT.watch(&rt, on_quit);
-            let status = std::process::Command::new("kill")
-                .args(["-s", &sig, &std::process::id().to_string()])
-                .status()
-                .unwrap();
-            assert!(status.success());
+            send_signal(&sig, std::process::id());
             rt.block_on(async {
                 tokio::time::timeout(Duration::from_secs(2), notified)
                     .await
@@ -470,21 +478,9 @@ mod tests {
             let rt = runtime();
             let notified = QUIT.notified();
             EXIT.watch(&rt, on_quit);
-            let pid = std::process::id().to_string();
-            assert!(
-                std::process::Command::new("kill")
-                    .args(["-s", "HUP", &pid])
-                    .status()
-                    .unwrap()
-                    .success()
-            );
-            assert!(
-                std::process::Command::new("kill")
-                    .args(["-s", "TERM", &pid])
-                    .status()
-                    .unwrap()
-                    .success()
-            );
+            let pid = std::process::id();
+            send_signal("HUP", pid);
+            send_signal("TERM", pid);
             rt.block_on(async {
                 tokio::time::timeout(Duration::from_secs(2), notified)
                     .await
