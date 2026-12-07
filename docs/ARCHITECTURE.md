@@ -290,18 +290,18 @@ Step by step:
      and `hints` (`crates/totaldrop-core/src/pairing.rs:240-244`; addresses
      are encrypted).
    - `transport::endpoint` (`crates/totaldrop-core/src/transport.rs:441`)
-     and paths (`crates/totaldrop-core/src/lib.rs:295` `paths_to`): the
-     relay connection (`crates/totaldrop-core/src/relay.rs:411` `spawn`)
+     and paths (`crates/totaldrop-core/src/lib.rs:294` `paths_to`): the
+     relay connection (`crates/totaldrop-core/src/relay.rs:431` `spawn`)
      and all direct candidates are tried together; `sender_connection`
      (`crates/totaldrop-core/src/transport.rs:607`) → `connect_any`
      (`crates/totaldrop-core/src/transport.rs:713`). The reverse direction
      starts after 400 ms and the relay after 1200 ms
      (`crates/totaldrop-core/src/transport.rs:547`, `crates/totaldrop-core/src/transport.rs:551`).
    - If a direct path wins, the relay connection is parked and
-     `path::Fallback` (`crates/totaldrop-core/src/path.rs:115`) watches
+     `path::Fallback` (`crates/totaldrop-core/src/path.rs:120`) watches
      the path, switching to the relay after 8 s of silence
-     (`crates/totaldrop-core/src/path.rs:86` `FALLBACK_SILENCE`). The state
-     is a named type: `Keep` (`crates/totaldrop-core/src/lib.rs:346`).
+     (`crates/totaldrop-core/src/path.rs:91` `FALLBACK_SILENCE`). The state
+     is a named type: `Keep` (`crates/totaldrop-core/src/lib.rs:345`).
    - `secure::handshake_on` (`crates/totaldrop-core/src/secure.rs:135`):
      Noise XXpsk3 (`crates/totaldrop-core/src/secure.rs:16`), followed by
      ML-KEM-768 and four verification words
@@ -817,7 +817,7 @@ document:
 
 | Issue | Status / location | In this document |
 | --- | --- | --- |
-| #424 | Fixed: ping has a timeout (`crates/totaldrop-core/src/relay.rs:612` `ping_within`) | 2.1 (relay fallback) |
+| #424 | Fixed: ping has a timeout (`crates/totaldrop-core/src/relay.rs:632` `ping_within`) | 2.1 (relay fallback) |
 | #425 | Fixed: the losing mapping in the race is also closed (`crates/totaldrop-core/src/portmap.rs:331`) | 2.1 (`own_hints`) |
 | #426 | Fixed: counting in `server/relay-worker/src/count.ts:36` `noteGiven` | 3.2 (`Pair`), 5.2 |
 | #427 | Fixed: folder is opened via URL (`linux/qml/ResultPanel.qml:183`) | — (interface) |

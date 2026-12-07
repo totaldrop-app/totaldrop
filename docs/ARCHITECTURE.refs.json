@@ -271,10 +271,10 @@
     ".add(\"hints\", cipher.seal(\"hints\", &own_hints.encode())?)",
     ".open(\"hints\", &sealed)"
   ],
-  "crates/totaldrop-core/src/path.rs:115": [
+  "crates/totaldrop-core/src/path.rs:120": [
     "pub struct Fallback(Arc<FallbackState>);"
   ],
-  "crates/totaldrop-core/src/path.rs:86": [
+  "crates/totaldrop-core/src/path.rs:91": [
     "pub const FALLBACK_SILENCE: Duration = Duration::from_secs(8);"
   ],
   "crates/totaldrop-core/src/portmap.rs:331": [
@@ -299,10 +299,10 @@
   "crates/totaldrop-core/src/relay.rs:244": [
     "async fn collect_stun_replies<S: StunSocket>("
   ],
-  "crates/totaldrop-core/src/relay.rs:411": [
+  "crates/totaldrop-core/src/relay.rs:431": [
     "pub fn spawn("
   ],
-  "crates/totaldrop-core/src/relay.rs:612": [
+  "crates/totaldrop-core/src/relay.rs:632": [
     "async fn ping_within(ws: &mut crate::rendezvous::Ws, wait: Duration) -> Result<bool> {"
   ],
   "crates/totaldrop-core/src/rendezvous.rs:242": [
