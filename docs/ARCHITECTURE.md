@@ -229,16 +229,16 @@ Step by step:
      are encrypted).
    - `transport::endpoint` (`crates/totaldrop-core/src/transport.rs:438`)
      and paths (`crates/totaldrop-core/src/lib.rs:288` `paths_to`): the
-     relay connection (`crates/totaldrop-core/src/relay.rs:391` `spawn`)
+     relay connection (`crates/totaldrop-core/src/relay.rs:411` `spawn`)
      and all direct candidates are tried together; `sender_connection`
      (`crates/totaldrop-core/src/transport.rs:604`) → `connect_any`
      (`crates/totaldrop-core/src/transport.rs:710`). The reverse direction
      starts after 400 ms and the relay after 1200 ms
      (`crates/totaldrop-core/src/transport.rs:544`, `crates/totaldrop-core/src/transport.rs:548`).
    - If a direct path wins, the relay connection is parked and
-     `path::Fallback` (`crates/totaldrop-core/src/path.rs:115`) watches
+     `path::Fallback` (`crates/totaldrop-core/src/path.rs:120`) watches
      the path, switching to the relay after 8 s of silence
-     (`crates/totaldrop-core/src/path.rs:86` `FALLBACK_SILENCE`). The state
+     (`crates/totaldrop-core/src/path.rs:91` `FALLBACK_SILENCE`). The state
      is a named type: `Keep` (`crates/totaldrop-core/src/lib.rs:339`).
    - `secure::handshake_on` (`crates/totaldrop-core/src/secure.rs:120`):
      Noise XXpsk3 (`crates/totaldrop-core/src/secure.rs:16`), followed by
@@ -634,7 +634,7 @@ document:
 
 | Issue | Status / location | In this document |
 | --- | --- | --- |
-| #424 | Fixed: ping has a timeout (`crates/totaldrop-core/src/relay.rs:533` `ping_within`) | 2.1 (relay fallback) |
+| #424 | Fixed: ping has a timeout (`crates/totaldrop-core/src/relay.rs:553` `ping_within`) | 2.1 (relay fallback) |
 | #425 | Fixed: the losing mapping in the race is also closed (`crates/totaldrop-core/src/portmap.rs:326`) | 2.1 (`own_hints`) |
 | #426 | Fixed: counting in `server/relay-worker/src/count.ts:36` `noteGiven` | 3.2 (`Pair`), 5.2 |
 | #427 | Fixed: folder is opened via URL (`linux/qml/ResultPanel.qml:135`) | — (interface) |
