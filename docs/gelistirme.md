@@ -160,7 +160,8 @@ locations.
 To build a package locally (requires Docker):
 
 ```bash
-packaging/build.sh arch   # or deb [arch], rpm, appimage [arch], cli <rust-target>
+packaging/build.sh arch           # or deb [arch], rpm, appimage [arch], cli <rust-target>
+packaging/build.sh arch aarch64   # Arch cross-builds: aarch64, armv7h, riscv64
 ls dist/packages/
 ```
 
