@@ -106,8 +106,18 @@ docker run --rm -u "$(id -u):$(id -g)" \
       fi
     fi
     if [ "$TD_LINKER_MODE" = "rust-lld" ]; then
+      extra_rustflags=""
+      if [ "$TD_TARGET" = "riscv64gc-unknown-linux-musl" ]; then
+        # Work around rust-lang/rust#165520 (musl 1.2.5 missing commit 5e03c03f,
+        # fixed in rust-lang/rust#165575 / Rust 1.102.0): align new thread stacks
+        # to 16 bytes so LLVM/ring AES-GCM codegen remains sound on worker threads.
+        clang --target=riscv64-unknown-linux-musl -march=rv64gc -mabi=lp64d -g0 \
+          -c packaging/cli/riscv64-musl-clone-align.S \
+          -o /w/riscv64-musl-clone-align.o
+        extra_rustflags=" -C link-arg=/w/riscv64-musl-clone-align.o -C link-arg=--wrap=__clone"
+      fi
       export "CARGO_TARGET_${TD_TARGET_UPPER}_LINKER=rust-lld"
-      export "CARGO_TARGET_${TD_TARGET_UPPER}_RUSTFLAGS=-C linker-flavor=ld.lld -C target-feature=+crt-static"
+      export "CARGO_TARGET_${TD_TARGET_UPPER}_RUSTFLAGS=-C linker-flavor=ld.lld -C target-feature=+crt-static${extra_rustflags}"
     else
       export "CARGO_TARGET_${TD_TARGET_UPPER}_LINKER=${TD_LINKER_MODE}"
     fi
@@ -117,7 +127,7 @@ docker run --rm -u "$(id -u):$(id -g)" \
     bin="/w/target/$TD_TARGET/release/totaldrop"
     [ -x "$bin" ] || { echo "missing built binary: $bin" >&2; exit 1; }
 
-    # Verify target ELF architecture and static linkage (no PT_INTERP for musl).
+    # Verify target ELF architecture, non-executable stack, and static linkage (no PT_INTERP for musl).
     hdr=$(readelf -h "$bin")
     printf "%s\n" "$hdr" | grep -qF "Machine:" || { echo "readelf failed" >&2; exit 1; }
     printf "%s\n" "$hdr" | grep -qF "$TD_ELF_MACHINE" || {
@@ -125,9 +135,16 @@ docker run --rm -u "$(id -u):$(id -g)" \
       printf "%s\n" "$hdr" >&2
       exit 1
     }
+    phdrs=$(readelf -l -W "$bin")
+    if ! printf "%s\n" "$phdrs" | grep -Eq "^[[:space:]]*GNU_STACK[[:space:]]" || \
+       printf "%s\n" "$phdrs" | grep -Eq "^[[:space:]]*GNU_STACK[[:space:]].*[[:space:]](RWE|R E|WE|E)([[:space:]]|$)"; then
+      echo "missing or executable GNU_STACK in $bin" >&2
+      printf "%s\n" "$phdrs" >&2
+      exit 1
+    fi
     case "$TD_TARGET" in
       *-musl|*-musleabihf)
-        if readelf -l "$bin" | grep -q "INTERP"; then
+        if printf "%s\n" "$phdrs" | grep -q "INTERP"; then
           echo "expected statically linked musl binary, found PT_INTERP" >&2
           exit 1
         fi ;;
