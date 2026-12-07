@@ -1656,6 +1656,7 @@ async fn cutting_one_relay_socket_mid_transfer_still_finishes() {
         stun: String::new(),
         relay_only: true,
         gateway: totaldrop_core::portmap::Gateway::Off,
+        network_change: None,
     };
     let prepared = PreparedSend::new(
         &SendOptions {
