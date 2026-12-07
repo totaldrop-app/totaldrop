@@ -346,7 +346,7 @@ async fn origin_header_403_and_pow_replay_and_invalid_pow_rejected() {
         ttl_secs: MIN_TTL_SECS,
         delete_token_hash: [0x11; 32],
         declared_bytes: 32,
-        manifest_bytes: 32,
+        manifest_bytes: 64,
     };
     let (st, _) = raw_http_request(
         &url,
@@ -364,7 +364,7 @@ async fn origin_header_403_and_pow_replay_and_invalid_pow_rejected() {
         ttl_secs: MIN_TTL_SECS,
         delete_token_hash: [0x11; 32],
         declared_bytes: 32,
-        manifest_bytes: 32,
+        manifest_bytes: 64,
     };
     let encoded = ok_req.encode();
     let (st, _) = raw_http_request(
@@ -579,7 +579,7 @@ async fn wrong_key_fails_closed_and_cli_binary_end_to_end_works() {
         ttl_secs: MIN_TTL_SECS,
         delete_token_hash: dash_tok.hash(),
         declared_bytes: 0,
-        manifest_bytes: 32,
+        manifest_bytes: 64,
     };
     let (st, alloc_bytes) = raw_http_request(
         &url,
@@ -667,7 +667,7 @@ async fn write_once_chunk_size_and_per_client_reservation_cap_enforced() {
         ttl_secs: MAX_TTL_SECS,
         delete_token_hash: del1.hash(),
         declared_bytes: 100 * 1024 * 1024,
-        manifest_bytes: 32,
+        manifest_bytes: 64,
     };
     let (st, resp1_bytes) = raw_http_request(
         &url,
@@ -689,7 +689,7 @@ async fn write_once_chunk_size_and_per_client_reservation_cap_enforced() {
         ttl_secs: MAX_TTL_SECS,
         delete_token_hash: DeleteToken::from_bytes([0x62; 32]).hash(),
         declared_bytes: 100 * 1024 * 1024,
-        manifest_bytes: 32,
+        manifest_bytes: 64,
     };
     let (st, _) = raw_http_request(
         &url,
@@ -707,7 +707,7 @@ async fn write_once_chunk_size_and_per_client_reservation_cap_enforced() {
         "PUT",
         &manifest_path(resp1.container_id),
         &[("Authorization", &up1)],
-        &[0xAA; 32],
+        &[0xAA; 64],
     )
     .await;
     assert_eq!(st, 204);
@@ -716,7 +716,7 @@ async fn write_once_chunk_size_and_per_client_reservation_cap_enforced() {
         "PUT",
         &manifest_path(resp1.container_id),
         &[("Authorization", &up1)],
-        &[0xBB; 32],
+        &[0xBB; 64],
     )
     .await;
     assert_eq!(st, 409);
