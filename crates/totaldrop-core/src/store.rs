@@ -27,7 +27,7 @@ use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 pub use totaldrop_crypto::link::{DeleteToken, leading_zero_bits, pow_hash};
 use totaldrop_crypto::link::{
-    LinkKey, PowError, derive_link_keys, open_link_manifest, seal_link_manifest,
+    LinkKey, MANIFEST_OVERHEAD, PowError, derive_link_keys, open_link_manifest, seal_link_manifest,
     solve_pow_cancellable,
 };
 use totaldrop_crypto::{CHUNK_SIZE, ContentKey, EntryCipher, TAG_SIZE};
@@ -722,8 +722,13 @@ async fn upload_sources(
         chunk_size: limits::CHUNK_SIZE,
         text,
     };
-    let manifest_bytes = u64::try_from(probe_manifest.encode().len().saturating_add(TAG_SIZE))
-        .map_err(|_| Error::Store(TOO_LARGE.into()))?;
+    let manifest_bytes = u64::try_from(
+        probe_manifest
+            .encode()
+            .len()
+            .saturating_add(MANIFEST_OVERHEAD),
+    )
+    .map_err(|_| Error::Store(TOO_LARGE.into()))?;
     if manifest_bytes > u64::try_from(MAX_ENCRYPTED_MANIFEST_BYTES).unwrap_or(u64::MAX) {
         return Err(Error::InvalidOffer("manifest exceeds limit".into()));
     }
@@ -823,7 +828,7 @@ async fn upload_sources(
         text,
     };
     let sealed_manifest = seal_link_manifest(
-        keys.manifest,
+        &keys.manifest,
         container_id.as_bytes(),
         &real_manifest.encode(),
     )?;

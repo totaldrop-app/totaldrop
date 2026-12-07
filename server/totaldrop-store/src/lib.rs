@@ -105,9 +105,9 @@ use tokio::sync::Semaphore;
 use totaldrop_proto::store::{
     AbuseCategory, AbuseReport, ContainerId, MAC_BYTES, MAX_CONTAINER_BYTES,
     MAX_ENCRYPTED_CHUNK_BYTES, MAX_ENCRYPTED_MANIFEST_BYTES, MAX_POW_DIFFICULTY,
-    MAX_STORE_CONTROL_BYTES, MAX_TTL_SECS, MIN_ENCRYPTED_BLOB_BYTES, MIN_TTL_SECS, NONCE_BYTES,
-    PowChallenge, StoreAllocRequest, StoreAllocResponse, StoreErrorBody, StoreRoute, TOKEN_BYTES,
-    parse_route, parse_token_b64url,
+    MAX_STORE_CONTROL_BYTES, MAX_TTL_SECS, MIN_ENCRYPTED_BLOB_BYTES, MIN_ENCRYPTED_MANIFEST_BYTES,
+    MIN_TTL_SECS, NONCE_BYTES, PowChallenge, StoreAllocRequest, StoreAllocResponse, StoreErrorBody,
+    StoreRoute, TOKEN_BYTES, parse_route, parse_token_b64url,
 };
 use totaldrop_proto::wire::WireError;
 
@@ -739,7 +739,7 @@ fn precheck_put(
                 ));
             }
             let len = u64::try_from(content_length).unwrap_or(u64::MAX);
-            if len != rec.manifest_bytes || content_length < MIN_ENCRYPTED_BLOB_BYTES {
+            if len != rec.manifest_bytes || content_length < MIN_ENCRYPTED_MANIFEST_BYTES {
                 return Some(HttpResponse::err(
                     StatusCode::BAD_REQUEST,
                     "manifest length mismatch",
@@ -1240,7 +1240,7 @@ fn handle_put_manifest(
         return HttpResponse::err(StatusCode::CONFLICT, "manifest already uploaded");
     }
     let len = u64::try_from(body.len()).unwrap_or(u64::MAX);
-    if len != rec.manifest_bytes || body.len() < MIN_ENCRYPTED_BLOB_BYTES {
+    if len != rec.manifest_bytes || body.len() < MIN_ENCRYPTED_MANIFEST_BYTES {
         return HttpResponse::err(StatusCode::BAD_REQUEST, "manifest length mismatch");
     }
     rec.manifest = Some(body);
@@ -1660,7 +1660,7 @@ mod tests {
             ttl_secs: MIN_TTL_SECS,
             delete_token_hash: del_hash,
             declared_bytes: 64,
-            manifest_bytes: 32,
+            manifest_bytes: 64,
         };
         assert_eq!(
             send_req(addr, "POST", ALLOC_PATH, &[], &bad_req.encode())
@@ -1675,7 +1675,7 @@ mod tests {
             ttl_secs: MIN_TTL_SECS,
             delete_token_hash: del_hash,
             declared_bytes: 64,
-            manifest_bytes: 32,
+            manifest_bytes: 64,
         };
         let (st, resp_bytes) = send_req(addr, "POST", ALLOC_PATH, &[], &alloc_req.encode()).await;
         assert_eq!(st, 201);
@@ -1719,7 +1719,7 @@ mod tests {
                 "PUT",
                 &manifest_path(alloc.container_id),
                 &[("Authorization", &wrong_auth)],
-                &[0xAA; 32]
+                &[0xAA; 64]
             )
             .await
             .0,
@@ -1733,7 +1733,7 @@ mod tests {
                 "PUT",
                 &manifest_path(alloc.container_id),
                 &[("Authorization", &upload_auth)],
-                &[0xAA; 32]
+                &[0xAA; 64]
             )
             .await
             .0,
@@ -1783,7 +1783,7 @@ mod tests {
                 "PUT",
                 &manifest_path(alloc.container_id),
                 &[("Authorization", &upload_auth)],
-                &[0xAA; 32]
+                &[0xAA; 64]
             )
             .await
             .0,
@@ -1793,7 +1793,7 @@ mod tests {
         // Download manifest & chunk -> 200.
         let (st, m_got) = send_req(addr, "GET", &manifest_path(alloc.container_id), &[], b"").await;
         assert_eq!(st, 200);
-        assert_eq!(m_got, vec![0xAA; 32]);
+        assert_eq!(m_got, vec![0xAA; 64]);
         let (st, c_got) =
             send_req(addr, "GET", &chunk_path(alloc.container_id, 0, 0), &[], b"").await;
         assert_eq!(st, 200);
@@ -1851,7 +1851,7 @@ mod tests {
             ttl_secs: MIN_TTL_SECS,
             delete_token_hash: del_hash,
             declared_bytes: 32,
-            manifest_bytes: 32,
+            manifest_bytes: 64,
         };
         let (st, resp2_b) = send_req(addr, "POST", ALLOC_PATH, &[], &alloc2_req.encode()).await;
         assert_eq!(st, 201);
@@ -1870,7 +1870,7 @@ mod tests {
                 "PUT",
                 &manifest_path(alloc2.container_id),
                 &[("Authorization", &up2)],
-                &[0x11; 32]
+                &[0x11; 64]
             )
             .await
             .0,
@@ -1930,7 +1930,7 @@ mod tests {
             ttl_secs: MIN_TTL_SECS,
             delete_token_hash: del_hash,
             declared_bytes: 32,
-            manifest_bytes: 32,
+            manifest_bytes: 64,
         };
         let (_, resp3_b) = send_req(addr, "POST", ALLOC_PATH, &[], &alloc3_req.encode()).await;
         let alloc3 = StoreAllocResponse::decode(&resp3_b).unwrap();
@@ -1940,7 +1940,7 @@ mod tests {
             "PUT",
             &manifest_path(alloc3.container_id),
             &[("Authorization", &up3)],
-            &[0x22; 32],
+            &[0x22; 64],
         )
         .await;
         send_req(
@@ -2020,13 +2020,28 @@ mod tests {
             ttl_secs: MIN_TTL_SECS,
             delete_token_hash: del_hash,
             declared_bytes: 256,
-            manifest_bytes: 32,
+            manifest_bytes: 64,
         };
         assert_eq!(
             send_req(addr, "POST", ALLOC_PATH, &[], &bad_ttl.encode())
                 .await
                 .0,
             413
+        );
+
+        // Undersized manifest (< MIN_ENCRYPTED_MANIFEST_BYTES = 40) -> 400.
+        let tiny_manifest = StoreAllocRequest {
+            pow: sol.clone(),
+            ttl_secs: MIN_TTL_SECS,
+            delete_token_hash: del_hash,
+            declared_bytes: 64,
+            manifest_bytes: (MIN_ENCRYPTED_MANIFEST_BYTES as u64) - 1,
+        };
+        assert_eq!(
+            send_req(addr, "POST", ALLOC_PATH, &[], &tiny_manifest.encode())
+                .await
+                .0,
+            400
         );
 
         // Find a counter that fails 8-bit difficulty.
@@ -2049,7 +2064,7 @@ mod tests {
             ttl_secs: MIN_TTL_SECS,
             delete_token_hash: del_hash,
             declared_bytes: 64,
-            manifest_bytes: 32,
+            manifest_bytes: 64,
         };
         assert_eq!(
             send_req(addr, "POST", ALLOC_PATH, &[], &weak_req.encode())
@@ -2065,7 +2080,7 @@ mod tests {
             ttl_secs: MIN_TTL_SECS,
             delete_token_hash: del_hash,
             declared_bytes: 64,
-            manifest_bytes: 32,
+            manifest_bytes: 64,
         };
         assert_eq!(
             send_req(addr, "POST", ALLOC_PATH, &[], &expired_req.encode())
@@ -2082,7 +2097,7 @@ mod tests {
             ttl_secs: MIN_TTL_SECS,
             delete_token_hash: del_hash,
             declared_bytes: 64,
-            manifest_bytes: 32,
+            manifest_bytes: 64,
         };
         let (st, a1_b) = send_req(addr, "POST", ALLOC_PATH, &[], &r1.encode()).await;
         assert_eq!(st, 201);
@@ -2096,7 +2111,7 @@ mod tests {
             ttl_secs: MIN_TTL_SECS,
             delete_token_hash: del_hash,
             declared_bytes: 64,
-            manifest_bytes: 32,
+            manifest_bytes: 64,
         };
         assert_eq!(
             send_req(addr, "POST", ALLOC_PATH, &[], &r2.encode())
@@ -2152,7 +2167,7 @@ mod tests {
                 "PUT",
                 &manifest_path(a1.container_id),
                 &[("Authorization", &up1)],
-                &[0xAA; 32]
+                &[0xAA; 64]
             )
             .await
             .0,
@@ -2298,7 +2313,7 @@ mod tests {
             ttl_secs: MIN_TTL_SECS,
             delete_token_hash: del_hash,
             declared_bytes: MAX_CONTAINER_BYTES + 1,
-            manifest_bytes: 32,
+            manifest_bytes: 64,
         };
         let (st, err_b) = send_req(addr, "POST", ALLOC_PATH, &[], &over_1gib.encode()).await;
         assert_eq!(st, 413);
@@ -2343,7 +2358,7 @@ mod tests {
             ttl_secs: MIN_TTL_SECS,
             delete_token_hash: del_hash,
             declared_bytes: 64,
-            manifest_bytes: 32,
+            manifest_bytes: 64,
         };
         let (st, resp_b) = send_req(addr, "POST", ALLOC_PATH, &[], &ok_req.encode()).await;
         assert_eq!(st, 201);
@@ -2471,7 +2486,7 @@ mod tests {
             ttl_secs: MIN_TTL_SECS,
             delete_token_hash: del_hash,
             declared_bytes: 64,
-            manifest_bytes: 32,
+            manifest_bytes: 64,
         };
         let (st, resp_b) = send_req(addr, "POST", ALLOC_PATH, &[], &alloc_req.encode()).await;
         assert_eq!(st, 201);
@@ -2510,7 +2525,7 @@ mod tests {
             (invalid_utf8, valid_up_hdr.as_slice()),
             (valid_up_hdr.as_slice(), valid_up_hdr.as_slice()),
         ] {
-            let raw = build_raw("PUT", &man_path, h1, h2, &[0xAA; 32]);
+            let raw = build_raw("PUT", &man_path, h1, h2, &[0xAA; 64]);
             let (st, _, body) = raw_http(addr, &raw).await;
             assert_eq!(st, 403);
             assert_eq!(
@@ -2544,7 +2559,7 @@ mod tests {
                 "PUT",
                 &man_path,
                 &[("Authorization", &format!("Bearer {valid_up}"))],
-                &[0xAA; 32],
+                &[0xAA; 64],
             )
             .await
             .0,
@@ -2678,7 +2693,7 @@ mod tests {
             ttl_secs: MIN_TTL_SECS,
             delete_token_hash: sha256(&delete_token_input(&[0x77; 32])),
             declared_bytes: (MAX_ENCRYPTED_CHUNK_BYTES as u64) * 4,
-            manifest_bytes: 32,
+            manifest_bytes: 64,
         };
         let (st, a_bytes) = send_req(addr, "POST", ALLOC_PATH, &[], &alloc_req.encode()).await;
         assert_eq!(st, 201);
@@ -2693,7 +2708,7 @@ mod tests {
                 "PUT",
                 &manifest_path(alloc.container_id),
                 &[("Authorization", &auth)],
-                &[0x11; 32]
+                &[0x11; 64]
             )
             .await
             .0,
@@ -2705,7 +2720,7 @@ mod tests {
                 "PUT",
                 &manifest_path(alloc.container_id),
                 &[("Authorization", &auth)],
-                &[0x22; 32]
+                &[0x22; 64]
             )
             .await
             .0,
@@ -2807,7 +2822,7 @@ mod tests {
         );
         let (st, m_got) = send_req(addr, "GET", &manifest_path(alloc.container_id), &[], b"").await;
         assert_eq!(st, 200);
-        assert_eq!(m_got, vec![0x11; 32]);
+        assert_eq!(m_got, vec![0x11; 64]);
         let (st, c0_got) =
             send_req(addr, "GET", &chunk_path(alloc.container_id, 0, 0), &[], b"").await;
         assert_eq!(st, 200);
