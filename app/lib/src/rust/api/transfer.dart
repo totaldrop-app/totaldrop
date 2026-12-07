@@ -119,10 +119,16 @@ Future<void> declineOffer({required Offer offer}) =>
 String? normalizeCode({required String input}) =>
     RustLib.instance.api.crateApiTransferNormalizeCode(input: input);
 
-/// The code in a TotalDrop link another app opened TotalDrop with
-/// (`totaldrop://r/…`, `https://totaldrop.app/r#…`), in its English form.
-/// Strict, as on Linux ([`totaldrop_proto::TransferCode::from_link`]):
-/// the whole rest of the link must be the code, or this is `None`.
+/// Classify a TotalDrop receive link another app opened TotalDrop with
+/// (`totaldrop://r/…`, `https://totaldrop.app/r#…`, `http://totaldrop.app/r#…`,
+/// `totaldrop:…`), delegating strictly to
+/// [`totaldrop_proto::TransferCode::classify_link`]:
+/// - `Some(code)` (non-empty) when the link holds a valid transfer code, in its
+///   English form;
+/// - `Some("")` when the input is empty or a receive link prefix with nothing
+///   where the code goes;
+/// - `None` when the link is invalid (including a query string, bad fragment,
+///   malformed code, or longer than [`totaldrop_proto::MAX_LINK_BYTES`]).
 String? codeFromLink({required String link}) =>
     RustLib.instance.api.crateApiTransferCodeFromLink(link: link);
 

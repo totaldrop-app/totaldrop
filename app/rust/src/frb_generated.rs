@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -585568549;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -108931966;
 
 // Section: executor
 
@@ -1788,7 +1788,7 @@ fn pde_ffi_dispatcher_primary_impl(
         23 => wire__crate__api__transfer__prepare_send_impl(port, ptr, rust_vec_len, data_len),
         24 => wire__crate__api__transfer__prepare_send_text_impl(port, ptr, rust_vec_len, data_len),
         27 => wire__crate__api__transfer__run_send_impl(port, ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__transfer__transfer_summary_default_impl(
+        31 => wire__crate__api__transfer__transfer_summary_default_impl(
             port,
             ptr,
             rust_vec_len,
@@ -1827,8 +1827,8 @@ fn pde_ffi_dispatcher_sync_impl(
         25 => wire__crate__api__transfer__qr_for_code_impl(ptr, rust_vec_len, data_len),
         26 => wire__crate__api__l10n__reveal_controls_impl(ptr, rust_vec_len, data_len),
         28 => wire__crate__api__l10n__shown_text_impl(ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__transfer__stop_transfer_impl(ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__l10n__single_web_url_impl(ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__l10n__single_web_url_impl(ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__transfer__stop_transfer_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
