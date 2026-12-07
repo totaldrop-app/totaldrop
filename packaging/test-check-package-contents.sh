@@ -219,6 +219,43 @@ for ok in libzstd.so.1 libcap-ng.so.0 libSMtest.so.1; do
     "$(printf '%s\nusr/lib/%s\n' "$appimage_files" "$ok")" ""
 done
 
+# Standalone Linux CLI archives (#727).
+cli_files='totaldrop-cli-0.2.0-beta.6-x86_64-unknown-linux-musl/
+totaldrop-cli-0.2.0-beta.6-x86_64-unknown-linux-musl/LICENSES/
+totaldrop-cli-0.2.0-beta.6-x86_64-unknown-linux-musl/LICENSES/Apache-2.0.txt
+totaldrop-cli-0.2.0-beta.6-x86_64-unknown-linux-musl/LICENSES/GPL-3.0-or-later.txt
+totaldrop-cli-0.2.0-beta.6-x86_64-unknown-linux-musl/LICENSES/MIT.txt
+totaldrop-cli-0.2.0-beta.6-x86_64-unknown-linux-musl/LICENSING.md
+totaldrop-cli-0.2.0-beta.6-x86_64-unknown-linux-musl/README.md
+totaldrop-cli-0.2.0-beta.6-x86_64-unknown-linux-musl/totaldrop'
+expect pass "cli archive as built" cli "$cli_files" ""
+expect fail "cli archive missing binary" cli \
+  "$(printf '%s\n' "$cli_files" | grep -v '/totaldrop$')" ""
+expect fail "cli archive missing GPL license" cli \
+  "$(printf '%s\n' "$cli_files" | grep -v 'GPL-3.0-or-later.txt')" ""
+expect fail "cli archive with unexpected stray file" cli \
+  "$(printf '%s\ntotaldrop-cli-0.2.0-beta.6-x86_64-unknown-linux-musl/extra.txt\n' "$cli_files")" ""
+expect fail "cli archive with file outside top-level directory" cli \
+  "$(printf 'totaldrop\n%s\n' "$cli_files")" ""
+expect fail "cli archive with wrong top-level directory name" cli \
+  "$(printf '%s\n' "$cli_files" | sed 's/^totaldrop-cli-[^/]*/wrong-root/')" ""
+
+# Real .tar.gz inspection without Docker.
+mkdir -p "$tmp/cli/totaldrop-cli-0.2.0-beta.6-armv7-unknown-linux-musleabihf/LICENSES"
+: > "$tmp/cli/totaldrop-cli-0.2.0-beta.6-armv7-unknown-linux-musleabihf/totaldrop"
+: > "$tmp/cli/totaldrop-cli-0.2.0-beta.6-armv7-unknown-linux-musleabihf/README.md"
+: > "$tmp/cli/totaldrop-cli-0.2.0-beta.6-armv7-unknown-linux-musleabihf/LICENSING.md"
+: > "$tmp/cli/totaldrop-cli-0.2.0-beta.6-armv7-unknown-linux-musleabihf/LICENSES/GPL-3.0-or-later.txt"
+: > "$tmp/cli/totaldrop-cli-0.2.0-beta.6-armv7-unknown-linux-musleabihf/LICENSES/MIT.txt"
+: > "$tmp/cli/totaldrop-cli-0.2.0-beta.6-armv7-unknown-linux-musleabihf/LICENSES/Apache-2.0.txt"
+tar -C "$tmp/cli" -czf "$tmp/totaldrop-cli-0.2.0-beta.6-armv7-unknown-linux-musleabihf.tar.gz" \
+  totaldrop-cli-0.2.0-beta.6-armv7-unknown-linux-musleabihf
+if sh "$check" "$tmp/totaldrop-cli-0.2.0-beta.6-armv7-unknown-linux-musleabihf.tar.gz" > /dev/null 2>&1; then
+  echo "ok   real cli .tar.gz archive"
+else
+  echo "FAIL real cli .tar.gz archive"; failed=1
+fi
+
 # Wrong use stops with an explanation, not a pass.
 if sh "$check" --check deb "$tmp/missing" "$tmp/missing" > /dev/null 2>&1; then
   echo "FAIL missing listing passed"; failed=1

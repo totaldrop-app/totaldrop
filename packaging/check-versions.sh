@@ -58,7 +58,9 @@ fi
 rust=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$root/rust-toolchain.toml" | head -1)
 [ -n "$rust" ] || fail "no channel in rust-toolchain.toml"
 for f in .github/workflows/core.yml .github/workflows/linux.yml packaging/build.sh \
+  packaging/cli/build-linux-cli.sh \
   packaging/containers/arch.Dockerfile packaging/containers/debian.Dockerfile \
+  packaging/containers/debian-cross.Dockerfile packaging/containers/cli-linux.Dockerfile \
   packaging/containers/fedora.Dockerfile packaging/containers/appimage.Dockerfile; do
   [ -f "$root/$f" ] || { fail "$f: missing"; continue; }
   # A file on this list with no pin left is a pin that was lost.
@@ -289,12 +291,15 @@ else
   same ".github/workflows/linux.yml (flatpak container)" "$fp_job" "$fp_base"
 fi
 
-# The AppImage container shares debian.Dockerfile's @sha256 base digest and
-# pins an immutable type2-runtime release tag + 64-hex SHA-256 checksums.
+# The AppImage, Debian cross, and CLI containers share debian.Dockerfile's
+# @sha256 base digest, and appimage.Dockerfile pins an immutable type2-runtime
+# release tag + 64-hex SHA-256 checksums.
 deb_base=$(sed -n 's/^FROM \(debian:[^ ]*\).*/\1/p' "$root/packaging/containers/debian.Dockerfile" | head -1)
 [ -n "$deb_base" ] || fail "no debian FROM in packaging/containers/debian.Dockerfile"
-appimage_base=$(sed -n 's/^FROM \(debian:[^ ]*\).*/\1/p' "$root/packaging/containers/appimage.Dockerfile" | head -1)
-same "packaging/containers/appimage.Dockerfile (base)" "$appimage_base" "$deb_base"
+for df in appimage debian-cross cli-linux; do
+  df_base=$(sed -n 's/^FROM \(debian:[^ ]*\).*/\1/p' "$root/packaging/containers/$df.Dockerfile" | head -1)
+  same "packaging/containers/$df.Dockerfile (base)" "$df_base" "$deb_base"
+done
 
 appimage_rt_ver=$(sed -n 's/^ARG APPIMAGE_RUNTIME_VERSION=\(.*\)$/\1/p' "$root/packaging/containers/appimage.Dockerfile" | head -1)
 printf '%s' "$appimage_rt_ver" | grep -qE '^[0-9]{8}$' ||
@@ -390,11 +395,12 @@ done <<EOF
 $smoke_imgs
 EOF
 
-# The deb, rpm, and appimage images pin the same rustup-init release and checksums.
+# The deb, debian-cross, cli-linux, rpm, and appimage images pin the same
+# rustup-init release and checksums.
 rustup_args() { grep -E '^ARG RUSTUP_(VERSION|SHA256_[A-Z0-9_]+)=' "$root/packaging/containers/$1.Dockerfile" | sort; }
 rustup_deb=$(rustup_args debian)
 [ -n "$rustup_deb" ] || fail "packaging/containers/debian.Dockerfile: no RUSTUP_* ARGs"
-for df in fedora appimage; do
+for df in debian-cross cli-linux fedora appimage; do
   same "packaging/containers/$df.Dockerfile (RUSTUP_* ARGs)" "$(rustup_args "$df")" "$rustup_deb"
 done
 

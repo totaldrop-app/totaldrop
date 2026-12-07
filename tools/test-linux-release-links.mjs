@@ -628,6 +628,7 @@ test("resolvePackages accepts Universal AppImage and Portable Desktop tar.gz bun
       ]),
     /unexpected package/,
   );
+
   assert.throws(
     () =>
       resolvePackages(SAMPLE_TAG, [
@@ -636,6 +637,7 @@ test("resolvePackages accepts Universal AppImage and Portable Desktop tar.gz bun
       ]),
     /unexpected package/,
   );
+
   assert.throws(
     () =>
       resolvePackages(SAMPLE_TAG, [
@@ -644,5 +646,54 @@ test("resolvePackages accepts Universal AppImage and Portable Desktop tar.gz bun
         "totaldrop-99.88.77-beta.1-x86_64.AppImage",
       ]),
     /multiple AppImage packages match x86_64/,
+  );
+});
+
+test("resolvePackages accepts additional Debian arches and Linux CLI tarballs", () => {
+  const expanded = [
+    ...SAMPLE_PACKAGES,
+    "totaldrop_99.88.77.beta.1-1_armhf.deb",
+    "totaldrop_99.88.77.beta.1-1_ppc64el.deb",
+    "totaldrop_99.88.77.beta.1-1_riscv64.deb",
+    "totaldrop_99.88.77.beta.1-1_s390x.deb",
+    "totaldrop-cli-0.2.0-beta.6-x86_64-unknown-linux-musl.tar.gz",
+    "totaldrop-cli-0.2.0-beta.6-aarch64-unknown-linux-musl.tar.gz",
+    "totaldrop-cli-0.2.0-beta.6-i686-unknown-linux-musl.tar.gz",
+    "totaldrop-cli-0.2.0-beta.6-armv7-unknown-linux-musleabihf.tar.gz",
+    "totaldrop-cli-0.2.0-beta.6-riscv64gc-unknown-linux-musl.tar.gz",
+    "totaldrop-cli-0.2.0-beta.6-powerpc64le-unknown-linux-musl.tar.gz",
+    "totaldrop-cli-0.2.0-beta.6-loongarch64-unknown-linux-musl.tar.gz",
+    "totaldrop-cli-0.2.0-beta.6-s390x-unknown-linux-gnu.tar.gz",
+  ];
+  const resolved = resolvePackages(SAMPLE_TAG, expanded);
+  assert.equal(resolved.nameSet.size, 7);
+  assert.equal(resolved.packages.debX64, "totaldrop_99.88.77.beta.1-1_amd64.deb");
+
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop_99.88.77.beta.1-2_armhf.deb",
+      ]),
+    /Debian revision mismatch between amd64.*and armhf/,
+  );
+
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop-cli-0.2.0-beta.6-x86_64-unknown-linux-musl.tar.gz",
+        "totaldrop-cli-0.2.0-beta.7-aarch64-unknown-linux-musl.tar.gz",
+      ]),
+    /CLI version mismatch in SHA256SUMS/,
+  );
+
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop-cli-0.2.0-beta.6-mips-unknown-linux-musl.tar.gz",
+      ]),
+    /unexpected package/,
   );
 });
