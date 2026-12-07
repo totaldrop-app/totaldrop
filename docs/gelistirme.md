@@ -149,7 +149,8 @@ Each format is built from a separate recipe and in a separate container:
 | --- | --- | --- | --- |
 | Arch | `packaging/arch/PKGBUILD` | `archlinux:latest` | Arch, Omarchy, EndeavourOS, Manjaro; AUR |
 | Debian | `packaging/debian/` | `debian:trixie` (Qt 6.8) | Debian 13+, Ubuntu 25.04+ and derivatives |
-| RPM | `packaging/rpm/totaldrop.spec` | `fedora:44` (Qt 6.11) | Fedora 44+ (openSUSE needs a separate recipe) |
+| RPM (Fedora) | `packaging/rpm/totaldrop.spec` | `fedora:44` (Qt 6.11) + `fedora-cross` | Fedora 44+ (`x86_64`, `aarch64`, `ppc64le`, `s390x`) |
+| RPM (openSUSE) | `packaging/rpm/totaldrop-opensuse.spec` | `opensuse/tumbleweed` (Qt 6.12) + `opensuse-cross` | openSUSE Tumbleweed (`x86_64`, `aarch64`, `armv7hl`, `ppc64le`, `riscv64`, `s390x`) |
 | AppImage / Portable | `packaging/appimage/` | `debian:trixie` (bundled Qt 6.8) | Universal `.AppImage` (`x86_64`, `aarch64`, `armhf`) and portable `.tar.gz` (`x86_64`, `aarch64`, `armhf`, `ppc64le`, `riscv64`, `s390x`) for Ubuntu 22.04/24.04 LTS, Debian 12+, Mint, openSUSE Leap, Rocky/Alma, and other distros |
 
 Shared files (`.desktop`, AppStream, icons, install script) live under
@@ -159,7 +160,7 @@ locations.
 To build a package locally (requires Docker):
 
 ```bash
-packaging/build.sh arch   # or deb, rpm, appimage [arch]
+packaging/build.sh arch   # or deb, rpm [arch], opensuse [arch], appimage [arch]
 ls dist/packages/
 ```
 

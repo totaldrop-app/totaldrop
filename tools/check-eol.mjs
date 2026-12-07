@@ -364,6 +364,26 @@ export function parseContainerImage(fromOrRef, source = "<dockerfile>", lineNumb
     };
   }
 
+  if (
+    repo === "opensuse/tumbleweed" ||
+    repo === "docker.io/opensuse/tumbleweed" ||
+    repo === "registry.opensuse.org/opensuse/tumbleweed"
+  ) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(tag)) {
+      throw new EolCheckError(
+        "INVALID_IMAGE_TAG",
+        `${where}: invalid openSUSE Tumbleweed tag "${safeTag}"`,
+      );
+    }
+    return {
+      kind: "exempt",
+      source,
+      image: rawRef,
+      label: `openSUSE Tumbleweed (${safeTag})`,
+      reason: "rolling release (no release-cycle EOL)",
+    };
+  }
+
   if (repo === "ghcr.io/flathub-infra/flatpak-github-actions") {
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(tag)) {
       throw new EolCheckError(

@@ -68,6 +68,8 @@ test("extracts Debian codename/numeric/slim/digest, Fedora, Arch rolling, Flatpa
       "packaging/containers/debian.Dockerfile": `FROM debian:trixie-slim@sha256:${DIGEST_B}\n`,
       "packaging/containers/debian-num.Dockerfile": `FROM --platform=linux/amd64 docker.io/library/debian:12.15-slim@sha256:${DIGEST_C} AS build\nFROM build AS final\n`,
       "packaging/containers/fedora.Dockerfile": `FROM fedora:44@sha256:${DIGEST_D}\n`,
+      "packaging/containers/opensuse.Dockerfile": `FROM opensuse/tumbleweed:latest@sha256:${DIGEST_A}\n`,
+      "packaging/containers/opensuse-cross.Dockerfile": `FROM registry.opensuse.org/opensuse/tumbleweed:latest@sha256:${DIGEST_B}\n`,
       "packaging/containers/flatpak.Dockerfile": `FROM ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11@sha256:${DIGEST_A}\n`,
       ".github/workflows/ci.yml": `jobs:\n  changelog:\n    steps:\n      - uses: actions/setup-node@0\n        with:\n          node-version: "24"\n`,
       ".github/workflows/site.yml": `jobs:\n  site:\n    steps:\n      - uses: actions/setup-node@0\n        with:\n          node-version: "24.11.1"\n`,
@@ -125,6 +127,22 @@ test("extracts Debian codename/numeric/slim/digest, Fedora, Arch rolling, Flatpa
             codename: null,
           },
           {
+            kind: "exempt",
+            source: "packaging/containers/opensuse-cross.Dockerfile",
+            product: null,
+            matchBy: null,
+            cycle: null,
+            codename: null,
+          },
+          {
+            kind: "exempt",
+            source: "packaging/containers/opensuse.Dockerfile",
+            product: null,
+            matchBy: null,
+            cycle: null,
+            codename: null,
+          },
+          {
             kind: "eol",
             source: ".github/workflows/",
             product: "nodejs",
@@ -152,8 +170,23 @@ test("extracts real repository targets cleanly without network calls", () => {
         t.source === "packaging/containers/appimage.Dockerfile",
     ),
   );
+  assert.ok(
+    targets.some(
+      (t) =>
+        t.kind === "eol" &&
+        t.source === "packaging/containers/fedora-cross.Dockerfile",
+    ),
+  );
   const exempt = targets.filter((t) => t.kind === "exempt");
   assert.ok(exempt.some((t) => t.source === "packaging/containers/arch.Dockerfile"));
+  assert.ok(
+    exempt.some((t) => t.source === "packaging/containers/opensuse.Dockerfile"),
+  );
+  assert.ok(
+    exempt.some(
+      (t) => t.source === "packaging/containers/opensuse-cross.Dockerfile",
+    ),
+  );
 });
 
 test("passes when all EOL dates are strictly more than 60 days ahead", async () => {
