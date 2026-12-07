@@ -97,6 +97,13 @@ export const ALLOWLIST = [
       "Lets the spawned sender reach its idle mailbox wait before signalling Stop (no_events() emits no further event after PreparedSend::new).",
   },
   {
+    file: "crates/totaldrop-cli/tests/end_to_end.rs",
+    test: "reconnecting_on_a_pair_does_not_reset_its_time_limit",
+    rule: "sleep-before-assert",
+    reason:
+      "Waits half of the 1,800 ms relay session_time window before reconnecting to prove the pair keeps its original deadline (#190).",
+  },
+  {
     file: "crates/totaldrop-core/src/path.rs",
     test: "a_moved_address_matches_in_either_family",
     rule: "sleep-before-assert",
@@ -154,11 +161,26 @@ export const ALLOWLIST = [
       "FakeStunSocket::recv_stun simulates delayed STUN replies under #[tokio::test(start_paused = true)] tests.",
   },
   {
+    file: "crates/totaldrop-core/src/rendezvous.rs",
+    test: "recv_times_out_when_server_ignores_keepalive_pings",
+    rule: "sleep-before-assert",
+    reason:
+      "Spawned silent mock WebSocket server intentionally sleeps 5 s without answering pings so recv_with_keepalive hits its 60 ms timeout (#767).",
+  },
+  {
     file: "crates/totaldrop-core/src/stop.rs",
     test: "stopped_resolves_for_every_waiter_and_after_the_fact",
     rule: "sleep-before-assert",
     reason:
       "Lets both spawned tasks park on Stop::stopped() before Stop::stop() wakes them.",
+  },
+  {
+    file: "crates/totaldrop-core/src/transfer.rs",
+    test: "stop_during_premature_entry_done_drain_is_not_reported_as_success",
+    rule: "sleep-before-assert",
+    count: 2,
+    reason:
+      "Spawned peer holds the QUIC connection open before triggering Stop (120 ms) and while the sender observes Stop (300 ms) during premature EntryDone drain (#767).",
   },
   {
     file: "crates/totaldrop-core/src/transport.rs",
@@ -188,6 +210,20 @@ export const ALLOWLIST = [
     count: 2,
     reason:
       "Simulates a 30 ms peer notification and a 30 ms async port-release task so finish() proves it waits for both in order.",
+  },
+  {
+    file: "server/totaldrop-relay/src/lib.rs",
+    test: "reconnecting_does_not_reset_the_time_limit",
+    rule: "sleep-before-assert",
+    reason:
+      "Waits half of the 900 ms pair session_time before reconnecting to prove the pair keeps its original deadline (#190).",
+  },
+  {
+    file: "server/totaldrop-relay/src/lib.rs",
+    test: "a_key_cannot_switch_to_another_pair_before_expiry",
+    rule: "sleep-before-assert",
+    reason:
+      "Gives the relay 50 ms to observe the close frame before asserting the key stays bound to its first pair until the 500 ms window expires (#190).",
   },
 ];
 
