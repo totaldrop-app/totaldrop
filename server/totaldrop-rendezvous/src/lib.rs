@@ -23,8 +23,18 @@
 //!   full burst (threat model T9);
 //! - nothing is logged about clients: no addresses, no nameplates, no sizes.
 //!
-//! The rate limit sees the address of the TCP peer. Behind a TLS
-//! terminator or proxy on another address, every client is that address.
+//! By default, the rate limit sees the address of the TCP peer. Behind a TLS
+//! terminator or reverse proxy on another address, every client shares that
+//! address unless the proxy's peer IP is explicitly configured via
+//! [`Config::trusted_proxies`] (`--trusted-proxy` /
+//! `TOTALDROP_TRUSTED_PROXIES`). When a trusted proxy connects, the server
+//! extracts the rightmost untrusted `X-Forwarded-For` address (intentionally
+//! ignoring `X-Real-IP` and RFC 7239 `Forwarded`, failing closed to the TCP
+//! peer on missing or malformed chains). Trusting loopback (`127.0.0.1` /
+//! `::1`) lets any local process on the same host pick its rate-limit bucket
+//! and is suitable only for dedicated single-tenant hosts; operators must
+//! ensure the reverse proxy strips or overwrites client-supplied
+//! `X-Forwarded-For` headers (or appends the real client IP on the right).
 //!
 //! Serve it behind a TLS 1.3 terminator on port 443 (spec section 5).
 
@@ -78,6 +88,24 @@ pub struct Config {
     /// uncounted: the global limits still hold, and refusing everyone new
     /// would let one attacker with many addresses shut the service.
     pub max_clients: usize,
+    /// Reverse-proxy peer IP addresses trusted to supply `X-Forwarded-For`
+    /// headers for per-client rate limiting (#814).
+    ///
+    /// Empty by default so untrusted peers cannot spoof forwarding headers.
+    /// `X-Real-IP` and RFC 7239 `Forwarded` are intentionally ignored (failing
+    /// closed to the TCP peer) to avoid dual-header rate-limit bypasses and
+    /// quoted/port header parser complexity. IPv4-mapped IPv6 addresses
+    /// (`::ffff:a.b.c.d`) are normalized to IPv4 before comparison.
+    ///
+    /// **Trust boundary:** trusting loopback (`127.0.0.1` / `::1`) lets any
+    /// local process on the same host pick its rate-limit bucket via
+    /// `X-Forwarded-For`; use loopback trust only on dedicated single-tenant
+    /// hosts, and ensure the trusted reverse proxy overwrites client-supplied
+    /// `X-Forwarded-For` or appends the real client IP on the right. By
+    /// contrast, the Cloudflare Worker
+    /// (`server/rendezvous-worker/src/index.ts`) uses the platform-injected
+    /// `CF-Connecting-IP` header, which external clients cannot forge.
+    pub trusted_proxies: Vec<IpAddr>,
 }
 
 impl Default for Config {
@@ -98,6 +126,7 @@ impl Default for Config {
             rate_burst: 60,
             rate_interval: Duration::from_secs(1),
             max_clients: 100_000,
+            trusted_proxies: Vec::new(),
         }
     }
 }
@@ -130,31 +159,97 @@ fn token_matches(given: Option<[u8; 16]>, ours: &[u8; 16]) -> bool {
     given.is_some_and(|t| bool::from(t.ct_eq(ours)))
 }
 
+/// Rate-limit bucket key: either a canonical IPv4 address or an IPv6 `/64`
+/// prefix. Distinct variants guarantee an IPv4 client can never collide with
+/// any IPv6 `/64` (including IANA-reserved prefixes such as `0:ffff::/32`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum ClientKey {
+    V4([u8; 4]),
+    V6([u16; 4]),
+}
+
 /// The part of an address that names one client: an IPv4 address (also
 /// when it arrives as an IPv4-mapped IPv6 address) or the first 64 bits of
 /// an IPv6 address, the block one subscriber usually gets.
-fn client_of(ip: IpAddr) -> [u16; 4] {
-    match ip {
-        IpAddr::V4(v4) => client_v4(v4.octets()),
-        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
-            Some(v4) => client_v4(v4.octets()),
-            None => {
-                let [a, b, c, d, ..] = v6.segments();
-                [a, b, c, d]
-            }
-        },
+fn client_of(ip: IpAddr) -> ClientKey {
+    match normalize_ip(ip) {
+        IpAddr::V4(v4) => ClientKey::V4(v4.octets()),
+        IpAddr::V6(v6) => {
+            let [a, b, c, d, ..] = v6.segments();
+            ClientKey::V6([a, b, c, d])
+        }
     }
 }
 
-/// An IPv4 client, kept apart from every IPv6 /64 by a marker no global
-/// IPv6 prefix starts with.
-fn client_v4([a, b, c, d]: [u8; 4]) -> [u16; 4] {
-    [
-        0,
-        0xffff,
-        u16::from_be_bytes([a, b]),
-        u16::from_be_bytes([c, d]),
-    ]
+/// Maximum `X-Forwarded-For` entries scanned from right to left before
+/// failing closed to the direct peer IP.
+const MAX_FORWARDED_HOPS: usize = 32;
+
+/// Normalize IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`) to plain IPv4 so
+/// dual-stack sockets compare consistently with configured trusted proxies.
+#[must_use]
+pub fn normalize_ip(ip: IpAddr) -> IpAddr {
+    ip.to_canonical()
+}
+
+fn is_trusted_proxy(ip: IpAddr, trusted_proxies: &[IpAddr]) -> bool {
+    let norm = normalize_ip(ip);
+    trusted_proxies.iter().any(|&p| normalize_ip(p) == norm)
+}
+
+/// Resolve the client IP used for per-client rate limiting (#814).
+///
+/// Forwarding headers are ignored unless `peer` matches `trusted_proxies`
+/// (empty by default). When `peer` is trusted:
+/// 1. Only `X-Forwarded-For` is inspected. Raw header bytes are split on ASCII
+///    `,` and walked from right to left across all `X-Forwarded-For` header
+///    lines, skipping trusted proxies and returning the rightmost untrusted IP.
+///    Any non-ASCII or malformed entry encountered before an untrusted IP (only
+///    HTTP OWS `' '` and `'\t'` are trimmed), an empty or all-trusted chain,
+///    or a chain exceeding [`MAX_FORWARDED_HOPS`] fails closed to
+///    `normalize_ip(peer)`.
+/// 2. `X-Real-IP` and RFC 7239 `Forwarded` are intentionally ignored (failing
+///    closed to `normalize_ip(peer)` when `X-Forwarded-For` is absent) to avoid
+///    dual-header rate-limit bypasses and RFC 7239 parser complexity.
+///
+/// Trust boundary: trusting loopback (`127.0.0.1` / `::1`) allows any local
+/// process on the same host to choose its rate-limit bucket via
+/// `X-Forwarded-For`; use loopback trust only on dedicated single-tenant hosts,
+/// and ensure the trusted reverse proxy overwrites client-supplied
+/// `X-Forwarded-For` or appends the real client IP on the right. By contrast,
+/// the Cloudflare Worker (`server/rendezvous-worker/src/index.ts`) reads the
+/// platform-injected `CF-Connecting-IP` header, which clients cannot forge.
+#[must_use]
+pub fn resolve_client_ip(peer: IpAddr, req: &Request, trusted_proxies: &[IpAddr]) -> IpAddr {
+    let peer = normalize_ip(peer);
+    if trusted_proxies.is_empty() || !is_trusted_proxy(peer, trusted_proxies) {
+        return peer;
+    }
+
+    let mut hops: usize = 0;
+    for value in req.headers().get_all("x-forwarded-for").iter().rev() {
+        for raw in value.as_bytes().rsplit(|&b| b == b',') {
+            hops = hops.saturating_add(1);
+            if hops > MAX_FORWARDED_HOPS {
+                return peer;
+            }
+            if !raw.is_ascii() {
+                return peer;
+            }
+            let Ok(token) = std::str::from_utf8(raw) else {
+                return peer;
+            };
+            let Ok(parsed) = token.trim_matches([' ', '\t']).parse::<IpAddr>() else {
+                return peer;
+            };
+            let ip = normalize_ip(parsed);
+            if !is_trusted_proxy(ip, trusted_proxies) {
+                return ip;
+            }
+        }
+    }
+
+    peer
 }
 
 /// Per-client counters (threat model T9), the same rule as the Worker's
@@ -383,9 +478,13 @@ impl Server {
         ws_config.max_message_size = Some(MAX_MAILBOX_BODY.saturating_add(1024));
         ws_config.max_frame_size = Some(MAX_MAILBOX_BODY.saturating_add(1024));
         let mut path = String::new();
+        let mut client_ip = normalize_ip(ip);
+        let trusted_proxies = &self.config.trusted_proxies;
         let callback = |req: &Request, resp: Response| {
+            let resp = refuse_browsers(req, resp)?;
             path = req.uri().path().to_owned();
-            refuse_browsers(req, resp)
+            client_ip = resolve_client_ip(ip, req, trusted_proxies);
+            Ok(resp)
         };
         let accepted = tokio::time::timeout(
             IO_TIMEOUT,
@@ -407,12 +506,12 @@ impl Server {
         };
         // Every allocation and every mailbox opening counts, as in the
         // Worker; a client over its rate gets a reason, not a dropped socket.
-        let admitted = self
-            .state
-            .lock()
-            .await
-            .limiter
-            .admit(ip, Instant::now(), &self.config);
+        let admitted =
+            self.state
+                .lock()
+                .await
+                .limiter
+                .admit(client_ip, Instant::now(), &self.config);
         if !admitted {
             let refusal = ServerMessage::Error {
                 reason: TOO_MANY.into(),
@@ -936,7 +1035,421 @@ mod tests {
             client_of(ip("2001:db8:1:2::9")),
             client_of(ip("2001:db8:1:3::9"))
         );
-        // An IPv4 client never shares a counter with an IPv6 /64.
+        // An IPv4 client never shares a counter with any IPv6 /64, including
+        // IANA-reserved 0:ffff::/32 prefixes.
         assert_ne!(client_of(ip("0.0.0.1")), client_of(ip("::1")));
+        assert_ne!(
+            client_of(ip("203.0.113.10")),
+            client_of(ip("0:ffff:cb00:710a::1"))
+        );
+        // Deprecated IPv4-compatible IPv6 addresses are not rewritten to IPv4.
+        assert_eq!(normalize_ip(ip("::203.0.113.10")), ip("::203.0.113.10"));
+        assert_eq!(normalize_ip(ip("::ffff:203.0.113.10")), ip("203.0.113.10"));
+    }
+
+    fn req_with_raw_headers(headers: &[(&str, &[u8])]) -> Request {
+        use tokio_tungstenite::tungstenite::http::header::{HeaderName, HeaderValue};
+
+        let mut builder = Request::builder().uri("/v0/allocate");
+        for &(name, value) in headers {
+            builder = builder.header(
+                HeaderName::from_bytes(name.as_bytes()).unwrap(),
+                HeaderValue::from_bytes(value).unwrap(),
+            );
+        }
+        builder.body(()).unwrap()
+    }
+
+    fn req_with_headers(headers: &[(&str, &str)]) -> Request {
+        let raw: Vec<(&str, &[u8])> = headers.iter().map(|&(k, v)| (k, v.as_bytes())).collect();
+        req_with_raw_headers(&raw)
+    }
+
+    #[test]
+    fn forwarding_headers_are_ignored_when_disabled_or_untrusted() {
+        let req = req_with_headers(&[
+            ("X-Real-IP", "203.0.113.10"),
+            ("X-Forwarded-For", "203.0.113.20"),
+            ("Forwarded", "for=203.0.113.30"),
+        ]);
+        // Disabled by default (empty trusted_proxies).
+        assert_eq!(
+            resolve_client_ip(ip("127.0.0.1"), &req, &[]),
+            ip("127.0.0.1")
+        );
+        assert_eq!(
+            resolve_client_ip(ip("::ffff:127.0.0.1"), &req, &[]),
+            ip("127.0.0.1")
+        );
+        // Non-matching peer IP cannot spoof headers even when another proxy is trusted.
+        assert_eq!(
+            resolve_client_ip(ip("198.51.100.7"), &req, &[ip("127.0.0.1")]),
+            ip("198.51.100.7")
+        );
+    }
+
+    #[test]
+    fn trusted_proxy_ignores_x_real_ip_and_rfc7239_forwarded() {
+        let trusted = [ip("127.0.0.1")];
+
+        // X-Real-IP alone fails closed to peer to eliminate dual-header rate-limit bypasses.
+        let real_ip_only = req_with_headers(&[("X-Real-IP", "203.0.113.10")]);
+        assert_eq!(
+            resolve_client_ip(ip("127.0.0.1"), &real_ip_only, &trusted),
+            ip("127.0.0.1")
+        );
+        assert_eq!(
+            resolve_client_ip(ip("::ffff:127.0.0.1"), &real_ip_only, &trusted),
+            ip("127.0.0.1")
+        );
+
+        // RFC 7239 Forwarded is intentionally ignored (fails closed to peer).
+        let forwarded_only = req_with_headers(&[("Forwarded", "for=203.0.113.10")]);
+        assert_eq!(
+            resolve_client_ip(ip("127.0.0.1"), &forwarded_only, &trusted),
+            ip("127.0.0.1")
+        );
+
+        // Empty X-Forwarded-For fails closed to peer even when X-Real-IP is present.
+        let empty_xff = req_with_headers(&[("X-Forwarded-For", ""), ("X-Real-IP", "203.0.113.10")]);
+        assert_eq!(
+            resolve_client_ip(ip("127.0.0.1"), &empty_xff, &trusted),
+            ip("127.0.0.1")
+        );
+    }
+
+    #[test]
+    fn trusted_proxy_extracts_rightmost_untrusted_x_forwarded_for() {
+        let trusted = [ip("127.0.0.1"), ip("10.0.0.2")];
+
+        // IPv4-mapped IPv6 peer matches plain IPv4 trusted proxy and vice versa,
+        // and HTTP OWS (SP / HTAB) around an IPv4-mapped hop is trimmed and normalized.
+        let mapped = req_with_raw_headers(&[("X-Forwarded-For", b"\t ::ffff:203.0.113.10 \t")]);
+        assert_eq!(
+            resolve_client_ip(ip("::ffff:127.0.0.1"), &mapped, &[ip("127.0.0.1")]),
+            ip("203.0.113.10")
+        );
+        assert_eq!(
+            resolve_client_ip(ip("127.0.0.1"), &mapped, &[ip("::ffff:127.0.0.1")]),
+            ip("203.0.113.10")
+        );
+
+        // Attacker prepends a spoofed IP on the left; proxy appends real client on the right.
+        let spoofed_left = req_with_headers(&[
+            ("X-Real-IP", "198.51.100.99"),
+            ("X-Forwarded-For", "198.51.100.88, 203.0.113.10"),
+        ]);
+        assert_eq!(
+            resolve_client_ip(ip("127.0.0.1"), &spoofed_left, &trusted),
+            ip("203.0.113.10")
+        );
+
+        // Chained trusted proxies are skipped from right to left (including IPv4-mapped IPv6).
+        let chained = req_with_headers(&[
+            ("X-Forwarded-For", "198.51.100.1, 2001:db8:1:2::9"),
+            ("X-Forwarded-For", "::ffff:10.0.0.2, 127.0.0.1"),
+        ]);
+        assert_eq!(
+            resolve_client_ip(ip("127.0.0.1"), &chained, &trusted),
+            ip("2001:db8:1:2::9")
+        );
+
+        // Malformed entry before any untrusted IP fails closed to peer instead of walking left.
+        let malformed = req_with_headers(&[("X-Forwarded-For", "203.0.113.10, garbage, 10.0.0.2")]);
+        assert_eq!(
+            resolve_client_ip(ip("127.0.0.1"), &malformed, &trusted),
+            ip("127.0.0.1")
+        );
+
+        // Non-ASCII / obs-text bytes on the left of a comma-appended client IP do
+        // not poison the rightmost untrusted hop.
+        let obs_left = req_with_raw_headers(&[("X-Forwarded-For", b"\x80, 203.0.113.50")]);
+        assert_eq!(
+            resolve_client_ip(ip("127.0.0.1"), &obs_left, &trusted),
+            ip("203.0.113.50")
+        );
+        let utf8_left = req_with_raw_headers(&[("X-Forwarded-For", b"caf\xc3\xa9, 203.0.113.50")]);
+        assert_eq!(
+            resolve_client_ip(ip("127.0.0.1"), &utf8_left, &trusted),
+            ip("203.0.113.50")
+        );
+
+        // Non-ASCII / obs-text bytes encountered before an untrusted IP fail closed to peer.
+        let obs_right =
+            req_with_raw_headers(&[("X-Forwarded-For", b"203.0.113.50, \x80, 10.0.0.2")]);
+        assert_eq!(
+            resolve_client_ip(ip("127.0.0.1"), &obs_right, &trusted),
+            ip("127.0.0.1")
+        );
+
+        // Non-OWS Unicode whitespace (U+00A0, valid obs-text bytes) is rejected
+        // rather than stripped as str::trim() would do.
+        let non_ows = req_with_raw_headers(&[("X-Forwarded-For", b"\xc2\xa0203.0.113.50")]);
+        assert_eq!(
+            resolve_client_ip(ip("127.0.0.1"), &non_ows, &trusted),
+            ip("127.0.0.1")
+        );
+
+        // All-trusted chain fails closed to peer.
+        let all_trusted = req_with_headers(&[("X-Forwarded-For", "10.0.0.2, 127.0.0.1")]);
+        assert_eq!(
+            resolve_client_ip(ip("127.0.0.1"), &all_trusted, &trusted),
+            ip("127.0.0.1")
+        );
+
+        // Exact MAX_FORWARDED_HOPS (32 = 31 trusted + 1 untrusted) is accepted.
+        let mut exact = vec!["10.0.0.2"; MAX_FORWARDED_HOPS - 1];
+        exact.insert(0, "203.0.113.10");
+        let exact_header = exact.join(", ");
+        let at_limit = req_with_headers(&[("X-Forwarded-For", &exact_header)]);
+        assert_eq!(
+            resolve_client_ip(ip("127.0.0.1"), &at_limit, &trusted),
+            ip("203.0.113.10")
+        );
+
+        // Chain exceeding MAX_FORWARDED_HOPS (33 = 32 trusted + 1 untrusted) fails closed.
+        let mut long = vec!["10.0.0.2"; MAX_FORWARDED_HOPS];
+        long.insert(0, "203.0.113.10");
+        let long_header = long.join(", ");
+        let too_long = req_with_headers(&[("X-Forwarded-For", &long_header)]);
+        assert_eq!(
+            resolve_client_ip(ip("127.0.0.1"), &too_long, &trusted),
+            ip("127.0.0.1")
+        );
+    }
+
+    async fn try_allocate_raw(
+        addr: SocketAddr,
+        headers: &[(&str, &[u8])],
+    ) -> Result<(u32, [u8; 16]), String> {
+        use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
+        use tokio_tungstenite::tungstenite::http::header::{HeaderName, HeaderValue};
+
+        let mut req = format!("ws://{addr}/v0/allocate")
+            .into_client_request()
+            .unwrap();
+        for &(name, value) in headers {
+            req.headers_mut().append(
+                HeaderName::from_bytes(name.as_bytes()).unwrap(),
+                HeaderValue::from_bytes(value).unwrap(),
+            );
+        }
+        let stream = TcpStream::connect(addr).await.unwrap();
+        let (mut ws, _) = tokio_tungstenite::client_async(req, stream).await.unwrap();
+        ws.send(Message::Binary(ClientMessage::Allocate.encode().into()))
+            .await
+            .unwrap();
+        match ws.next().await {
+            Some(Ok(Message::Binary(b))) => match ServerMessage::decode(&b).unwrap() {
+                ServerMessage::Allocated { nameplate, token } => Ok((nameplate, token)),
+                ServerMessage::Error { reason } => Err(reason),
+                other => Err(format!("unexpected server message: {other:?}")),
+            },
+            other => Err(format!("unexpected websocket outcome: {other:?}")),
+        }
+    }
+
+    async fn try_allocate(
+        addr: SocketAddr,
+        headers: &[(&str, &str)],
+    ) -> Result<(u32, [u8; 16]), String> {
+        let raw: Vec<(&str, &[u8])> = headers.iter().map(|&(k, v)| (k, v.as_bytes())).collect();
+        try_allocate_raw(addr, &raw).await
+    }
+
+    async fn try_claim_mailbox(
+        addr: SocketAddr,
+        nameplate: u32,
+        token: Option<[u8; 16]>,
+        headers: &[(&str, &str)],
+    ) -> Result<[u8; 16], String> {
+        use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
+        use tokio_tungstenite::tungstenite::http::header::{HeaderName, HeaderValue};
+
+        let mut req = format!("ws://{addr}/v0/mailbox/{nameplate}")
+            .into_client_request()
+            .unwrap();
+        for &(name, value) in headers {
+            req.headers_mut().append(
+                HeaderName::from_bytes(name.as_bytes()).unwrap(),
+                HeaderValue::from_str(value).unwrap(),
+            );
+        }
+        let stream = TcpStream::connect(addr).await.unwrap();
+        let (mut ws, _) = tokio_tungstenite::client_async(req, stream).await.unwrap();
+        ws.send(Message::Binary(
+            ClientMessage::Claim { nameplate, token }.encode().into(),
+        ))
+        .await
+        .unwrap();
+        match ws.next().await {
+            Some(Ok(Message::Binary(b))) => match ServerMessage::decode(&b).unwrap() {
+                ServerMessage::Claimed { mailbox } => Ok(mailbox),
+                ServerMessage::Error { reason } => Err(reason),
+                other => Err(format!("unexpected server message: {other:?}")),
+            },
+            other => Err(format!("unexpected websocket outcome: {other:?}")),
+        }
+    }
+
+    #[tokio::test]
+    async fn integration_untrusted_peer_cannot_spoof_rate_limit_headers() {
+        let cfg = Config {
+            rate_burst: 2,
+            rate_interval: Duration::from_secs(60),
+            ..Config::default()
+        };
+        assert!(cfg.trusted_proxies.is_empty());
+        let (addr, _server, task) = spawn("127.0.0.1:0".parse().unwrap(), cfg).await.unwrap();
+
+        assert!(
+            try_allocate(addr, &[("X-Real-IP", "203.0.113.1")])
+                .await
+                .is_ok()
+        );
+        assert!(
+            try_allocate(addr, &[("X-Forwarded-For", "203.0.113.2")])
+                .await
+                .is_ok()
+        );
+        // Third request with yet another spoofed header still shares 127.0.0.1's bucket.
+        let err = try_allocate(addr, &[("X-Forwarded-For", "203.0.113.3")])
+            .await
+            .unwrap_err();
+        assert_eq!(err, TOO_MANY);
+
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn integration_trusted_proxy_isolates_forwarded_client_buckets() {
+        let cfg = Config {
+            rate_burst: 2,
+            rate_interval: Duration::from_secs(60),
+            trusted_proxies: vec![ip("::ffff:127.0.0.1")],
+            ..Config::default()
+        };
+        let (addr, _server, task) = spawn("127.0.0.1:0".parse().unwrap(), cfg).await.unwrap();
+
+        // Client A exhausts its burst via X-Forwarded-For (IPv4-mapped IPv6 normalized to IPv4).
+        let (nameplate, token) = try_allocate(addr, &[("X-Forwarded-For", "203.0.113.10")])
+            .await
+            .unwrap();
+        assert!(
+            try_claim_mailbox(
+                addr,
+                nameplate,
+                Some(token),
+                &[("X-Forwarded-For", "::ffff:203.0.113.10")],
+            )
+            .await
+            .is_ok()
+        );
+        // Client A cannot bypass its bucket by prepending a fake IP or obs-text bytes.
+        assert_eq!(
+            try_allocate(addr, &[("X-Forwarded-For", "198.51.100.99, 203.0.113.10")])
+                .await
+                .unwrap_err(),
+            TOO_MANY
+        );
+        assert_eq!(
+            try_allocate_raw(addr, &[("X-Forwarded-For", b"\x80, 203.0.113.10")])
+                .await
+                .unwrap_err(),
+            TOO_MANY
+        );
+        assert_eq!(
+            try_claim_mailbox(
+                addr,
+                nameplate,
+                None,
+                &[("X-Forwarded-For", "203.0.113.10")],
+            )
+            .await
+            .unwrap_err(),
+            TOO_MANY
+        );
+
+        // X-Real-IP alone is ignored even from a trusted proxy: rotating it hits
+        // the proxy's own 127.0.0.1 bucket instead of creating unbounded buckets.
+        assert!(
+            try_allocate(addr, &[("X-Real-IP", "198.51.100.1")])
+                .await
+                .is_ok()
+        );
+        assert!(
+            try_allocate(addr, &[("X-Real-IP", "198.51.100.2")])
+                .await
+                .is_ok()
+        );
+        assert_eq!(
+            try_allocate(addr, &[("X-Real-IP", "198.51.100.3")])
+                .await
+                .unwrap_err(),
+            TOO_MANY
+        );
+
+        // Client B behind the same trusted loopback proxy keeps its own bucket.
+        assert!(
+            try_allocate(addr, &[("X-Forwarded-For", "198.51.100.99, 203.0.113.11")])
+                .await
+                .is_ok()
+        );
+
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn integration_trusted_proxy_works_over_ipv6_loopback_and_mailbox_route() {
+        let cfg = Config {
+            rate_burst: 2,
+            rate_interval: Duration::from_secs(60),
+            trusted_proxies: vec![ip("::1")],
+            ..Config::default()
+        };
+        let (addr, _server, task) = match spawn("[::1]:0".parse().unwrap(), cfg).await {
+            Ok(started) => started,
+            Err(e) => {
+                assert!(
+                    std::env::var_os("TOTALDROP_REQUIRE_IPV6").is_none(),
+                    "TOTALDROP_REQUIRE_IPV6 is set but binding [::1]:0 failed: {e}"
+                );
+                return;
+            }
+        };
+
+        // Allocate and claim from two addresses in the same IPv6 /64 share one bucket.
+        let (nameplate, token) = try_allocate(addr, &[("X-Forwarded-For", "2001:db8:1:2::1")])
+            .await
+            .unwrap();
+        assert!(
+            try_claim_mailbox(
+                addr,
+                nameplate,
+                Some(token),
+                &[("X-Forwarded-For", "2001:db8:1:2::9")],
+            )
+            .await
+            .is_ok()
+        );
+        assert_eq!(
+            try_claim_mailbox(
+                addr,
+                nameplate,
+                None,
+                &[("X-Forwarded-For", "2001:db8:1:2::ff")],
+            )
+            .await
+            .unwrap_err(),
+            TOO_MANY
+        );
+        // A different IPv6 /64 has its own bucket.
+        assert!(
+            try_allocate(addr, &[("X-Forwarded-For", "2001:db8:1:3::1")])
+                .await
+                .is_ok()
+        );
+
+        task.abort();
     }
 }

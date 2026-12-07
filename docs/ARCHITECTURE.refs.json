@@ -672,25 +672,28 @@
   "server/totaldrop-rendezvous/Cargo.toml:20": [
     "totaldrop-proto = { version = \"0.2.0-beta.6\", path = \"../../crates/totaldrop-proto\" }"
   ],
-  "server/totaldrop-rendezvous/src/lib.rs:128": [
+  "server/totaldrop-rendezvous/src/lib.rs:157": [
     "fn token_matches(given: Option<[u8; 16]>, ours: &[u8; 16]) -> bool {"
   ],
-  "server/totaldrop-rendezvous/src/lib.rs:236-239": [
+  "server/totaldrop-rendezvous/src/lib.rs:331-334": [
     "struct State {",
     "cooling: HashMap<u32, Instant>,"
   ],
-  "server/totaldrop-rendezvous/src/lib.rs:343": [
+  "server/totaldrop-rendezvous/src/lib.rs:438": [
     "pub async fn serve(self, listener: TcpListener) {"
   ],
-  "server/totaldrop-rendezvous/src/lib.rs:47": [
+  "server/totaldrop-rendezvous/src/lib.rs:57": [
     "pub struct Config {"
   ],
-  "server/totaldrop-rendezvous/src/main.rs:12-15": [
-    "async fn main() -> std::process::ExitCode {",
-    ".unwrap_or_else(|| \"127.0.0.1:4000\".into());"
+  "server/totaldrop-rendezvous/src/main.rs:206-210": [
+    "let config = totaldrop_rendezvous::Config {",
+    "match totaldrop_rendezvous::spawn(addr, config).await {"
   ],
-  "server/totaldrop-rendezvous/src/main.rs:20": [
-    "match totaldrop_rendezvous::spawn(addr, totaldrop_rendezvous::Config::default()).await {"
+  "server/totaldrop-rendezvous/src/main.rs:24": [
+    "const DEFAULT_ADDR: SocketAddr = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 4000));"
+  ],
+  "server/totaldrop-rendezvous/src/main.rs:25": [
+    "const TRUSTED_PROXIES_ENV: &str = \"TOTALDROP_TRUSTED_PROXIES\";"
   ],
   "site/tools/team.mjs:208": [
     "if (process.env.GITHUB_TOKEN && url.startsWith(API)) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;"
