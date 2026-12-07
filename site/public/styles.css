@@ -498,22 +498,27 @@ select.lang {
 .dl-hero .lede { max-width: 42rem; }
 .platforms { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20.5rem), 1fr)); gap: var(--s24); }
 /* What is coming, in the order it comes: smaller, four to a row. */
-.platforms.soon { grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: var(--s16); }
+.platforms.soon { grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: var(--s24) var(--s16); }
 .platforms.soon .platform { padding: var(--s16) var(--s24); gap: var(--s8); }
 .platforms.soon .platform header { flex-direction: column; align-items: flex-start; gap: var(--s8); }
 .platforms.soon .platform h3 { font-size: 1.2rem; }
 .platform {
-  container-type: inline-size; display: flex; flex-direction: column; gap: var(--s16); padding: var(--s24);
+  position: relative; container-type: inline-size; display: flex; flex-direction: column; gap: var(--s16); padding: var(--s24);
   background: var(--surface); border: 1px solid var(--rule); border-radius: 28px; min-width: 0;
 }
-.platform.is-yours { border-color: var(--accent); border-width: 1.5px; }
+.platform.is-yours { border-color: var(--accent); }
 .platform header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s8) var(--s16); flex-wrap: wrap; }
 .platform h3 { font-size: 1.45rem; }
 .platform p, .platform li { color: var(--text-2); font-size: 0.95rem; }
 .platform ul { margin: 0; padding-inline-start: 1.15rem; display: grid; gap: 0.3rem; }
 .platform .actions { margin-top: auto; }
 .platform .actions .arch-alt { flex-basis: 100%; margin: 0; font-size: 0.9rem; }
-.yours { display: none; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.yours {
+  display: none; position: absolute; inset-block-start: 0; inset-inline-start: var(--s24); transform: translateY(-50%);
+  padding: 0 0.5rem; background: var(--bg); max-width: calc(100% - 2 * var(--s24));
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent);
+}
 :is(:lang(ar), :lang(fa), :lang(ur), :lang(ps)) .yours { text-transform: none; letter-spacing: 0; }
 .platform.is-yours .yours { display: block; }
 .pill {

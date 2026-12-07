@@ -313,11 +313,13 @@
       : /linux|cros/i.test(hint || ua) ? "linux" : "";
     const mine = document.querySelector('[data-platform="' + p + '"]');
     if (mine) {
+      // Mark the card in place without reordering DOM nodes after first paint
+      // so deferred app.js does not trigger layout shift (#730).
       mine.classList.add("is-yours");
-      mine.parentElement.prepend(mine);
-      // Where the desktop app is still planned, the command line works today.
+      // Where the desktop app is still planned, highlight the command line card
+      // in place so visitors see what works on their device today.
       const cli = document.querySelector('[data-platform="cli"]');
-      if (cli && ["macos", "windows"].includes(p)) cli.parentElement.prepend(cli);
+      if (cli && (p === "macos" || p === "windows")) cli.classList.add("is-yours");
     }
   }
   // Receive link (totaldrop.app/r#7-harbor-rocket): the code is after "#",
