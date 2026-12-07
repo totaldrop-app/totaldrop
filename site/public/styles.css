@@ -1044,6 +1044,50 @@ pre.cmd {
 .area-table tbody th::before { content: ""; position: absolute; inset-inline-start: 0; top: 0.85em; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
 .area-table td { text-align: end; font-weight: 700; font-variant-numeric: tabular-nums; width: 4rem; }
 
+/* Open contributor roles (#join, #737): seven role cards aligned across
+   rows via CSS Grid subgrid, with a same-cascade explicit row fallback. */
+.tm-jump { margin-block-start: calc(-1 * var(--s8)); }
+.tm-jump a { display: inline-flex; align-items: center; min-block-size: 44px; font-weight: 700; }
+
+.open-roles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  column-gap: var(--s24);
+  row-gap: var(--s16);
+}
+.open-role {
+  grid-row: span 4;
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  grid-template-rows: subgrid;
+  row-gap: var(--s16);
+  padding: var(--s24);
+  margin-block-end: var(--s8);
+  border: 1px solid var(--rule);
+  border-radius: 28px;
+  scroll-margin-block-start: var(--s24);
+  min-inline-size: 0;
+}
+.open-role h3 { font-size: 1.25rem; }
+.open-role p { color: var(--text-2); font-size: 0.975rem; text-wrap: pretty; }
+.open-role .tags { margin: 0; align-content: start; flex-wrap: wrap; flex-wrap: balance; }
+.role-links {
+  display: flex;
+  flex-wrap: wrap;
+  flex-wrap: balance;
+  gap: 0 var(--s24);
+  padding-block-start: var(--s8);
+  border-block-start: 1px solid var(--rule);
+  align-items: center;
+}
+.role-links a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
 /* How the work is checked: the home page's steps, without the moving dot. */
 .tm-steps::after { display: none; }
 @media (forced-colors: active) {
