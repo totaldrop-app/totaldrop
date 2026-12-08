@@ -100,7 +100,7 @@ dependencies {
     // Camera preview and QR decoding on the Receive screen (#29, ADR 0023):
     // Jetpack CameraX (Apache-2.0, Google AndroidX) and zxing-cpp Android
     // wrapper (Apache-2.0, zxing-cpp maintainers; no Play Services / ML Kit).
-    implementation("androidx.camera:camera-core:1.4.2")
+    implementation("androidx.camera:camera-core:1.7.0")
     implementation("androidx.camera:camera-camera2:1.4.2")
     implementation("androidx.camera:camera-lifecycle:1.4.2")
     implementation("androidx.camera:camera-view:1.4.2")
