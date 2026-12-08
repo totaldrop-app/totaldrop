@@ -218,13 +218,6 @@ export const ALLOWLIST = [
     reason:
       "Sleeps halfway through the 900 ms relay pair lifetime before reconnecting to prove the original session deadline is kept (#190).",
   },
-  {
-    file: "server/totaldrop-relay/src/lib.rs",
-    test: "a_key_cannot_switch_to_another_pair_before_expiry",
-    rule: "sleep-before-assert",
-    reason:
-      "Waits 50 ms after closing the first WebSocket so the relay observes the disconnect before verifying the key stays bound to its first pair (#190).",
-  },
 ];
 
 // Backslash plus Unicode control (Cc), format/Bidi (Cf), and line/paragraph separators (Zl, Zp).

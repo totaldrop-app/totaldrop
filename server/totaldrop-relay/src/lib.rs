@@ -1198,10 +1198,10 @@ mod tests {
     #[tokio::test]
     async fn a_key_cannot_switch_to_another_pair_before_expiry() {
         let config = Config {
-            session_time: Duration::from_millis(500),
+            session_time: Duration::from_secs(10),
             ..Config::default()
         };
-        let (url, _stun, _relay, _task) = spawn_local(config).await.unwrap();
+        let (url, _stun, relay, _task) = spawn_local(config).await.unwrap();
         let (ka, a) = keypair();
         let (_kb, b) = keypair();
         let (_kc, c) = keypair();
@@ -1210,7 +1210,15 @@ mod tests {
 
         let mut wa = sign_in(&ab, &ka, &a).await.unwrap();
         wa.close(None).await.unwrap();
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        let deadline = Instant::now().checked_add(Duration::from_secs(1)).unwrap();
+        while relay.client_count().await > 0 && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(
+            relay.client_count().await,
+            0,
+            "relay did not observe disconnect before deadline"
+        );
         assert!(
             sign_in(&ac, &ka, &a).await.is_none(),
             "key must stay bound to its first pair until the window expires"
