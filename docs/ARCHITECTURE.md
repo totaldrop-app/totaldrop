@@ -87,7 +87,7 @@ verified on `main` and planned architectural evolutions recorded in ADRs.
   in `formal/hayalet-halka-*.spthy` and `formal/GhostRingTiming.tla`).
   Key-derivation contexts `Purpose::LinkContent`, `Purpose::LinkManifest`,
   `Purpose::Inbox`, and `Purpose::Sync` are reserved in
-  `crates/totaldrop-crypto/src/lib.rs:43-50`, but the account transfer
+  `crates/totaldrop-crypto/src/lib.rs:44-51`, but the account transfer
   flow is not yet wired into clients.
 - **Additional native clients (Planned):** Windows WinUI 3 client
   (`docs/kararlar/0016-windows-microsoft-store.md`) and Apple-platform
@@ -271,7 +271,7 @@ Step by step:
    generates the code on the device, and claims the mailbox
    (`crates/totaldrop-core/src/lib.rs:472-483`;
    `crates/totaldrop-core/src/rendezvous.rs:242` `allocate`, `crates/totaldrop-core/src/rendezvous.rs:279`
-   `Mailbox::claim`; `crates/totaldrop-proto/src/lib.rs:188`
+   `Mailbox::claim`; `crates/totaldrop-proto/src/lib.rs:189`
    `TransferCode`).
 4. `run_with` (`crates/totaldrop-core/src/lib.rs:532`):
    - UDP socket (`crates/totaldrop-core/src/transport.rs:309`
@@ -310,7 +310,7 @@ Step by step:
    - `transfer::send_files` (`crates/totaldrop-core/src/transfer.rs:969`):
      manifest, 4 parallel streams
      (`crates/totaldrop-core/src/transfer.rs:611`), chunks encrypted with
-     STREAM (`crates/totaldrop-crypto/src/lib.rs:148` `EntryCipher`).
+     STREAM (`crates/totaldrop-crypto/src/lib.rs:149` `EntryCipher`).
 5. Exit: `main` maps the result to an exit code
    (`crates/totaldrop-cli/src/main.rs:1056-1081`): 0 on success, 130 on
    cancellation, 1 on error, 2 on usage error (invalid code, privacy mode
@@ -403,15 +403,15 @@ The Rust servers are the second implementation of the same protocol:
 
 | Structure | Location | What it holds |
 | --- | --- | --- |
-| `TransferCode` | `crates/totaldrop-proto/src/lib.rs:188` | Nameplate + words; parsing and canonical form |
-| `limits` | `crates/totaldrop-proto/src/lib.rs:15-35` | 100,000 entries, 16 MiB manifest, depth 64, 1 MiB chunk, 10 s rendezvous I/O timeout |
-| `SafePath` | `crates/totaldrop-proto/src/lib.rs:71`, `crates/totaldrop-proto/src/lib.rs:106` `validate_path` | Validated relative path |
+| `TransferCode` | `crates/totaldrop-proto/src/lib.rs:189` | Nameplate + words; parsing and canonical form |
+| `limits` | `crates/totaldrop-proto/src/lib.rs:16-36` | 100,000 entries, 16 MiB manifest, depth 64, 1 MiB chunk, 10 s rendezvous I/O timeout |
+| `SafePath` | `crates/totaldrop-proto/src/lib.rs:72`, `crates/totaldrop-proto/src/lib.rs:107` `validate_path` | Validated relative path |
 | `ClientMessage` / `ServerMessage` | `crates/totaldrop-proto/src/wire.rs:86`, `crates/totaldrop-proto/src/wire.rs:200` | Rendezvous wire messages (CBOR) |
 | `Certificate`, `Hints` | `crates/totaldrop-proto/src/wire.rs:344`, `crates/totaldrop-proto/src/wire.rs:536` | Device certificate; addresses, endpoint key, relay URL |
 | `Manifest`, `Entry`, `Control`, `DataHeader` | `crates/totaldrop-proto/src/wire.rs:789`, `crates/totaldrop-proto/src/wire.rs:658`, `crates/totaldrop-proto/src/wire.rs:916`, `crates/totaldrop-proto/src/wire.rs:1230` | Offer, entries, control messages, data stream header |
 | `Batch` | `crates/totaldrop-proto/src/relay.rs:157` | Relay frames (custom binary format) |
 | `DeviceKeys` | `crates/totaldrop-crypto/src/identity.rs:66` | Ed25519 + ML-DSA-65 + X25519 + ML-KEM-768 keys regenerated for every transfer |
-| `Cpace`, `MailboxCipher`, `Sealer`/`Opener`, `EntryCipher` | `crates/totaldrop-crypto/src/cpace.rs:144`, `crates/totaldrop-crypto/src/channel.rs:32`, `crates/totaldrop-crypto/src/channel.rs:166`/`crates/totaldrop-crypto/src/channel.rs:172`, `crates/totaldrop-crypto/src/lib.rs:148` | Key agreement and encryption states |
+| `Cpace`, `MailboxCipher`, `Sealer`/`Opener`, `EntryCipher` | `crates/totaldrop-crypto/src/cpace.rs:144`, `crates/totaldrop-crypto/src/channel.rs:32`, `crates/totaldrop-crypto/src/channel.rs:166`/`crates/totaldrop-crypto/src/channel.rs:172`, `crates/totaldrop-crypto/src/lib.rs:149` | Key agreement and encryption states |
 | `SendOptions`, `ReceiveOptions`, `PathOptions` | `crates/totaldrop-core/src/lib.rs:417`, `crates/totaldrop-core/src/lib.rs:674`, `crates/totaldrop-core/src/lib.rs:155` | Inputs to the client engine |
 | `PreparedSend`, `IncomingOffer` | `crates/totaldrop-core/src/lib.rs:437`, `crates/totaldrop-core/src/lib.rs:693` | Two-stage objects of the public API |
 | `Event` | `crates/totaldrop-core/src/lib.rs:51` | Events sent to the UI (`Waiting`, `Connected`, `Progress`, …) |
@@ -714,7 +714,7 @@ affairs; if work is needed, an issue is opened.
 
 - **Cryptography confinement:** All protocol cryptography lives strictly in
   `crates/totaldrop-crypto` (suite `TD0`: CPace, BLAKE3 key derivation via
-  immutable context strings in `crates/totaldrop-crypto/src/lib.rs:28-51`,
+  immutable context strings in `crates/totaldrop-crypto/src/lib.rs:29-52`,
   `ChaCha20Poly1305` STREAM chunks, hybrid `Ed25519 + ML-DSA-65` and
   `X25519 + ML-KEM-768` device keys) and `crates/totaldrop-core` (QUIC raw
   public keys, Noise `XXpsk3` + `ML-KEM-768`). UI layers (`app/lib/`,
@@ -762,7 +762,7 @@ affairs; if work is needed, an issue is opened.
 ## 9. Error handling policy
 
 - **Opaque cryptographic errors:** `totaldrop_crypto::Error`
-  (`crates/totaldrop-crypto/src/lib.rs:81-89`) exposes only three variants
+  (`crates/totaldrop-crypto/src/lib.rs:82-90`) exposes only three variants
   (`Inauthentic`, `Malformed`, `Random`) with no oracle-leaking detail.
 - **Secret-free core errors + localized causes:** `totaldrop_core::Error`
   (`crates/totaldrop-core/src/error.rs:10-38`) keeps English technical

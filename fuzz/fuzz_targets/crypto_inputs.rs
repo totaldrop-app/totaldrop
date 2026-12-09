@@ -18,6 +18,11 @@ use totaldrop_crypto::identity::{
     verify_hybrid_signature, verify_pq_signature, verify_signature,
 };
 
+use totaldrop_crypto::link::{
+    CONTAINER_ID_SIZE, DELETE_TOKEN_SIZE, LinkKey, POW_MAC_SIZE, POW_NONCE_SIZE, derive_link_keys,
+    open_link_manifest, verify_delete_token, verify_pow, verify_pow_mac, verify_pow_solution,
+};
+
 fn static_keys() -> &'static DeviceKeys {
     static KEYS: OnceLock<DeviceKeys> = OnceLock::new();
     KEYS.get_or_init(|| DeviceKeys::from_seeds([0x11; 32], [0x22; 32], [0x33; 64], [0x44; 32]))
@@ -57,5 +62,40 @@ fuzz_target!(|data: &[u8]| {
 
     if let Ok(s) = std::str::from_utf8(data) {
         let _ = check_url(s);
+    }
+
+    // 5. Offline link manifest decryption, PoW challenge/solution, and delete-token verifiers.
+    let container_id = [0x24u8; CONTAINER_ID_SIZE];
+    let link_keys = derive_link_keys(&LinkKey::from_bytes([0x42u8; 32]), &container_id);
+    let _ = open_link_manifest(&link_keys.manifest, &container_id, data);
+
+    if data.len() >= POW_NONCE_SIZE + POW_MAC_SIZE + 17 + 32 {
+        let nonce: [u8; POW_NONCE_SIZE] = data[..POW_NONCE_SIZE].try_into().unwrap();
+        let mac: [u8; POW_MAC_SIZE] = data[POW_NONCE_SIZE..POW_NONCE_SIZE + POW_MAC_SIZE]
+            .try_into()
+            .unwrap();
+        let tail = &data[POW_NONCE_SIZE + POW_MAC_SIZE..];
+        let difficulty = tail[0];
+        let expires_at = u64::from_be_bytes(tail[1..9].try_into().unwrap());
+        let counter = u64::from_be_bytes(tail[9..17].try_into().unwrap());
+        let secret: [u8; 32] = tail[17..49].try_into().unwrap();
+        let _ = verify_pow_mac(&secret, &nonce, difficulty, expires_at, &mac);
+        let _ = verify_pow(&nonce, difficulty, expires_at, &mac, counter);
+        let _ = verify_pow_solution(
+            &secret,
+            &nonce,
+            difficulty,
+            expires_at,
+            1_800_000_000,
+            &mac,
+            counter,
+        );
+    }
+    if data.len() >= DELETE_TOKEN_SIZE + 32 {
+        let token: [u8; DELETE_TOKEN_SIZE] = data[..DELETE_TOKEN_SIZE].try_into().unwrap();
+        let expected: [u8; 32] = data[DELETE_TOKEN_SIZE..DELETE_TOKEN_SIZE + 32]
+            .try_into()
+            .unwrap();
+        let _ = verify_delete_token(&token, &expected);
     }
 });
