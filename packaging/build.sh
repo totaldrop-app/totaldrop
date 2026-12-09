@@ -83,16 +83,18 @@ gzip -n "$work/$src.tar"
 
 case $format in
 deb)
-  if [ "$deb_cross" -eq 1 ]; then
-    dpkg_flags="-b -us -uc -a$deb_arch"
-  else
-    dpkg_flags="-b -us -uc"
-  fi
-  docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e SOURCE_DATE_EPOCH -v "$work:/w" "$image" sh -ec "
-    cd /w && tar xzf $src.tar.gz && cd $src && cp -r packaging/debian debian
+  docker run --rm -u "$(id -u):$(id -g)" \
+    -e HOME=/tmp -e CARGO_HOME=/tmp/cargo -e SOURCE_DATE_EPOCH \
+    -e "TD_SRC=$src" -e "TD_DEB_CROSS=$deb_cross" -e "TD_DEB_ARCH=$deb_arch" \
+    -v "$work:/w" "$image" sh -ec '
+    cd /w && tar xzf "$TD_SRC.tar.gz" && cd "$TD_SRC" && cp -r packaging/debian debian
     export RUSTUP_TOOLCHAIN=1.99.1
-    dpkg-buildpackage $dpkg_flags
-    lintian --no-tag-display-limit ../*.deb || true"
+    if [ "$TD_DEB_CROSS" -eq 1 ]; then
+      dpkg-buildpackage -b -us -uc "-a$TD_DEB_ARCH"
+    else
+      dpkg-buildpackage -b -us -uc
+    fi
+    lintian --no-tag-display-limit --fail-on error ../*.deb'
   cp "$work"/*.deb "$out/" ;;
 rpm)
   docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e SOURCE_DATE_EPOCH -v "$work:/w" "$image" sh -ec "
