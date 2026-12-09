@@ -277,16 +277,16 @@
     "pub enum Gateway {",
     "At(SocketAddr),"
   ],
-  "crates/totaldrop-core/src/relay.rs:137": [
+  "crates/totaldrop-core/src/relay.rs:158": [
     "pub async fn discover(socket: &UdpSocket, server: &str) -> Vec<SocketAddr> {"
   ],
-  "crates/totaldrop-core/src/relay.rs:263": [
+  "crates/totaldrop-core/src/relay.rs:284": [
     "async fn collect_stun_replies<S: StunSocket>("
   ],
-  "crates/totaldrop-core/src/relay.rs:430": [
+  "crates/totaldrop-core/src/relay.rs:451": [
     "pub fn spawn("
   ],
-  "crates/totaldrop-core/src/relay.rs:636": [
+  "crates/totaldrop-core/src/relay.rs:653": [
     "async fn ping_within(ws: &mut crate::rendezvous::Ws, wait: Duration) -> Result<bool> {"
   ],
   "crates/totaldrop-core/src/rendezvous.rs:212": [
@@ -396,17 +396,17 @@
     "/// Reads `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LC_NUMERIC` and `LANG`.",
     "if !c_locale && let Some(list) = get(\"LANGUAGE\") {"
   ],
-  "crates/totaldrop-proto/src/lib.rs:105": [
+  "crates/totaldrop-proto/src/lib.rs:109": [
     "pub struct SafePath(Vec<String>);"
   ],
-  "crates/totaldrop-proto/src/lib.rs:140": [
+  "crates/totaldrop-proto/src/lib.rs:144": [
     "pub fn validate_path<S: AsRef<str>>(segments: &[S]) -> Result<SafePath, PathError> {"
   ],
   "crates/totaldrop-proto/src/lib.rs:15-31": [
     "pub mod limits {",
     "pub const MAX_CHUNKS: u64 = 1 << 32;"
   ],
-  "crates/totaldrop-proto/src/lib.rs:222": [
+  "crates/totaldrop-proto/src/lib.rs:226": [
     "pub struct TransferCode {"
   ],
   "crates/totaldrop-proto/src/relay.rs:157": [
@@ -660,23 +660,23 @@
   "server/totaldrop-relay/Cargo.toml:18": [
     "totaldrop-proto = { version = \"0.2.0-beta.6\", path = \"../../crates/totaldrop-proto\" }"
   ],
-  "server/totaldrop-relay/src/lib.rs:193-205": [
+  "server/totaldrop-relay/src/lib.rs:104-116": [
+    "fn from_env_with(mut get: impl FnMut(&str) -> Option<String>) -> Self {",
+    "}"
+  ],
+  "server/totaldrop-relay/src/lib.rs:201-213": [
     "struct State {",
     "}"
   ],
-  "server/totaldrop-relay/src/lib.rs:382": [
+  "server/totaldrop-relay/src/lib.rs:390": [
     "pub async fn serve(self, listener: TcpListener) {"
   ],
-  "server/totaldrop-relay/src/lib.rs:463-464": [
+  "server/totaldrop-relay/src/lib.rs:471-472": [
     "ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, key)",
     ".verify(&wire::signed_bytes(&challenge), &signature)"
   ],
   "server/totaldrop-relay/src/lib.rs:53": [
     "pub struct Config {"
-  ],
-  "server/totaldrop-relay/src/lib.rs:99-108": [
-    "fn from_env_with(mut get: impl FnMut(&str) -> Option<String>) -> Self {",
-    "}"
   ],
   "server/totaldrop-relay/src/main.rs:20-24": [
     "let mut args = std::env::args().skip(1);",

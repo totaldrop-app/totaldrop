@@ -209,13 +209,13 @@ Step by step:
    generates the code on the device, and claims the mailbox
    (`crates/totaldrop-core/src/lib.rs:499-510`;
    `crates/totaldrop-core/src/rendezvous.rs:212` `allocate`, `crates/totaldrop-core/src/rendezvous.rs:241`
-   `Mailbox::claim`; `crates/totaldrop-proto/src/lib.rs:222`
+   `Mailbox::claim`; `crates/totaldrop-proto/src/lib.rs:226`
    `TransferCode`).
 4. `run_with` (`crates/totaldrop-core/src/lib.rs:559`):
    - UDP socket (`crates/totaldrop-core/src/transport.rs:306`
      `bind_socket`) and single-use endpoint key (`crates/totaldrop-core/src/transport.rs:73`).
    - `own_hints` (`crates/totaldrop-core/src/lib.rs:102`): local
-     addresses, STUN (`crates/totaldrop-core/src/relay.rs:137` `discover`),
+     addresses, STUN (`crates/totaldrop-core/src/relay.rs:158` `discover`),
      and in parallel a router port request: PCP and NAT-PMP race, and if
      both stay silent UPnP IGD is tried
      (`crates/totaldrop-core/src/portmap.rs:476` `start`). The wait is at
@@ -229,7 +229,7 @@ Step by step:
      are encrypted).
    - `transport::endpoint` (`crates/totaldrop-core/src/transport.rs:438`)
      and paths (`crates/totaldrop-core/src/lib.rs:294` `paths_to`): the
-     relay connection (`crates/totaldrop-core/src/relay.rs:430` `spawn`)
+     relay connection (`crates/totaldrop-core/src/relay.rs:451` `spawn`)
      and all direct candidates are tried together; `sender_connection`
      (`crates/totaldrop-core/src/transport.rs:604`) → `connect_any`
      (`crates/totaldrop-core/src/transport.rs:710`). The reverse direction
@@ -333,7 +333,7 @@ into their own UI state: Qt properties on Linux
 
 The Rust servers are the second implementation of the same protocol:
 `server/totaldrop-rendezvous/src/lib.rs:446` `serve`,
-`server/totaldrop-relay/src/lib.rs:382` `serve`.
+`server/totaldrop-relay/src/lib.rs:390` `serve`.
 
 ## 3. Data model and state
 
@@ -341,9 +341,9 @@ The Rust servers are the second implementation of the same protocol:
 
 | Structure | Location | What it holds |
 | --- | --- | --- |
-| `TransferCode` | `crates/totaldrop-proto/src/lib.rs:222` | Nameplate + words; parsing and canonical form |
+| `TransferCode` | `crates/totaldrop-proto/src/lib.rs:226` | Nameplate + words; parsing and canonical form |
 | `limits` | `crates/totaldrop-proto/src/lib.rs:15-31` | 100,000 entries, 16 MiB manifest, depth 64, 1 MiB chunk |
-| `SafePath` | `crates/totaldrop-proto/src/lib.rs:105`, `crates/totaldrop-proto/src/lib.rs:140` `validate_path` | Validated relative path |
+| `SafePath` | `crates/totaldrop-proto/src/lib.rs:109`, `crates/totaldrop-proto/src/lib.rs:144` `validate_path` | Validated relative path |
 | `ClientMessage` / `ServerMessage` | `crates/totaldrop-proto/src/wire.rs:86`, `crates/totaldrop-proto/src/wire.rs:200` | Rendezvous wire messages (CBOR) |
 | `Certificate`, `Hints` | `crates/totaldrop-proto/src/wire.rs:344`, `crates/totaldrop-proto/src/wire.rs:536` | Device certificate; addresses, endpoint key, relay URL |
 | `Manifest`, `Entry`, `Control`, `DataHeader` | `crates/totaldrop-proto/src/wire.rs:789`, `crates/totaldrop-proto/src/wire.rs:658`, `crates/totaldrop-proto/src/wire.rs:916`, `crates/totaldrop-proto/src/wire.rs:1230` | Offer, entries, control messages, data stream header |
@@ -406,7 +406,7 @@ not appear in `pair.ts`, `pair-core.ts`, or `totals.ts` (checked with grep).
 | Android | `SharedPreferencesWithCache`: `rendezvous_server`, `privacy_mode`, background-permission flags (`app/lib/data/settings_repository.dart:13-17`); stages `SendStage`, `ReceiveStage` (`app/lib/ui/send/send_view_model.dart:21`, `app/lib/ui/receive/receive_view_model.dart:27`) | Settings persistent, stage in memory |
 | Rendezvous Worker | The SQLite tables above; rate-limit counters in memory (`server/rendezvous-worker/src/limit.ts:114` `RateLimiter`) | Mailbox at most 60 min; counters drop when the object sleeps |
 | Relay Worker | WebSocket attachments + per-pair `"totals"` in DO KV + alarm | Pair window at most 6 hours, then `deleteAll()` |
-| Rust servers | In memory only: `HashMap` (`server/totaldrop-rendezvous/src/lib.rs:254-257`, `server/totaldrop-relay/src/lib.rs:193-205`) | Pair totals swept after 6 hours; dropped on process restart |
+| Rust servers | In memory only: `HashMap` (`server/totaldrop-rendezvous/src/lib.rs:254-257`, `server/totaldrop-relay/src/lib.rs:201-213`) | Pair totals swept after 6 hours; dropped on process restart |
 
 ## 4. Configuration
 
@@ -425,7 +425,7 @@ not counted.
 | `XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID` | Linux single window (`linux/src/instance.rs:528`, `linux/src/instance.rs:532`) | Brings the existing window to the front on a second launch |
 | `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LC_NUMERIC`, `LANG` | `totaldrop-l10n` (`crates/totaldrop-l10n/src/locale.rs:91-109`) | Interface language and number formatting (gettext order) |
 | `TOTALDROP_TEST_SERVER`, `TOTALDROP_TEST_SERVER_LIMITED`, `TOTALDROP_TEST_RELAY`, `TOTALDROP_TEST_RELAY_LIMITED` | End-to-end tests (`crates/totaldrop-cli/tests/end_to_end.rs:28`, `crates/totaldrop-cli/tests/end_to_end.rs:49`, `crates/totaldrop-cli/tests/end_to_end.rs:80`, `crates/totaldrop-cli/tests/end_to_end.rs:95`) | Runs tests against Workers (`wrangler dev`) instead of the Rust servers (`.github/workflows/server.yml:112-115`) |
-| `SESSION_BYTES`, `SESSION_TIME_MS` | Relay Worker vars (`server/relay-worker/src/pair-core.ts:200-201`) and `totaldrop-relay` (`server/totaldrop-relay/src/lib.rs:99-108`) | Per-key byte limit and per-pair time limit (code defaults 32 GiB / 6 h); unset in production `wrangler.jsonc` until a pre-flight client ships (ADR 0027), CI passes low values to local `wrangler dev --var` (`.github/workflows/server.yml:98`) |
+| `SESSION_BYTES`, `SESSION_TIME_MS` | Relay Worker vars (`server/relay-worker/src/pair-core.ts:200-201`) and `totaldrop-relay` (`server/totaldrop-relay/src/lib.rs:104-116`) | Per-key byte limit and per-pair time limit (code defaults 32 GiB / 6 h); unset in production `wrangler.jsonc` until a pre-flight client ships (ADR 0027), CI passes low values to local `wrangler dev --var` (`.github/workflows/server.yml:98`) |
 | `TOTALDROP_REQUIRE_IPV6` | Core tests (`crates/totaldrop-core/src/transport.rs:1134`) | Fails the test instead of skipping on machines without IPv6 |
 | `CI` | Linux tests (`linux/src/instance.rs:644`, `linux/src/sleep.rs:203`) | Adjusts checks that require a desktop session in CI |
 | `ANDROID_UPLOAD_STORE_FILE`, `ANDROID_UPLOAD_PASSWORD`, `ANDROID_UPLOAD_ALIAS`, `TOTALDROP_REQUIRE_RELEASE_KEY` | Android build (`app/android/app/build.gradle.kts:22-61`) | Upload key from CI environment secrets only; with `REQUIRE` set, an unsigned build fails |
@@ -608,7 +608,7 @@ affairs; if work is needed, an issue is opened.
    Worker side.
 3. **Servers do not link client cryptography.** Server crates link only
    `proto`; the relay server checks the challenge signature itself with
-   `ring` (`server/totaldrop-relay/src/lib.rs:463-464`), and the Worker
+   `ring` (`server/totaldrop-relay/src/lib.rs:471-472`), and the Worker
    with Web Crypto (`server/relay-worker/src/pair-core.ts:152-154`). That rule
    is not what guarantees "the server cannot decrypt contents": that
    guarantee comes from keys never leaving the two devices (CPace and
@@ -636,8 +636,8 @@ document:
 
 | Issue | Status / location | In this document |
 | --- | --- | --- |
-| #424 | Fixed: ping has a timeout (`crates/totaldrop-core/src/relay.rs:636` `ping_within`) | 2.1 (relay fallback) |
+| #424 | Fixed: ping has a timeout (`crates/totaldrop-core/src/relay.rs:653` `ping_within`) | 2.1 (relay fallback) |
 | #425 | Fixed: the losing mapping in the race is also closed (`crates/totaldrop-core/src/portmap.rs:331`) | 2.1 (`own_hints`) |
 | #426 | Fixed: counting in `server/relay-worker/src/count.ts:36` `noteGiven` | 3.2 (`Pair`), 5.2 |
 | #427 | Fixed: folder is opened via URL (`linux/qml/ResultPanel.qml:135`) | — (interface) |
-| #428 | Fixed: STUN error loop (`crates/totaldrop-core/src/relay.rs:263` `collect_stun_replies`), Rust rendezvous token (`server/totaldrop-rendezvous/src/lib.rs:130` `token_matches`); open: `snow` | 2.1, 2.4, 7.5 |
+| #428 | Fixed: STUN error loop (`crates/totaldrop-core/src/relay.rs:284` `collect_stun_replies`), Rust rendezvous token (`server/totaldrop-rendezvous/src/lib.rs:130` `token_matches`); open: `snow` | 2.1, 2.4, 7.5 |
