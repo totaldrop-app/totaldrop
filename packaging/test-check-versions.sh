@@ -259,6 +259,8 @@ expect fail "Snap grade devel on 1.0.0 stable release" "$snap (grade)" \
    edit $alpine_pkg 's|^pkgver=.*|pkgver=1.0.0|'
    edit $spec 's|^%global upstream_version .*|%global upstream_version 1.0.0|'
    edit $spec 's|^Version:.*|Version:        1.0.0|'
+   edit packaging/rpm/totaldrop-opensuse.spec 's|^%global upstream_version .*|%global upstream_version 1.0.0|'
+   edit packaging/rpm/totaldrop-opensuse.spec 's|^Version:.*|Version:        1.0.0|'
    edit packaging/debian/changelog '1s|([^)]*)|(1.0.0-1)|'
    edit $meta 's|<release version=\"[^\"]*\"|<release version=\"1.0.0\"|'
    edit $snap 's|^version:.*|version: \"1.0.0\"|'"
@@ -269,6 +271,8 @@ expect pass "Snap grade stable on 1.0.0 stable release" \
    edit $alpine_pkg 's|^pkgver=.*|pkgver=1.0.0|'
    edit $spec 's|^%global upstream_version .*|%global upstream_version 1.0.0|'
    edit $spec 's|^Version:.*|Version:        1.0.0|'
+   edit packaging/rpm/totaldrop-opensuse.spec 's|^%global upstream_version .*|%global upstream_version 1.0.0|'
+   edit packaging/rpm/totaldrop-opensuse.spec 's|^Version:.*|Version:        1.0.0|'
    edit packaging/debian/changelog '1s|([^)]*)|(1.0.0-1)|'
    edit $meta 's|<release version=\"[^\"]*\"|<release version=\"1.0.0\"|'
    edit $snap 's|^version:.*|version: \"1.0.0\"|'
