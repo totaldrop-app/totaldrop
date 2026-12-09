@@ -15,10 +15,15 @@ updates:
     directory: /app
     schedule:
       interval: weekly
+  # Keep Jetpack CameraX artifacts on one version so Dependabot never bumps
+  # camera-core, camera-camera2, camera-lifecycle, and camera-view separately.
   - package-ecosystem: gradle
     directory: /app/android
     schedule:
       interval: weekly
+    groups:
+      camerax:
+        patterns: ["androidx.camera:*"]
   # @types/node follows the Node major CI runs on. A new major on its own
   # would let the type check accept APIs that Node does not have, so it
   # comes with the Node upgrade, by hand (docs/surec.md, "Node"; #200).
