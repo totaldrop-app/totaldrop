@@ -203,8 +203,10 @@ Ek saldırganlar:
 - Gönderilen dosyanın içeriği: TotalDrop zararlı bir dosyayı tanımaz;
   alıcı açmadan önce karar verir.
 - Trafiğin varlığı, zamanlaması ve 1 MiB üstü toplam hacmi: isteğe bağlı
-  4 KiB teklif ve 64 KiB–1 MiB iki-kuvveti kovalı son parça dolgusu (#39)
-  küçük dosya ve metinlerin tam boyutlarını gizler (çok sayıda küçük
+  komut satırı 4 KiB teklif ve 64 KiB–1 MiB iki-kuvveti kovalı son parça
+  dolgusu (#39) `<= 64 KiB` dosya ve metinlerin tam boyutunu tamamen gizler;
+  `64 KiB–1 MiB` aralığındaki girdiler ise yalnızca iki-kuvveti kova sınıfını
+  (`128 KiB`, `256 KiB`, `512 KiB`, `1 MiB`) gösterir (çok sayıda küçük
   dosyada bant genişliği maliyeti karşılığında, barındırılan aktarma
   sunucusunda baştan 2 GiB sınırıyla), ancak bir aktarımın varlığı,
   zamanlaması ve çok megabaytlık toplam hacmi gözlemciye görünür kalır.

@@ -13,6 +13,7 @@ fuzz_target!(|data: &[u8]| {
     if let Ok(s) = std::str::from_utf8(data) {
         if let Ok(parsed) = proxy::parse_proxy_url(s) {
             assert!(!parsed.host.is_empty());
+            assert!(!proxy::is_onion_host(&parsed.host));
             assert_ne!(parsed.port, 0);
             if let Some((u, p)) = &parsed.auth {
                 assert!((1..=proxy::MAX_SOCKS_FIELD_BYTES).contains(&u.len()));

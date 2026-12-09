@@ -48,7 +48,11 @@ pub(crate) const RATE_LIMITED: &str = "too many requests";
 ///   canonical Tor v3 addresses (allowed over `ws://` or `wss://`). Clearnet
 ///   hosts still require `wss://`; plain `ws://` is allowed only for loopback
 ///   or validated v3 `.onion`.
-fn parse_ws_target(url: &str, has_proxy: bool) -> Result<(bool, String, u16)> {
+fn parse_ws_target(
+    url: &str,
+    has_proxy: bool,
+    allow_loopback_ws: bool,
+) -> Result<(bool, String, u16)> {
     // Parse exactly as the WebSocket client will, so a URL such as
     // `ws://localhost@evil.example` cannot pass for a local one.
     let uri: tokio_tungstenite::tungstenite::http::Uri = url
@@ -99,10 +103,18 @@ fn parse_ws_target(url: &str, has_proxy: bool) -> Result<(bool, String, u16)> {
         return Ok((is_wss, host.to_owned(), port));
     }
 
-    if !is_wss && !matches!(host, "localhost" | "127.0.0.1" | "[::1]" | "::1") {
-        return Err(Error::Rendezvous(
-            "unencrypted ws:// is only allowed for a server on this machine".into(),
-        ));
+    if !is_wss {
+        let is_loopback = matches!(host, "localhost" | "127.0.0.1" | "[::1]" | "::1");
+        if !is_loopback {
+            return Err(Error::Rendezvous(
+                "unencrypted ws:// is only allowed for a server on this machine".into(),
+            ));
+        }
+        if !allow_loopback_ws {
+            return Err(Error::Rendezvous(
+                "unencrypted ws:// loopback target is not allowed over a remote proxy".into(),
+            ));
+        }
     }
     Ok((is_wss, host.to_owned(), port))
 }
@@ -116,7 +128,7 @@ pub fn check_url(url: &str) -> Result<()> {
 /// Like [`check_url`], additionally allowing validated Tor v3 `.onion`
 /// addresses (over `ws://` or `wss://`) when `has_proxy` is true.
 pub(crate) fn check_url_with_proxy(url: &str, has_proxy: bool) -> Result<()> {
-    parse_ws_target(url, has_proxy).map(|_| ())
+    parse_ws_target(url, has_proxy, true).map(|_| ())
 }
 
 fn tls_config() -> Result<Arc<rustls::ClientConfig>> {
@@ -142,6 +154,10 @@ pub fn mailbox_path(nameplate: u32) -> String {
 
 /// How long opening a WebSocket or sending one frame may take (#767).
 const CONNECT_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// How long opening a WebSocket upgrade over a SOCKS5h proxy (such as Tor) may
+/// take after the proxy TCP tunnel opens (#39).
+const PROXY_CONNECT_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// How long `ALLOCATE` and `CLAIM` wait for a server reply (covers the 2 s
 /// attack-wave delay plus transient Worker retries; #767).
@@ -175,7 +191,8 @@ pub(crate) async fn open_ws(url: &str, max: usize) -> Result<Ws> {
 /// Open a WebSocket to `url`, optionally tunnelled through a SOCKS5h `proxy`
 /// (`ATYP = 0x03`, zero local DNS lookup, zero direct fallback on error).
 pub(crate) async fn open_ws_via(url: &str, max: usize, proxy: Option<&ProxyConfig>) -> Result<Ws> {
-    let (is_wss, host, port) = parse_ws_target(url, proxy.is_some())?;
+    let allow_loopback_ws = proxy.is_none_or(ProxyConfig::is_loopback);
+    let (is_wss, host, port) = parse_ws_target(url, proxy.is_some(), allow_loopback_ws)?;
     let mut config = WebSocketConfig::default();
     config.max_message_size = Some(max);
     config.max_frame_size = Some(max);
@@ -190,7 +207,7 @@ pub(crate) async fn open_ws_via(url: &str, max: usize, proxy: Option<&ProxyConfi
                 .await
                 .map_err(|e| Error::Rendezvous(format!("proxy: {e}")))?;
             tokio::time::timeout(
-                CONNECT_WAIT,
+                PROXY_CONNECT_WAIT,
                 tokio_tungstenite::client_async_tls_with_config(
                     url,
                     stream,
@@ -722,5 +739,40 @@ mod tests {
         let claim_err = Mailbox::claim(&base, 1, None).await.unwrap_err();
         assert!(matches!(claim_err, Error::Rendezvous(ref m) if m == "connection timed out"));
         server.abort();
+    }
+
+    #[tokio::test]
+    async fn loopback_ws_requires_no_proxy_or_loopback_proxy() {
+        let remote = ProxyConfig::parse("socks5h://proxy.example.com:1080").unwrap();
+        let remote_ip = ProxyConfig::parse("socks5h://192.0.2.10:1080").unwrap();
+        let local_v4 = ProxyConfig::parse("socks5h://127.0.0.1:9050").unwrap();
+        let local_v6 = ProxyConfig::parse("socks5h://[::1]:9050").unwrap();
+        let local_name = ProxyConfig::parse("socks5h://localhost:9050").unwrap();
+
+        assert!(!remote.is_loopback());
+        assert!(!remote_ip.is_loopback());
+        assert!(local_v4.is_loopback());
+        assert!(local_v6.is_loopback());
+        assert!(local_name.is_loopback());
+
+        for url in [
+            "ws://127.0.0.1:4000/v0/allocate",
+            "ws://localhost:4000/v0/allocate",
+            "ws://[::1]:4000/v0/allocate",
+        ] {
+            for proxy in [&remote, &remote_ip] {
+                let err = open_ws_via(url, 4096, Some(proxy)).await.unwrap_err();
+                assert!(
+                    matches!(err, Error::Rendezvous(ref m) if m.contains("remote proxy")),
+                    "{url} via {proxy:?}: {err:?}"
+                );
+            }
+            assert!(parse_ws_target(url, true, true).is_ok(), "{url}");
+            assert!(parse_ws_target(url, false, true).is_ok(), "{url}");
+        }
+        // Validated v3 .onion over ws:// remains permitted over a remote proxy.
+        let onion =
+            "ws://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaam2dqd.onion/v0/allocate";
+        assert!(parse_ws_target(onion, true, false).is_ok());
     }
 }

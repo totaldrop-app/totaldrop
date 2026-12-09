@@ -105,7 +105,7 @@ const MAPPING_GRACE: Duration = Duration::from_millis(300);
 /// Otherwise the local addresses, the public address the STUN server saw, if
 /// it answered, and the port the router opened for us, if it did (#406).
 async fn own_hints(
-    socket: &std::net::UdpSocket,
+    socket: Option<&std::net::UdpSocket>,
     key: &transport::EndpointKey,
     paths: &PathOptions,
 ) -> Result<(Hints, Option<portmap::Mapping>)> {
@@ -119,6 +119,9 @@ async fn own_hints(
     if paths.effective_relay_only() {
         return Ok((hints, None));
     }
+    let Some(socket) = socket else {
+        return Ok((hints, None));
+    };
     hints.local = transport::local_addresses(socket)?
         .into_iter()
         .map(totaldrop_proto::wire::Address)
@@ -176,8 +179,8 @@ pub struct PathOptions {
     /// mode (no STUN, no port mapping, no direct addresses, zero local DNS).
     pub proxy: Option<proxy::ProxyConfig>,
     /// Pad the `offer` to a multiple of 4 KiB and, when the receiver also
-    /// supports it, zero-pad the final chunk of every entry to 1 MiB
-    /// (spec section 6, #39).
+    /// supports it, zero-pad the final chunk of every entry up to the next
+    /// power-of-two bucket (`64 KiB..1 MiB`, spec section 6, #39).
     pub pad_sizes: bool,
 }
 
@@ -460,14 +463,16 @@ impl core::fmt::Debug for PreparedSend {
 /// before sending a padded transfer over the default hosted relay so a folder
 /// of many small files fails fast instead of wasting gigabytes of bandwidth.
 const HOSTED_PADDED_RELAY_CAP: u64 = 2 * 1024 * 1024 * 1024;
-/// Per-chunk AEAD tag + 4-byte length prefix wire overhead.
-const PADDED_CHUNK_WIRE_OVERHEAD: u64 = 20;
+/// Fixed framing allowance (manifest, handshakes, QUIC/WebSocket headers) added
+/// on top of the +10% transport/AEAD overhead factor (matches ADR 0027).
+const PADDED_WIRE_FIXED_OVERHEAD: u64 = 64 * 1024;
 
 /// Conservative upper bound on the ciphertext bytes a padded transfer will
-/// emit on the wire (`64 KiB..1 MiB` power-of-two final-chunk buckets).
+/// emit on the wire (`64 KiB..1 MiB` power-of-two final-chunk buckets plus
+/// `+10% + 64 KiB` QUIC/AEAD/WebSocket overhead).
 fn estimated_padded_wire_bytes(entries: &[transfer::SourceEntry]) -> u64 {
     let chunk_size = totaldrop_proto::limits::CHUNK_SIZE;
-    let mut total = 0u64;
+    let mut padded_payload = 0u64;
     for src in entries {
         if src.entry.kind != totaldrop_proto::wire::EntryKind::File {
             continue;
@@ -475,19 +480,21 @@ fn estimated_padded_wire_bytes(entries: &[transfer::SourceEntry]) -> u64 {
         let size = src.entry.size;
         let full_chunks = size / chunk_size;
         let rem = size % chunk_size;
-        let full_wire =
-            full_chunks.saturating_mul(chunk_size.saturating_add(PADDED_CHUNK_WIRE_OVERHEAD));
+        let full_bytes = full_chunks.saturating_mul(chunk_size);
         // Empty files still send one final chunk; exact multiples of CHUNK_SIZE
         // have their last chunk already counted in `full_chunks` (1 MiB bucket).
-        let last_wire = if size == 0 || rem > 0 {
-            let bucket = totaldrop_proto::wire::padded_chunk_len(rem) as u64;
-            bucket.saturating_add(PADDED_CHUNK_WIRE_OVERHEAD)
+        let last_bytes = if size == 0 || rem > 0 {
+            totaldrop_proto::wire::padded_chunk_len(rem) as u64
         } else {
             0
         };
-        total = total.saturating_add(full_wire).saturating_add(last_wire);
+        padded_payload = padded_payload
+            .saturating_add(full_bytes)
+            .saturating_add(last_bytes);
     }
-    total
+    padded_payload
+        .saturating_add(padded_payload.div_ceil(10))
+        .saturating_add(PADDED_WIRE_FIXED_OVERHEAD)
 }
 
 fn check_padded_hosted_relay_cap(
@@ -588,9 +595,13 @@ impl PreparedSend {
     pub async fn run_with(self, events: Events, stop: Stop) -> Result<SendReport> {
         events(Event::Waiting);
         let setup = async {
-            let socket = transport::bind_socket()?;
+            let socket = if self.paths.effective_relay_only() {
+                None
+            } else {
+                Some(transport::bind_socket()?)
+            };
             let endpoint_key = Arc::new(transport::EndpointKey::generate()?);
-            let (hints, mapping) = own_hints(&socket, &endpoint_key, &self.paths).await?;
+            let (hints, mapping) = own_hints(socket.as_ref(), &endpoint_key, &self.paths).await?;
             let paired = pairing::exchange(
                 self.mailbox,
                 Role::Initiator,
@@ -601,14 +612,18 @@ impl PreparedSend {
             )
             .await?;
             sender_check(&paired.hints, &self.paths)?;
-            let no_direct =
-                self.paths.effective_relay_only() || peer_addresses(&paired.hints).is_empty();
+            let no_direct = self.paths.effective_relay_only()
+                || (peer_addresses(&paired.hints).is_empty() && peer_addresses(&hints).is_empty());
             if no_direct && shares_relay(&paired.hints, &self.paths) {
                 check_padded_hosted_relay_cap(&self.entries, &self.paths, true)?;
             }
 
-            let (endpoint, pipes, fallback) =
-                transport::endpoint(socket, &endpoint_key, &paired.hints.endpoint_key)?;
+            let (endpoint, pipes, fallback) = match socket {
+                Some(socket) => {
+                    transport::endpoint(socket, &endpoint_key, &paired.hints.endpoint_key)?
+                }
+                None => transport::endpoint_relay_only(&endpoint_key, &paired.hints.endpoint_key)?,
+            };
             // The sender's own relay carries the transfer when nothing else
             // works, if the receiver uses it too.
             let (paths, link) = paths_to(
@@ -822,17 +837,23 @@ impl IncomingOffer {
         )
         .await?;
         let mailbox_id = mailbox.id;
-        let socket = transport::bind_socket()?;
+        let socket = if opts.paths.effective_relay_only() {
+            None
+        } else {
+            Some(transport::bind_socket()?)
+        };
         let endpoint_key = Arc::new(transport::EndpointKey::generate()?);
-        let (hints, mapping) = own_hints(&socket, &endpoint_key, &opts.paths).await?;
+        let (hints, mapping) = own_hints(socket.as_ref(), &endpoint_key, &opts.paths).await?;
         let paired =
             pairing::exchange(mailbox, Role::Responder, &code, mailbox_id, &keys, &hints).await?;
         // Both sides meet on the sender's relay, if it is also ours (spec
         // section 6).
         let relay = receiver_relay(&paired.hints, &opts.paths)?;
 
-        let (endpoint, pipes, fallback) =
-            transport::endpoint(socket, &endpoint_key, &paired.hints.endpoint_key)?;
+        let (endpoint, pipes, fallback) = match socket {
+            Some(socket) => transport::endpoint(socket, &endpoint_key, &paired.hints.endpoint_key)?,
+            None => transport::endpoint_relay_only(&endpoint_key, &paired.hints.endpoint_key)?,
+        };
         let (paths, link) = paths_to(
             &paired.hints,
             relay,
@@ -1296,7 +1317,7 @@ mod tests {
             gateway: portmap::Gateway::Off,
             ..PathOptions::default()
         };
-        let (h, _) = own_hints(&socket, &key, &paths).await.unwrap();
+        let (h, _) = own_hints(Some(&socket), &key, &paths).await.unwrap();
         assert!(h.local.len() <= 8 && h.public.len() <= 8, "{h:?}");
         assert!(
             h.local
@@ -1709,9 +1730,8 @@ mod tests {
         };
         assert!(proxied.effective_relay_only());
 
-        let socket = transport::bind_socket().unwrap();
         let key = transport::EndpointKey::generate().unwrap();
-        let (h, mapping) = own_hints(&socket, &key, &proxied).await.unwrap();
+        let (h, mapping) = own_hints(None, &key, &proxied).await.unwrap();
         assert!(h.local.is_empty());
         assert!(h.public.is_empty());
         assert!(mapping.is_none());
@@ -1772,23 +1792,29 @@ mod tests {
             source: None,
         };
 
-        // 0B and 5B files pad to 64 KiB + 20B overhead; 100 KiB pads to 128 KiB + 20B;
-        // exact 1 MiB stays 1 MiB + 20B; directories add 0 wire bytes.
+        let with_overhead = |payload: u64| {
+            payload
+                .saturating_add(payload.div_ceil(10))
+                .saturating_add(PADDED_WIRE_FIXED_OVERHEAD)
+        };
+        // 0B and 5B files pad to 64 KiB; 100 KiB pads to 128 KiB; exact 1 MiB
+        // stays 1 MiB; directories add 0 payload bytes. All include +10% + 64 KiB
+        // transport/AEAD/WebSocket framing overhead.
         assert_eq!(
             estimated_padded_wire_bytes(&[make_dir(), make_file(0)]),
-            64 * 1024 + PADDED_CHUNK_WIRE_OVERHEAD
+            with_overhead(64 * 1024)
         );
         assert_eq!(
             estimated_padded_wire_bytes(&[make_file(100 * 1024)]),
-            128 * 1024 + PADDED_CHUNK_WIRE_OVERHEAD
+            with_overhead(128 * 1024)
         );
         assert_eq!(
             estimated_padded_wire_bytes(&[make_file(1 << 20)]),
-            (1 << 20) + PADDED_CHUNK_WIRE_OVERHEAD
+            with_overhead(1 << 20)
         );
         assert_eq!(
             estimated_padded_wire_bytes(&[make_file((1 << 20) + 1)]),
-            (1 << 20) + 64 * 1024 + 2 * PADDED_CHUNK_WIRE_OVERHEAD
+            with_overhead((1 << 20) + 64 * 1024)
         );
 
         // 33,000 tiny 1-byte files (~33 KiB raw) amplify to ~2.16 GiB at 64 KiB/file ->

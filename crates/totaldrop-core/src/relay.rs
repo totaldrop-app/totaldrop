@@ -53,8 +53,9 @@ const LIVENESS: Duration = Duration::from_secs(2);
 const CONNECT_WAIT: Duration = Duration::from_secs(10);
 
 /// How long connecting and signing in to the relay over a SOCKS5h proxy (such
-/// as Tor) may take.
-const PROXY_CONNECT_WAIT: Duration = Duration::from_secs(30);
+/// as Tor) may take (covers up to 30 s circuit setup plus WebSocket upgrade and
+/// challenge/hello, matching `PROXY_CONNECT_TIMEOUT`; #39).
+const PROXY_CONNECT_WAIT: Duration = Duration::from_secs(45);
 
 /// How long a link waits before connecting again after losing the relay,
 /// at first; it doubles up to [`RETRY_MAX`].

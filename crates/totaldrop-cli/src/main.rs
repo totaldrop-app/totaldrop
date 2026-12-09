@@ -301,12 +301,14 @@ fn paths(
     pad: bool,
     full_privacy: bool,
 ) -> Result<PathOptions, (&'static str, Option<String>)> {
-    let parsed_proxy = match proxy.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        Some(raw) => match totaldrop_core::proxy::ProxyConfig::parse(raw) {
-            Ok(cfg) => Some(cfg),
-            Err(e) => return Err(("cliInvalidProxy", Some(e.to_string()))),
-        },
-        None => None,
+    let parsed_proxy = match proxy {
+        Some(raw) if !raw.trim().is_empty() => {
+            match totaldrop_core::proxy::ProxyConfig::parse_owned(raw) {
+                Ok(cfg) => Some(cfg),
+                Err(e) => return Err(("cliInvalidProxy", Some(e.to_string()))),
+            }
+        }
+        _ => None,
     };
     let effective_relay_only = relay_only || full_privacy || parsed_proxy.is_some();
     let pad_sizes = pad || full_privacy;
@@ -341,6 +343,7 @@ fn resolve_relay(
     community_relay: Option<&str>,
     min_sequence: Option<u64>,
     now_unix_secs: u64,
+    has_proxy: bool,
 ) -> Result<Option<String>, String> {
     let any_community = relay_directory.is_some()
         || !relay_directory_keys.is_empty()
@@ -385,7 +388,7 @@ fn resolve_relay(
     let chosen = verified
         .select(relay_id)
         .map_err(|e| format!("community relay selection failed: {e}"))?;
-    totaldrop_core::relay::check_url(&chosen.url)
+    totaldrop_core::relay::check_url_with_proxy(&chosen.url, has_proxy)
         .map_err(|e| format!("community relay URL rejected: {e}"))?;
     Ok(Some(chosen.url.clone()))
 }
@@ -881,6 +884,11 @@ fn main() -> ExitCode {
         || cli.community_relay.is_some()
         || cli.relay_directory_min_sequence.is_some()
     {
+        let has_proxy = cli
+            .proxy
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|s| !s.is_empty());
         let resolved = now_unix_secs().and_then(|now| {
             resolve_relay(
                 cli.relay.take(),
@@ -889,6 +897,7 @@ fn main() -> ExitCode {
                 cli.community_relay.as_deref(),
                 cli.relay_directory_min_sequence,
                 now,
+                has_proxy,
             )
         });
         match resolved {
@@ -1471,6 +1480,7 @@ mod tests {
             cli.community_relay.as_deref(),
             cli.relay_directory_min_sequence,
             now_unix_secs().unwrap(),
+            false,
         )
         .unwrap();
         assert!(resolved.is_none());
@@ -1488,6 +1498,7 @@ mod tests {
             None,
             None,
             1_500,
+            false,
         )
         .unwrap();
         assert_eq!(
@@ -1532,6 +1543,7 @@ mod tests {
             cli.community_relay.as_deref(),
             cli.relay_directory_min_sequence,
             1_500,
+            false,
         )
         .unwrap();
 
@@ -1542,6 +1554,52 @@ mod tests {
         let route = paths(resolved, None, cli.relay_only, None, false, false).unwrap();
         assert_eq!(route.relay, "wss://nyc1.relay.example.org:8443/v0/relay");
         assert!(route.relay_only);
+    }
+
+    #[test]
+    fn community_relay_onion_url_requires_proxy() {
+        let signer = DirectorySigningKey::generate().unwrap();
+        let key_hex = hex_encode(&signer.public_key());
+        let onion_url =
+            "wss://2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion/v0/relay";
+        let dir = sign_relay_directory(
+            &signer,
+            1,
+            1_000,
+            2_000,
+            vec![CommunityRelay {
+                id: "tor-1".to_owned(),
+                url: onion_url.to_owned(),
+                region: "Tor Onion Service".to_owned(),
+                operator: "Example Community".to_owned(),
+            }],
+        )
+        .unwrap();
+        let file = TempFile::write("onion-dir", &dir.encode());
+
+        let err = resolve_relay(
+            None,
+            Some(file.path()),
+            std::slice::from_ref(&key_hex),
+            Some("tor-1"),
+            None,
+            1_500,
+            false,
+        )
+        .unwrap_err();
+        assert!(err.contains("rejected"), "{err}");
+
+        let resolved = resolve_relay(
+            None,
+            Some(file.path()),
+            std::slice::from_ref(&key_hex),
+            Some("tor-1"),
+            None,
+            1_500,
+            true,
+        )
+        .unwrap();
+        assert_eq!(resolved.as_deref(), Some(onion_url));
     }
 
     #[test]
@@ -1562,6 +1620,7 @@ mod tests {
             Some("eu-fra-1"),
             None,
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(err.contains("signature verification failed"), "{err}");
@@ -1575,6 +1634,7 @@ mod tests {
             Some("eu-fra-1"),
             None,
             2_500,
+            false,
         )
         .unwrap_err();
         assert!(expired_err.contains("expired"), "{expired_err}");
@@ -1586,6 +1646,7 @@ mod tests {
             Some("eu-fra-1"),
             Some(6),
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(
@@ -1600,6 +1661,7 @@ mod tests {
             Some("missing-relay"),
             None,
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(missing_id_err.contains("not found"), "{missing_id_err}");
@@ -1611,6 +1673,7 @@ mod tests {
             Some("eu-fra-1"),
             None,
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(bad_hex_err.contains("64 hexadecimal"), "{bad_hex_err}");
@@ -1627,6 +1690,7 @@ mod tests {
             Some("eu-fra-1"),
             None,
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(size_err.contains("exceeds"), "{size_err}");
@@ -1639,6 +1703,7 @@ mod tests {
             Some("eu-fra-1"),
             None,
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(dir_err.contains("must be a regular file"), "{dir_err}");
@@ -1653,6 +1718,7 @@ mod tests {
                 Some("eu-fra-1"),
                 None,
                 1_500,
+                false,
             )
             .unwrap_err();
             assert!(dev_err.contains("must be a regular file"), "{dev_err}");
@@ -1666,6 +1732,7 @@ mod tests {
             Some("eu-fra-1"),
             None,
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(
@@ -1775,6 +1842,7 @@ mod tests {
             Some("eu-fra-1"),
             None,
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(
@@ -1789,6 +1857,7 @@ mod tests {
             Some("eu-fra-1"),
             None,
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(
@@ -1803,6 +1872,7 @@ mod tests {
             None,
             None,
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(
@@ -1817,6 +1887,7 @@ mod tests {
             Some("eu-fra-1"),
             None,
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(

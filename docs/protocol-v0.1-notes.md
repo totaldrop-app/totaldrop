@@ -696,15 +696,18 @@ pre-code human cryptography review package lives in
       `rend-spec-v3` validation (canonical bare lowercase 56-character RFC
       4648 base32 label + `.onion`, version byte `0x03`, and verified
       SHA3-256 `".onion checksum"`). Plain `ws://` is permitted over a
-      proxy only for loopback or validated v3 `.onion` hosts (whose Tor
-      circuits are already end-to-end encrypted and key-authenticated);
-      clearnet hosts still require TLS 1.3 `wss://` with SNI and certificate
-      verification against the target URL host.
+      proxy only for validated v3 `.onion` hosts (whose Tor circuits are
+      already end-to-end encrypted and key-authenticated) or for loopback
+      targets over a loopback proxy; clearnet hosts still require TLS 1.3
+      `wss://` with SNI and certificate verification against the target URL
+      host.
 
 28. **Offer and final-chunk size padding** (#39). Opt-in CLI size padding
     (`--pad` / `--full-privacy`; detached from the app "Hide my address"
-    setting) hides exact manifest and sub-MiB entry sizes without breaking
-    older peers or inflating small-file folders by 10×.
+    setting) hides exact manifest sizes and hides exact entry sizes up to
+    64 KiB (entries between 64 KiB and 1 MiB still reveal their power-of-two
+    bucket class: `128 KiB`, `256 KiB`, `512 KiB`, or `1 MiB`) without
+    breaking older peers or inflating small-file folders by 10×.
     - `offer` field 9 (`padding`): optional byte string of all `0x00`
       bytes, outside the signed manifest fields 1–4 and protected by the
       session keys. When enabled, the sender chooses the length so the
@@ -759,8 +762,8 @@ pre-code human cryptography review package lives in
 These parts of v0 are not implemented yet:
 
 - moving a relayed connection to a direct path that opens later;
-- embedded Tor client (`arti`) and GUI proxy settings in the Android and
-  Linux apps (CLI `--proxy` / `TOTALDROP_PROXY` and app privacy-mode size
-  padding ship in #39);
+- embedded Tor client (`arti`), GUI proxy settings, and GUI size-padding
+  toggles in the Android and Linux apps (CLI `--proxy` / `TOTALDROP_PROXY`
+  and opt-in CLI `--pad` / `--full-privacy` size padding ship in #39);
 - resuming a transfer (the `accept` bitmaps are always empty);
 - links and offline delivery, saved contacts and accounts.
