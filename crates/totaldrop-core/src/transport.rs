@@ -810,7 +810,6 @@ async fn keep_dialling(endpoint: &quinn::Endpoint, addr: SocketAddr) -> Result<q
     }
 }
 
-#[allow(dead_code)] // Wired by lib.rs in #32 part 3/3.
 mod migration {
     use super::SERVER_NAME;
     use std::net::SocketAddr;
@@ -1506,14 +1505,11 @@ mod migration {
 #[cfg(test)]
 use migration::{
     MIGRATE_ACK, MIGRATE_ACK_BINDING_CONTEXT, MIGRATE_BINDING_LEN, MIGRATE_GO, MIGRATE_HEADER_LEN,
-    MIGRATE_OK, MIGRATE_REQ, MIGRATE_REQ_BINDING_CONTEXT, decode_migrate_dcids_body,
-    decode_migrate_dcids_header, encode_migrate_dcids, migrate_binding, read_migrate_dcids,
-    spawn_direct_sources,
+    MIGRATE_OK, MIGRATE_REQ, MIGRATE_REQ_BINDING_CONTEXT, MigrateSchedule,
+    decode_migrate_dcids_body, decode_migrate_dcids_header, encode_migrate_dcids, migrate_binding,
+    read_migrate_dcids, spawn_direct_sources,
 };
-#[allow(unused_imports)] // Wired by lib.rs in #32 part 3/3.
-pub(crate) use migration::{
-    MIGRATE_SCHEDULE, MigrateRole, MigrateSchedule, Migration, spawn_migration,
-};
+pub(crate) use migration::{MIGRATE_SCHEDULE, MigrateRole, Migration, spawn_migration};
 
 /// Connections for tests in other modules.
 #[cfg(test)]
@@ -3659,16 +3655,15 @@ mod tests {
                 sender_fallback.moved()
                     && ws_relay.accepts.load(Ordering::SeqCst) > accepts_after_migrate
                     && sender_fallback.rerouted_total() > 0
+                    && ws_relay.bytes.load(Ordering::SeqCst) > bytes_after_migrate
             })
             .await,
-            "sender did not fall back onto the parked WebSocket relay (moved={}, accepts={}, rerouted={})",
+            "sender did not fall back onto the parked WebSocket relay (moved={}, accepts={}, rerouted={}, bytes={} vs {})",
             sender_fallback.moved(),
             ws_relay.accepts.load(Ordering::SeqCst),
-            sender_fallback.rerouted_total()
-        );
-        assert!(
-            ws_relay.bytes.load(Ordering::SeqCst) > bytes_after_migrate,
-            "reconnected relay did not carry fallback datagrams"
+            sender_fallback.rerouted_total(),
+            ws_relay.bytes.load(Ordering::SeqCst),
+            bytes_after_migrate
         );
 
         // 4. Heal direct UDP -> receiver's direct packets wake sender via
@@ -3682,12 +3677,13 @@ mod tests {
         let _out = writer.await.unwrap();
         assert_eq!(got3, part3);
         assert!(
-            wait_until(Duration::from_secs(5), || !sender_fallback.moved()).await,
-            "sender did not return to UpgradedDirect"
-        );
-        assert!(
-            sender_fallback.replayed() > 0,
-            "expected #435 replay after returning from UpgradedOnRelay"
+            wait_until(Duration::from_secs(5), || {
+                !sender_fallback.moved() && sender_fallback.replayed() > 0
+            })
+            .await,
+            "sender did not return to UpgradedDirect with #435 replay (moved={}, replayed={})",
+            sender_fallback.moved(),
+            sender_fallback.replayed()
         );
     }
 
