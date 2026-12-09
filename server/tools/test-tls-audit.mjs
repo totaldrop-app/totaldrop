@@ -231,6 +231,33 @@ test("real RFC 10024 SecP384r1MLKEM1024 and X25519MLKEM768 servers pass under --
   assert.deepEqual(mlkem768Report.pqcGroupsSupported, [GROUP_X25519_MLKEM768]);
 });
 
+test("server preferring weak P-256 over X25519MLKEM768 fails with WEAK_KEY_EXCHANGE", async () => {
+  const { key, cert } = makeSelfSignedCert(["ec", "-pkeyopt", "ec_paramgen_curve:secp384r1"]);
+  const report = await withTlsServer(
+    {
+      key,
+      cert,
+      minVersion: "TLSv1.3",
+      maxVersion: "TLSv1.3",
+      ciphers: "TLS_AES_256_GCM_SHA384",
+      ecdhCurve: `P-256:${GROUP_X25519_MLKEM768}`,
+      honorCipherOrder: true,
+    },
+    (port) =>
+      auditTlsEndpoint({
+        host: "127.0.0.1",
+        port,
+        servername: "localhost",
+        ca: cert,
+        requirePqc: true,
+      }),
+  );
+
+  assert.equal(report.passed, false);
+  assert.equal(report.keyExchange.status, "weak");
+  assert.ok(report.findings.some((f) => f.code === "WEAK_KEY_EXCHANGE" && f.severity === "error"));
+});
+
 test("TLS 1.2-only server fails audit with PROTOCOL_NOT_TLS13", async () => {
   const { key, cert } = makeSelfSignedCert(["ec", "-pkeyopt", "ec_paramgen_curve:secp384r1"]);
   const report = await withTlsServer(

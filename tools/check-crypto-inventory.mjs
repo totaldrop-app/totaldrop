@@ -408,6 +408,7 @@ export function checkAll(inputs) {
     let sawRustls = false;
     let sawChaCha = false;
     let sawMlKem = false;
+    let sawMlDsa = false;
     for (const node of meta.resolve.nodes) {
       const pkg = pkgById.get(node.id);
       if (!pkg) continue;
@@ -430,10 +431,17 @@ export function checkAll(inputs) {
           errors.push(`resolved workspace graph: ml-kem@${pkg.version} must resolve the "zeroize" feature`);
         }
       }
+      if (pkg.name === "ml-dsa") {
+        sawMlDsa = true;
+        if (!features.includes("zeroize")) {
+          errors.push(`resolved workspace graph: ml-dsa@${pkg.version} must resolve the "zeroize" feature`);
+        }
+      }
     }
     if (!sawRustls) errors.push("resolved workspace graph: expected rustls package in resolve.nodes");
     if (!sawChaCha) errors.push("resolved workspace graph: expected chacha20poly1305 package in resolve.nodes");
     if (!sawMlKem) errors.push("resolved workspace graph: expected ml-kem package in resolve.nodes");
+    if (!sawMlDsa) errors.push("resolved workspace graph: expected ml-dsa package in resolve.nodes");
   }
 
   // Validate hardened TLS provider implementation in crates/totaldrop-core/src/tls.rs.
