@@ -119,7 +119,7 @@ impl core::fmt::Debug for LinkKey {
 
 impl PartialEq for LinkKey {
     fn eq(&self, other: &Self) -> bool {
-        blake3::Hash::from(self.0) == other.0
+        bool::from(self.0.ct_eq(&other.0))
     }
 }
 
@@ -162,7 +162,7 @@ impl core::fmt::Debug for DeleteToken {
 
 impl PartialEq for DeleteToken {
     fn eq(&self, other: &Self) -> bool {
-        blake3::Hash::from(self.0) == other.0
+        bool::from(self.0.ct_eq(&other.0))
     }
 }
 
@@ -198,7 +198,7 @@ impl core::fmt::Debug for LinkManifestKey {
 
 impl PartialEq for LinkManifestKey {
     fn eq(&self, other: &Self) -> bool {
-        blake3::Hash::from(self.0) == other.0
+        bool::from(self.0.ct_eq(&other.0))
     }
 }
 
@@ -439,6 +439,14 @@ pub fn leading_zero_bits(digest: &[u8; 32]) -> u32 {
 /// Check whether `counter` satisfies the proof-of-work target for a challenge.
 ///
 /// Rejects difficulties greater than [`MAX_POW_DIFFICULTY`].
+///
+/// # Security
+///
+/// This function checks **only** the SHA-256 difficulty condition; it does NOT
+/// authenticate the server's challenge MAC or check `expires_at`. Store
+/// servers accepting client PoW solutions MUST call [`verify_pow_solution`]
+/// (which enforces expiry, [`verify_pow_mac`], and `verify_pow` together) and
+/// record the accepted `nonce` in a single-use replay set.
 pub fn verify_pow(
     nonce: &[u8; POW_NONCE_SIZE],
     difficulty_bits: u8,
@@ -451,6 +459,34 @@ pub fn verify_pow(
     }
     let digest = pow_hash(nonce, difficulty_bits, expires_at, mac, counter);
     leading_zero_bits(&digest) >= u32::from(difficulty_bits)
+}
+
+/// Verify a complete stateless proof-of-work solution in one call:
+///
+/// 1. Rejects expired challenges (`now_unix_secs > expires_at`).
+/// 2. Authenticates `(nonce, difficulty_bits, expires_at)` against `secret`
+///    in constant time via [`verify_pow_mac`].
+/// 3. Verifies that `counter` meets `difficulty_bits` leading zero bits via
+///    [`verify_pow`].
+///
+/// Callers must additionally track accepted `nonce` values in a single-use
+/// replay cache until `expires_at`.
+pub fn verify_pow_solution(
+    server_secret: &[u8; 32],
+    nonce: &[u8; POW_NONCE_SIZE],
+    difficulty_bits: u8,
+    expires_at: u64,
+    now_unix_secs: u64,
+    mac: &[u8; POW_MAC_SIZE],
+    counter: u64,
+) -> bool {
+    if now_unix_secs > expires_at {
+        return false;
+    }
+    if !verify_pow_mac(server_secret, nonce, difficulty_bits, expires_at, mac) {
+        return false;
+    }
+    verify_pow(nonce, difficulty_bits, expires_at, mac, counter)
 }
 
 /// Why [`solve_pow`] could not return a solution counter.
@@ -716,6 +752,44 @@ mod tests {
 
         let counter = solve_pow(&nonce, difficulty, expires_at, &mac, 100_000).unwrap();
         assert!(verify_pow(&nonce, difficulty, expires_at, &mac, counter));
+        assert!(verify_pow_solution(
+            &secret, &nonce, difficulty, expires_at, expires_at, &mac, counter
+        ));
+        assert!(!verify_pow_solution(
+            &secret,
+            &nonce,
+            difficulty,
+            expires_at,
+            expires_at + 1,
+            &mac,
+            counter
+        ));
+        assert!(!verify_pow_solution(
+            &secret, &nonce, difficulty, expires_at, expires_at, &bad_mac, counter
+        ));
+        let wrong_secret = [0x99; 32];
+        assert!(!verify_pow_solution(
+            &wrong_secret,
+            &nonce,
+            difficulty,
+            expires_at,
+            expires_at,
+            &mac,
+            counter
+        ));
+        let wrong_counter = (1u64..)
+            .map(|delta| counter.wrapping_add(delta))
+            .find(|&c| !verify_pow(&nonce, difficulty, expires_at, &mac, c))
+            .unwrap();
+        assert!(!verify_pow_solution(
+            &secret,
+            &nonce,
+            difficulty,
+            expires_at,
+            expires_at,
+            &mac,
+            wrong_counter
+        ));
 
         // Difficulty 0 succeeds on counter 0 immediately.
         let mac0 = compute_pow_mac(&secret, &nonce, 0, expires_at);

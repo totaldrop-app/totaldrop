@@ -10,7 +10,7 @@
 //! delete-token byte layouts and digest verification live strictly in
 //! `totaldrop-crypto::link`.
 
-use zeroize::{Zeroize, ZeroizeOnDrop};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::cbor::{Decoder, Encoder, MapIndex, RECURSION_LIMIT};
 use crate::limits;
@@ -223,7 +223,7 @@ pub fn parse_token_b64url(text: &str) -> Result<[u8; TOKEN_BYTES], LinkError> {
     if text.len() != TOKEN_B64_LEN {
         return Err(LinkError::BadKey);
     }
-    let decoded = decode_b64url(text).map_err(|_| LinkError::BadKey)?;
+    let decoded = Zeroizing::new(decode_b64url(text).map_err(|_| LinkError::BadKey)?);
     <[u8; TOKEN_BYTES]>::try_from(decoded.as_slice()).map_err(|_| LinkError::BadKey)
 }
 
@@ -362,32 +362,42 @@ impl OfflineLink {
         } else {
             text
         };
-        let cleaned = crate::strip_invisible_format(prefix_slice);
+        let cleaned = Zeroizing::new(crate::strip_invisible_format(prefix_slice));
         let trimmed = cleaned.trim_start();
-        let lower = trimmed.to_ascii_lowercase();
-        lower.starts_with("https://totaldrop.app/l")
-            || lower.starts_with("http://totaldrop.app/l")
-            || lower.starts_with("totaldrop://l")
+        let lower = Zeroizing::new(trimmed.to_ascii_lowercase());
+        lower.starts_with("https://totaldrop.app/l#")
+            || lower.starts_with("https://totaldrop.app/l/#")
+            || lower.starts_with("https://totaldrop.app/l?")
+            || lower.starts_with("http://totaldrop.app/l#")
+            || lower.starts_with("http://totaldrop.app/l/#")
+            || lower.starts_with("http://totaldrop.app/l?")
+            || lower.starts_with("totaldrop://l/")
+            || lower.starts_with("totaldrop://l?")
     }
 
     /// Parse an offline link strictly.
     ///
     /// Rejects inputs longer than [`crate::MAX_LINK_BYTES`] before allocating,
     /// strips [`crate::INVISIBLE_FORMAT`], trims whitespace, rejects `?`,
-    /// rejects `http://`, and verifies canonical unpadded base64url lengths
-    /// and trailing bits.
+    /// rejects `http://`, matches the URL scheme and host ASCII
+    /// case-insensitively while preserving the exact case-sensitive base64url
+    /// payload, and verifies canonical unpadded base64url lengths and trailing
+    /// bits.
     pub fn parse(text: &str) -> Result<Self, LinkError> {
         if text.len() > crate::MAX_LINK_BYTES {
             return Err(LinkError::TooLong);
         }
-        let cleaned = crate::strip_invisible_format(text);
+        let cleaned = Zeroizing::new(crate::strip_invisible_format(text));
         let trimmed = cleaned.trim();
         if trimmed.contains('?') {
             return Err(LinkError::QueryNotAllowed);
         }
-        let payload = if let Some(rest) = trimmed.strip_prefix(HTTPS_LINK_PREFIX) {
+        let payload = if let Some(rest) =
+            crate::strip_prefix_ascii_case(trimmed, "https://totaldrop.app")
+                .and_then(|after_host| after_host.strip_prefix("/l#"))
+        {
             rest
-        } else if let Some(rest) = trimmed.strip_prefix(SCHEME_LINK_PREFIX) {
+        } else if let Some(rest) = crate::strip_prefix_ascii_case(trimmed, SCHEME_LINK_PREFIX) {
             rest
         } else {
             return Err(LinkError::BadPrefix);
@@ -563,7 +573,12 @@ fn is_forbidden_note_char(c: char) -> bool {
     c.is_control()
         || matches!(
             c,
-            '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+            '\u{061C}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{FEFF}'
         )
 }
 
@@ -880,13 +895,19 @@ impl StoreAllocRequest {
 }
 
 /// Response body for `POST /v0/store/alloc` (`201 Created`).
-#[derive(Clone, PartialEq, Eq)]
+///
+/// Wipes the 32-byte `upload_token` bearer secret on drop and deliberately does
+/// not implement `PartialEq`/`Eq` so callers cannot compare secret tokens in
+/// non-constant time.
+#[derive(Clone, Zeroize, ZeroizeOnDrop)]
 pub struct StoreAllocResponse {
     /// Field 1: allocated container identifier.
+    #[zeroize(skip)]
     pub container_id: ContainerId,
     /// Field 2: single-container 32-byte upload authorization token.
     pub upload_token: [u8; TOKEN_BYTES],
     /// Field 3: Unix timestamp (seconds) when the container hard-expires.
+    #[zeroize(skip)]
     pub expires_at: u64,
 }
 
@@ -1131,6 +1152,22 @@ mod tests {
         assert!(OfflineLink::looks_like_link(&https));
         assert!(OfflineLink::looks_like_link(&scheme));
         assert!(!OfflineLink::looks_like_link("7-harbor-rocket"));
+        assert!(!OfflineLink::looks_like_link("https://totaldrop.app/linux"));
+        assert!(!OfflineLink::looks_like_link("https://totaldrop.app/legal"));
+        assert!(!OfflineLink::looks_like_link("totaldrop://linux/abc"));
+
+        // Case-insensitive ASCII scheme and host are accepted while preserving
+        // exact case-sensitive base64url payloads.
+        let mixed_https = format!(
+            "HTTPS://TotalDrop.App/l#{}.{}",
+            id.to_b64url(),
+            encode_b64url(&key)
+        );
+        assert!(OfflineLink::looks_like_link(&mixed_https));
+        assert_link_eq(&OfflineLink::parse(&mixed_https).unwrap(), &link);
+        let mixed_scheme = format!("TOTALDROP://L/{}.{}", id.to_b64url(), encode_b64url(&key));
+        assert!(OfflineLink::looks_like_link(&mixed_scheme));
+        assert_link_eq(&OfflineLink::parse(&mixed_scheme).unwrap(), &link);
 
         // Invisible format marks & surrounding spaces stripped.
         let wrapped = format!(" \u{2068}{https}\u{2069}\u{200B}\n");
@@ -1481,7 +1518,10 @@ mod tests {
             upload_token: [0x55; 32],
             expires_at: 1_800_604_800,
         };
-        assert_eq!(StoreAllocResponse::decode(&resp.encode()).unwrap(), resp);
+        let decoded_resp = StoreAllocResponse::decode(&resp.encode()).unwrap();
+        assert_eq!(decoded_resp.container_id, resp.container_id);
+        assert_eq!(decoded_resp.upload_token, resp.upload_token);
+        assert_eq!(decoded_resp.expires_at, resp.expires_at);
         assert!(!format!("{resp:?}").contains("85"));
 
         // AbuseReport
@@ -1508,15 +1548,22 @@ mod tests {
             AbuseReport::decode(&long_note.encode()),
             Err(WireError::Limit("abuse note"))
         );
-        let ctrl_note = AbuseReport {
-            category: AbuseCategory::Spam,
-            note: Some("evil\u{202E}note".to_owned()),
-        };
+        for bad_ch in [
+            '\u{202E}', '\u{2028}', '\u{2029}', '\u{200B}', '\u{2060}', '\u{FEFF}',
+        ] {
+            let ctrl_note = AbuseReport {
+                category: AbuseCategory::Spam,
+                note: Some(format!("evil{bad_ch}note")),
+            };
+            assert_eq!(
+                AbuseReport::decode(&ctrl_note.encode()),
+                Err(WireError::Field(2))
+            );
+        }
         assert_eq!(
-            AbuseReport::decode(&ctrl_note.encode()),
-            Err(WireError::Field(2))
+            sanitize_abuse_note("ok\x1b[31m\u{202E}\u{2028}\u{2029}\u{200B}\u{2060}\u{FEFF}!"),
+            "ok[31m!"
         );
-        assert_eq!(sanitize_abuse_note("ok\x1b[31m\u{202E}!"), "ok[31m!");
 
         // StoreErrorBody
         let err_body = StoreErrorBody {
@@ -1574,8 +1621,8 @@ mod tests {
             Err(WireError::Limit("store message size"))
         );
         assert_eq!(
-            StoreAllocResponse::decode(&huge),
-            Err(WireError::Limit("store message size"))
+            StoreAllocResponse::decode(&huge).unwrap_err(),
+            WireError::Limit("store message size")
         );
         assert_eq!(
             AbuseReport::decode(&huge),
