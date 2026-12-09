@@ -109,8 +109,8 @@
      `versions.json`, so the exact same tool and test suite work unchanged
      in the monorepo today and as a shared check across `totaldrop-core`,
      `totaldrop-android`, `totaldrop-linux`, `totaldrop-servers`,
-     `totaldrop-cli-bsd`, `totaldrop-windows`, `totaldrop-macos`, and
-     `totaldrop-ios-tvos`.
+     `totaldrop-cli-bsd`, `totaldrop-windows`, `totaldrop-macos`,
+     `totaldrop-ios`, `totaldrop-ipados`, and `totaldrop-tvos`.
 
 - **Consequences:**
   - **Gains:**
