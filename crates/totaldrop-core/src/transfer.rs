@@ -153,9 +153,6 @@ async fn stop_sending(
     transfer_id: [u8; 16],
     tasks: &mut tokio::task::JoinSet<Result<()>>,
 ) -> Error {
-    if let Some(fallback) = fallback {
-        fallback.watch_closing(conn.remote_address());
-    }
     let e = tokio::select! {
         e = tell_stopped(conn, fallback, sealer, send, transfer_id) => e,
         () = async {
@@ -1192,17 +1189,30 @@ pub(crate) async fn send_files_on(
             tokio::select! {
                 biased;
                 () = stop.stopped() => {
-                    let e = tell_stopped(conn, fallback, &mut sealer, &mut send, transfer_id).await;
-                    tasks.abort_all();
-                    return Err(e);
+                    return Err(stop_sending(
+                        conn,
+                        fallback,
+                        &mut sealer,
+                        &mut send,
+                        transfer_id,
+                        &mut tasks,
+                    )
+                    .await);
                 }
                 joined = tasks.join_next() => {
                     if let Some(joined) = joined {
                         match joined.map_err(|_| Error::Protocol("send task failed"))? {
                             Ok(()) => {}
                             Err(Error::Stopped) => {
-                                tasks.abort_all();
-                                return Err(Error::Stopped);
+                                return Err(stop_sending(
+                                    conn,
+                                    fallback,
+                                    &mut sealer,
+                                    &mut send,
+                                    transfer_id,
+                                    &mut tasks,
+                                )
+                                .await);
                             }
                             Err(e) => {
                                 tasks.abort_all();
