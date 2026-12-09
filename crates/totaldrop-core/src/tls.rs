@@ -1348,18 +1348,35 @@ server.listen(0, "127.0.0.1", () => {
 });
 "#;
 
-        for &(group_name, group_impl, expected_kx) in cases {
-            let mut child = Command::new("node")
-                .args(["-e", server_script])
-                .env("TD_CERT_PEM", &leaf_pem)
-                .env("TD_KEY_PEM", &key_pem)
-                .env("TD_GROUP", group_name)
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
-                .unwrap();
+        struct KillOnDrop(Option<std::process::Child>);
+        impl KillOnDrop {
+            fn wait(mut self) -> std::io::Result<std::process::ExitStatus> {
+                self.0.take().unwrap().wait()
+            }
+        }
+        impl Drop for KillOnDrop {
+            fn drop(&mut self) {
+                if let Some(mut child) = self.0.take() {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
+            }
+        }
 
-            let mut stdout = BufReader::new(child.stdout.take().unwrap());
+        for &(group_name, group_impl, expected_kx) in cases {
+            let mut child = KillOnDrop(Some(
+                Command::new("node")
+                    .args(["-e", server_script])
+                    .env("TD_CERT_PEM", &leaf_pem)
+                    .env("TD_KEY_PEM", &key_pem)
+                    .env("TD_GROUP", group_name)
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .unwrap(),
+            ));
+
+            let mut stdout = BufReader::new(child.0.as_mut().unwrap().stdout.take().unwrap());
             let mut port_line = String::new();
             stdout.read_line(&mut port_line).unwrap();
             assert!(

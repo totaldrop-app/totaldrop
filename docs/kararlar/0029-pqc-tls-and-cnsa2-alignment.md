@@ -12,8 +12,8 @@
 
 TotalDrop's `TD0` inner session protocol already protects file transfers against
 Harvest-Now-Decrypt-Later (HNDL) adversaries through `Noise_XXpsk3` combined
-with FIPS 203 `ML-KEM-768` and 256-bit `ChaCha20-Poly1305` (with hybrid
-`Ed25519 + ML-DSA-65` device certificates in progress under #42). However,
+with FIPS 203 `ML-KEM-768` and 256-bit `ChaCha20-Poly1305` (alongside hybrid
+`Ed25519 + ML-DSA-65` v1 device certificates shipped under #42 / #721). However,
 reviewing TotalDrop against all six actions in NSA PP-26-4956 (December 2026)
 and Cloudflare's accelerated Project Quantum Leap 2027 timeline (which moves
 post-quantum TLS authentication, Merkle Tree Certificates, and Workers PQ
