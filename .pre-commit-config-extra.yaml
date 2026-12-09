@@ -184,7 +184,7 @@ repos:
         name: SPDX lines
         language: system
         entry: tools/check-spdx.sh
-        files: \.(rs|ts|js|mjs|dart|qml|h|cpp|kt|kts|gradle|sh|py|css)$
+        files: \.(rs|ts|js|mjs|dart|qml|h|cpp|kt|kts|gradle|sh|py|css|nix)$
         pass_filenames: false
 
       - id: component-versions-manifest
@@ -261,5 +261,5 @@ repos:
         name: Linux package and tool versions (Rust, Flutter, Node)
         language: system
         entry: packaging/check-versions.sh
-        files: ^(linux/|packaging/|rust-toolchain\.toml$|\.github/workflows/)|(^|/)package\.json$
+        files: ^(linux/|packaging/|flake\.nix$|rust-toolchain\.toml$|\.github/workflows/)|(^|/)package\.json$
         pass_filenames: false

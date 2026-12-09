@@ -18,7 +18,7 @@ failed=0
 
 base="$tmp/base copy"
 mkdir -p "$base"
-(cd "$root" && tar -cf - linux/Cargo.toml rust-toolchain.toml packaging .github \
+(cd "$root" && tar -cf - linux/Cargo.toml rust-toolchain.toml flake.nix flake.lock packaging .github \
   server/rendezvous-worker/package.json server/rendezvous-worker/package-lock.json \
   server/relay-worker/package.json server/relay-worker/package-lock.json \
   server/mail-worker/package.json server/mail-worker/package-lock.json) |
@@ -222,6 +222,7 @@ expect fail "the Flatpak key in a module nested in totaldrop" "$fp: CXX_QT_AUTOR
 &|'"
 
 # One license.
+flake=flake.nix
 expect fail "the metainfo with only the GPL" "$meta (project_license)" \
   "edit $meta 's|<project_license>.*</project_license>|<project_license>GPL-3.0-or-later</project_license>|'"
 expect fail "the PKGBUILD with another license" "$arch (license)" \
@@ -230,6 +231,63 @@ expect pass "a license added everywhere" \
   "edit $spec 's|^License:.*|& AND OFL-1.1|'
    edit $meta 's|</project_license>| AND OFL-1.1&|'
    edit $arch \"s|'MIT OR Apache-2.0')|'MIT OR Apache-2.0' 'OFL-1.1')|\""
+
+# Nix Flake checks (#762).
+expect fail "flake.nix without build env CXX_QT_AUTORCC_OPTIONS (devShell alone does not count)" \
+  "$flake: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $flake '/^[[:space:]]*CXX_QT_AUTORCC_OPTIONS =/d'"
+expect fail "flake.nix CXX_QT_AUTORCC_OPTIONS moved from totaldrop to totaldrop-cli" \
+  "$flake: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $flake '/^[[:space:]]*CXX_QT_AUTORCC_OPTIONS =/d'
+   edit $flake 's|^          totaldrop-cli = rustPlatform\\.buildRustPackage {|&\\
+            env = {\\
+              CXX_QT_AUTORCC_OPTIONS = \"--format-version:1:--no-zstd\";\\
+            };|'"
+expect fail "flake.nix CXX_QT_AUTORCC_OPTIONS moved to devShells.default attr" \
+  "$flake: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $flake '/^[[:space:]]*CXX_QT_AUTORCC_OPTIONS =/d'
+   edit $flake 's|^          default = pkgs\\.mkShell {|&\\
+            CXX_QT_AUTORCC_OPTIONS = \"--format-version:1:--no-zstd\";|'"
+expect fail "flake.nix unexported CXX_QT_AUTORCC_OPTIONS in shellHook alone" \
+  "$flake: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $flake '/^[[:space:]]*CXX_QT_AUTORCC_OPTIONS =/d'
+   edit $flake 's|export CXX_QT_AUTORCC_OPTIONS=|CXX_QT_AUTORCC_OPTIONS=|'"
+expect fail "flake.nix CXX_QT_AUTORCC_OPTIONS wrapped in single-line block comment" \
+  "$flake: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $flake 's|CXX_QT_AUTORCC_OPTIONS = \"[^\"]*\";|/* & */|'"
+expect fail "flake.nix CXX_QT_AUTORCC_OPTIONS wrapped in multi-line block comment" \
+  "$flake: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $flake 's|CXX_QT_AUTORCC_OPTIONS = \"[^\"]*\";|/*\\
+              &\\
+              */|'"
+expect fail "flake.nix build env with another CXX_QT_AUTORCC_OPTIONS value" \
+  "$flake (CXX_QT_AUTORCC_OPTIONS)" \
+  "edit $flake 's|CXX_QT_AUTORCC_OPTIONS = \"[^\"]*\";|CXX_QT_AUTORCC_OPTIONS = \"--no-zstd\";|'"
+expect fail "flake.nix devShell export with another CXX_QT_AUTORCC_OPTIONS value" \
+  "$flake (CXX_QT_AUTORCC_OPTIONS)" \
+  "edit $flake 's|export CXX_QT_AUTORCC_OPTIONS=\"[^\"]*\"|export CXX_QT_AUTORCC_OPTIONS=\"--no-zstd\"|'"
+expect fail "flake.nix not reading linux/Cargo.toml" \
+  "$flake: must read version and toolchain from ./linux/Cargo.toml" \
+  "edit $flake 's|builtins\\.readFile \\./linux/Cargo\\.toml|builtins.readFile ./other.toml|'"
+expect fail "flake.nix commented-out readFile linux/Cargo.toml with hardcoded desktopVersion" \
+  "$flake: must read version and toolchain from ./linux/Cargo.toml" \
+  "edit $flake 's|^      linuxCargo =|# &|'
+   edit $flake 's|^      desktopVersion =.*|      desktopVersion = \"9.9.9\";|'"
+expect fail "flake.nix hardcoded desktopVersion" \
+  "$flake: version must be read from Cargo.toml, not hardcoded" \
+  "edit $flake 's|^      desktopVersion =.*|      desktopVersion = \"9.9.9\";|'"
+expect fail "flake.nix not reading rust-toolchain.toml" \
+  "$flake: must read version and toolchain from ./rust-toolchain.toml" \
+  "edit $flake 's|builtins\\.readFile \\./rust-toolchain\\.toml|builtins.readFile ./other.toml|'"
+expect fail "flake.nix with a hardcoded version" \
+  "$flake: version must be read from Cargo.toml, not hardcoded" \
+  "edit $flake 's|version = desktopVersion;|version = \"0.3.0-beta.7\";|'"
+expect fail "flake.nix with a hardcoded multiline string version" \
+  "$flake: version must be read from Cargo.toml, not hardcoded" \
+  "edit $flake \"s|version = desktopVersion;|version = ''9.9.9'';|\""
+expect fail "flake.nix with an inline hardcoded version" \
+  "$flake: version must be read from Cargo.toml, not hardcoded" \
+  "edit $flake 's|pname = \"totaldrop\";|pname = \"totaldrop\"; version = \"9.9.9\";|'"
 
 # #450: package install scripts never run in CI. Each case names the line
 # it breaks, so the check must find that very line.
