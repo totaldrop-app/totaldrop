@@ -37,4 +37,5 @@ RUN set -eu; arch=$(uname -m); \
     chmod +x /tmp/rustup-init; \
     /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.99.1; \
     rm /tmp/rustup-init; \
-    chmod -R a+rwX /opt/rustup /opt/cargo
+    chmod -R a+rX,go-w /opt/rustup /opt/cargo
+ENV CARGO_HOME=/tmp/cargo
