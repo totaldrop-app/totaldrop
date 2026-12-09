@@ -85,12 +85,13 @@ direct path, the transfer ends with a timeout.
 The first connection that opens is used. In privacy mode (`--relay-only` or
 `--full-privacy` on the command line, Settings → "Hide my address from the
 other device" in the apps) the device reports no IP address at all and uses
-only the relay server (with `--pad` / `--full-privacy` and in app privacy
-mode, offers are padded to 4 KiB multiples and final chunks to 1 MiB when
-both peers support it). Passing `--proxy` (or `TOTALDROP_PROXY`) routes both
-rendezvous and relay WebSockets through a SOCKS5h proxy using remote DNS
-resolution (`ATYP = 0x03`), forces relay-only mode automatically, and fails
-closed without falling back to direct UDP or TCP connections (#39).
+only the relay server (with `--pad` / `--full-privacy` on the command line,
+offers are padded to 4 KiB multiples and final chunks to power-of-two buckets
+in `64 KiB..1 MiB` when both peers support it). Passing `--proxy` (or
+`TOTALDROP_PROXY`) routes both rendezvous and relay WebSockets through a
+SOCKS5h proxy using remote DNS resolution (`ATYP = 0x03`), forces relay-only
+mode automatically (without binding a direct OS UDP socket), and fails closed
+without falling back to direct UDP or TCP connections (#39).
 
 A connection made directly is moved to the relay server if its path later
 goes silent ([#185](https://github.com/totaldrop-app/totaldrop/issues/185)):

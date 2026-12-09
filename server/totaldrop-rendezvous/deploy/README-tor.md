@@ -65,4 +65,6 @@ totaldrop --full-privacy \
 ```
 
 Without `--proxy`, TotalDrop rejects all `.onion` URLs before any connection or
-DNS lookup is attempted.
+DNS lookup is attempted. When using SOCKS5h authentication (for example Tor
+`IsolateSOCKSAuth`), pass the proxy URL via `TOTALDROP_PROXY` rather than
+`--proxy user:pass@...` so credentials do not appear in process listings.

@@ -1017,7 +1017,11 @@ pub(crate) async fn send_files_on(
         manifest,
         content_key: (*ck.as_bytes()).into(),
         signature,
-        progress: true,
+        // Suppress periodic `Control::Received` reports when size padding is
+        // active: the variable-width CBOR integer (`bytes`) would otherwise
+        // leak cumulative sub-64 KiB size bands; sender progress falls back to
+        // local estimates instead (#39).
+        progress: !pad_sizes,
         text,
         padding: Vec::new(),
         padded_chunks: pad_sizes,
@@ -1309,7 +1313,8 @@ pub struct VerifiedOffer {
     paths: Vec<SafePath>,
     /// The sender wants `received` reports (offer field 7).
     reports: bool,
-    /// The sender offered 1 MiB final-chunk zero padding (offer field 10, #39).
+    /// The sender offered power-of-two bucket (`64 KiB..1 MiB`) final-chunk
+    /// zero padding (offer field 10, #39).
     padded_chunks: bool,
     /// What to show the person.
     pub summary: OfferSummary,

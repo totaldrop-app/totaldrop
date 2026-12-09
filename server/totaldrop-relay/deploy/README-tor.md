@@ -66,4 +66,7 @@ totaldrop --full-privacy \
   send file.bin
 ```
 
-Both sender and receiver must configure the same `--relay` URL.
+Both sender and receiver must configure the same `--relay` URL. When using
+SOCKS5h authentication (for example Tor `IsolateSOCKSAuth`), pass the URL via
+`TOTALDROP_PROXY` rather than `--proxy user:pass@...` so credentials do not
+appear in process listings.

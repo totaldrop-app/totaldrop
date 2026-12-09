@@ -61,23 +61,42 @@ impl ProxyConfig {
     /// Parse a SOCKS5 proxy URL (`socks5h://[user:pass@]host:port[/]` or
     /// `socks5://[user:pass@]host:port[/]`, always normalized to remote DNS).
     pub fn parse(url: &str) -> core::result::Result<Self, ProxyError> {
-        let parsed = parse_proxy_url(url)?;
-        let (username, password) = match parsed.auth {
+        let mut parsed = parse_proxy_url(url)?;
+        let (username, password) = match parsed.auth.take() {
             Some((u, p)) => (Some(u), Some(p)),
             None => (None, None),
         };
         Ok(Self {
-            host: parsed.host,
+            host: std::mem::take(&mut parsed.host),
             port: parsed.port,
             username,
             password,
         })
     }
 
+    /// Like [`ProxyConfig::parse`], taking ownership of `raw` and wiping it
+    /// from memory before returning (whether parsing succeeds or fails; #39).
+    pub fn parse_owned(mut raw: String) -> core::result::Result<Self, ProxyError> {
+        let res = Self::parse(raw.trim());
+        raw.zeroize();
+        res
+    }
+
     /// Proxy host (IPv4 literal, unbracketed IPv6 literal, or hostname).
     #[must_use]
     pub fn host(&self) -> &str {
         &self.host
+    }
+
+    /// Whether this proxy runs on the local machine (`localhost`, `127.0.0.0/8`,
+    /// or `::1`).
+    #[must_use]
+    pub fn is_loopback(&self) -> bool {
+        self.host.eq_ignore_ascii_case("localhost")
+            || self
+                .host
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback())
     }
 
     /// Proxy TCP port.
