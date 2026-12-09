@@ -530,7 +530,7 @@
   "server/relay-worker/src/index.ts:40": [
     "if (!url.pathname.startsWith(PREFIX)) {"
   ],
-  "server/relay-worker/src/index.ts:45": [
+  "server/relay-worker/src/index.ts:46": [
     "return env.PAIR.getByName(name).fetch(request);"
   ],
   "server/relay-worker/src/pair-core.ts:152-154": [
@@ -629,22 +629,22 @@
   "server/rendezvous-worker/src/limit.ts:114": [
     "export class RateLimiter {"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:204": [
+  "server/rendezvous-worker/src/mailbox.ts:208": [
     "async fetch(request: Request): Promise<Response> {"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:299": [
+  "server/rendezvous-worker/src/mailbox.ts:303": [
     "async webSocketMessage(ws: WebSocket, data: ArrayBuffer | string): Promise<void> {"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:434": [
+  "server/rendezvous-worker/src/mailbox.ts:438": [
     "if (scary || allClosed) sql.exec(\"DELETE FROM pending\");"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:500": [
+  "server/rendezvous-worker/src/mailbox.ts:506": [
     "async webSocketClose(ws: WebSocket): Promise<void> {"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:510": [
+  "server/rendezvous-worker/src/mailbox.ts:516": [
     "async alarm(): Promise<void> {"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:79-110": [
+  "server/rendezvous-worker/src/mailbox.ts:81-112": [
     "private schema(): void {",
     "`);"
   ],
@@ -679,7 +679,7 @@
     "struct State {",
     "cooling: HashMap<u32, Instant>,"
   ],
-  "server/totaldrop-rendezvous/src/lib.rs:436": [
+  "server/totaldrop-rendezvous/src/lib.rs:446": [
     "pub async fn serve(self, listener: TcpListener) {"
   ],
   "server/totaldrop-rendezvous/src/lib.rs:47": [

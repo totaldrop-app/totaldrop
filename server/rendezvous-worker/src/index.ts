@@ -183,7 +183,7 @@ export default {
     const m = /^\/v0\/mailbox\/([1-9][0-9]{0,9})$/.exec(url.pathname);
     if (m) {
       const n = Number(m[1]);
-      if (n > 0xffff_ffff) return refuse("unknown nameplate");
+      if (n > 0xffff_ffff) return new Response("not found\n", { status: 404 });
       return mailbox(env, client, n);
     }
     return new Response("not found\n", { status: 404 });

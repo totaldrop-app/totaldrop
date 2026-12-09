@@ -315,24 +315,24 @@ into their own UI state: Qt properties on Linux
    Worker (`server/rendezvous-worker/src/index.ts:146-151`).
 4. Mailbox object: `MAILBOX.getByName(record.mailbox).fetch`
    (`server/rendezvous-worker/src/index.ts:159`) → `Mailbox.fetch`
-   (`server/rendezvous-worker/src/mailbox.ts:204`) → messages in
-   `webSocketMessage` (`server/rendezvous-worker/src/mailbox.ts:299`),
-   closing and expiry in `webSocketClose` (`server/rendezvous-worker/src/mailbox.ts:500`)
-   and `alarm` (`server/rendezvous-worker/src/mailbox.ts:510`). Retries
+   (`server/rendezvous-worker/src/mailbox.ts:208`) → messages in
+   `webSocketMessage` (`server/rendezvous-worker/src/mailbox.ts:303`),
+   closing and expiry in `webSocketClose` (`server/rendezvous-worker/src/mailbox.ts:506`)
+   and `alarm` (`server/rendezvous-worker/src/mailbox.ts:516`). Retries
    for occasional platform "internal error" responses live in `withRetry`
    (`server/rendezvous-worker/src/retry.ts`, #119).
 5. The relay Worker follows the same pattern:
    `server/relay-worker/src/index.ts:30`. Upgrades with an `Origin` header
    get 403 here too (`server/relay-worker/src/index.ts:37-39`), before the
    `PREFIX` path check (`server/relay-worker/src/index.ts:40`). Then
-   → `PAIR.getByName(name).fetch` (`server/relay-worker/src/index.ts:45`)
+   → `PAIR.getByName(name).fetch` (`server/relay-worker/src/index.ts:46`)
    → `Pair.fetch` (`server/relay-worker/src/pair.ts:34`),
    `webSocketMessage` (`server/relay-worker/src/pair.ts:46`),
    `alarm` (`server/relay-worker/src/pair.ts:58`); the state machine lives in
    `PairCore` (`server/relay-worker/src/pair-core.ts:160`).
 
 The Rust servers are the second implementation of the same protocol:
-`server/totaldrop-rendezvous/src/lib.rs:436` `serve`,
+`server/totaldrop-rendezvous/src/lib.rs:446` `serve`,
 `server/totaldrop-relay/src/lib.rs:348` `serve`.
 
 ## 3. Data model and state
@@ -372,7 +372,7 @@ There is no database on the client.
 | `state` | `id = 0`, `high`, `active` | Highest nameplate and active count (single row) |
 
 **`Mailbox`** (rendezvous; one instance per code):
-`server/rendezvous-worker/src/mailbox.ts:79-110`
+`server/rendezvous-worker/src/mailbox.ts:81-112`
 
 | Table | Columns | Purpose |
 | --- | --- | --- |
@@ -385,7 +385,7 @@ Lifetimes: unclaimed mailbox 15 min, mailbox at most 60 min
 (`server/rendezvous-worker/src/directory.ts:16`,
 `server/rendezvous-worker/src/directory.ts:18`). `pending` is deleted once
 both sides close or on a wrong code
-(`server/rendezvous-worker/src/mailbox.ts:434`).
+(`server/rendezvous-worker/src/mailbox.ts:438`).
 
 **`Pair`** (relay; one instance per key pair): no custom SQL tables. Per-socket
 state is kept as a WebSocket attachment (`Attachment`,
