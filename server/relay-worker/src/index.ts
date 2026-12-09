@@ -41,7 +41,8 @@ export default {
       return new Response("TotalDrop relay", { status: upgrade ? 404 : 200 });
     }
     const name = url.pathname.slice(PREFIX.length);
-    if (!upgrade || !parsePairName(name)) return new Response(null, { status: 400 });
+    if (!upgrade) return new Response(null, { status: 400 });
+    if (!parsePairName(name)) return new Response("not found\n", { status: 404 });
     return env.PAIR.getByName(name).fetch(request);
   },
 } satisfies ExportedHandler<Env>;

@@ -447,10 +447,16 @@ test("failed scary retirement persists across hibernation and retries from tombs
     assert.equal(tombAfter.mailbox, null);
     assert.equal(h.storage.alarm, tombAfter.until);
 
-    // Once `until` passes, the tombstone itself is erased.
+    // Once `until` passes, deleteAll() wipes SQLite completely (no empty tables
+    // recreated) so Cloudflare can garbage-collect the single-use DO storage.
     clock = tombAfter.until;
     await woken.alarm();
-    assert.equal(h.sql.exec("SELECT * FROM tombstone").toArray().length, 0);
+    const tables = h.sql
+      .exec<{ name: string }>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+      )
+      .toArray();
+    assert.deepEqual(tables, []);
     assert.equal(h.storage.alarm, null);
   } finally {
     Date.now = realNow;

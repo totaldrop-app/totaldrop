@@ -342,6 +342,11 @@ impl State {
         self.cooling_order.remove(&n);
         self.retired.insert(n, now);
         self.retired_queue.push_back((now, n));
+        if self.retired_queue.len() > self.retired.len().saturating_mul(2).max(64) {
+            let retired = &self.retired;
+            self.retired_queue
+                .retain(|&(t, num)| retired.get(&num) == Some(&t));
+        }
     }
 
     fn remove(&mut self, n: u32, now: Instant) {
@@ -349,6 +354,11 @@ impl State {
             self.cooling.insert(n, now);
             self.cooling_order.insert(n);
             self.cooling_queue.push_back((now, n));
+            if self.cooling_queue.len() > self.cooling.len().saturating_mul(2).max(64) {
+                let cooling = &self.cooling;
+                self.cooling_queue
+                    .retain(|&(t, num)| cooling.get(&num) == Some(&t));
+            }
         }
     }
 
@@ -1421,5 +1431,49 @@ mod tests {
         assert_eq!(server.scary_count().await, 0);
 
         task.abort();
+    }
+
+    #[test]
+    fn cooling_and_retired_queues_compact_stale_entries() {
+        let cfg = Config {
+            max_nameplates: 1,
+            ..Config::default()
+        };
+        let mut st = State::default();
+        let base = Instant::now();
+        // Repeatedly allocate and remove within COOLDOWN so range exhaustion
+        // reuses cooling numbers before their old queue entries expire (#768).
+        for i in 0u64..200 {
+            let now = base + Duration::from_millis(i);
+            let n = st.free_nameplate(now, &cfg).unwrap();
+            st.nameplates.insert(
+                n,
+                Nameplate {
+                    mailbox: [0u8; 16],
+                    created: now,
+                    token: [0u8; 16],
+                    sides: Vec::new(),
+                    pending: Vec::new(),
+                    pending_bytes: 0,
+                    scared: false,
+                },
+            );
+            st.remove(n, now);
+        }
+        assert!(
+            st.cooling_queue.len() <= st.cooling.len().saturating_mul(2).max(64),
+            "cooling_queue grew unboundedly: {}",
+            st.cooling_queue.len()
+        );
+
+        for i in 0u64..200 {
+            let now = base + Duration::from_millis(i);
+            st.retire(1, now);
+        }
+        assert!(
+            st.retired_queue.len() <= st.retired.len().saturating_mul(2).max(64),
+            "retired_queue grew unboundedly: {}",
+            st.retired_queue.len()
+        );
     }
 }

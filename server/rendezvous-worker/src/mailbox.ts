@@ -68,6 +68,8 @@ class Refusal extends Error {}
 export class Mailbox extends DurableObject<Env> {
   /** True once finish() has started in this isolate, blocking zombie re-init. */
   private finished = false;
+  /** True once deleteAll() cleared SQLite without recreating tables (for DO GC). */
+  private wiped = false;
   /** True if a counted scary close happened, so a retry in finish() still retires. */
   private retired = false;
 
@@ -136,6 +138,7 @@ export class Mailbox extends DurableObject<Env> {
   }
 
   private meta(): Meta | null {
+    if (this.wiped) return null;
     return (
       this.ctx.storage.sql
         .exec<Meta>("SELECT nameplate, mailbox, token, created, scared FROM meta WHERE id = 0")
@@ -144,6 +147,7 @@ export class Mailbox extends DurableObject<Env> {
   }
 
   private tombstone(): Tombstone | null {
+    if (this.wiped) return null;
     return (
       this.ctx.storage.sql
         .exec<Tombstone>("SELECT until, nameplate, mailbox, retire FROM tombstone WHERE id = 0")
@@ -479,10 +483,10 @@ export class Mailbox extends DurableObject<Env> {
     const retryRetire = !released && shouldRetire;
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
-    this.schema();
     const now = Date.now();
     const until = meta.created + LIMITS.mailboxTtl;
     if (now < until || retryRetire) {
+      this.schema();
       const tombUntil = Math.max(until, retryRetire ? now + RETIRE_RETRY_DELAY : until);
       this.ctx.storage.sql.exec(
         "INSERT INTO tombstone (id, until, nameplate, mailbox, retire) VALUES (0, ?, ?, ?, ?)",
@@ -494,6 +498,8 @@ export class Mailbox extends DurableObject<Env> {
       await this.ctx.storage.setAlarm(
         retryRetire ? Math.min(tombUntil, now + RETIRE_RETRY_DELAY) : tombUntil,
       );
+    } else {
+      this.wiped = true;
     }
   }
 
@@ -526,8 +532,9 @@ export class Mailbox extends DurableObject<Env> {
         }
       }
       if (now >= tomb.until) {
+        this.finished = true;
+        this.wiped = true;
         await this.ctx.storage.deleteAll();
-        this.schema();
         await this.ctx.storage.deleteAlarm();
       } else {
         await this.ctx.storage.setAlarm(tomb.until);
