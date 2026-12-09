@@ -423,7 +423,7 @@ pub fn theme_css(name: &str, dark: bool) -> Option<PathBuf> {
     if let Some(d) = super::host::data_dir() {
         roots.push(d.join("themes"));
     }
-    if let Some(h) = dirs::home_dir() {
+    if let Some(h) = super::host::home_dir() {
         roots.push(h.join(".themes"));
     }
     roots.push(PathBuf::from("/usr/share/themes"));
