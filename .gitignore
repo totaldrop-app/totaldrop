@@ -22,5 +22,9 @@ __pycache__/
 /flatpak-build/
 /flatpak-repo/
 
+# Nix build symlinks
+/result
+/result-*
+
 # Local Snap packages
 /*.snap
