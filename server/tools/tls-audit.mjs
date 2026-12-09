@@ -572,7 +572,11 @@ export async function auditTlsEndpoint(opts) {
         pqcGroupsSupported.push(group);
       }
     }
-    if (pqcGroupsSupported.length > 0) {
+    // Node 22 + OpenSSL 3.5 leaves socket.getEphemeralKeyInfo() empty for KEM
+    // hybrids (status === "unknown"). Only promote to `pqc` in that case so an
+    // isolated PQC probe never masks a server that actually negotiated a weak
+    // or classical curve (e.g. P-256 or P-384) on the primary handshake.
+    if (keyExchange.status === "unknown" && pqcGroupsSupported.length > 0) {
       keyExchange = classifyKeyExchange({ type: "KEM", name: pqcGroupsSupported[0] });
     }
   }

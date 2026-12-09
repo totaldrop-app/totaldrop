@@ -49,12 +49,18 @@ test("catches direct or transitive rustls tls12, default-features re-enable, mis
   rustlsDep.uses_default_features = true;
   assert.ok(checkAll(withDefaultFeatures).some((e) => e.includes("default-features = false")));
 
-  // 3. Dropped zeroize feature on ml-kem in resolved graph
+  // 3. Dropped zeroize feature on ml-kem and ml-dsa in resolved graph
   const withoutZeroize = realInputs();
   const mlKemPkg = withoutZeroize.metadata.packages.find((p) => p.name === "ml-kem");
   const mlKemNode = withoutZeroize.metadata.resolve.nodes.find((n) => n.id === mlKemPkg.id);
   mlKemNode.features = mlKemNode.features.filter((f) => f !== "zeroize");
-  assert.ok(checkAll(withoutZeroize).some((e) => e.includes('"zeroize"')));
+  assert.ok(checkAll(withoutZeroize).some((e) => e.includes("ml-kem@") && e.includes('"zeroize"')));
+
+  const withoutMlDsaZeroize = realInputs();
+  const mlDsaPkg = withoutMlDsaZeroize.metadata.packages.find((p) => p.name === "ml-dsa");
+  const mlDsaNode = withoutMlDsaZeroize.metadata.resolve.nodes.find((n) => n.id === mlDsaPkg.id);
+  mlDsaNode.features = mlDsaNode.features.filter((f) => f !== "zeroize");
+  assert.ok(checkAll(withoutMlDsaZeroize).some((e) => e.includes("ml-dsa@") && e.includes('"zeroize"')));
 
   // 4. Forbidden legacy crypto crate in any workspace member
   const withWeakCrate = realInputs();
