@@ -3967,13 +3967,11 @@ mod tests {
             r.sender_cut.set(false, false);
             r.receiver_cut.set(false, false);
 
-            // Prove the non-privacy peer actually probed and packets landed on
-            // the privacy-mode socket.
+            // Prove the non-privacy peer actually probed the privacy-mode
+            // socket; `PathState::RelayOnly` skips `self.inner.poll_recv`
+            // altogether (#32 + T6), so `privacy_cut.udp_rcvd()` remains 0.
             assert!(
-                wait_until(Duration::from_secs(5), || {
-                    peer_cut.udp_sent() > 0 && privacy_cut.udp_rcvd() > 0
-                })
-                .await,
+                wait_until(Duration::from_secs(5), || peer_cut.udp_sent() > 0).await,
                 "peer did not probe privacy-mode socket (receiver_private={receiver_private})"
             );
 
@@ -3986,6 +3984,11 @@ mod tests {
             assert!(
                 !migrated,
                 "privacy-mode peer migrated off the relay (receiver_private={receiver_private})"
+            );
+            assert_eq!(
+                privacy_cut.udp_rcvd(),
+                0,
+                "privacy-mode side polled direct UDP packets (receiver_private={receiver_private})"
             );
             assert_eq!(
                 privacy_cut.udp_sent(),
@@ -4849,8 +4852,9 @@ mod tests {
     /// T6 + #32: creating an endpoint with `relay_only = true` initializes
     /// `PathState::RelayOnly` *before* Quinn's `EndpointDriver` runs, so raw
     /// QUIC Initial and 1-RTT short-header UDP packets already queued in the
-    /// kernel receive buffer before `endpoint_on` trigger zero outgoing UDP
-    /// packets (not even stateless resets).
+    /// kernel receive buffer before `endpoint_on` are never polled by
+    /// `PathSocket` and trigger zero outgoing UDP packets (not even stateless
+    /// resets).
     #[tokio::test]
     async fn privacy_mode_endpoint_drops_pre_queued_udp_packets_before_driver_runs() {
         let (ka, kb) = (
@@ -4887,7 +4891,7 @@ mod tests {
             .unwrap()
             .wrap_udp_socket(victim)
             .unwrap();
-        let (_ep, _pipes, fallback) = endpoint_on(
+        let (_ep, pipes, fallback) = endpoint_on(
             Arc::new(Cuttable {
                 inner,
                 cut: cut.clone(),
@@ -4899,20 +4903,37 @@ mod tests {
         .unwrap();
         assert!(fallback.moved());
 
+        // Drive `EndpointDriver` via `pipes.incoming` so we prove it has
+        // entered `PathSocket::poll_recv` both after startup and after a third
+        // unsolicited direct UDP packet arrives, without ever polling `inner`.
+        pipes.incoming.send(vec![0u8; 8]).await.unwrap();
         assert!(
-            wait_until(Duration::from_secs(5), || cut.udp_rcvd() >= 2).await,
-            "privacy-mode EndpointDriver did not drain the two pre-queued UDP packets"
+            wait_until(Duration::from_secs(5), || {
+                pipes.incoming.capacity() == pipes.incoming.max_capacity()
+            })
+            .await,
+            "privacy-mode EndpointDriver did not process initial relay poll"
         );
-        // Send a third packet and wait for it to drain too so the driver has
-        // fully processed the first two without replying.
         attacker.send_to(&quic_initial, victim_addr).unwrap();
+        pipes.incoming.send(vec![0u8; 8]).await.unwrap();
         assert!(
-            wait_until(Duration::from_secs(5), || cut.udp_rcvd() >= 3).await,
-            "privacy-mode EndpointDriver did not drain the third UDP packet"
+            wait_until(Duration::from_secs(5), || {
+                pipes.incoming.capacity() == pipes.incoming.max_capacity()
+            })
+            .await,
+            "privacy-mode EndpointDriver did not process follow-up relay poll"
         );
         assert!(
-            !wait_until(Duration::from_millis(50), || cut.udp_sent() > 0).await,
-            "privacy-mode endpoint leaked direct UDP packet(s) on startup"
+            !wait_until(Duration::from_millis(50), || {
+                cut.udp_rcvd() > 0 || cut.udp_sent() > 0
+            })
+            .await,
+            "privacy-mode endpoint touched direct UDP socket on startup"
+        );
+        assert_eq!(
+            cut.udp_rcvd(),
+            0,
+            "privacy-mode endpoint polled direct UDP packet(s) on startup"
         );
         assert_eq!(
             cut.udp_sent(),
