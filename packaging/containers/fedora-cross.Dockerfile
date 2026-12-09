@@ -13,8 +13,13 @@ RUN set -eu; \
       s390x)   clang_triple=s390x-redhat-linux-gnu;       qemu_pkg=qemu-user-static-s390x ;; \
       *) echo "unsupported Fedora cross architecture: $RPM_ARCH" >&2; exit 1 ;; \
     esac; \
-    dnf install -y rpm-build rpmdevtools cpio "$qemu_pkg" gcc-c++ clang lld llvm pkgconf curl git file \
-      qt6-qtbase-devel qt6-qtdeclarative-devel desktop-file-utils libappstream-glib; \
+    for attempt in 1 2 3; do \
+      dnf --setopt=gpgcheck=1 --setopt=localpkg_gpgcheck=1 install -y \
+        rpm-build rpmdevtools cpio "$qemu_pkg" gcc-c++ clang lld llvm pkgconf curl git file \
+        qt6-qtbase-devel qt6-qtdeclarative-devel desktop-file-utils libappstream-glib && break; \
+      [ "$attempt" -lt 3 ] || exit 1; \
+      sleep 5; \
+    done; \
     S="/sysroot/$RPM_ARCH"; \
     mkdir -p "$S/usr/bin" "$S/usr/lib" "$S/usr/lib64"; \
     ln -s usr/bin "$S/bin"; \
@@ -22,9 +27,14 @@ RUN set -eu; \
     ln -s bin "$S/usr/sbin"; \
     ln -s usr/lib "$S/lib"; \
     ln -s usr/lib64 "$S/lib64"; \
-    dnf --forcearch="$RPM_ARCH" --use-host-config --installroot="$S" \
-      --setopt=tsflags=noscripts --setopt=install_weak_deps=False --releasever=44 \
-      install -y glibc-devel libstdc++-devel gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel; \
+    for attempt in 1 2 3; do \
+      dnf --forcearch="$RPM_ARCH" --use-host-config --installroot="$S" \
+        --setopt=gpgcheck=1 --setopt=localpkg_gpgcheck=1 \
+        --setopt=tsflags=noscripts --setopt=install_weak_deps=False --releasever=44 \
+        install -y glibc-devel libstdc++-devel gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel && break; \
+      [ "$attempt" -lt 3 ] || exit 1; \
+      sleep 5; \
+    done; \
     find "$S" -type l | while IFS= read -r l; do \
       t=$(readlink "$l"); \
       case "$t" in /*) ln -snf "$S$t" "$l" ;; esac; \
@@ -65,4 +75,5 @@ RUN set -eu; arch=$(uname -m); \
     chmod +x /tmp/rustup-init; \
     /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.99.1 -t "$rust_target"; \
     rm /tmp/rustup-init; \
-    chmod -R a+rwX /opt/rustup /opt/cargo
+    chmod -R a+rX,go-w /opt/rustup /opt/cargo
+ENV CARGO_HOME=/tmp/cargo

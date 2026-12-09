@@ -438,13 +438,15 @@ export function checkRepo(root) {
       const m = /^_ver=(\S+)\s*$/m.exec(readFileSync(pkgbuild, "utf8"));
       same("packaging/arch/PKGBUILD (_ver)", m ? m[1] : null, want);
     }
-    const spec = join(root, "packaging", "rpm", "totaldrop.spec");
-    if (existsSync(spec)) {
-      const specText = readFileSync(spec, "utf8");
-      const up = /^%global\s+upstream_version\s+(\S+)\s*$/m.exec(specText);
-      const ver = /^Version:\s*(\S+)\s*$/m.exec(specText);
-      same("packaging/rpm/totaldrop.spec (upstream_version)", up ? up[1] : null, want);
-      same("packaging/rpm/totaldrop.spec (Version)", ver ? ver[1] : null, proj.rpm);
+    for (const specName of ["totaldrop.spec", "totaldrop-opensuse.spec"]) {
+      const spec = join(root, "packaging", "rpm", specName);
+      if (existsSync(spec)) {
+        const specText = readFileSync(spec, "utf8");
+        const up = /^%global\s+upstream_version\s+(\S+)\s*$/m.exec(specText);
+        const ver = /^Version:\s*(\S+)\s*$/m.exec(specText);
+        same(`packaging/rpm/${specName} (upstream_version)`, up ? up[1] : null, want);
+        same(`packaging/rpm/${specName} (Version)`, ver ? ver[1] : null, proj.rpm);
+      }
     }
     const debChangelog = join(root, "packaging", "debian", "changelog");
     if (existsSync(debChangelog)) {
@@ -1159,6 +1161,19 @@ export function bumpComponent(
         updated = updated.replace(/^%changelog\n/m, `%changelog\n${rpmEntry}`);
       }
       staged.set(spec, updated);
+    }
+
+    const suseSpec = join(root, "packaging", "rpm", "totaldrop-opensuse.spec");
+    if (existsSync(suseSpec)) {
+      let updated = readStaged(suseSpec)
+        .replace(/^(%global\s+upstream_version\s+)\S+/m, `$1${targetVersion}`)
+        .replace(/^(Version:\s*)\S+/m, `$1${proj.rpm}`)
+        .replace(/^(Release:\s*)[0-9]+(\.opensuse)/m, "$11$2");
+      if (/^%changelog$/m.test(updated) && !updated.includes(` - ${proj.rpm}-`)) {
+        const rpmEntry = `* ${formatRpmDate(date)} TotalDrop <hello@totaldrop.app> - ${proj.rpm}-1.opensuse\n- Release ${targetVersion}.\n\n`;
+        updated = updated.replace(/^%changelog\n/m, `%changelog\n${rpmEntry}`);
+      }
+      staged.set(suseSpec, updated);
     }
 
     const debChangelog = join(root, "packaging", "debian", "changelog");

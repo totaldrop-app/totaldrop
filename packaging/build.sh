@@ -108,7 +108,7 @@ rpm|opensuse)
   spec=totaldrop.spec
   [ "$format" = opensuse ] && spec=totaldrop-opensuse.spec
   docker run --rm -u "$(id -u):$(id -g)" \
-    -e HOME=/tmp -e SOURCE_DATE_EPOCH \
+    -e HOME=/tmp -e CARGO_HOME=/tmp/cargo -e SOURCE_DATE_EPOCH \
     -e "TD_SRC=$src" -e "TD_SPEC=$spec" \
     -e "TD_CROSS=$rpm_cross" -e "TD_RPM_ARCH=$rpm_arch" \
     -v "$work:/w" "$image" sh -ec '

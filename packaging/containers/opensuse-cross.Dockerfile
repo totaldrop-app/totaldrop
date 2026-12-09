@@ -112,7 +112,7 @@ RUN set -eu; \
     if [ ! -e "$S/usr/$libdir/libz.so.1" ]; then \
       found_libz=$(find "$S/usr/$libdir" -name 'libz.so.1*' -type f | head -1); \
       if [ -n "$found_libz" ]; then \
-        ln -snf "$found_libz" "$S/usr/$libdir/libz.so.1"; \
+        ln -snf "$(realpath --relative-to="$S/usr/$libdir" "$found_libz")" "$S/usr/$libdir/libz.so.1"; \
       else \
         echo "missing target libz.so.1 in $S/usr/$libdir; installed zlib packages:" >&2; \
         rpm --root "$S" -qa '*z*' >&2 || true; \
@@ -151,12 +151,13 @@ RUN set -eu; \
       for conf in "$S"/etc/ld.so.conf.d/*.conf; do \
         [ -f "$conf" ] || continue; \
         while IFS= read -r d || [ -n "$d" ]; do \
+          d=${d%%#*}; \
           d=${d#"${d%%[![:space:]]*}"}; \
           d=${d%"${d##*[![:space:]]}"}; \
           case "$d" in \
             /*) \
               case "$d" in \
-                *"'"*|*:*|*[[:space:]]*) echo "unsafe ld.so.conf entry in $conf: $d" >&2; exit 1 ;; \
+                *"'"*|*,*|*:*|*[[:space:]]*) echo "unsafe ld.so.conf entry in $conf: $d" >&2; exit 1 ;; \
               esac; \
               case ":$guest_ld:" in \
                 *":$d:"*) ;; \
@@ -224,4 +225,5 @@ RUN set -eu; arch=$(uname -m); \
     chmod +x /tmp/rustup-init; \
     /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.99.1 -t "$rust_target"; \
     rm /tmp/rustup-init; \
-    chmod -R a+rwX /opt/rustup /opt/cargo
+    chmod -R a+rX,go-w /opt/rustup /opt/cargo
+ENV CARGO_HOME=/tmp/cargo
