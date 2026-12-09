@@ -191,7 +191,7 @@ for arg in "$@"; do
       *-loongarch64.apk) image=totaldrop-build-alpine-loongarch64 ;;
     esac
     if ! docker image inspect "$image" >/dev/null 2>&1; then
-      image=totaldrop-build-alpine
+      image="totaldrop-build-alpine-$(uname -m)"
     fi
     list='bsdtar -tf "$1"'
     # Alpine .PKGINFO lists each runtime dependency on a "depend = …" line.

@@ -102,6 +102,7 @@ function makeFixture(overrides = {}) {
       '[package]\nname = "totaldrop-linux"\nversion = "0.3.0-beta.6"\n\n[dependencies]\n' +
       'totaldrop-core = { path = "../crates/totaldrop-core", version = "0.2.0-beta.5" }\n',
     "packaging/arch/PKGBUILD": "pkgname=totaldrop\n_ver=0.3.0-beta.6\npkgver=${_ver//-/_}\npkgrel=2\n",
+    "packaging/alpine/APKBUILD": "pkgname=totaldrop\n_ver=0.3.0-beta.6\npkgver=0.3.0_beta6\npkgrel=2\n",
     "packaging/rpm/totaldrop.spec":
       "%global upstream_version 0.3.0-beta.6\nName:           totaldrop\nVersion:        0.3.0~beta.6\nRelease:        3%{?dist}\n\n" +
       "%changelog\n* Sat Nov 07 2026 TotalDrop <hello@totaldrop.app> - 0.3.0~beta.6-1\n- Release 0.3.0-beta.6.\n",
@@ -252,6 +253,7 @@ test("native package and store projections", () => {
   assert.equal(beta.debChangelog, "0.3.0~beta.7-1");
   assert.equal(beta.rpm, "0.3.0~beta.7");
   assert.equal(beta.arch, "0.3.0_beta.7");
+  assert.equal(beta.alpine, "0.3.0_beta7");
   assert.equal(beta.appstream, "0.3.0~beta.7");
   assert.equal(beta.appstreamType, "development");
   assert.equal(beta.msix, "0.3.0.14");
@@ -263,6 +265,7 @@ test("native package and store projections", () => {
 
   const stable = projectVersion("1.0.0", 25);
   assert.equal(stable.deb, "1.0.0");
+  assert.equal(stable.alpine, "1.0.0");
   assert.equal(stable.rpm, "1.0.0");
   assert.equal(stable.arch, "1.0.0");
   assert.equal(stable.appstream, "1.0.0");
@@ -342,6 +345,7 @@ test("checkRepo catches drift across every manifest, lockfile, recipe, and inter
       "fuzz/Cargo.lock (totaldrop-proto)",
     ],
     ["packaging/arch/PKGBUILD", "_ver=0.3.0-beta.5\n", "packaging/arch/PKGBUILD (_ver)"],
+    ["packaging/alpine/APKBUILD", "_ver=0.3.0-beta.6\npkgver=0.3.0_beta.6\n", "packaging/alpine/APKBUILD (pkgver)"],
     [
       "packaging/rpm/totaldrop.spec",
       "%global upstream_version 0.3.0-beta.6\nVersion:        0.3.0-beta.6\n",
@@ -495,6 +499,10 @@ test("planComponent and bumpComponent update every component atomically, includi
       readFileSync(join(root, "packaging/rpm/totaldrop.spec"), "utf8"),
       /^\* Sun Nov 15 2026 TotalDrop <hello@totaldrop\.app> - 0\.3\.1~beta\.1-1$/m,
     );
+    const apkBumped = readFileSync(join(root, "packaging/alpine/APKBUILD"), "utf8");
+    assert.match(apkBumped, /^_ver=0\.3\.1-beta\.1$/m);
+    assert.match(apkBumped, /^pkgver=0\.3\.1_beta1$/m);
+    assert.match(apkBumped, /^pkgrel=0$/m);
 
     // Reject non-increasing Android build numbers and non-increasing SemVer.
     assert.throws(() => bumpComponent(root, "android", { level: "prerelease", build: 15 }), /above current/);
@@ -505,6 +513,7 @@ test("planComponent and bumpComponent update every component atomically, includi
     assert.equal(rc.version, "1.0.0-rc.1");
     assert.equal(planComponent(root, "linux").recommendedLevel, "prerelease");
     assert.match(readFileSync(join(root, "packaging/rpm/totaldrop.spec"), "utf8"), /^Version:\s+1\.0\.0~rc\.1$/m);
+    assert.match(readFileSync(join(root, "packaging/alpine/APKBUILD"), "utf8"), /^pkgver=1\.0\.0_rc1$/m);
     assert.match(
       readFileSync(join(root, "packaging/linux/app.totaldrop.TotalDrop.metainfo.xml"), "utf8"),
       /version="1\.0\.0~rc\.1" date="2026-12-01" type="development"/,
@@ -513,6 +522,7 @@ test("planComponent and bumpComponent update every component atomically, includi
     const ga = bumpComponent(root, "linux", { level: "release", date: "2026-12-10" });
     assert.equal(ga.version, "1.0.0");
     assert.match(readFileSync(join(root, "packaging/rpm/totaldrop.spec"), "utf8"), /^Version:\s+1\.0\.0$/m);
+    assert.match(readFileSync(join(root, "packaging/alpine/APKBUILD"), "utf8"), /^pkgver=1\.0\.0$/m);
     assert.match(
       readFileSync(join(root, "packaging/linux/app.totaldrop.TotalDrop.metainfo.xml"), "utf8"),
       /version="1\.0\.0" date="2026-12-10" type="stable"/,

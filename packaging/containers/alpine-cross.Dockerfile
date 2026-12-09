@@ -122,12 +122,13 @@ RUN set -eu; arch=$(uname -m); \
       loongarch64) rust_target=loongarch64-unknown-linux-musl ;; \
       *) echo "unsupported Alpine cross architecture: $ALPINE_TARGET" >&2; exit 1 ;; \
     esac; \
-    curl -sSfL --proto '=https' --tlsv1.2 -o /tmp/rustup-init \
+    curl -sSfL --proto '=https' --tlsv1.2 --connect-timeout 30 --max-time 120 -o /tmp/rustup-init \
       "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$arch-unknown-linux-musl/rustup-init"; \
     echo "$sum  /tmp/rustup-init" | sha256sum -c -; \
     chmod +x /tmp/rustup-init; \
     /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.99.1; \
     rm /tmp/rustup-init; \
     rustup target add "$rust_target"; \
-    chmod -R a+rwX /opt/rustup /opt/cargo
+    chmod -R a+rX,go-w /opt/rustup /opt/cargo
+ENV CARGO_HOME=/tmp/cargo
 RUN adduser -D -G abuild builder

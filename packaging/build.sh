@@ -110,7 +110,7 @@ arch)
     trap '\''exit 130'\'' INT
     trap '\''exit 143'\'' TERM
     chown -R builder /w && cd /w
-    sudo -u builder env TOTALDROP_RUST=1.99.1 RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo \
+    sudo -u builder env TOTALDROP_RUST=1.99.1 RUSTUP_HOME=/opt/rustup CARGO_HOME=/tmp/cargo \
       PATH=/opt/cargo/bin:$PATH SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
       makepkg -sf --noconfirm'
   cp "$work"/*.pkg.tar.zst "$out/" ;;
@@ -155,8 +155,10 @@ alpine)
         trap '\''chown -R "$TD_UID:$TD_GID" /w'\'' EXIT
         trap '\''exit 130'\'' INT
         trap '\''exit 143'\'' TERM
-        mkdir -p /tmp/abuild-keys /tmp/abuild-home/.abuild /tmp/packages
+        mkdir -p /tmp/abuild-keys /tmp/abuild-home/.abuild /tmp/abuild-home/.cargo /tmp/packages
+        chmod 0700 /tmp/abuild-keys
         openssl genrsa -out /tmp/abuild-keys/totaldrop-ephemeral.rsa 2048 2>/dev/null
+        chmod 0600 /tmp/abuild-keys/totaldrop-ephemeral.rsa
         openssl rsa -in /tmp/abuild-keys/totaldrop-ephemeral.rsa -pubout -out /tmp/abuild-keys/totaldrop-ephemeral.rsa.pub 2>/dev/null
         cp /tmp/abuild-keys/totaldrop-ephemeral.rsa.pub /etc/apk/keys/totaldrop-ephemeral.rsa.pub
         cat > /tmp/abuild-home/.abuild/abuild.conf <<EOF
@@ -175,7 +177,7 @@ EOF
           TOTALDROP_RUST=1.99.1 \
           TOTALDROP_RUST_TARGET="$TD_RUST_TARGET" \
           RUSTUP_HOME=/opt/rustup \
-          CARGO_HOME=/opt/cargo \
+          CARGO_HOME=/tmp/abuild-home/.cargo \
           PATH=/usr/local/bin:/opt/cargo/bin:$PATH \
           SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
           ABUILD_LAST_COMMIT="" \
@@ -201,8 +203,10 @@ EOF
         trap '\''chown -R "$TD_UID:$TD_GID" /w'\'' EXIT
         trap '\''exit 130'\'' INT
         trap '\''exit 143'\'' TERM
-        mkdir -p /tmp/abuild-keys /tmp/abuild-home/.abuild /tmp/packages
+        mkdir -p /tmp/abuild-keys /tmp/abuild-home/.abuild /tmp/abuild-home/.cargo /tmp/packages
+        chmod 0700 /tmp/abuild-keys
         openssl genrsa -out /tmp/abuild-keys/totaldrop-ephemeral.rsa 2048 2>/dev/null
+        chmod 0600 /tmp/abuild-keys/totaldrop-ephemeral.rsa
         openssl rsa -in /tmp/abuild-keys/totaldrop-ephemeral.rsa -pubout -out /tmp/abuild-keys/totaldrop-ephemeral.rsa.pub 2>/dev/null
         cp /tmp/abuild-keys/totaldrop-ephemeral.rsa.pub /etc/apk/keys/totaldrop-ephemeral.rsa.pub
         cat > /tmp/abuild-home/.abuild/abuild.conf <<EOF
@@ -217,7 +221,7 @@ EOF
           HOME=/tmp/abuild-home \
           TOTALDROP_RUST=1.99.1 \
           RUSTUP_HOME=/opt/rustup \
-          CARGO_HOME=/opt/cargo \
+          CARGO_HOME=/tmp/abuild-home/.cargo \
           PATH=/opt/cargo/bin:$PATH \
           SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
           ABUILD_LAST_COMMIT="" \
