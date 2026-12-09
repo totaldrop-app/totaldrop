@@ -9,22 +9,31 @@
 # wrapped under qemu-user.
 FROM archlinux:latest@sha256:375a401bb3c6376b37f40b6dfa25067db37ec78d0b7af67ae6315f43a0184a9d
 ARG ARCH_TARGET=aarch64
+# Keyring & signature trust model:
+# - Arch RISC-V (riscv64) packages are signed with the archriscv key
+#   (B5971F2C5C10A9A08C60030F786C63F330D7CB92) already included in upstream
+#   archlinux-keyring populated via `pacman-key --populate archlinux`.
+# - Arch Linux ARM (aarch64, armv7h) packages are signed with the ALARM primary
+#   key (68B3537F39A313B3E574D06777193F152BDBE6A6), imported and strictly
+#   verified below from HTTPS-only fallback mirrors.
+# - `SigLevel = Required DatabaseOptional` enforces OpenPGP signatures on every
+#   downloaded package archive; Arch Linux ARM does not publish detached sync
+#   database (.db.sig) signatures upstream (leaving a mirror-level sync-DB
+#   freeze/rollback assumption mitigated by HTTPS-only mirrors and pinned
+#   source commits in CI).
 RUN set -eu; \
     extra_flags=""; \
     need_alarm_key=0; \
+    alarm_mirrors="https://fl.us.mirror.archlinuxarm.org https://nj.us.mirror.archlinuxarm.org https://de.mirror.archlinuxarm.org"; \
     case "$ARCH_TARGET" in \
       aarch64) \
         clang_triple=aarch64-unknown-linux-gnu; \
         qemu_bin=qemu-aarch64; \
-        repo_core=https://fl.us.mirror.archlinuxarm.org/aarch64/core; \
-        repo_extra=https://fl.us.mirror.archlinuxarm.org/aarch64/extra; \
         need_alarm_key=1 ;; \
       armv7h) \
         clang_triple=armv7a-unknown-linux-gnueabihf; \
         qemu_bin=qemu-arm; \
         extra_flags="-march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard"; \
-        repo_core=https://fl.us.mirror.archlinuxarm.org/armv7h/core; \
-        repo_extra=https://fl.us.mirror.archlinuxarm.org/armv7h/extra; \
         need_alarm_key=1 ;; \
       riscv64) \
         clang_triple=riscv64-unknown-linux-gnu; \
@@ -46,43 +55,58 @@ RUN set -eu; \
       chmod 0700 "$gpg_tmp"; \
       key_ok=0; \
       for attempt in 1 2 3; do \
-        rm -f "$gpg_tmp/core.db" "$gpg_tmp/raw.gpg" "$gpg_tmp/verified.gpg" "$gpg_tmp"/archlinuxarm-keyring-*.pkg.tar.*; \
-        if curl -sSfL --proto '=https' --tlsv1.2 --connect-timeout 30 --max-time 120 \
-             -o "$gpg_tmp/core.db" "$repo_core/core.db"; then \
-          kr_desc=$(bsdtar -tf "$gpg_tmp/core.db" 2>/dev/null | grep -E '^archlinuxarm-keyring-[^/]+/desc$' | head -1 || true); \
-          kr_file=""; \
-          if [ -n "$kr_desc" ]; then \
-            kr_file=$(bsdtar -xOf "$gpg_tmp/core.db" "$kr_desc" 2>/dev/null | awk '/^%FILENAME%$/{getline; print; exit}' || true); \
+        for mirror in $alarm_mirrors; do \
+          mirror_core="$mirror/$ARCH_TARGET/core"; \
+          rm -f "$gpg_tmp/core.db" "$gpg_tmp/raw.gpg" "$gpg_tmp/verified.gpg" "$gpg_tmp"/archlinuxarm-keyring-*.pkg.tar.*; \
+          if curl -sSfL --proto '=https' --tlsv1.2 --connect-timeout 30 --max-time 120 \
+               -o "$gpg_tmp/core.db" "$mirror_core/core.db"; then \
+            kr_desc=$(bsdtar -tf "$gpg_tmp/core.db" 2>/dev/null | grep -E '^archlinuxarm-keyring-[^/]+/desc$' | head -1 || true); \
+            kr_file=""; \
+            if [ -n "$kr_desc" ]; then \
+              kr_file=$(bsdtar -xOf "$gpg_tmp/core.db" "$kr_desc" 2>/dev/null | awk '/^%FILENAME%$/{getline; print; exit}' || true); \
+            fi; \
+            if printf '%s\n' "$kr_file" | grep -qE '^archlinuxarm-keyring-[A-Za-z0-9._+-]+\.pkg\.tar\.[A-Za-z0-9]+$' && \
+               ! printf '%s\n' "$kr_file" | grep -qF '..' && \
+               curl -sSfL --proto '=https' --tlsv1.2 --connect-timeout 30 --max-time 120 \
+                 -o "$gpg_tmp/$kr_file" "$mirror_core/$kr_file" && \
+               bsdtar -xOf "$gpg_tmp/$kr_file" usr/share/pacman/keyrings/archlinuxarm.gpg > "$gpg_tmp/raw.gpg" && \
+               gpg_ring=$(mktemp -d "$gpg_tmp/ring.XXXXXX") && chmod 0700 "$gpg_ring" && \
+               gpg --homedir "$gpg_ring" --batch --import "$gpg_tmp/raw.gpg" && \
+               gpg --homedir "$gpg_ring" --batch --export "$alarm_fpr" > "$gpg_tmp/verified.gpg" && \
+               [ -s "$gpg_tmp/verified.gpg" ] && \
+               gpg --homedir "$gpg_ring" --batch --show-keys --with-colons "$gpg_tmp/verified.gpg" | \
+                 awk -F: -v want="$alarm_fpr" ' \
+                   $1 == "pub" { pub++; if ($2 == "r" || $2 == "e" || $2 == "d" || $2 == "i") bad = 1; expect_fpr = 1; next } \
+                   $1 == "fpr" && expect_fpr { primary_fpr = $10; expect_fpr = 0; next } \
+                   { expect_fpr = 0 } \
+                   END { exit !(pub == 1 && bad == 0 && primary_fpr == want) } \
+                 '; then \
+              pacman-key --gpgdir /etc/pacman-cross.d/gnupg --add "$gpg_tmp/verified.gpg"; \
+              pacman-key --gpgdir /etc/pacman-cross.d/gnupg --lsign-key "$alarm_fpr"; \
+              key_ok=1; \
+              break 2; \
+            fi; \
           fi; \
-          if printf '%s\n' "$kr_file" | grep -qE '^archlinuxarm-keyring-[A-Za-z0-9._+-]+\.pkg\.tar\.[A-Za-z0-9]+$' && \
-             ! printf '%s\n' "$kr_file" | grep -qF '..' && \
-             curl -sSfL --proto '=https' --tlsv1.2 --connect-timeout 30 --max-time 120 \
-               -o "$gpg_tmp/$kr_file" "$repo_core/$kr_file" && \
-             bsdtar -xOf "$gpg_tmp/$kr_file" usr/share/pacman/keyrings/archlinuxarm.gpg > "$gpg_tmp/raw.gpg" && \
-             gpg_ring=$(mktemp -d "$gpg_tmp/ring.XXXXXX") && chmod 0700 "$gpg_ring" && \
-             gpg --homedir "$gpg_ring" --batch --import "$gpg_tmp/raw.gpg" && \
-             gpg --homedir "$gpg_ring" --batch --export "$alarm_fpr" > "$gpg_tmp/verified.gpg" && \
-             [ -s "$gpg_tmp/verified.gpg" ] && \
-             gpg --homedir "$gpg_ring" --batch --show-keys --with-colons "$gpg_tmp/verified.gpg" | \
-               awk -F: -v want="$alarm_fpr" ' \
-                 $1 == "pub" { pub++; if ($2 == "r" || $2 == "e") bad = 1; expect_fpr = 1; next } \
-                 $1 == "fpr" && expect_fpr { primary_fpr = $10; expect_fpr = 0; next } \
-                 { expect_fpr = 0 } \
-                 END { exit !(pub == 1 && bad == 0 && primary_fpr == want) } \
-               '; then \
-            pacman-key --gpgdir /etc/pacman-cross.d/gnupg --add "$gpg_tmp/verified.gpg"; \
-            pacman-key --gpgdir /etc/pacman-cross.d/gnupg --lsign-key "$alarm_fpr"; \
-            key_ok=1; \
-            break; \
-          fi; \
-        fi; \
+        done; \
         [ "$attempt" -lt 3 ] && sleep 5; \
       done; \
       rm -rf "$gpg_tmp"; \
       [ "$key_ok" = "1" ] || { echo "failed to verify Arch Linux ARM primary key $alarm_fpr" >&2; exit 1; }; \
     fi; \
-    printf '[options]\nArchitecture = %s\nGPGDir = /etc/pacman-cross.d/gnupg\nHookDir = /etc/pacman-cross.d/hooks/\nSigLevel = Required DatabaseOptional\n[core]\nServer = %s\n[extra]\nServer = %s\n' \
-      "$ARCH_TARGET" "$repo_core" "$repo_extra" > /etc/pacman-cross.conf; \
+    { \
+      printf '[options]\nArchitecture = %s\nGPGDir = /etc/pacman-cross.d/gnupg\nHookDir = /etc/pacman-cross.d/hooks/\nSigLevel = Required DatabaseOptional\n[core]\n' "$ARCH_TARGET"; \
+      if [ "$need_alarm_key" = "1" ]; then \
+        for mirror in $alarm_mirrors; do printf 'Server = %s/%s/core\n' "$mirror" "$ARCH_TARGET"; done; \
+      else \
+        printf 'Server = %s\n' "$repo_core"; \
+      fi; \
+      printf '[extra]\n'; \
+      if [ "$need_alarm_key" = "1" ]; then \
+        for mirror in $alarm_mirrors; do printf 'Server = %s/%s/extra\n' "$mirror" "$ARCH_TARGET"; done; \
+      else \
+        printf 'Server = %s\n' "$repo_extra"; \
+      fi; \
+    } > /etc/pacman-cross.conf; \
     for attempt in 1 2 3; do \
       pacman --config /etc/pacman-cross.conf --root "$S" --cachedir "$S/var/cache/pacman/pkg" \
         --noconfirm --noscriptlet -Sy glibc libgcc libstdc++ gcc qt6-base qt6-declarative && break; \
@@ -158,5 +182,6 @@ RUN set -eu; \
     mkdir -p /opt/rustup /opt/cargo && \
     rustup toolchain install 1.99.1 --profile minimal --target "$rust_target" && \
     rustup default 1.99.1 && \
-    chmod -R a+rwX /opt/rustup /opt/cargo
-RUN useradd -m builder && echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
+    chmod -R a+rX,go-w /opt/rustup /opt/cargo
+ENV CARGO_HOME=/tmp/cargo
+RUN useradd -m builder

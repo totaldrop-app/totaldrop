@@ -128,7 +128,7 @@ arch)
           TOTALDROP_RUST=1.99.1 \
           TOTALDROP_RUST_TARGET="$TD_RUST_TARGET" \
           RUSTUP_HOME=/opt/rustup \
-          CARGO_HOME=/opt/cargo \
+          CARGO_HOME=/tmp/cargo \
           PATH=/opt/cargo/bin:$PATH \
           SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
           QMAKE=/usr/local/bin/cross-qmake6 \
@@ -146,7 +146,7 @@ arch)
       trap '\''exit 130'\'' INT
       trap '\''exit 143'\'' TERM
       chown -R builder /w && cd /w
-      sudo -u builder env TOTALDROP_RUST=1.99.1 RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo \
+      sudo -u builder env TOTALDROP_RUST=1.99.1 RUSTUP_HOME=/opt/rustup CARGO_HOME=/tmp/cargo \
         PATH=/opt/cargo/bin:$PATH SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
         makepkg -sf --noconfirm'
   fi
