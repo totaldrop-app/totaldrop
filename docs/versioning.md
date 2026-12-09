@@ -80,6 +80,7 @@ Every native package or store version is derived deterministically from
 | --- | --- |
 | Android (`app/pubspec.yaml`) | `0.3.0-beta.7+14` (`versionName` `0.3.0-beta.7`, `versionCode` `14`) |
 | Arch (`PKGBUILD`) | `pkgver=0.3.0_beta.7` |
+| Alpine (`APKBUILD`) | `_ver=0.3.0-beta.7`, `pkgver=0.3.0_beta7` (`pkgrel=0`) |
 | Debian (`debian/changelog`) | `0.3.0~beta.7-1` |
 | RPM (`totaldrop.spec`) | `Version: 0.3.0~beta.7` |
 | AppStream | `0.3.0~beta.7` (`type="development"` before final, `type="stable"` on final) |

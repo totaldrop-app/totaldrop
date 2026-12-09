@@ -34,6 +34,8 @@ makedepends="
 	qt6-qtwayland-dev
 	"
 checkdepends="dbus"
+# Needed only for `cargo fetch --locked` in prepare(); build() and check() run
+# strictly offline via `cargo --frozen` (matching Alpine aports Rust policy).
 options="net"
 source="$pkgname-$_ver.tar.gz::https://github.com/totaldrop-app/totaldrop/archive/refs/tags/linux-v$_ver.tar.gz"
 builddir="$srcdir/totaldrop-linux-v$_ver"
@@ -53,8 +55,9 @@ build() {
 	export RUSTUP_TOOLCHAIN="${TOTALDROP_RUST:-${RUSTUP_TOOLCHAIN:-stable}}"
 	export CARGO_TARGET_DIR=target
 	export CARGO_PROFILE_RELEASE_LTO=false
-	# Link dynamically against Alpine's musl and Qt 6 shared libraries (#783).
-	export RUSTFLAGS="-C target-feature=-crt-static"
+	# Link dynamically against Alpine's musl and Qt 6 shared libraries (#783),
+	# preserving any caller-supplied RUSTFLAGS.
+	export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C target-feature=-crt-static"
 	# No build times in the embedded Qt resources (#252, #266; why:
 	# packaging/check-versions.sh). check() sets it too: cargo test may relink
 	# the binaries in target/release that package() copies.
@@ -70,7 +73,7 @@ check() {
 	export RUSTUP_TOOLCHAIN="${TOTALDROP_RUST:-${RUSTUP_TOOLCHAIN:-stable}}"
 	export CARGO_TARGET_DIR=target
 	export CARGO_PROFILE_RELEASE_LTO=false
-	export RUSTFLAGS="-C target-feature=-crt-static"
+	export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C target-feature=-crt-static"
 	export CXX_QT_AUTORCC_OPTIONS=--format-version:1:--no-zstd
 	if [ -n "${TOTALDROP_RUST_TARGET:-}" ]; then
 		# Cross-compiled binaries cannot run natively; CI exercises them under
