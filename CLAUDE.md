@@ -18,7 +18,7 @@ This file guides Claude Code sessions working in this repository.
 
   | Area | Folder (branch hint) | Skill |
   | --- | --- | --- |
-  | Android, later iOS (Flutter) | `app/` (`*android*`), `app/ios/` (`*ios*`) | `android-app-engineering`; `ios-app-engineering` for iOS code |
+  | Android; iOS / iPadOS (split repos) | `app/` (`*android*`); `totaldrop-ios`, `totaldrop-ipados` (`*ios*`, `*ipados*`) | `android-app-engineering`; `ios-app-engineering` for iOS/iPadOS code |
   | Linux desktop (Qt 6, QML, CXX-Qt) | `linux/`, `packaging/` (`*linux*`, `*packaging*`) | `fullstack-engineering` (no separate skill for Qt/QML; interface rules are in `docs/tasarim.md`) |
   | Website | `site/` (`*site*`) | `web-design-pro`; for `site/functions/` and `site/public/_headers` also `fullstack-engineering` and `security-engineering-analyst` |
   | Servers, Workers, CI | `server/`, `.github/` | `fullstack-engineering`, `security-engineering-analyst` |
