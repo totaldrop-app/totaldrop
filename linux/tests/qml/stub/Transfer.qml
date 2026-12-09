@@ -80,7 +80,7 @@ QtObject {
     function localPaths(urls) { return [] }
     function pickFiles(title) {}
     function readQrImage(title) {}
-    function saveServer(url) { server = url; return true }
+    function saveServer(url) { server = url; return "" }
     function savePrivacyMode(on) { privacyMode = on; return true }
     function resetServer() { server = defaultServer }
     function notify(title, body) {}

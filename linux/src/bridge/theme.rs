@@ -182,8 +182,9 @@ impl cxx_qt::Initialize for qobject::SystemTheme {
             }));
         }
 
-        // Hyprland: rounding, after every configuration reload.
-        if hypr {
+        // Hyprland: rounding, after every configuration reload (native installs
+        // only; inside Flatpak the IPC socket is never mounted, #770).
+        if hypr && !crate::theme::host::sandboxed() {
             let (s, t) = (shared.clone(), thread.clone());
             RUNTIME.spawn(async move {
                 let (tx, mut rx) = tokio::sync::mpsc::channel(1);

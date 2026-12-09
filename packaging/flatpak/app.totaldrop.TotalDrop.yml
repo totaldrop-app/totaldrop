@@ -26,15 +26,18 @@ finish-args:
   # Desktop notifications use org.freedesktop.portal.Notification (ashpd),
   # which requires no direct D-Bus talk-name (Y-01, #770).
   # The desktop's theme, read only (linux/src/theme): Plasma's kdeglobals,
-  # Omarchy's theme folder, and the person's GTK settings and themes.
-  # Hyprland's runtime socket directory is intentionally NOT mounted because
-  # :ro bind mounts do not block connect()/write() on Unix sockets (#770).
-  # Flathub's linter calls the GTK and Omarchy ones unnecessary, because GTK
-  # apps theme themselves through the runtime; TotalDrop is a Qt app that
-  # copies the desktop's colours (docs/tasarim.md), so it reads them. The
-  # reasons are in lint-exceptions.json. Legacy ~/.themes is not read in
-  # the sandbox.
+  # Hyprland's plain config files (for decoration:rounding), Omarchy's theme
+  # folder, and the person's GTK settings and themes.
+  # Hyprland's runtime socket directory (xdg-run/hypr) is intentionally NOT
+  # mounted because :ro bind mounts do not block connect()/write() on Unix
+  # sockets (#770).
+  # Flathub's linter calls the GTK, Hyprland and Omarchy ones unnecessary,
+  # because GTK apps theme themselves through the runtime; TotalDrop is a Qt
+  # app that copies the desktop's colours and corner rounding (docs/tasarim.md),
+  # so it reads them. The reasons are in lint-exceptions.json. Legacy ~/.themes
+  # is not read in the sandbox.
   - --filesystem=xdg-config/kdeglobals:ro
+  - --filesystem=xdg-config/hypr:ro
   - --filesystem=xdg-config/omarchy:ro
   - --filesystem=xdg-data/omarchy:ro
   # Flatpak has no xdg-state location: the XDG default.

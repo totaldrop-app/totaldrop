@@ -286,7 +286,7 @@ Step by step:
 | Entry point | Sending | Receiving |
 | --- | --- | --- |
 | CLI | `crates/totaldrop-cli/src/main.rs:652`, `crates/totaldrop-cli/src/main.rs:679` | `crates/totaldrop-cli/src/main.rs:757`, `crates/totaldrop-cli/src/main.rs:840` |
-| Linux (QML → CXX-Qt) | `linux/src/bridge/transfer.rs:685` `start_send` → `linux/src/bridge/transfer.rs:702`, `linux/src/bridge/transfer.rs:738` | `linux/src/bridge/transfer.rs:756` `receive` → `linux/src/bridge/transfer.rs:767`, `linux/src/bridge/transfer.rs:843` |
+| Linux (QML → CXX-Qt) | `linux/src/bridge/transfer.rs:686` `start_send` → `linux/src/bridge/transfer.rs:703`, `linux/src/bridge/transfer.rs:739` | `linux/src/bridge/transfer.rs:757` `receive` → `linux/src/bridge/transfer.rs:768`, `linux/src/bridge/transfer.rs:844` |
 | Android (Dart → flutter_rust_bridge) | `app/rust/src/api/transfer.rs:392` `prepare_send` → `app/rust/src/api/transfer.rs:411`; `app/rust/src/api/transfer.rs:465` `run_send` → `app/rust/src/api/transfer.rs:478` | `app/rust/src/api/transfer.rs:558` `connect_receive` |
 
 The apps translate events (`Event`, `crates/totaldrop-core/src/lib.rs:51`)
@@ -420,8 +420,8 @@ not counted.
 | --- | --- | --- |
 | `TOTALDROP_SERVER`, `TOTALDROP_RELAY`, `TOTALDROP_STUN` | CLI (`crates/totaldrop-cli/src/main.rs:34`, `crates/totaldrop-cli/src/main.rs:39`, `crates/totaldrop-cli/src/main.rs:43`) | Environment equivalents of `--server`, `--relay`, `--stun` |
 | `TOTALDROP_TEST_GATEWAY` | CLI (`crates/totaldrop-cli/src/main.rs:285`) | In debug builds only (`cfg(debug_assertions)`), disables router port mapping (`""`) or points subprocess tests at a loopback (`127.0.0.1`) fake router |
-| `TOTALDROP_THEME` | Linux (`linux/src/theme/mod.rs:96`) | Overrides the detected theme |
-| `XDG_CURRENT_DESKTOP`, `QT_QPA_PLATFORMTHEME`, `HYPRLAND_INSTANCE_SIGNATURE`, `HOST_XDG_CONFIG_HOME`, `HOST_XDG_DATA_HOME`, `SNAP`, `SNAP_REAL_HOME` | Linux theme detection (`linux/src/theme/mod.rs:99-101`, `linux/src/theme/hyprland.rs:54`, `linux/src/theme/host.rs:26`, `linux/src/theme/host.rs:42`, `linux/src/theme/host.rs:67`, `linux/src/theme/host.rs:80`) | Desktop integration; `HOST_*` locates the host's theme from inside Flatpak and `SNAP` / `SNAP_REAL_HOME` locate the host's theme and Downloads folder from inside Snap |
+| `TOTALDROP_THEME` | Linux (`linux/src/theme/host.rs:75-77`) | Overrides the detected theme |
+| `XDG_CURRENT_DESKTOP`, `QT_QPA_PLATFORMTHEME`, `HYPRLAND_INSTANCE_SIGNATURE`, `HOST_XDG_CONFIG_HOME`, `HOST_XDG_DATA_HOME`, `SNAP`, `SNAP_REAL_HOME` | Linux theme startup snapshot (`linux/src/theme/host.rs:66-79`, `linux/src/theme/mod.rs:94-100`, `linux/src/theme/hyprland.rs:55-62`) | Desktop integration; `HOST_*` locates the host's theme from inside Flatpak and `SNAP` / `SNAP_REAL_HOME` locate the host's theme and Downloads folder from inside Snap |
 | `XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID` | Linux single window (`linux/src/instance.rs:528`, `linux/src/instance.rs:532`) | Brings the existing window to the front on a second launch |
 | `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LC_NUMERIC`, `LANG` | `totaldrop-l10n` (`crates/totaldrop-l10n/src/locale.rs:91-109`) | Interface language and number formatting (gettext order) |
 | `TOTALDROP_TEST_SERVER`, `TOTALDROP_TEST_SERVER_LIMITED`, `TOTALDROP_TEST_RELAY`, `TOTALDROP_TEST_RELAY_LIMITED` | End-to-end tests (`crates/totaldrop-cli/tests/end_to_end.rs:28`, `crates/totaldrop-cli/tests/end_to_end.rs:49`, `crates/totaldrop-cli/tests/end_to_end.rs:80`, `crates/totaldrop-cli/tests/end_to_end.rs:95`) | Runs tests against Workers (`wrangler dev`) instead of the Rust servers (`.github/workflows/server.yml:112-115`) |
@@ -431,8 +431,8 @@ not counted.
 | `ANDROID_UPLOAD_STORE_FILE`, `ANDROID_UPLOAD_PASSWORD`, `ANDROID_UPLOAD_ALIAS`, `TOTALDROP_REQUIRE_RELEASE_KEY` | Android build (`app/android/app/build.gradle.kts:22-61`) | Upload key from CI environment secrets only; with `REQUIRE` set, an unsigned build fails |
 | `CLOUDFLARE_API_TOKEN` | Deploy step only (`.github/workflows/deploy.yml:155`) | Guarded by the `cloudflare` environment approval |
 | `RATE_BURST`, `RATE_INTERVAL_MS` | Rendezvous Worker vars (`server/rendezvous-worker/src/directory.ts:50`) | Per-client rate limit; unset in production, defaults live in `limit.ts`; CI passes low values via `--var` (`.github/workflows/server.yml:87`, `.github/workflows/server.yml:91`) |
-| `WAYLAND_DISPLAY`, `DISPLAY`, `QT_QPA_PLATFORMTHEME`, `QT_QUICK_CONTROLS_STYLE` | Linux startup (`linux/src/main.rs:56-59`, `linux/src/main.rs:81`) | If a display is present and no theme plugin is set, **sets** `QT_QPA_PLATFORMTHEME=gtk3`; sets the controls style if unset |
-| `XDG_RUNTIME_DIR` | Linux Hyprland detection (`linux/src/theme/hyprland.rs:53`) | Locates the Hyprland socket |
+| `WAYLAND_DISPLAY`, `DISPLAY`, `QT_QPA_PLATFORMTHEME`, `QT_QUICK_CONTROLS_STYLE` | Linux startup (`linux/src/main.rs:56-59`, `linux/src/main.rs:84`) | If a display is present and no theme plugin is set, **sets** `QT_QPA_PLATFORMTHEME=gtk3`; sets the controls style if unset |
+| `XDG_RUNTIME_DIR` | Linux Hyprland detection (`linux/src/theme/host.rs:73`, `linux/src/theme/hyprland.rs:55-62`) | Locates the Hyprland socket |
 | `TOTALDROP_VERSION` | Dart compile-time define (`app/lib/main.dart:31-32`) | Version shown in Settings |
 | `GITHUB_TOKEN` | Site tool (`site/tools/team.mjs:208`) | Higher API rate limit for `--fetch`; never printed |
 

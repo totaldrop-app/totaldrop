@@ -185,10 +185,11 @@ pub mod qobject {
         #[cxx_name = "readQrImage"]
         fn read_qr_image(self: Pin<&mut Transfer>, title: &QString);
 
-        /// Save the rendezvous server. False if it is not a wss:// URL.
+        /// Save the rendezvous server. Returns `""` on success, `"invalid"` if
+        /// it is not a valid `wss://` URL, or `"storage"` if writing failed.
         #[qinvokable]
         #[cxx_name = "saveServer"]
-        fn save_server(self: Pin<&mut Transfer>, url: &QString) -> bool;
+        fn save_server(self: Pin<&mut Transfer>, url: &QString) -> QString;
 
         /// Turn privacy mode on or off and keep the choice. False, and
         /// unchanged, if the choice could not be saved.
@@ -1013,18 +1014,18 @@ impl qobject::Transfer {
         });
     }
 
-    fn save_server(mut self: Pin<&mut Self>, url: &QString) -> bool {
+    fn save_server(mut self: Pin<&mut Self>, url: &QString) -> QString {
         let url = url.to_string();
         if !Settings::valid_server(&url) {
-            return false;
+            return QString::from("invalid");
         }
         let mut s = Settings::load();
         s.server = Some(url.clone());
         if !s.save() {
-            return false;
+            return QString::from("storage");
         }
         self.as_mut().set_server(QString::from(&url));
-        true
+        QString::from("")
     }
 
     fn reset_server(mut self: Pin<&mut Self>) {
@@ -1051,9 +1052,13 @@ impl cxx_qt::Initialize for qobject::Transfer {
         }
         let s = Settings::load();
         let default = totaldrop_core::rendezvous::DEFAULT_SERVER;
+        let server = s
+            .server
+            .as_deref()
+            .filter(|u| Settings::valid_server(u))
+            .unwrap_or(default);
         self.as_mut().set_default_server(QString::from(default));
-        self.as_mut()
-            .set_server(QString::from(s.server.as_deref().unwrap_or(default)));
+        self.as_mut().set_server(QString::from(server));
         self.as_mut().set_privacy_mode(s.privacy_mode);
         self.as_mut().set_destination(QString::from(
             desktop::downloads().display().to_string().as_str(),

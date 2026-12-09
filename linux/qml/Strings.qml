@@ -43,4 +43,12 @@ QtObject {
     function name(text) {
         return Texts.reveal(text)
     }
+
+    // Slice `text` to at most `max` UTF-16 code units without splitting a
+    // surrogate pair (#770).
+    function truncate(text, max) {
+        if (text.length <= max) return text
+        const end = max > 0 && (text.charCodeAt(max - 1) & 0xFC00) === 0xD800 ? max - 1 : max
+        return text.slice(0, end)
+    }
 }

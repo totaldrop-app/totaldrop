@@ -22,8 +22,11 @@ pub struct Settings {
     pub privacy_mode: bool,
 }
 
+/// Maximum size of `settings.toml` read into memory (#770).
+const SETTINGS_FILE_MAX: u64 = 64 * 1024;
+
 fn path() -> Option<PathBuf> {
-    dirs::config_dir().map(|d| d.join("totaldrop/settings.toml"))
+    crate::theme::host::app_config_dir().map(|d| d.join("totaldrop/settings.toml"))
 }
 
 impl Settings {
@@ -33,7 +36,7 @@ impl Settings {
     }
 
     fn load_from(p: &Path) -> Option<Self> {
-        let text = std::fs::read_to_string(p).ok()?;
+        let text = crate::theme::read_bounded(p, SETTINGS_FILE_MAX)?;
         toml::from_str(&text).ok()
     }
 
@@ -86,7 +89,7 @@ impl Settings {
 
     /// A server URL the app accepts: strictly `wss://` with a valid host,
     /// optional port/path, and no userinfo, query, fragment, whitespace, or
-    /// control characters (matching `totaldrop_core::rendezvous::check_url`; #770).
+    /// control characters (also verified by `totaldrop_core::relay::check_url`; #770).
     pub fn valid_server(url: &str) -> bool {
         let Some(rest) = url.strip_prefix("wss://") else {
             return false;

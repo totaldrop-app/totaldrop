@@ -86,9 +86,8 @@ Page {
         const max = page.transfer.shownChars()
         if (t.length > max) {
             // Not cut inside a character.
-            const end = (t.charCodeAt(max - 1) & 0xFC00) === 0xD800 ? max - 1 : max
             page.bigText = t
-            textBox.text = t.slice(0, end)
+            textBox.text = Strings.truncate(t, max)
             page.pasted = ""
             page.pastedShown = ""
         } else if (textBox.text === "") {
@@ -102,9 +101,8 @@ Page {
             const endSel = Math.max(textBox.selectionStart, textBox.selectionEnd)
             const combined = base.slice(0, start) + t + base.slice(endSel)
             if (combined.length > max) {
-                const end = (combined.charCodeAt(max - 1) & 0xFC00) === 0xD800 ? max - 1 : max
                 page.bigText = combined
-                textBox.text = combined.slice(0, end)
+                textBox.text = Strings.truncate(combined, max)
                 page.pasted = ""
                 page.pastedShown = ""
             } else {
@@ -161,11 +159,14 @@ Page {
             let known = false
             for (let i = 0; i < files.count; i++) if (files.get(i).path === p) known = true
             if (known) continue
-            let info = { name: "", bytes: 0, dir: false }
+            const trimmed = p.replace(/\/+$/, "")
+            const fallbackName = trimmed.slice(trimmed.lastIndexOf("/") + 1) || p
+            let info = { name: fallbackName, bytes: 0, dir: false }
             try {
                 const parsed = JSON.parse(page.transfer.describe(p))
                 if (parsed && typeof parsed === "object") {
-                    info.name = typeof parsed.name === "string" ? parsed.name : ""
+                    if (typeof parsed.name === "string" && parsed.name !== "")
+                        info.name = parsed.name
                     info.bytes = typeof parsed.bytes === "number" && isFinite(parsed.bytes) ? parsed.bytes : 0
                     info.dir = Boolean(parsed.dir)
                 }

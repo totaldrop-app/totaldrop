@@ -14,7 +14,7 @@ Page {
     readonly property bool hasInput: server.text.trim() !== page.transfer.server
     signal close()
 
-    property bool invalid: false
+    property string serverError: ""
 
     background: null
 
@@ -31,7 +31,7 @@ Page {
         onActivated: {
             if (server.text !== page.transfer.server) {
                 server.text = page.transfer.server
-                page.invalid = false
+                page.serverError = ""
             } else page.close()
         }
     }
@@ -66,14 +66,16 @@ Page {
                 Layout.fillWidth: true
                 Layout.topMargin: Theme.s8
                 Accessible.name: Strings.s.settingsServer
-                onTextEdited: page.invalid = false
+                onTextEdited: page.serverError = ""
                 onAccepted: save()
-                function save() { page.invalid = !page.transfer.saveServer(text.trim()) }
+                function save() { page.serverError = page.transfer.saveServer(text.trim()) }
             }
             Label {
-                visible: page.invalid
-                text: Strings.s.settingsServerInvalid
+                visible: page.serverError !== ""
+                text: page.serverError === "storage" ? Strings.s.errorStorage : Strings.s.settingsServerInvalid
                 color: Theme.error
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
             }
             RowLayout {
                 spacing: Theme.s8
@@ -87,7 +89,7 @@ Page {
                     text: Strings.s.settingsServerReset
                     flat: true
                     enabled: page.transfer.server !== page.transfer.defaultServer
-                    onClicked: { page.transfer.resetServer(); server.text = page.transfer.server; page.invalid = false }
+                    onClicked: { page.transfer.resetServer(); server.text = page.transfer.server; page.serverError = "" }
                 }
             }
 
