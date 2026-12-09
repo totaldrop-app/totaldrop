@@ -209,7 +209,7 @@ Step by step:
    generates the code on the device, and claims the mailbox
    (`crates/totaldrop-core/src/lib.rs:472-483`;
    `crates/totaldrop-core/src/rendezvous.rs:212` `allocate`, `crates/totaldrop-core/src/rendezvous.rs:241`
-   `Mailbox::claim`; `crates/totaldrop-proto/src/lib.rs:185`
+   `Mailbox::claim`; `crates/totaldrop-proto/src/lib.rs:186`
    `TransferCode`).
 4. `run_with` (`crates/totaldrop-core/src/lib.rs:532`):
    - UDP socket (`crates/totaldrop-core/src/transport.rs:306`
@@ -248,7 +248,7 @@ Step by step:
    - `transfer::send_files` (`crates/totaldrop-core/src/transfer.rs:929`):
      manifest, 4 parallel streams
      (`crates/totaldrop-core/src/transfer.rs:576`), chunks encrypted with
-     STREAM (`crates/totaldrop-crypto/src/lib.rs:148` `EntryCipher`).
+     STREAM (`crates/totaldrop-crypto/src/lib.rs:149` `EntryCipher`).
 5. Exit: `main` maps the result to an exit code
    (`crates/totaldrop-cli/src/main.rs:1056-1081`): 0 on success, 130 on
    cancellation, 1 on error, 2 on usage error (invalid code, privacy mode
@@ -341,15 +341,15 @@ The Rust servers are the second implementation of the same protocol:
 
 | Structure | Location | What it holds |
 | --- | --- | --- |
-| `TransferCode` | `crates/totaldrop-proto/src/lib.rs:185` | Nameplate + words; parsing and canonical form |
-| `limits` | `crates/totaldrop-proto/src/lib.rs:15-31` | 100,000 entries, 16 MiB manifest, depth 64, 1 MiB chunk |
-| `SafePath` | `crates/totaldrop-proto/src/lib.rs:68`, `crates/totaldrop-proto/src/lib.rs:103` `validate_path` | Validated relative path |
+| `TransferCode` | `crates/totaldrop-proto/src/lib.rs:186` | Nameplate + words; parsing and canonical form |
+| `limits` | `crates/totaldrop-proto/src/lib.rs:16-32` | 100,000 entries, 16 MiB manifest, depth 64, 1 MiB chunk |
+| `SafePath` | `crates/totaldrop-proto/src/lib.rs:69`, `crates/totaldrop-proto/src/lib.rs:104` `validate_path` | Validated relative path |
 | `ClientMessage` / `ServerMessage` | `crates/totaldrop-proto/src/wire.rs:86`, `crates/totaldrop-proto/src/wire.rs:200` | Rendezvous wire messages (CBOR) |
 | `Certificate`, `Hints` | `crates/totaldrop-proto/src/wire.rs:344`, `crates/totaldrop-proto/src/wire.rs:536` | Device certificate; addresses, endpoint key, relay URL |
 | `Manifest`, `Entry`, `Control`, `DataHeader` | `crates/totaldrop-proto/src/wire.rs:789`, `crates/totaldrop-proto/src/wire.rs:658`, `crates/totaldrop-proto/src/wire.rs:916`, `crates/totaldrop-proto/src/wire.rs:1230` | Offer, entries, control messages, data stream header |
 | `Batch` | `crates/totaldrop-proto/src/relay.rs:157` | Relay frames (custom binary format) |
 | `DeviceKeys` | `crates/totaldrop-crypto/src/identity.rs:66` | Ed25519 + X25519 + ML-KEM keys regenerated for every transfer |
-| `Cpace`, `MailboxCipher`, `Sealer`/`Opener`, `EntryCipher` | `crates/totaldrop-crypto/src/cpace.rs:144`, `crates/totaldrop-crypto/src/channel.rs:32`, `crates/totaldrop-crypto/src/channel.rs:166`/`crates/totaldrop-crypto/src/channel.rs:172`, `crates/totaldrop-crypto/src/lib.rs:148` | Key agreement and encryption states |
+| `Cpace`, `MailboxCipher`, `Sealer`/`Opener`, `EntryCipher` | `crates/totaldrop-crypto/src/cpace.rs:144`, `crates/totaldrop-crypto/src/channel.rs:32`, `crates/totaldrop-crypto/src/channel.rs:166`/`crates/totaldrop-crypto/src/channel.rs:172`, `crates/totaldrop-crypto/src/lib.rs:149` | Key agreement and encryption states |
 | `SendOptions`, `ReceiveOptions`, `PathOptions` | `crates/totaldrop-core/src/lib.rs:417`, `crates/totaldrop-core/src/lib.rs:674`, `crates/totaldrop-core/src/lib.rs:155` | Inputs to the client engine |
 | `PreparedSend`, `IncomingOffer` | `crates/totaldrop-core/src/lib.rs:437`, `crates/totaldrop-core/src/lib.rs:693` | Two-stage objects of the public API |
 | `Event` | `crates/totaldrop-core/src/lib.rs:51` | Events sent to the UI (`Waiting`, `Connected`, `Progress`, …) |

@@ -385,7 +385,7 @@
   "crates/totaldrop-crypto/src/identity.rs:66": [
     "pub struct DeviceKeys {"
   ],
-  "crates/totaldrop-crypto/src/lib.rs:148": [
+  "crates/totaldrop-crypto/src/lib.rs:149": [
     "pub struct EntryCipher {"
   ],
   "crates/totaldrop-l10n/Cargo.toml:21-23": [
@@ -396,17 +396,17 @@
     "/// Reads `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LC_NUMERIC` and `LANG`.",
     "if !c_locale && let Some(list) = get(\"LANGUAGE\") {"
   ],
-  "crates/totaldrop-proto/src/lib.rs:103": [
+  "crates/totaldrop-proto/src/lib.rs:104": [
     "pub fn validate_path<S: AsRef<str>>(segments: &[S]) -> Result<SafePath, PathError> {"
   ],
-  "crates/totaldrop-proto/src/lib.rs:15-31": [
+  "crates/totaldrop-proto/src/lib.rs:16-32": [
     "pub mod limits {",
     "pub const MAX_CHUNKS: u64 = 1 << 32;"
   ],
-  "crates/totaldrop-proto/src/lib.rs:185": [
+  "crates/totaldrop-proto/src/lib.rs:186": [
     "pub struct TransferCode {"
   ],
-  "crates/totaldrop-proto/src/lib.rs:68": [
+  "crates/totaldrop-proto/src/lib.rs:69": [
     "pub struct SafePath(Vec<String>);"
   ],
   "crates/totaldrop-proto/src/relay.rs:157": [

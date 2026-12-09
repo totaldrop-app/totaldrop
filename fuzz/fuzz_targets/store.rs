@@ -27,7 +27,10 @@ fuzz_target!(|data: &[u8]| {
         assert_eq!(StoreAllocRequest::decode(&r.encode()), Ok(r));
     }
     if let Ok(r) = StoreAllocResponse::decode(data) {
-        assert_eq!(StoreAllocResponse::decode(&r.encode()), Ok(r));
+        let rt = StoreAllocResponse::decode(&r.encode()).unwrap();
+        assert_eq!(rt.container_id, r.container_id);
+        assert_eq!(rt.upload_token, r.upload_token);
+        assert_eq!(rt.expires_at, r.expires_at);
     }
     if let Ok(rep) = AbuseReport::decode(data) {
         assert_eq!(AbuseReport::decode(&rep.encode()), Ok(rep));
