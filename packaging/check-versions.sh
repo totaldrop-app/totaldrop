@@ -5,25 +5,27 @@
 # Check that every place naming a version names the same one.
 #
 # The Linux app: linux/Cargo.toml, the Arch PKGBUILD, the RPM spec, the
-# Debian changelog and the newest release in the AppStream metainfo. RPM,
-# Debian and AppStream must write a pre-release with "~" (0.1.0~beta.4), so
-# that it sorts before the final release. With a tag (linux-v0.1.0-beta.5),
-# the tag must match too, and the command line the packages ship must have
-# a version higher than any released one, or the highest with the same
-# code (check-cli-version.sh; it needs the full history, which the release
-# workflow fetches).
+# Debian changelog, the Snap recipe, and the newest release in the AppStream
+# metainfo. RPM, Debian and AppStream must write a pre-release with "~"
+# (0.1.0~beta.4), so that it sorts before the final release. With a tag
+# (linux-v0.1.0-beta.5), the tag must match too, and the command line the
+# packages ship must have a version higher than any released one, or the
+# highest with the same code (check-cli-version.sh; it needs the full
+# history, which the release workflow fetches).
 #
-# The tools: every pinned Rust version (the Flatpak's too) equals
-# rust-toolchain.toml, every pinned Flutter version is the same, every
-# Node in the workflows and @types/node have the same major, the Arch
-# check container and the Flatpak build container use the same digest-pinned
-# images as packaging/containers/{arch,flatpak}.Dockerfile (which Dependabot
-# updates) with the Flatpak image's kde-<version> tag matching the manifest's
+# The tools: every pinned Rust version (the Flatpak's and Snap's too, along
+# with their archive SHA-256 checksums) equals rust-toolchain.toml, every
+# pinned Flutter version is the same, every Node in the workflows and
+# @types/node have the same major, the Arch check container and the Flatpak
+# build container use the same digest-pinned images as
+# packaging/containers/{arch,flatpak}.Dockerfile (which Dependabot updates)
+# with the Flatpak image's kde-<version> tag matching the manifest's
 # runtime-version, and no workflow runs npm install scripts.
 #
-# The recipes: every Linux package recipe and the Flatpak keep build times
-# out of the Qt resources in the same way, and the AppStream metainfo names
-# the same license as the RPM spec and the PKGBUILD.
+# The recipes: every Linux package recipe, the Flatpak and the Snap keep
+# build times out of the Qt resources in the same way, and the AppStream
+# metainfo and Snap recipe name the same license as the RPM spec and the
+# PKGBUILD.
 #
 #   packaging/check-versions.sh [linux-vX.Y.Z[-pre]]
 set -eu
@@ -50,6 +52,84 @@ same packaging/debian/changelog \
   "$(sed -n '1s/^[^(]*(\([^)]*\)).*/\1/p' "$root/packaging/debian/changelog" | sed 's/-[0-9][0-9]*$//')" "$tilde"
 same packaging/linux/app.totaldrop.TotalDrop.metainfo.xml \
   "$(sed -n 's/.*<release version="\([^"]*\)".*/\1/p' "$root/packaging/linux/app.totaldrop.TotalDrop.metainfo.xml" | head -1)" "$tilde"
+# yaml_top_scalar KEY FILE: read a single top-level YAML scalar (rejecting
+# duplicate keys, mismatched quotes, and trailing non-comment text).
+yaml_top_scalar() {
+  awk -v key="$1" -v q="'" '
+    $0 ~ "^" key ":([[:space:]]|$)" {
+      count++
+      v = $0
+      sub("^" key ":[[:space:]]*", "", v)
+      c1 = substr(v, 1, 1)
+      if (c1 == "\"") {
+        out = ""; closed = 0; i = 2; n = length(v)
+        while (i <= n) {
+          c = substr(v, i, 1)
+          if (c == "\\" && i < n) {
+            out = out substr(v, i, 2); i += 2
+          } else if (c == "\"") {
+            closed = 1; i++; break
+          } else {
+            out = out c; i++
+          }
+        }
+        rest = substr(v, i)
+        if (!closed || (rest !~ /^[[:space:]]*$/ && rest !~ /^[[:space:]]+#/)) {
+          err = "malformed quoted value"
+        } else {
+          val = out
+        }
+      } else if (c1 == q) {
+        out = ""; closed = 0; i = 2; n = length(v)
+        while (i <= n) {
+          if (substr(v, i, 2) == q q) {
+            out = out q; i += 2
+          } else if (substr(v, i, 1) == q) {
+            closed = 1; i++; break
+          } else {
+            out = out substr(v, i, 1); i++
+          }
+        }
+        rest = substr(v, i)
+        if (!closed || (rest !~ /^[[:space:]]*$/ && rest !~ /^[[:space:]]+#/)) {
+          err = "malformed quoted value"
+        } else {
+          val = out
+        }
+      } else {
+        sub(/[[:space:]]+#.*$/, "", v)
+        sub(/[[:space:]]+$/, "", v)
+        val = v
+      }
+    }
+    END {
+      if (count == 0) { print "missing key"; exit 1 }
+      if (count > 1) { print "duplicate key"; exit 1 }
+      if (err != "") { print err; exit 1 }
+      print val
+    }
+  ' "$2"
+}
+snap=packaging/snap/snapcraft.yaml
+if [ -f "$root/$snap" ]; then
+  if snap_ver=$(yaml_top_scalar version "$root/$snap"); then
+    same "$snap (version)" "$snap_ver" "$cargo"
+  else
+    fail "$snap (version): $snap_ver"
+  fi
+  want_grade=devel
+  case "$cargo" in
+    *-* | 0.*) want_grade=devel ;;
+    [1-9]*) want_grade=stable ;;
+  esac
+  if snap_grade=$(yaml_top_scalar grade "$root/$snap"); then
+    same "$snap (grade)" "$snap_grade" "$want_grade"
+  else
+    fail "$snap (grade): $snap_grade"
+  fi
+else
+  fail "$snap: missing"
+fi
 if [ $# -ge 1 ]; then
   same "tag $1" "${1#linux-v}" "$cargo"
   "$root/packaging/check-cli-version.sh" || status=1
@@ -75,6 +155,142 @@ fp_rust=$(grep -oE 'static\.rust-lang\.org/dist/rust-[0-9]+\.[0-9]+\.[0-9]+-' "$
 for v in $fp_rust; do
   same "packaging/flatpak/app.totaldrop.TotalDrop.yml (Rust)" "$v" "$rust"
 done
+
+# The Snap builds the same Rust archive and SHA-256 checksums as the Flatpak.
+if [ -f "$root/$snap" ]; then
+  fp_rust_sha() {
+    awk -v arch="$1" -v q="'" '
+      $0 ~ "static\\.rust-lang\\.org/dist/rust-[0-9]+\\.[0-9]+\\.[0-9]+-" arch "-unknown-linux-gnu\\.tar\\.xz" { want = 1; next }
+      want && /^[[:space:]]*sha256:[[:space:]]*/ {
+        v = $0; sub(/^[[:space:]]*sha256:[[:space:]]*/, "", v)
+        c1 = substr(v, 1, 1)
+        if (c1 == "\"" || c1 == q) {
+          v = substr(v, 2); p = index(v, c1)
+          if (p > 0) {
+            rest = substr(v, p + 1)
+            if (rest ~ /^[[:space:]]*$/ || rest ~ /^[[:space:]]+#/) {
+              print substr(v, 1, p - 1); exit
+            }
+          }
+          exit
+        }
+        sub(/[[:space:]]+#.*$/, "", v); sub(/[[:space:]]+$/, "", v); print v; exit
+      }
+    ' "$root/packaging/flatpak/app.totaldrop.TotalDrop.yml"
+  }
+  snap_rust_scan() {
+    awk -v q="'" '
+      function parse_sh_rhs(v,    c1, i, n, out, closed, rest) {
+        c1 = substr(v, 1, 1)
+        if (c1 == "\"" || c1 == q) {
+          out = ""; closed = 0; i = 2; n = length(v)
+          while (i <= n) {
+            if (c1 == "\"" && substr(v, i, 1) == "\\" && i < n) {
+              out = out substr(v, i, 2); i += 2
+            } else if (substr(v, i, 1) == c1) {
+              closed = 1; i++; break
+            } else {
+              out = out substr(v, i, 1); i++
+            }
+          }
+          rest = substr(v, i)
+          if (!closed || (rest !~ /^[[:space:]]*$/ && rest !~ /^[[:space:]]+#/) || out ~ /[[:space:]]/) return "<invalid>"
+          return out
+        }
+        sub(/[[:space:]]+#.*$/, "", v)
+        sub(/[[:space:]]+$/, "", v)
+        if (v == "" || index(v, q) > 0 || v ~ /[[:space:];&|"`]/ || v ~ /\$\(/) return "<invalid>"
+        return v
+      }
+      /^[[:space:]]*(#.*)?$/ { next }
+      /^parts:[[:space:]]*(#.*)?$/ { inparts = 1; pind = -1; part = ""; in_case = 0; arm = ""; next }
+      /^[^[:space:]]/ { inparts = 0; pind = -1; part = ""; in_case = 0; arm = "" }
+      !inparts { next }
+      {
+        match($0, /^ */); ind = RLENGTH
+        if (pind < 0) pind = ind
+        if (ind == pind && $0 ~ "^ *[\"" q "]?[A-Za-z0-9_-]+[\"" q "]?:[[:space:]]*(#.*)?$") {
+          part = $0
+          sub(/^ */, "", part); sub(/:.*$/, "", part); gsub("[\"" q "]", "", part)
+          in_case = 0; arm = ""
+          next
+        }
+      }
+      part != "rust" { next }
+      /^[[:space:]]*case[[:space:]]/ { in_case = 1; arm = "other"; next }
+      /^[[:space:]]*esac([[:space:];#]|$)/ { in_case = 0; arm = ""; next }
+      in_case && /^[[:space:]]*x86_64\)[[:space:]]*(#.*)?$/ { arm = "x86_64"; next }
+      in_case && /^[[:space:]]*aarch64\)[[:space:]]*(#.*)?$/ { arm = "aarch64"; next }
+      in_case && /^[[:space:]]*[^[:space:])]+\)[[:space:]]*(#.*)?$/ { arm = "other"; next }
+      in_case && /^[[:space:]]*;;([[:space:]#]|$)/ { arm = "other"; next }
+      /(^|[^A-Za-z0-9_])rust_ver=/ {
+        if ($0 ~ /^[[:space:]]*(export[[:space:]]+)?rust_ver=/) {
+          v = $0; sub(/^[[:space:]]*(export[[:space:]]+)?rust_ver=/, "", v)
+          print "R " parse_sh_rhs(v)
+        } else {
+          print "R <invalid>"
+        }
+      }
+      /(^|[^A-Za-z0-9_])sum=/ {
+        bucket = (arm == "x86_64" || arm == "aarch64") ? arm : "other"
+        if ($0 ~ /^[[:space:]]*(export[[:space:]]+)?sum=/) {
+          v = $0; sub(/^[[:space:]]*(export[[:space:]]+)?sum=/, "", v)
+          print "S " bucket " " parse_sh_rhs(v)
+        } else {
+          print "S " bucket " <invalid>"
+        }
+      }
+    ' "$root/$snap"
+  }
+  snap_rust_scan_out=$(snap_rust_scan)
+  snap_rust_cnt=0
+  snap_sha_x86_64_cnt=0 snap_sha_x86_64=
+  snap_sha_aarch64_cnt=0 snap_sha_aarch64=
+  snap_sha_other_cnt=0
+  while IFS=" " read -r kind a b; do
+    case $kind in
+      R)
+        snap_rust_cnt=$((snap_rust_cnt + 1))
+        same "$snap (Rust)" "${a}${b:+ $b}" "$rust"
+        ;;
+      S)
+        case $a in
+          x86_64)
+            snap_sha_x86_64_cnt=$((snap_sha_x86_64_cnt + 1))
+            snap_sha_x86_64=$b
+            ;;
+          aarch64)
+            snap_sha_aarch64_cnt=$((snap_sha_aarch64_cnt + 1))
+            snap_sha_aarch64=$b
+            ;;
+          *)
+            snap_sha_other_cnt=$((snap_sha_other_cnt + 1))
+            ;;
+        esac
+        ;;
+    esac
+  done <<EOF
+$snap_rust_scan_out
+EOF
+  [ "$snap_rust_cnt" -ge 1 ] || fail "$snap: no Rust pin found"
+  for arch in x86_64 aarch64; do
+    fp_sha=$(fp_rust_sha "$arch")
+    [ -n "$fp_sha" ] || { fail "packaging/flatpak/app.totaldrop.TotalDrop.yml: no Rust $arch sha256 found"; continue; }
+    if [ "$arch" = x86_64 ]; then
+      cnt=$snap_sha_x86_64_cnt val=$snap_sha_x86_64
+    else
+      cnt=$snap_sha_aarch64_cnt val=$snap_sha_aarch64
+    fi
+    if [ "$cnt" -ne 1 ]; then
+      fail "$snap (Rust $arch sha256): expected 1 sum= assignment, found $cnt"
+    else
+      same "$snap (Rust $arch sha256)" "$val" "$fp_sha"
+    fi
+  done
+  if [ "$snap_sha_other_cnt" -ne 0 ]; then
+    fail "$snap (Rust sha256): unexpected sum= assignment outside x86_64/aarch64 arms"
+  fi
+fi
 
 flutter=$(grep -hoE "flutter-version: *[\"']?[0-9.]+" "$root"/.github/workflows/*.yml | grep -oE '[0-9.]+$' | sort -u || true)
 [ "$(printf '%s\n' "$flutter" | grep -c . || true)" -eq 1 ] || fail "Flutter must be pinned to exactly one version, found: '$(echo $flutter)'"
@@ -427,17 +643,18 @@ done
 # value must be right too.
 rcc=--format-version:1:--no-zstd
 rcc_values() {
-  yml=0
+  mode=other
   case $1 in
-    *.yml) yml=1 set_re='^[[:space:]]+CXX_QT_AUTORCC_OPTIONS:' ;;
+    *.yml) mode=flatpak set_re='^[[:space:]]+CXX_QT_AUTORCC_OPTIONS:' ;;
+    */snapcraft.yaml) mode=snap set_re='^ +- +CXX_QT_AUTORCC_OPTIONS:' ;;
     */rules) set_re='^export[[:space:]]+CXX_QT_AUTORCC_OPTIONS[[:space:]]*:?=' ;;
     *) set_re='^[[:space:]]*export[[:space:]]+CXX_QT_AUTORCC_OPTIONS=' ;;
   esac
-  awk -v q="'" -v envind=-1 -v bind=-1 -v bchild=-1 -v set_re="$set_re" -v yml="$yml" '
+  awk -v q="'" -v envind=-1 -v bind=-1 -v bchild=-1 -v pind=-1 -v beind=-1 -v bechild=-1 -v set_re="$set_re" -v mode="$mode" '
     /^[[:space:]]*#/ { next }
     /^%(prep|build|install|check|files|description|package|changelog|pre|post|preun|postun)([[:space:]]|$)/ { sec = $1 }
     /^[A-Za-z_][A-Za-z0-9_]*\(\)/ { sec = $1 }
-    yml && !/^[[:space:]]*$/ {
+    mode == "flatpak" && !/^[[:space:]]*$/ {
       match($0, /^ */); ind = RLENGTH
       if (/^ *- name:/) { mod = (ind == 2 ? $3 : "") }
       if (envind >= 0 && ind <= envind) envind = -1
@@ -446,8 +663,40 @@ rcc_values() {
       if (bind >= 0 && bchild < 0) bchild = ind
       if (bind >= 0 && ind == bchild && /^ +env:[[:space:]]*$/) { envind = ind; next }
     }
+    mode == "snap" && !/^[[:space:]]*$/ {
+      if (/^parts:[[:space:]]*(#.*)?$/) { inparts = 1; pind = -1; part = ""; beind = -1; bechild = -1; next }
+      if (/^[^[:space:]]/) { inparts = 0; pind = -1; part = ""; beind = -1; bechild = -1 }
+      if (inparts) {
+        match($0, /^ */); ind = RLENGTH
+        if (pind < 0) pind = ind
+        if (ind == pind && $0 ~ "^ *[\"" q "]?[A-Za-z0-9_-]+[\"" q "]?:[[:space:]]*(#.*)?$") {
+          part = $0
+          sub(/^ */, "", part); sub(/:.*$/, "", part); gsub("[\"" q "]", "", part)
+          beind = -1; bechild = -1
+          next
+        }
+        if (beind >= 0) {
+          if (ind < beind || (ind == beind && $0 !~ /^ *- /)) {
+            beind = -1; bechild = -1
+          } else if (bechild < 0) {
+            bechild = ind
+          } else if (ind < bechild) {
+            beind = -1; bechild = -1
+          }
+        }
+        if (part != "" && ind == pind + 2 && /^ +build-environment:[[:space:]]*(#.*)?$/) {
+          beind = ind; bechild = -1; next
+        }
+      }
+    }
     /CXX_QT_AUTORCC_OPTIONS[[:space:]]*(:|[:?]?=)/ {
-      counts = $0 ~ set_re && (!yml || (mod == "totaldrop" && envind >= 0))
+      if (mode == "flatpak") {
+        counts = ($0 ~ set_re) && (mod == "totaldrop" && envind >= 0)
+      } else if (mode == "snap") {
+        counts = ($0 ~ set_re) && (part == "totaldrop" && beind >= 0 && ind == bechild)
+      } else {
+        counts = ($0 ~ set_re)
+      }
       v = $0
       sub(/.*CXX_QT_AUTORCC_OPTIONS[[:space:]]*(:|[:?]?=)[[:space:]]*/, "", v)
       sub(/[[:space:]]+#.*$/, "", v)
@@ -461,6 +710,7 @@ rcc_values() {
 # sets it to nothing else anywhere.
 check_rcc() {
   f=$1 want=$2
+  [ -f "$root/$f" ] || { fail "$f: missing"; return 0; }
   got=$(rcc_values "$root/$f")
   secs=$(printf '%s\n' "$got" | cut -d' ' -f1 | grep -v '^+$' | sort -u | tr '\n' ' ' | sed 's/ $//' || true)
   if [ -n "$secs" ]; then
@@ -481,6 +731,7 @@ check_rcc packaging/rpm/totaldrop.spec "%build %check"
 check_rcc packaging/arch/PKGBUILD "build() check()"
 check_rcc packaging/flatpak/app.totaldrop.TotalDrop.yml "-"
 check_rcc packaging/appimage/build.sh "-"
+check_rcc packaging/snap/snapcraft.yaml "-"
 
 # One license, written the SPDX way: the PKGBUILD's list joined with AND.
 license=$(sed -n 's/^License:[[:space:]]*//p' "$root/packaging/rpm/totaldrop.spec" | head -1)
@@ -499,6 +750,13 @@ arch_license=$(sed -n 's/^license=(\(.*\))[[:space:]]*$/\1/p' "$root/packaging/a
     print out
   }')
 same "packaging/arch/PKGBUILD (license)" "$arch_license" "$license"
+if [ -f "$root/$snap" ]; then
+  if snap_license=$(yaml_top_scalar license "$root/$snap"); then
+    same "$snap (license)" "$snap_license" "$license"
+  else
+    fail "$snap (license): $snap_license"
+  fi
+fi
 
 [ $status -eq 0 ] && echo "versions agree: $cargo; Rust $rust; Flutter $flutter; Node $node"
 exit $status

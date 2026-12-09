@@ -219,6 +219,83 @@ for ok in libzstd.so.1 libcap-ng.so.0 libSMtest.so.1; do
     "$(printf '%s\nusr/lib/%s\n' "$appimage_files" "$ok")" ""
 done
 
+# The Snap: must ship binaries and desktop metadata, and must not ship
+# host file-manager menus or the build-only Rust toolchain (opt/rust).
+snap_files='squashfs-root/meta/gui/totaldrop.desktop
+squashfs-root/meta/snap.yaml
+squashfs-root/usr/bin/totaldrop
+squashfs-root/usr/bin/totaldrop-desktop
+squashfs-root/usr/share/metainfo/app.totaldrop.TotalDrop.metainfo.xml
+squashfs-root/usr/share/icons/hicolor/scalable/apps/app.totaldrop.TotalDrop.svg
+squashfs-root/usr/share/icons/hicolor/symbolic/apps/app.totaldrop.TotalDrop-symbolic.svg'
+expect pass "snap as built" snap "$snap_files" ""
+expect fail "snap without totaldrop-desktop" snap \
+  "$(printf '%s\n' "$snap_files" | grep -vF '/usr/bin/totaldrop-desktop')" ""
+expect fail "snap without totaldrop CLI" snap \
+  "$(printf '%s\n' "$snap_files" | grep -vxF 'squashfs-root/usr/bin/totaldrop')" ""
+expect fail "snap without exported desktop entry" snap \
+  "$(printf '%s\n' "$snap_files" | grep -vF 'meta/gui/totaldrop.desktop')" ""
+expect fail "snap with a KIO service menu" snap \
+  "$(printf '%s\nsquashfs-root/usr/share/kio/servicemenus/app.totaldrop.TotalDrop.send.desktop\n' "$snap_files")" ""
+expect fail "snap with a Nemo action" snap \
+  "$(printf '%s\nsquashfs-root/usr/share/nemo/actions/app.totaldrop.TotalDrop.nemo_action\n' "$snap_files")" ""
+expect fail "snap with the Nautilus extension" snap \
+  "$(printf '%s\nsquashfs-root/usr/share/nautilus-python/extensions/totaldrop_nautilus.py\n' "$snap_files")" ""
+expect fail "snap with leaked opt/rust toolchain" snap \
+  "$(printf '%s\nsquashfs-root/opt/rust/bin/rustc\n' "$snap_files")" ""
+
+# --snap reads a real file through unsquashfs -l. Stub unsquashfs on PATH.
+mkdir -p "$tmp/stub-bin"
+cat > "$tmp/stub-bin/unsquashfs" <<'STUB'
+#!/bin/sh
+set -eu
+[ "${1:-}" = "-l" ] || exit 2
+case "${2:-}" in
+  -*) echo "unsquashfs: invalid option '$2'" >&2; exit 1 ;;
+esac
+[ "${STUB_UNSQUASHFS_FAIL:-0}" = "0" ] || exit 1
+cat "$2"
+STUB
+chmod +x "$tmp/stub-bin/unsquashfs"
+
+printf 'Parallel unsquashfs: Using 2 processors\n10 inodes\n\nsquashfs-root\n%s\n' \
+  "$snap_files" > "$tmp/good.snap"
+if PATH="$tmp/stub-bin:$PATH" sh "$check" --snap "$tmp/good.snap" > /dev/null 2>&1; then
+  echo "ok   --snap valid archive"
+else
+  echo "FAIL --snap valid archive"; failed=1
+fi
+cp "$tmp/good.snap" "$tmp/-leading-dash.snap"
+if (cd "$tmp" && PATH="$tmp/stub-bin:$PATH" sh "$check" --snap -leading-dash.snap) > /dev/null 2>&1; then
+  echo "ok   --snap leading-dash filename"
+else
+  echo "FAIL --snap leading-dash filename"; failed=1
+fi
+printf 'squashfs-root\n%s\nsquashfs-root/usr/share/nemo/actions/app.totaldrop.TotalDrop.nemo_action\n' \
+  "$snap_files" > "$tmp/menu.snap"
+if PATH="$tmp/stub-bin:$PATH" sh "$check" --snap "$tmp/menu.snap" > /dev/null 2>&1; then
+  echo "FAIL --snap with leaked menu passed"; failed=1
+else
+  echo "ok   --snap with leaked menu"
+fi
+printf 'squashfs-root\n%s\nsquashfs-root/opt/rust/bin/cargo\n' \
+  "$snap_files" > "$tmp/rust.snap"
+if PATH="$tmp/stub-bin:$PATH" sh "$check" --snap "$tmp/rust.snap" > /dev/null 2>&1; then
+  echo "FAIL --snap with leaked opt/rust passed"; failed=1
+else
+  echo "ok   --snap with leaked opt/rust"
+fi
+if PATH="$tmp/stub-bin:$PATH" STUB_UNSQUASHFS_FAIL=1 sh "$check" --snap "$tmp/good.snap" > /dev/null 2>&1; then
+  echo "FAIL --snap when unsquashfs fails passed"; failed=1
+else
+  echo "ok   --snap when unsquashfs fails"
+fi
+if PATH="$tmp/stub-bin:$PATH" sh "$check" --snap "$tmp/missing.snap" > /dev/null 2>&1; then
+  echo "FAIL --snap on missing file passed"; failed=1
+else
+  echo "ok   --snap on missing file"
+fi
+
 # Wrong use stops with an explanation, not a pass.
 if sh "$check" --check deb "$tmp/missing" "$tmp/missing" > /dev/null 2>&1; then
   echo "FAIL missing listing passed"; failed=1

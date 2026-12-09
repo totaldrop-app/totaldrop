@@ -21,3 +21,6 @@ __pycache__/
 .flatpak-builder/
 /flatpak-build/
 /flatpak-repo/
+
+# Local Snap packages
+/*.snap

@@ -7,20 +7,30 @@
 #
 #   packaging/check-package-contents.sh dist/packages/totaldrop-….deb|.rpm|.pkg.tar.zst|.AppImage|.tar.gz …
 #   packaging/check-package-contents.sh --flatpak DIR
-#   packaging/check-package-contents.sh --check deb|rpm|arch|flatpak|appimage FILES DEPS
+#   packaging/check-package-contents.sh --snap FILE
+#   packaging/check-package-contents.sh --check deb|rpm|arch|flatpak|appimage|snap FILES DEPS
 #
 # The first form reads the package with its own distribution's tools, in
 # the image packaging/build.sh built it in (totaldrop-build-…), so it runs
 # right after build.sh on any machine with Docker. --flatpak checks an
-# installed or built Flatpak's files/ folder: the sandbox cannot add to
-# another program's menu, so the menus must not be there. --check is the
-# check itself on a list of files (one path per line) and the package's
-# dependency fields, for packaging/test-check-package-contents.sh.
+# installed or built Flatpak's files/ folder and --snap checks a .snap
+# package via unsquashfs -l: sandboxed packages cannot add to another
+# program's menu, so the menus must not be there (and the Snap must also
+# carry its binaries/desktop metadata without the build-only opt/rust
+# toolchain). --check is the check itself on a list of files (one path per
+# line) and the package's dependency fields, for
+# packaging/test-check-package-contents.sh.
 set -eu
 
 menus="usr/share/kio/servicemenus/app.totaldrop.TotalDrop.send.desktop
 usr/share/nemo/actions/app.totaldrop.TotalDrop.nemo_action
 usr/share/nautilus-python/extensions/totaldrop_nautilus.py"
+snap_required="usr/bin/totaldrop-desktop
+usr/bin/totaldrop
+meta/gui/totaldrop.desktop
+usr/share/metainfo/app.totaldrop.TotalDrop.metainfo.xml
+usr/share/icons/hicolor/scalable/apps/app.totaldrop.TotalDrop.svg
+usr/share/icons/hicolor/symbolic/apps/app.totaldrop.TotalDrop-symbolic.svg"
 
 appimage_required="AppRun
 totaldrop
@@ -54,8 +64,8 @@ LICENSING.md"
 # depends, recommends, suggests (deb, rpm) or depend, optdepend (arch).
 check() {
   format=$1 files=$2 deps=$3 bad=0
-  # Paths without a leading "/" or "./", so every format reads the same.
-  paths=$(sed -e 's,^\./,,' -e 's,^/,,' "$files")
+  # Paths without a leading "squashfs-root/", "/" or "./", so every format reads the same.
+  paths=$(sed -e 's,^squashfs-root/,,' -e 's,^\./,,' -e 's,^/,,' "$files")
   for m in $menus; do
     if [ "$format" = flatpak ]; then
       # A Flatpak's files/ folder is its /app; the menus go nowhere in it.
@@ -63,10 +73,27 @@ check() {
       if printf '%s\n' "$paths" | grep -qxF "$rel"; then
         echo "the Flatpak must not carry /app/$rel" >&2; bad=1
       fi
+    elif [ "$format" = snap ]; then
+      if printf '%s\n' "$paths" | grep -qxF "$m"; then
+        echo "the Snap must not carry /$m" >&2; bad=1
+      fi
     elif ! printf '%s\n' "$paths" | grep -qxF "$m"; then
       echo "missing /$m" >&2; bad=1
     fi
   done
+  if [ "$format" = snap ]; then
+    for r in $snap_required; do
+      if ! printf '%s\n' "$paths" | grep -qxF "$r"; then
+        echo "missing /$r in Snap" >&2; bad=1
+      fi
+    done
+    if printf '%s\n' "$paths" | grep -qE '^usr/share/(kio|nemo|nautilus-python)(/|$)'; then
+      echo "the Snap must not carry host file-manager menus" >&2; bad=1
+    fi
+    if printf '%s\n' "$paths" | grep -qE '(^|/)opt/rust(/|$)'; then
+      echo "the Snap must not carry the build-only Rust toolchain (opt/rust)" >&2; bad=1
+    fi
+  fi
   case $format in
   deb) bindings=python3-nautilus; weak='recommends|suggests'; hard=depends ;;
   rpm) bindings=nautilus-python; weak='recommends|suggests'; hard=depends ;;
@@ -91,6 +118,7 @@ check() {
     fi
     [ "$bad" = 0 ] && echo "portable/AppImage layout, Qt 6 runtime, compat fallback, and file-manager menus ok"
     return "$bad" ;;
+  snap) [ "$bad" = 0 ] && echo "Snap contents ok (binaries, metadata, no file-manager menus or opt/rust)"; return "$bad" ;;
   *) echo "unknown format $format" >&2; return 2 ;;
   esac
   # The package name as a whole word: python3-nautilus must not match
@@ -126,6 +154,17 @@ case ${1:-} in
   (cd "$2" && find . -type f -o -type l) > "$tmp/files"
   : > "$tmp/deps"
   check flatpak "$tmp/files" "$tmp/deps"; exit ;;
+--snap)
+  [ $# = 2 ] && [ -f "$2" ] || { echo "--snap FILE (a .snap package)" >&2; exit 2; }
+  command -v unsquashfs >/dev/null 2>&1 || { echo "unsquashfs is required for --snap" >&2; exit 2; }
+  case "$2" in
+    -*) snap_arg="./$2" ;;
+    *) snap_arg="$2" ;;
+  esac
+  unsquashfs -l "$snap_arg" > "$tmp/unsquashfs.out"
+  sed -n 's,^squashfs-root/,,p' "$tmp/unsquashfs.out" > "$tmp/files"
+  : > "$tmp/deps"
+  check snap "$tmp/files" "$tmp/deps"; exit ;;
 esac
 
 # run COMMAND: COMMAND in the image build.sh built (never a same-named one

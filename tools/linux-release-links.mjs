@@ -194,6 +194,7 @@ const PORTABLE_DESKTOP_ARCHES = [
   "riscv64",
   "s390x",
 ];
+const SNAP_ARCHES = ["amd64", "arm64"];
 
 export function resolvePackages(tag, names) {
   const version = parseTag(tag);
@@ -205,11 +206,15 @@ export function resolvePackages(tag, names) {
   const portableDesktopRe = new RegExp(
     `^totaldrop-desktop-${verEsc}-(${PORTABLE_DESKTOP_ARCHES.join("|")})\\.tar\\.gz$`,
   );
+  const snapRe = new RegExp(
+    `^totaldrop_${verEsc}_(${SNAP_ARCHES.join("|")})\\.snap$`,
+  );
   const packages = {};
   const extras = [];
   const suffixes = {};
   const appImages = new Map();
   const portableDesktops = new Map();
+  const snaps = new Map();
 
   for (const name of names) {
     let matchedSlot = null;
@@ -250,6 +255,18 @@ export function resolvePackages(tag, names) {
         );
       }
       portableDesktops.set(arch, name);
+      continue;
+    }
+
+    const sm = snapRe.exec(name);
+    if (sm) {
+      const arch = sm[1];
+      if (snaps.has(arch)) {
+        throw new Error(
+          `multiple Snap packages match ${arch}: "${safeText(snaps.get(arch))}" and "${safeText(name)}"`,
+        );
+      }
+      snaps.set(arch, name);
       continue;
     }
 
