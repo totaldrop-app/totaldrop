@@ -22,7 +22,10 @@ const MAX_QR_ALLOC_BYTES: u64 = 64 * 1024 * 1024;
 /// The command line's Flatpak default is the same folder: keep it equal to
 /// `downloads` in `crates/totaldrop-cli/src/sandbox.rs`.
 pub fn downloads() -> PathBuf {
-    downloads_in(dirs::download_dir(), dirs::home_dir())
+    downloads_in(
+        crate::theme::host::download_dir(),
+        crate::theme::host::home_dir(),
+    )
 }
 
 /// The folder for what `dirs` found, made absolute against the current
@@ -253,43 +256,44 @@ pub async fn pick_image(title: &str) -> Option<PathBuf> {
     files.uris().first().and_then(file_path)
 }
 
-/// A desktop notification: uses `org.freedesktop.portal.Notification` first
-/// (so Flatpak needs no direct `--talk-name=org.freedesktop.Notifications`,
-/// #770), falling back to `org.freedesktop.Notifications` only outside
-/// Flatpak for minimal compositors without a notification portal.
+/// A desktop notification: outside Flatpak calls `org.freedesktop.Notifications`
+/// directly first (preserving the `"TotalDrop"` app name and `APP_ID` icon) and
+/// falls back to `org.freedesktop.portal.Notification` if the session daemon is
+/// unavailable; inside Flatpak uses `org.freedesktop.portal.Notification` only
+/// so the manifest needs no direct `--talk-name=org.freedesktop.Notifications`
+/// (#770, matching `sleep.rs`).
 pub async fn notify(title: String, body: String) {
-    if let Ok(proxy) = NotificationProxy::new().await {
-        let notif = Notification::new(&title).body(body.as_str());
-        if proxy.add_notification("transfer", notif).await.is_ok() {
+    if !crate::theme::host::sandboxed()
+        && let Ok(conn) = zbus::Connection::session().await
+    {
+        let hints: HashMap<&str, zbus::Variant<'_>> =
+            HashMap::from([("desktop-entry", zbus::Variant::from(crate::APP_ID))]);
+        let direct = conn
+            .call_method(
+                Some("org.freedesktop.Notifications"),
+                "/org/freedesktop/Notifications",
+                Some("org.freedesktop.Notifications"),
+                "Notify",
+                &(
+                    "TotalDrop",
+                    0u32,
+                    crate::APP_ID,
+                    title.as_str(),
+                    body.as_str(),
+                    Vec::<&str>::new(),
+                    hints,
+                    -1i32,
+                ),
+            )
+            .await;
+        if direct.is_ok() {
             return;
         }
     }
-    if crate::theme::host::sandboxed() {
-        return;
+    if let Ok(proxy) = NotificationProxy::new().await {
+        let notif = Notification::new(&title).body(body.as_str());
+        let _ = proxy.add_notification("transfer", notif).await;
     }
-    let Ok(conn) = zbus::Connection::session().await else {
-        return;
-    };
-    let hints: HashMap<&str, zbus::Variant<'_>> =
-        HashMap::from([("desktop-entry", zbus::Variant::from(crate::APP_ID))]);
-    let _ = conn
-        .call_method(
-            Some("org.freedesktop.Notifications"),
-            "/org/freedesktop/Notifications",
-            Some("org.freedesktop.Notifications"),
-            "Notify",
-            &(
-                "TotalDrop",
-                0u32,
-                crate::APP_ID,
-                title.as_str(),
-                body.as_str(),
-                Vec::<&str>::new(),
-                hints,
-                -1i32,
-            ),
-        )
-        .await;
 }
 
 #[cfg(test)]

@@ -87,7 +87,7 @@ arch)
   cp "$work"/*.pkg.tar.zst "$out/" ;;
 appimage)
   docker run --rm -u "$(id -u):$(id -g)" \
-    -e HOME=/tmp -e SOURCE_DATE_EPOCH \
+    -e HOME=/tmp -e CARGO_HOME=/tmp/cargo -e SOURCE_DATE_EPOCH \
     -e "TD_SRC=$src" -e "TD_TARGET_ARCH=$target_arch" \
     -v "$work:/w" "$image" sh -ec '
       cd /w && tar xzf "$TD_SRC.tar.gz"

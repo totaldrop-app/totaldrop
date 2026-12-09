@@ -89,15 +89,13 @@ pub struct Session {
 }
 
 impl Session {
-    /// Read the facts from the environment.
+    /// Read the facts from the startup environment snapshot.
     pub fn current() -> Self {
-        let var = |k| std::env::var(k).unwrap_or_default();
+        let e = host::env();
         Self {
-            forced: std::env::var("TOTALDROP_THEME")
-                .ok()
-                .filter(|s| !s.is_empty()),
-            desktop: var("XDG_CURRENT_DESKTOP"),
-            platform_theme: var("QT_QPA_PLATFORMTHEME"),
+            forced: e.totaldrop_theme.clone(),
+            desktop: e.xdg_current_desktop.clone(),
+            platform_theme: e.qt_qpa_platformtheme.clone(),
             omarchy: omarchy::theme_dir().is_some(),
         }
     }

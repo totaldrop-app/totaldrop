@@ -72,7 +72,8 @@ RUN set -eu; arch=$(uname -m); \
       /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.99.1; \
     fi; \
     rm /tmp/rustup-init; \
-    chmod -R a+rwX /opt/rustup /opt/cargo
+    chmod -R a+rX,go-w /opt/rustup /opt/cargo
+ENV CARGO_HOME=/tmp/cargo
 # AppImage type2-runtime (statically linked musl + libfuse3, no libfuse2
 # dependency) from a fixed immutable release tag, checked against its sha256.
 ARG APPIMAGE_RUNTIME_VERSION=20251108

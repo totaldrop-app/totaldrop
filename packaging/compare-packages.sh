@@ -90,6 +90,9 @@ text_size() {
 
 # Defined symbol sizes, types, and names (excluding raw addresses, which shift
 # when cxx-qt links the Qt libraries in a different order; #256, #770).
+# On stripped PIE release binaries `.symtab` is absent so `readelf -sW` covers
+# `.dynsym` (paired with exact `.rodata`, `.data`, `.init_array`, `NEEDED`,
+# and `.text` size checks below).
 symbols() {
   readelf -sW "$1" | awk 'NR > 3 && $7 != "UND" && $8 != "" { print $3, $4, $5, $8 }' | sort
 }

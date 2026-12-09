@@ -454,22 +454,22 @@
     "#[qproperty(QString, state, READ, NOTIFY)]",
     "#[qproperty(i32, offer_files, cxx_name = \"offerFiles\")]"
   ],
-  "linux/src/bridge/transfer.rs:685": [
+  "linux/src/bridge/transfer.rs:686": [
     "fn start_send(mut self: Pin<&mut Self>, source: Source, strong: bool) {"
   ],
-  "linux/src/bridge/transfer.rs:702": [
+  "linux/src/bridge/transfer.rs:703": [
     "Source::Paths(paths) => PreparedSend::new(&opts, paths.clone()).await,"
   ],
-  "linux/src/bridge/transfer.rs:738": [
+  "linux/src/bridge/transfer.rs:739": [
     ".run_with(Self::events(thread.clone(), g), stop)"
   ],
-  "linux/src/bridge/transfer.rs:756": [
+  "linux/src/bridge/transfer.rs:757": [
     "fn receive(mut self: Pin<&mut Self>, code: &QString) {"
   ],
-  "linux/src/bridge/transfer.rs:767": [
+  "linux/src/bridge/transfer.rs:768": [
     "match IncomingOffer::connect_with(&opts, &code, &stop).await {"
   ],
-  "linux/src/bridge/transfer.rs:843": [
+  "linux/src/bridge/transfer.rs:844": [
     ".accept_with(&dest, Self::events(thread.clone(), g), &stop)"
   ],
   "linux/src/instance.rs:528": [
@@ -485,7 +485,7 @@
     "std::env::var_os(\"WAYLAND_DISPLAY\").is_some() || std::env::var_os(\"DISPLAY\").is_some();",
     "unsafe { std::env::set_var(\"QT_QPA_PLATFORMTHEME\", \"gtk3\") };"
   ],
-  "linux/src/main.rs:81": [
+  "linux/src/main.rs:84": [
     "if std::env::var_os(\"QT_QUICK_CONTROLS_STYLE\").is_none() {"
   ],
   "linux/src/settings.rs:17-22": [
@@ -498,24 +498,16 @@
   "linux/src/sleep.rs:203": [
     "assert!(std::env::var_os(\"CI\").is_none(), \"{why}\");"
   ],
-  "linux/src/theme/host.rs:28": [
-    "std::env::var_os(\"HOST_XDG_CONFIG_HOME\"),"
+  "linux/src/theme/host.rs:59-67": [
+    "host_xdg_config_home: std::env::var_os(\"HOST_XDG_CONFIG_HOME\"),",
+    "qt_qpa_platformtheme: std::env::var(\"QT_QPA_PLATFORMTHEME\").unwrap_or_default(),"
   ],
-  "linux/src/theme/host.rs:39": [
-    "std::env::var_os(\"HOST_XDG_DATA_HOME\"),"
+  "linux/src/theme/host.rs:61": [
+    "xdg_runtime_dir: std::env::var_os(\"XDG_RUNTIME_DIR\"),"
   ],
-  "linux/src/theme/hyprland.rs:53": [
-    "std::env::var_os(\"XDG_RUNTIME_DIR\"),"
-  ],
-  "linux/src/theme/hyprland.rs:54": [
-    "std::env::var_os(\"HYPRLAND_INSTANCE_SIGNATURE\"),"
-  ],
-  "linux/src/theme/mod.rs:96": [
-    "forced: std::env::var(\"TOTALDROP_THEME\")"
-  ],
-  "linux/src/theme/mod.rs:99-101": [
-    "desktop: var(\"XDG_CURRENT_DESKTOP\"),",
-    "omarchy: omarchy::theme_dir().is_some(),"
+  "linux/src/theme/host.rs:63-65": [
+    "totaldrop_theme: std::env::var(\"TOTALDROP_THEME\")",
+    ".filter(|s| !s.is_empty()),"
   ],
   "server/relay-worker/src/count.ts:36": [
     "export function noteGiven(att: Counted, after: number): boolean {"

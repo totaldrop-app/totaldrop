@@ -16,9 +16,9 @@ if [ $# -lt 1 ]; then
   echo "usage: $0 <package> [image]" >&2
   exit 2
 fi
-pkg=$(realpath "$1")
-pkg_dir=$(dirname "$pkg")
-pkg_name=$(basename "$pkg")
+pkg=$(realpath -- "$1")
+pkg_dir=$(dirname -- "$pkg")
+pkg_name=$(basename -- "$pkg")
 case $pkg in
 *.pkg.tar.zst)
   kind=arch
@@ -42,6 +42,10 @@ case $life in
   exit 2
   ;;
 esac
+if [ "$life" -lt 1 ]; then
+  echo "LIFE must be a positive integer" >&2
+  exit 2
+fi
 
 set -- docker run --rm \
   -v "$pkg_dir:/pkg:ro" \
