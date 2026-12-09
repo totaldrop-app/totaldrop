@@ -206,6 +206,15 @@ pub struct ParsedProxyUrl {
     pub auth: Option<(String, String)>,
 }
 
+impl Drop for ParsedProxyUrl {
+    fn drop(&mut self) {
+        if let Some((u, p)) = &mut self.auth {
+            zeroize::Zeroize::zeroize(u);
+            zeroize::Zeroize::zeroize(p);
+        }
+    }
+}
+
 impl core::fmt::Debug for ParsedProxyUrl {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("ParsedProxyUrl")
@@ -232,9 +241,11 @@ fn strict_percent_decode(raw: &str) -> Result<String, ProxyError> {
     while let Some((&b, tail)) = rest.split_first() {
         if b == b'%' {
             let [h, l, after @ ..] = tail else {
+                zeroize::Zeroize::zeroize(&mut out);
                 return Err(ProxyError::InvalidCredentials);
             };
             let (Some(hi), Some(lo)) = (hex_nibble(*h), hex_nibble(*l)) else {
+                zeroize::Zeroize::zeroize(&mut out);
                 return Err(ProxyError::InvalidCredentials);
             };
             out.push((hi << 4) | lo);
@@ -244,7 +255,11 @@ fn strict_percent_decode(raw: &str) -> Result<String, ProxyError> {
             rest = tail;
         }
     }
-    String::from_utf8(out).map_err(|_| ProxyError::InvalidCredentials)
+    String::from_utf8(out).map_err(|e| {
+        let mut bytes = e.into_bytes();
+        zeroize::Zeroize::zeroize(&mut bytes);
+        ProxyError::InvalidCredentials
+    })
 }
 
 fn parse_port(raw: &str) -> Result<u16, ProxyError> {
@@ -276,6 +291,10 @@ fn valid_hostname_chars(host: &str) -> bool {
 /// Parse a SOCKS5 proxy URL of the form `socks5h://[user:pass@]host:port[/]`
 /// (also accepting `socks5://`, which is normalized strictly to remote DNS
 /// resolution so hostnames are never resolved locally).
+///
+/// Rejects `.onion` proxy hosts because the TCP connection to the proxy itself
+/// uses the host OS resolver; a `.onion` address belongs in `--server` or
+/// `--relay`, never `--proxy` (#39).
 pub fn parse_proxy_url(input: &str) -> Result<ParsedProxyUrl, ProxyError> {
     if input.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return Err(ProxyError::InvalidHost);
@@ -308,8 +327,14 @@ pub fn parse_proxy_url(input: &str) -> Result<ParsedProxyUrl, ProxyError> {
             let (raw_user, raw_pass) = userinfo
                 .split_once(':')
                 .ok_or(ProxyError::InvalidCredentials)?;
-            let user = strict_percent_decode(raw_user)?;
-            let pass = strict_percent_decode(raw_pass)?;
+            let mut user = strict_percent_decode(raw_user)?;
+            let mut pass = match strict_percent_decode(raw_pass) {
+                Ok(p) => p,
+                Err(e) => {
+                    zeroize::Zeroize::zeroize(&mut user);
+                    return Err(e);
+                }
+            };
             if user.is_empty()
                 || user.len() > MAX_SOCKS_FIELD_BYTES
                 || pass.is_empty()
@@ -317,6 +342,8 @@ pub fn parse_proxy_url(input: &str) -> Result<ParsedProxyUrl, ProxyError> {
                 || user.chars().any(is_bidi_format)
                 || pass.chars().any(is_bidi_format)
             {
+                zeroize::Zeroize::zeroize(&mut user);
+                zeroize::Zeroize::zeroize(&mut pass);
                 return Err(ProxyError::InvalidCredentials);
             }
             (Some((user, pass)), hp)
@@ -353,7 +380,7 @@ pub fn parse_proxy_url(input: &str) -> Result<ParsedProxyUrl, ProxyError> {
         if h.is_empty() {
             return Err(ProxyError::EmptyHost);
         }
-        if !valid_hostname_chars(h) {
+        if !valid_hostname_chars(h) || is_onion_host(h) {
             return Err(ProxyError::InvalidHost);
         }
         let port = parse_port(port_str)?;
@@ -1004,12 +1031,8 @@ mod tests {
         assert_eq!(pct_delim.port, 9050);
         assert_eq!(pct_delim.auth, Some(("user".into(), "p@ss\\ok".into())));
 
-        // Valid localhost, clearnet, and .onion proxy hostnames remain accepted.
-        for host in [
-            "localhost",
-            "proxy-1.example.com",
-            "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion",
-        ] {
+        // Valid localhost and clearnet proxy hostnames remain accepted.
+        for host in ["localhost", "proxy-1.example.com"] {
             let parsed = parse_proxy_url(&format!("socks5h://{host}:9050")).unwrap();
             assert_eq!(parsed.host, host);
             assert_eq!(parsed.port, 9050);
@@ -1073,6 +1096,10 @@ mod tests {
             "socks5h://bad%host:9050",
             "socks5h://evil;host:9050",
             "socks5h://bad\u{202E}host:9050",
+            "socks5h://2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion:9050",
+            "socks5h://2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.ONION:9050",
+            "socks5h://2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion.:9050",
+            "socks5h://sub.2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion:9050",
             &over_host,
         ] {
             assert_eq!(parse_proxy_url(bad), Err(ProxyError::InvalidHost), "{bad}");

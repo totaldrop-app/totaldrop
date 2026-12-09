@@ -2272,9 +2272,9 @@ async fn near_cap_transfer_over_capped_relay_matches_wire_estimate() {
 
 /// #39: full privacy mode end-to-end over an authenticated RFC 1929 SOCKS5h
 /// proxy using canonical Tor v3 `.onion` rendezvous and relay addresses, with
-/// 4 KiB offer padding and negotiated 1 MiB last-chunk padding for files
-/// (including 0-byte and `1 MiB + 1B`) and text, plus fail-closed checks on
-/// bad proxy credentials and unreachable proxy.
+/// 4 KiB offer padding and negotiated `64 KiB..1 MiB` bucketed last-chunk
+/// padding for files (including 0-byte and `1 MiB + 1B`) and text, plus
+/// fail-closed checks on bad proxy credentials and unreachable proxy.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn full_privacy_transfer_over_authenticated_socks5h_onion_with_padding() {
     use std::sync::Arc;
