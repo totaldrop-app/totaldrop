@@ -222,14 +222,94 @@ expect fail "the Flatpak key in a module nested in totaldrop" "$fp: CXX_QT_AUTOR
 &|'"
 
 # One license.
+snap=packaging/snap/snapcraft.yaml
 expect fail "the metainfo with only the GPL" "$meta (project_license)" \
   "edit $meta 's|<project_license>.*</project_license>|<project_license>GPL-3.0-or-later</project_license>|'"
 expect fail "the PKGBUILD with another license" "$arch (license)" \
   "edit $arch \"s|'MIT OR Apache-2.0'|'MIT'|\""
+expect fail "the Snap with only the GPL" "$snap (license)" \
+  "edit $snap 's|^license:.*|license: GPL-3.0-or-later|'"
 expect pass "a license added everywhere" \
   "edit $spec 's|^License:.*|& AND OFL-1.1|'
    edit $meta 's|</project_license>| AND OFL-1.1&|'
-   edit $arch \"s|'MIT OR Apache-2.0')|'MIT OR Apache-2.0' 'OFL-1.1')|\""
+   edit $arch \"s|'MIT OR Apache-2.0')|'MIT OR Apache-2.0' 'OFL-1.1')|\"
+   edit $snap 's|^license:.*|& AND OFL-1.1|'"
+
+# Snap recipe checks (#762).
+expect fail "Snap version ahead of linux/Cargo.toml" "$snap (version)" \
+  "edit $snap 's|^version:.*|version: \"9.9.9\"|'"
+expect fail "Snap version with # inside quotes" "$snap (version)" \
+  "edit $snap 's|^version:.*|version: \"0.3.0-beta.7#evil\"|'"
+expect fail "Snap version with mismatched quotes" "$snap (version): malformed quoted value" \
+  "edit $snap \"s|^version:.*|version: \\\"0.3.0-beta.7'|\""
+expect fail "Snap duplicate top-level version key" "$snap (version): duplicate key" \
+  "printf 'version: \"9.9.9\"\\n' >> $snap"
+expect fail "Snap grade stable on pre-1.0 version" "$snap (grade)" \
+  "edit $snap 's|^grade:.*|grade: stable|'"
+expect fail "Snap grade devel on 1.0.0 stable release" "$snap (grade)" \
+  "edit linux/Cargo.toml 's|^version = \".*\"|version = \"1.0.0\"|'
+   edit $arch 's|^_ver=.*|_ver=1.0.0|'
+   edit $spec 's|^%global upstream_version .*|%global upstream_version 1.0.0|'
+   edit $spec 's|^Version:.*|Version:        1.0.0|'
+   edit packaging/debian/changelog '1s|([^)]*)|(1.0.0-1)|'
+   edit $meta 's|<release version=\"[^\"]*\"|<release version=\"1.0.0\"|'
+   edit $snap 's|^version:.*|version: \"1.0.0\"|'"
+expect pass "Snap grade stable on 1.0.0 stable release" \
+  "edit linux/Cargo.toml 's|^version = \".*\"|version = \"1.0.0\"|'
+   edit $arch 's|^_ver=.*|_ver=1.0.0|'
+   edit $spec 's|^%global upstream_version .*|%global upstream_version 1.0.0|'
+   edit $spec 's|^Version:.*|Version:        1.0.0|'
+   edit packaging/debian/changelog '1s|([^)]*)|(1.0.0-1)|'
+   edit $meta 's|<release version=\"[^\"]*\"|<release version=\"1.0.0\"|'
+   edit $snap 's|^version:.*|version: \"1.0.0\"|'
+   edit $snap 's|^grade:.*|grade: stable|'"
+expect fail "Snap license with # inside quotes" "$snap (license)" \
+  "edit $snap 's|^license:.*|license: \"GPL-3.0-or-later AND (MIT OR Apache-2.0)#evil\"|'"
+expect fail "Snap Rust version ahead of rust-toolchain.toml" "$snap (Rust)" \
+  "edit $snap 's|rust_ver=\"[^\"]*\"|rust_ver=\"1.0.0\"|'"
+expect fail "Snap second non-semver rust_ver override" "$snap (Rust)" \
+  "edit $snap 's|rust_ver=\"[^\"]*\"|&\\
+      rust_ver=nightly|'"
+expect fail "Snap without a Rust pin" "$snap: no Rust pin found" \
+  "edit $snap '/rust_ver=/d'"
+expect fail "Snap x86_64 Rust sha256 mismatch with Flatpak" "$snap (Rust x86_64 sha256)" \
+  "edit $snap '/x86_64)/,/;;/s|sum=\"[^\"]*\"|sum=\"0000000000000000000000000000000000000000000000000000000000000000\"|'"
+expect fail "Snap aarch64 Rust sha256 mismatch with Flatpak" "$snap (Rust aarch64 sha256)" \
+  "edit $snap '/aarch64)/,/;;/s|sum=\"[^\"]*\"|sum=\"0000000000000000000000000000000000000000000000000000000000000000\"|'"
+expect fail "Snap duplicate sum= inside x86_64 arm" "$snap (Rust x86_64 sha256)" \
+  "edit $snap '/x86_64)/,/;;/s|sum=\"[^\"]*\"|&\\
+          sum=\"0000000000000000000000000000000000000000000000000000000000000000\"|'"
+expect fail "Snap sum= override after esac" "$snap (Rust sha256): unexpected sum=" \
+  "edit $snap 's|^      esac\$|&\\
+      sum=\"0000000000000000000000000000000000000000000000000000000000000000\"|'"
+expect pass "Flatpak quoted Rust sha256 matches Snap" \
+  "edit $fp '/static\\.rust-lang\\.org\\/dist\\/rust-/,/sha256:/s|sha256:[[:space:]]*\\([0-9a-f]\\{64\\}\\)|sha256: \"\\1\"|'"
+expect fail "Snap without CXX_QT_AUTORCC_OPTIONS" "$snap: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $snap '/CXX_QT_AUTORCC_OPTIONS/d'"
+expect fail "Snap with another CXX_QT_AUTORCC_OPTIONS value" "$snap (CXX_QT_AUTORCC_OPTIONS)" \
+  "edit $snap 's|CXX_QT_AUTORCC_OPTIONS: .*|CXX_QT_AUTORCC_OPTIONS: --no-zstd|'"
+expect fail "Snap CXX_QT_AUTORCC_OPTIONS in rust part only" "$snap: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $snap '/CXX_QT_AUTORCC_OPTIONS/d'
+   edit $snap 's|^  rust:\$|&\\
+    build-environment:\\
+      - CXX_QT_AUTORCC_OPTIONS: --format-version:1:--no-zstd|'"
+expect fail "Snap CXX_QT_AUTORCC_OPTIONS misaligned outside build-environment" "$snap: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $snap '/CXX_QT_AUTORCC_OPTIONS/d'
+   edit $snap 's|^    override-build: |    - CXX_QT_AUTORCC_OPTIONS: --format-version:1:--no-zstd\\
+&|'"
+expect fail "Snap CXX_QT_AUTORCC_OPTIONS under another key outside build-environment" "$snap: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $snap '/CXX_QT_AUTORCC_OPTIONS/d'
+   edit $snap 's|^    prime:\$|    env:\\
+      - CXX_QT_AUTORCC_OPTIONS: --format-version:1:--no-zstd\\
+&|'"
+expect fail "Snap CXX_QT_AUTORCC_OPTIONS over-indented inside multiline scalar" "$snap: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $snap 's#^      - CXX_QT_AUTORCC_OPTIONS:.*#      - DUMMY_TEXT: |\\
+          - CXX_QT_AUTORCC_OPTIONS: --format-version:1:--no-zstd#'"
+expect fail "Snap CXX_QT_AUTORCC_OPTIONS with tab after dash" "$snap: CXX_QT_AUTORCC_OPTIONS not set" \
+  "tab=\$(printf '\\t'); edit $snap \"s|^      - CXX_QT_AUTORCC_OPTIONS:|      -\${tab}CXX_QT_AUTORCC_OPTIONS:|\""
+expect fail "Snap override-build setting another CXX_QT_AUTORCC_OPTIONS value" "$snap (CXX_QT_AUTORCC_OPTIONS)" \
+  "edit $snap 's|^      cargo build|      export CXX_QT_AUTORCC_OPTIONS=--no-zstd\\
+&|'"
 
 # #450: package install scripts never run in CI. Each case names the line
 # it breaks, so the check must find that very line.

@@ -82,7 +82,7 @@ repository:
           Linux packages and the Android bundle are built only in GitHub Actions, from a tag, and carry signed build provenance. Check a Linux package with "gh attestation verify <file> --repo totaldrop-app/totaldrop", or offline against the attached .sigstore.json with --bundle.
     distribution-points:
       - uri: https://github.com/totaldrop-app/totaldrop/releases
-        comment: Linux packages (.deb, .rpm, Arch, Flatpak), SHA256SUMS and the .sigstore.json build provenance
+        comment: Linux packages (.deb, .rpm, Arch, Alpine .apk, .AppImage, portable .tar.gz, Flatpak, Snap), SHA256SUMS and the .sigstore.json build provenance
       - uri: https://totaldrop.app/download/
         comment: Download page
   security:

@@ -353,3 +353,93 @@ jobs:
           name: totaldrop-linux-flatpak-${{ matrix.arch }}
           path: dist/packages/*
           if-no-files-found: error
+
+  # Strictly confined core24 + kde-neon-6 Snap (packaging/snap/snapcraft.yaml).
+  # Required for linux-release.yml so packages/*.snap is always present for
+  # SHA256SUMS and Sigstore build provenance (#762).
+  snap:
+    name: Snap (x86_64)
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Versions agree
+        run: packaging/check-versions.sh
+      # LXD, core24, kde-qt6-core24-sdk, kf6-core24-sdk, Rust 1.99.1, and
+      # target/release share the runner's root disk; drop unused toolchains.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /opt/hostedtoolcache /usr/local/lib/android \
+            /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          df -h /
+      # Snapcraft resolves snap/snapcraft.yaml at the repository root so LXD
+      # mounts the checkout at /root/project for `$CRAFT_PROJECT_DIR`.
+      - name: Stage Snapcraft recipe
+        run: |
+          mkdir -p snap
+          cp packaging/snap/snapcraft.yaml snap/snapcraft.yaml
+      - name: Build snap
+        id: snap
+        uses: canonical/craft-actions/snapcraft/pack@5d072661cd0e3a60ad1b79d6ba93db88344e2b5b # v1.1.0
+        with:
+          path: .
+          verbosity: verbose
+      - name: Collect snap artifact and reclaim LXD build disk
+        run: |
+          mkdir -p dist/packages
+          mapfile -t snaps < <(find . -maxdepth 1 -type f -name '*.snap' | sort)
+          if [ "${#snaps[@]}" -ne 1 ]; then
+            echo "expected exactly 1 .snap package, found ${#snaps[@]}" >&2
+            exit 1
+          fi
+          mv -- "${snaps[0]}" dist/packages/
+          ls -lh dist/packages/*.snap
+          if command -v lxc >/dev/null 2>&1; then
+            for proj in snapcraft default; do
+              sudo lxc list --project "$proj" --format csv -c n 2>/dev/null |
+                xargs -r -n1 sudo lxc delete --project "$proj" --force -- || true
+            done
+          fi
+          df -h /
+      - name: Verify snap contents
+        run: |
+          if ! command -v unsquashfs >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq squashfs-tools
+          fi
+          snap_file=$(find dist/packages -maxdepth 1 -type f -name '*.snap' | head -1)
+          packaging/check-package-contents.sh --snap "$snap_file"
+      - name: Installs, binds eagerly, and runs loopback transfer under strict confinement
+        run: |
+          export PATH="/snap/bin:$PATH"
+          desktop_ver=$(sed -n 's/^version = "\(.*\)"/\1/p' linux/Cargo.toml | head -1)
+          cli_ver=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ -n "$desktop_ver" ] && [ -n "$cli_ver" ]
+          snap_file=$(find dist/packages -maxdepth 1 -type f -name '*.snap' | head -1)
+          sudo snap install --dangerous "$snap_file"
+          snap connections totaldrop
+          cli_out=$(totaldrop.cli --version)
+          printf '%s\n' "$cli_out"
+          printf '%s\n' "$cli_out" | grep -qxF "totaldrop $cli_ver"
+          gui_out=$(LD_BIND_NOW=1 QT_QPA_PLATFORM=offscreen totaldrop --version)
+          printf '%s\n' "$gui_out"
+          printf '%s\n' "$gui_out" | grep -qxF "totaldrop-desktop $desktop_ver"
+          # End-to-end encrypted loopback transfer through the strictly confined
+          # totaldrop.cli snap using a non-hidden directory under $HOME so the
+          # snap's `home` plug can read the input and write the received file.
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          cargo build --release --locked -p totaldrop-rendezvous
+          smoke_tmp=$(mktemp -d "$HOME/snap-smoke-XXXXXX")
+          trap 'rm -rf "$smoke_tmp"' EXIT
+          TMPDIR="$smoke_tmp" packaging/smoke-loopback.sh \
+            --cli /snap/bin/totaldrop.cli \
+            --rendezvous target/release/totaldrop-rendezvous \
+            --expected-cli-ver "$cli_ver"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: totaldrop-linux-snap-x86_64
+          path: dist/packages/*.snap
+          if-no-files-found: error

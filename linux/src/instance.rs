@@ -327,7 +327,7 @@ pub enum Package {
 impl Package {
     /// The package this program is.
     pub fn current() -> Self {
-        if crate::theme::host::sandboxed() {
+        if crate::theme::host::is_flatpak() {
             Self::Flatpak
         } else {
             Self::System
