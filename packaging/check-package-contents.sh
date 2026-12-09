@@ -62,37 +62,60 @@ LICENSES/Apache-2.0.txt"
 # depends, recommends, suggests (deb, rpm) or depend, optdepend (arch).
 check() {
   format=$1 files=$2 deps=$3 bad=0
-  # Paths without a leading "/" or "./", so every format reads the same.
-  paths=$(sed -e 's,^\./,,' -e 's,^/,,' "$files")
   if [ "$format" = cli ]; then
-    # Every non-directory entry must sit under one top-level folder
-    # (totaldrop-cli-<version>-<target>/...) and match the required set.
-    entries=$(printf '%s\n' "$paths" | grep -v '/$' | grep . || true)
-    [ -n "$entries" ] || { echo "empty CLI archive" >&2; return 1; }
-    roots=$(printf '%s\n' "$entries" | cut -d/ -f1 | sort -u)
-    if [ "$(printf '%s\n' "$roots" | grep -c . || true)" -ne 1 ] ||
-       ! printf '%s\n' "$roots" | grep -Eq '^totaldrop-cli-[A-Za-z0-9._-]+$'; then
+    # Validate raw archive entries BEFORE stripping leading "/" or "./" so
+    # absolute paths, "./", traversal (".."), stray directories, duplicates,
+    # and filenames with spaces or globs can never slip past.
+    raw=$(grep . "$files" || true)
+    [ -n "$raw" ] || { echo "empty CLI archive" >&2; return 1; }
+    if printf '%s\n' "$raw" | grep -Eq '^(/|\./)'; then
+      echo "CLI archive contains absolute or ./-prefixed path" >&2
+      return 1
+    fi
+    if printf '%s\n' "$raw" | grep -Eq '(^|/)\.\.(/|$)'; then
+      echo "CLI archive contains parent-directory traversal" >&2
+      return 1
+    fi
+    all_roots=$(printf '%s\n' "$raw" | cut -d/ -f1 | sort -u)
+    if [ "$(printf '%s\n' "$all_roots" | grep -c . || true)" -ne 1 ] ||
+       ! printf '%s\n' "$all_roots" | grep -Eq '^totaldrop-cli-[A-Za-z0-9._-]+$'; then
       echo "CLI archive must unpack into one totaldrop-cli-* directory" >&2
       return 1
     fi
+    entries=$(printf '%s\n' "$raw" | grep -v '/$' || true)
+    [ -n "$entries" ] || { echo "empty CLI archive" >&2; return 1; }
     if printf '%s\n' "$entries" | grep -qv '/'; then
       echo "CLI archive has files outside its top-level directory" >&2
       return 1
     fi
     rel=$(printf '%s\n' "$entries" | sed 's,^[^/]*/,,')
-    for req in $cli_required; do
+    expected_count=$(printf '%s\n' "$cli_required" | grep -c .)
+    actual_count=$(printf '%s\n' "$rel" | grep -c .)
+    if [ "$actual_count" -ne "$expected_count" ]; then
+      echo "CLI archive file count mismatch: expected $expected_count, got $actual_count" >&2
+      bad=1
+    fi
+    while IFS= read -r req; do
+      [ -n "$req" ] || continue
       if ! printf '%s\n' "$rel" | grep -qxF "$req"; then
         echo "missing $req in CLI archive" >&2; bad=1
       fi
-    done
-    for got in $rel; do
+    done <<EOF
+$cli_required
+EOF
+    while IFS= read -r got; do
+      [ -n "$got" ] || continue
       if ! printf '%s\n' "$cli_required" | grep -qxF "$got"; then
         echo "unexpected file $got in CLI archive" >&2; bad=1
       fi
-    done
+    done <<EOF
+$rel
+EOF
     [ "$bad" = 0 ] && echo "CLI archive contents ok"
     return "$bad"
   fi
+  # Paths without a leading "/" or "./", so every format reads the same.
+  paths=$(sed -e 's,^\./,,' -e 's,^/,,' "$files")
   for m in $menus; do
     if [ "$format" = flatpak ]; then
       # A Flatpak's files/ folder is its /app; the menus go nowhere in it.

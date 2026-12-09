@@ -295,7 +295,12 @@ fi
 # @sha256 base digest, and appimage.Dockerfile pins an immutable type2-runtime
 # release tag + 64-hex SHA-256 checksums.
 deb_base=$(sed -n 's/^FROM \(debian:[^ ]*\).*/\1/p' "$root/packaging/containers/debian.Dockerfile" | head -1)
-[ -n "$deb_base" ] || fail "no debian FROM in packaging/containers/debian.Dockerfile"
+if [ -z "$deb_base" ]; then
+  fail "no debian FROM in packaging/containers/debian.Dockerfile"
+else
+  printf '%s' "$deb_base" | grep -qE '@sha256:[0-9a-f]{64}$' ||
+    fail "packaging/containers/debian.Dockerfile: image '$deb_base' must pin a @sha256 digest"
+fi
 for df in appimage debian-cross cli-linux; do
   df_base=$(sed -n 's/^FROM \(debian:[^ ]*\).*/\1/p' "$root/packaging/containers/$df.Dockerfile" | head -1)
   same "packaging/containers/$df.Dockerfile (base)" "$df_base" "$deb_base"

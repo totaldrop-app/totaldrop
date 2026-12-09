@@ -239,6 +239,16 @@ expect fail "cli archive with file outside top-level directory" cli \
   "$(printf 'totaldrop\n%s\n' "$cli_files")" ""
 expect fail "cli archive with wrong top-level directory name" cli \
   "$(printf '%s\n' "$cli_files" | sed 's/^totaldrop-cli-[^/]*/wrong-root/')" ""
+expect fail "cli archive with leading slash absolute paths" cli \
+  "$(printf '%s\n' "$cli_files" | sed 's,^,/,')" ""
+expect fail "cli archive with ./ prefix" cli \
+  "$(printf '%s\n' "$cli_files" | sed 's,^,./,')" ""
+expect fail "cli archive with parent-directory traversal dir" cli \
+  "$(printf '../evil-dir/\n%s\n' "$cli_files")" ""
+expect fail "cli archive with space-separated filename" cli \
+  "$(printf '%s\ntotaldrop-cli-0.2.0-beta.6-x86_64-unknown-linux-musl/README.md totaldrop\n' "$cli_files")" ""
+expect fail "cli archive with duplicate entry" cli \
+  "$(printf '%s\ntotaldrop-cli-0.2.0-beta.6-x86_64-unknown-linux-musl/totaldrop\n' "$cli_files")" ""
 
 # Real .tar.gz inspection without Docker.
 mkdir -p "$tmp/cli/totaldrop-cli-0.2.0-beta.6-armv7-unknown-linux-musleabihf/LICENSES"

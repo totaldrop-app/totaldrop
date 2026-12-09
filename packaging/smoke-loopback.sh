@@ -345,6 +345,7 @@ while :; do
     send_pid=""
     if [ "$send_rc" -ne 0 ]; then
       echo "smoke-loopback: sender failed (exit $send_rc)" >&2
+      cat -- "$tmp/send.err" >&2
       attempt_ok=0
     fi
   fi
