@@ -75,11 +75,16 @@ impl Default for Config {
     }
 }
 
+/// Upper bound on `SESSION_TIME_MS` overrides (365 days) so
+/// `Instant::checked_add(cfg.session_time)` can never overflow on any platform
+/// and silently reject all incoming sessions.
+const MAX_SESSION_TIME_MS: u64 = 365 * 24 * 60 * 60 * 1_000;
+
 impl Config {
     /// Default limits with optional `SESSION_BYTES` (bytes) and
-    /// `SESSION_TIME_MS` (milliseconds) overrides from the process
-    /// environment (ADR 0027, matching `server/relay-worker`). Missing, zero,
-    /// or invalid values keep the defaults.
+    /// `SESSION_TIME_MS` (milliseconds, capped at 365 days) overrides from the
+    /// process environment (ADR 0027, matching `server/relay-worker`). Missing,
+    /// zero, out-of-range, or invalid values keep the defaults.
     #[must_use]
     pub fn from_env() -> Self {
         Self::from_env_with(|key| std::env::var(key).ok())
@@ -90,7 +95,10 @@ impl Config {
         if let Some(bytes) = get("SESSION_BYTES").and_then(|v| parse_positive_u64(&v)) {
             cfg.session_bytes = bytes;
         }
-        if let Some(ms) = get("SESSION_TIME_MS").and_then(|v| parse_positive_u64(&v)) {
+        if let Some(ms) = get("SESSION_TIME_MS")
+            .and_then(|v| parse_positive_u64(&v))
+            .filter(|&ms| ms <= MAX_SESSION_TIME_MS)
+        {
             cfg.session_time = Duration::from_millis(ms);
         }
         cfg
@@ -1454,5 +1462,26 @@ mod tests {
             assert_eq!(fallback.session_bytes, def.session_bytes, "bytes: {bad}");
             assert_eq!(fallback.session_time, def.session_time, "time: {bad}");
         }
+
+        // Values above MAX_SESSION_TIME_MS (including u64::MAX) fall back to
+        // the default so Instant::checked_add can never overflow and silently
+        // reject all sessions.
+        for huge_ms in [u64::MAX.to_string(), (MAX_SESSION_TIME_MS + 1).to_string()] {
+            let fallback =
+                Config::from_env_with(|k| (k == "SESSION_TIME_MS").then(|| huge_ms.clone()));
+            assert_eq!(fallback.session_time, def.session_time, "time: {huge_ms}");
+        }
+        let max_valid = Config::from_env_with(|k| {
+            (k == "SESSION_TIME_MS").then(|| MAX_SESSION_TIME_MS.to_string())
+        });
+        assert_eq!(
+            max_valid.session_time,
+            Duration::from_millis(MAX_SESSION_TIME_MS)
+        );
+        assert!(
+            tokio::time::Instant::now()
+                .checked_add(max_valid.session_time)
+                .is_some()
+        );
     }
 }

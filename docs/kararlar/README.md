@@ -33,7 +33,7 @@ In records written in English the statuses are "Proposed" (Önerilen),
 | [0022](0022-mineral-web-design-system.md) | Mineral surface and colour system for the website | Accepted |
 | [0023](0023-android-qr-camera-scanner.md) | On-device QR code display and CameraX + zxing-cpp scanner on Android | Accepted |
 | [0025](0025-modular-repositories.md) | Split the monorepo into modular repositories pinned to versioned `totaldrop-core` releases | Proposed |
-| [0027](0027-transfer-size-and-hosted-limits.md) | Transfer size policy and hosted service limits: unlimited direct P2P, 2 GiB / 2h hosted relay, 100 MiB / 1 GiB offline store | Accepted |
+| [0027](0027-transfer-size-and-hosted-limits.md) | Transfer size policy and hosted service limits: unlimited direct P2P, staged 2 GiB / 2 h hosted relay cap, configurable self-hosted relays | Accepted |
 
 Yeni bir karar için bir sonraki numarayla `NNNN-kisa-ad.md` açın ve bu
 tabloya ekleyin.

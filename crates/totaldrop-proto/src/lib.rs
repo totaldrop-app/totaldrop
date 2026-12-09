@@ -72,8 +72,12 @@ pub fn estimated_wire_bytes(file_sizes: impl IntoIterator<Item = u64>) -> Option
     if !any {
         return Some(0);
     }
-    // `framed * 10%` rounded up without overflowing `framed * 10`.
-    let transport_margin = framed.div_ceil(100 / limits::RELAY_WIRE_OVERHEAD_PCT);
+    // Exact `ceil(framed * RELAY_WIRE_OVERHEAD_PCT / 100)` without truncating
+    // non-divisor percentages or overflowing `u64`.
+    let margin = u128::from(framed)
+        .checked_mul(u128::from(limits::RELAY_WIRE_OVERHEAD_PCT))?
+        .div_ceil(100);
+    let transport_margin = u64::try_from(margin).ok()?;
     framed
         .checked_add(transport_margin)?
         .checked_add(limits::RELAY_SESSION_OVERHEAD)

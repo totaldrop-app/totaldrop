@@ -96,10 +96,23 @@ const HOSTED_LIMITS: Limits = Limits {
     retry_max: RETRY_MAX,
 };
 
-/// Client-side reconnect bounds for custom / self-hosted relays: kept at
-/// 32 GiB / 6 hours (protocol notes item 23, #189, #190) so self-hosted
-/// operators who configure `SESSION_BYTES` or `SESSION_TIME_MS` are not
-/// artificially capped by the client.
+/// Client-side reconnect bounds for custom / self-hosted relays: defer byte
+/// and time limits to the operator's server (`SESSION_BYTES` /
+/// `SESSION_TIME_MS`, capped at 365 days to avoid monotonic-clock overflow),
+/// stopping reconnects once the server refuses `refused` consecutive times.
+const CUSTOM_LIMITS: Limits = Limits {
+    time: Duration::from_secs(365 * 24 * 60 * 60),
+    bytes: u64::MAX,
+    refused: 10,
+    silence: SILENCE,
+    keepalive: KEEPALIVE,
+    retry_first: RETRY_FIRST,
+    retry_max: RETRY_MAX,
+};
+
+/// Baseline test limits matching the server code default (32 GiB / 6 hours,
+/// protocol notes item 23, #189, #190).
+#[cfg(test)]
 const LIMITS: Limits = Limits {
     time: Duration::from_secs(6 * 60 * 60),
     bytes: 32 * 1024 * 1024 * 1024,
@@ -113,6 +126,14 @@ const LIMITS: Limits = Limits {
 /// Whether `url` names the project's default hosted relay (`relay.totaldrop.app`).
 pub(crate) fn is_hosted_relay(url: &str) -> bool {
     crate::same_relay(url, DEFAULT_RELAY)
+}
+
+fn limits_for_url(url: &str) -> Limits {
+    if is_hosted_relay(url) {
+        HOSTED_LIMITS
+    } else {
+        CUSTOM_LIMITS
+    }
 }
 
 /// Check a relay URL the same way as a rendezvous server address:
@@ -414,11 +435,7 @@ pub fn spawn(
     pipes: RelayPipes,
     gate: Gate,
 ) -> Link {
-    let limits = if is_hosted_relay(&url) {
-        HOSTED_LIMITS
-    } else {
-        LIMITS
-    };
+    let limits = limits_for_url(&url);
     spawn_with(url, own, peer, pipes, gate, limits)
 }
 
@@ -626,7 +643,7 @@ async fn run(url: &str, own: &EndpointKey, peer: [u8; 32], c: Conn<'_>) -> Resul
     liveness.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     liveness.tick().await;
     let far = tokio::time::Instant::now()
-        .checked_add(LIMITS.time)
+        .checked_add(CUSTOM_LIMITS.time)
         .ok_or(Error::Connect("relay: time".into()))?;
     loop {
         let dead = unanswered
@@ -1661,6 +1678,28 @@ mod tests {
             gave_up,
             Ok(true),
             "parking reset or stalled the retry limit"
+        );
+    }
+
+    #[test]
+    fn hosted_and_custom_relay_limits_match_adr_0027() {
+        let hosted = limits_for_url(DEFAULT_RELAY);
+        assert_eq!(
+            hosted.bytes,
+            totaldrop_proto::limits::HOSTED_RELAY_MAX_BYTES
+        );
+        assert_eq!(
+            hosted.time,
+            Duration::from_secs(totaldrop_proto::limits::HOSTED_RELAY_MAX_SECS)
+        );
+
+        let custom = limits_for_url("wss://relay.example.com/v0/relay");
+        assert_eq!(custom.bytes, u64::MAX);
+        assert_eq!(custom.time, Duration::from_secs(365 * 24 * 60 * 60));
+        assert!(
+            tokio::time::Instant::now()
+                .checked_add(custom.time)
+                .is_some()
         );
     }
 }
