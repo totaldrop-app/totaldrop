@@ -405,18 +405,18 @@
     "pub struct DeviceKeys {",
     "}"
   ],
-  "crates/totaldrop-crypto/src/lib.rs:148": [
+  "crates/totaldrop-crypto/src/lib.rs:149": [
     "pub struct EntryCipher {"
   ],
-  "crates/totaldrop-crypto/src/lib.rs:28-51": [
+  "crates/totaldrop-crypto/src/lib.rs:29-52": [
     "pub enum Purpose {",
     "}"
   ],
-  "crates/totaldrop-crypto/src/lib.rs:43-50": [
+  "crates/totaldrop-crypto/src/lib.rs:44-51": [
     "/// Content key of a link container (spec section 9).",
     "Sync,"
   ],
-  "crates/totaldrop-crypto/src/lib.rs:81-89": [
+  "crates/totaldrop-crypto/src/lib.rs:82-90": [
     "pub enum Error {",
     "}"
   ],
@@ -428,17 +428,17 @@
     "/// Reads `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LC_NUMERIC` and `LANG`.",
     "if !c_locale && let Some(list) = get(\"LANGUAGE\") {"
   ],
-  "crates/totaldrop-proto/src/lib.rs:106": [
+  "crates/totaldrop-proto/src/lib.rs:107": [
     "pub fn validate_path<S: AsRef<str>>(segments: &[S]) -> Result<SafePath, PathError> {"
   ],
-  "crates/totaldrop-proto/src/lib.rs:15-35": [
+  "crates/totaldrop-proto/src/lib.rs:16-36": [
     "pub mod limits {",
     "}"
   ],
-  "crates/totaldrop-proto/src/lib.rs:188": [
+  "crates/totaldrop-proto/src/lib.rs:189": [
     "pub struct TransferCode {"
   ],
-  "crates/totaldrop-proto/src/lib.rs:71": [
+  "crates/totaldrop-proto/src/lib.rs:72": [
     "pub struct SafePath(Vec<String>);"
   ],
   "crates/totaldrop-proto/src/relay.rs:157": [
