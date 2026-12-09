@@ -85,10 +85,26 @@ EOF
   fi
 fi
 
-# 5. build.sh excludes app/android and app/ios, and arch.Dockerfile locks sudoers.
+# 5. test-install.sh rejects LIFE=0 (which would disable timeout).
+if LIFE="0" sh "$here/test-install.sh" "$tmp/fake.deb" >/dev/null 2>&1; then
+  echo "FAIL: test-install.sh accepted LIFE=0" >&2
+  exit 1
+fi
+
+# 6. build.sh excludes app/android and app/ios, passes CARGO_HOME=/tmp/cargo
+#    for all containers, and Dockerfiles never leave /opt/rustup or /opt/cargo
+#    world-writable or grant NOPASSWD: ALL.
 grep -F -- '--exclude=./app/android' "$here/build.sh" >/dev/null
 grep -F -- '--exclude=./app/ios' "$here/build.sh" >/dev/null
 grep -F -- 'chmod 0440 /etc/sudoers.d/builder' "$here/containers/arch.Dockerfile" >/dev/null
 ! grep -F -- 'NOPASSWD: ALL' "$here/containers/arch.Dockerfile" >/dev/null
+for df in "$here"/containers/*.Dockerfile; do
+  ! grep -F -- 'a+rwX' "$df" >/dev/null
+done
+for df in appimage arch debian fedora; do
+  grep -F -- 'a+rX,go-w /opt/rustup /opt/cargo' "$here/containers/$df.Dockerfile" >/dev/null
+  grep -F -- 'ENV CARGO_HOME=/tmp/cargo' "$here/containers/$df.Dockerfile" >/dev/null
+done
+grep -F -- '-e HOME=/tmp -e CARGO_HOME=/tmp/cargo -e SOURCE_DATE_EPOCH' "$here/build.sh" >/dev/null
 
 echo "packaging hardening checks passed"

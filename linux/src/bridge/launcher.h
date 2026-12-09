@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The activation token a later launch hands the window (#178), ending
+// The activation token a later launch hands the window (#178, #770), ending
 // the event loop from a signal task (#527), and opening a confirmed web link
 // in the desktop's browser (#54).
 #pragma once
@@ -21,15 +21,20 @@
 
 namespace totaldrop {
 
-// Qt's Wayland plugin reads XDG_ACTIVATION_TOKEN when a window asks to be
-// activated, and then unsets it: with the token of the launch that asked,
-// the compositor lets the window come to the front. Set through qputenv,
-// which takes Qt's environment lock, on the GUI thread just before the
-// window asks. Only on Wayland: elsewhere nothing takes it back out, and
-// programs started later would inherit it.
+// Qt's Wayland platform plugin reads XDG_ACTIVATION_TOKEN when a window asks
+// to be activated, and then unsets it so the compositor allows the existing
+// window to come forward under KWin/Hyprland focus-stealing prevention.
+//
+// Thread-safety invariant (#770): every environment variable read by
+// totaldrop-linux Rust code (theme::host, theme::hyprland, theme::gtk,
+// theme::Session, settings, desktop::downloads, bridge::texts) is snapshotted
+// once in main() before Tokio worker threads or Qt start, so Rust code never
+// reads process `environ` concurrently with this GUI-thread qputenv() call.
+// Only called on Wayland so non-Wayland sessions never leave a stray variable
+// for child processes to inherit.
 inline void set_activation_token(const QString &token)
 {
-    if (QGuiApplication::platformName().startsWith(QLatin1String("wayland")))
+    if (!token.isEmpty() && QGuiApplication::platformName().startsWith(QLatin1String("wayland")))
         qputenv("XDG_ACTIVATION_TOKEN", token.toUtf8());
 }
 
