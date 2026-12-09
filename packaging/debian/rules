@@ -43,6 +43,9 @@ ifeq ($(DEB_BUILD_ARCH),$(DEB_HOST_ARCH))
   BIN_DIR = $(CARGO_TARGET_DIR)/release
 else
   export QMAKE = $(firstword $(wildcard /usr/bin/$(DEB_HOST_GNU_TYPE)-qmake6 /usr/bin/$(DEB_HOST_MULTIARCH)-qmake6))
+  ifeq ($(strip $(QMAKE)),)
+    $(error Missing cross qmake6 for $(DEB_HOST_GNU_TYPE) / $(DEB_HOST_MULTIARCH))
+  endif
   export PKG_CONFIG = $(DEB_HOST_GNU_TYPE)-pkg-config
   export PKG_CONFIG_ALLOW_CROSS = 1
   export CC_$(RUST_TARGET_UNDER) = $(DEB_HOST_GNU_TYPE)-gcc

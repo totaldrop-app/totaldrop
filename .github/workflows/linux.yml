@@ -327,7 +327,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: packaging/build.sh cli ${{ matrix.target }}
+      - name: Build CLI archive
+        env:
+          TARGET: ${{ matrix.target }}
+        run: packaging/build.sh cli "$TARGET"
       - name: CLI archive contents
         run: packaging/check-package-contents.sh dist/packages/totaldrop-cli-*.tar.gz
       - name: Smoke test (loopback transfer)

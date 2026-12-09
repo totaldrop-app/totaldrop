@@ -82,6 +82,7 @@ target_under=$(printf '%s' "$target" | tr '-' '_')
 
 docker run --rm -u "$(id -u):$(id -g)" \
   -e HOME=/tmp \
+  -e CARGO_HOME=/tmp/cargo \
   -e SOURCE_DATE_EPOCH \
   -e "TD_TARGET=$target" \
   -e "TD_TARGET_UPPER=$target_upper" \
@@ -101,9 +102,11 @@ docker run --rm -u "$(id -u):$(id -g)" \
     export "CC_${TD_TARGET_UNDER}=${TD_CC}"
     if [ "$TD_USE_MUSL_INC" = "1" ]; then
       musl_inc=$(find /usr/include -maxdepth 1 -type d -name "*-linux-musl*" | head -1)
-      if [ -n "$musl_inc" ] && [ -d "$musl_inc" ]; then
-        export "CFLAGS_${TD_TARGET_UNDER}=-isystem ${musl_inc}"
+      if [ -z "$musl_inc" ] || [ ! -d "$musl_inc" ]; then
+        echo "missing musl include directory for $TD_TARGET" >&2
+        exit 1
       fi
+      export "CFLAGS_${TD_TARGET_UNDER}=-isystem ${musl_inc}"
     fi
     if [ "$TD_LINKER_MODE" = "rust-lld" ]; then
       extra_rustflags=""
@@ -129,8 +132,9 @@ docker run --rm -u "$(id -u):$(id -g)" \
 
     # Verify target ELF architecture, non-executable stack, and static linkage (no PT_INTERP for musl).
     hdr=$(readelf -h "$bin")
-    printf "%s\n" "$hdr" | grep -qF "Machine:" || { echo "readelf failed" >&2; exit 1; }
-    printf "%s\n" "$hdr" | grep -qF "$TD_ELF_MACHINE" || {
+    machine_line=$(printf "%s\n" "$hdr" | grep -F "Machine:" || true)
+    [ -n "$machine_line" ] || { echo "readelf failed" >&2; exit 1; }
+    printf "%s\n" "$machine_line" | grep -qF "$TD_ELF_MACHINE" || {
       echo "ELF machine mismatch: expected $TD_ELF_MACHINE" >&2
       printf "%s\n" "$hdr" >&2
       exit 1

@@ -45,9 +45,10 @@ RUN set -eu; arch=$(uname -m); \
       aarch64) sum=$RUSTUP_SHA256_AARCH64 ;; \
       *) echo "no rustup-init checksum for $arch" >&2; exit 1 ;; \
     esac; \
-    curl -sSfo /tmp/rustup-init "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$arch-unknown-linux-gnu/rustup-init"; \
+    curl --proto '=https' --tlsv1.2 --connect-timeout 30 --max-time 120 -sSfo /tmp/rustup-init "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$arch-unknown-linux-gnu/rustup-init"; \
     echo "$sum  /tmp/rustup-init" | sha256sum -c -; \
     chmod +x /tmp/rustup-init; \
     /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.99.1 -t "$RUST_TARGET"; \
     rm /tmp/rustup-init; \
-    chmod -R a+rwX /opt/rustup /opt/cargo
+    chmod -R a+rX,go-w /opt/rustup /opt/cargo
+ENV CARGO_HOME=/tmp/cargo
