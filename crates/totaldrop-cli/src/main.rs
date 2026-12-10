@@ -82,6 +82,20 @@ struct Cli {
         requires_all = ["relay_directory", "relay_directory_key", "community_relay"]
     )]
     relay_directory_min_sequence: Option<u64>,
+    /// SOCKS5 proxy (socks5h:// or socks5://) as host:port, for example Tor.
+    /// Host names are resolved by the proxy. Implies --relay-only. An empty
+    /// value turns it off.
+    #[arg(long, global = true, env = "TOTALDROP_PROXY", hide_env_values = true)]
+    proxy: Option<String>,
+    /// Pad the offer to a multiple of 4 KiB and, when both devices support it,
+    /// the last chunk of each file or text to power-of-two buckets (64 KiB..1 MiB).
+    /// Slower, but hides exact sizes.
+    #[arg(long, global = true)]
+    pad: bool,
+    /// Full privacy mode: implies --relay-only and --pad. Combine with --proxy
+    /// (for example Tor) to hide your IP address from the servers too.
+    #[arg(long, global = true)]
+    full_privacy: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -165,7 +179,7 @@ fn printer(s: Arc<Strings>) -> Events {
 
 /// Help text keys of the arguments, by command (`""` for the top level) and
 /// argument id.
-const ARG_HELP: [(&str, &str, &str); 15] = [
+const ARG_HELP: [(&str, &str, &str); 18] = [
     ("", "server", "cliHelpServer"),
     ("", "relay", "cliHelpRelay"),
     ("", "stun", "cliHelpStun"),
@@ -178,6 +192,9 @@ const ARG_HELP: [(&str, &str, &str); 15] = [
         "relay_directory_min_sequence",
         "cliHelpRelayDirectoryMinSequence",
     ),
+    ("", "proxy", "cliHelpProxy"),
+    ("", "pad", "cliHelpPad"),
+    ("", "full_privacy", "cliHelpFullPrivacy"),
     ("send", "paths", "cliHelpSendPaths"),
     ("send", "strong", "cliHelpSendStrong"),
     ("send", "text", "cliHelpSendText"),
@@ -276,13 +293,44 @@ fn server(cli: Option<String>) -> String {
     cli.unwrap_or_else(|| totaldrop_core::rendezvous::DEFAULT_SERVER.to_owned())
 }
 
-fn paths(relay: Option<String>, stun: Option<String>, relay_only: bool) -> PathOptions {
-    PathOptions {
-        relay: relay.unwrap_or_else(|| totaldrop_core::relay::DEFAULT_RELAY.to_owned()),
-        stun: stun.unwrap_or_else(|| totaldrop_core::relay::DEFAULT_STUN.to_owned()),
-        relay_only,
-        gateway: totaldrop_core::portmap::Gateway::Auto,
+fn paths(
+    relay: Option<String>,
+    stun: Option<String>,
+    relay_only: bool,
+    proxy: Option<String>,
+    pad: bool,
+    full_privacy: bool,
+) -> Result<PathOptions, (&'static str, Option<String>)> {
+    let parsed_proxy = match proxy {
+        Some(raw) if !raw.trim().is_empty() => {
+            match totaldrop_core::proxy::ProxyConfig::parse_owned(raw) {
+                Ok(cfg) => Some(cfg),
+                Err(e) => return Err(("cliInvalidProxy", Some(e.to_string()))),
+            }
+        }
+        _ => None,
+    };
+    let effective_relay_only = relay_only || full_privacy || parsed_proxy.is_some();
+    let pad_sizes = pad || full_privacy;
+    let relay = relay.unwrap_or_else(|| totaldrop_core::relay::DEFAULT_RELAY.to_owned());
+    if effective_relay_only && relay.is_empty() {
+        let key = if relay_only {
+            "cliRelayOnlyNeedsRelay"
+        } else if parsed_proxy.is_some() {
+            "cliProxyNeedsRelay"
+        } else {
+            "cliFullPrivacyNeedsRelay"
+        };
+        return Err((key, None));
     }
+    Ok(PathOptions {
+        relay,
+        stun: stun.unwrap_or_else(|| totaldrop_core::relay::DEFAULT_STUN.to_owned()),
+        relay_only: effective_relay_only,
+        gateway: totaldrop_core::portmap::Gateway::Auto,
+        proxy: parsed_proxy,
+        pad_sizes,
+    })
 }
 
 /// Resolve an explicitly opted-in community relay from a signed CBOR directory,
@@ -295,6 +343,7 @@ fn resolve_relay(
     community_relay: Option<&str>,
     min_sequence: Option<u64>,
     now_unix_secs: u64,
+    has_proxy: bool,
 ) -> Result<Option<String>, String> {
     let any_community = relay_directory.is_some()
         || !relay_directory_keys.is_empty()
@@ -339,7 +388,7 @@ fn resolve_relay(
     let chosen = verified
         .select(relay_id)
         .map_err(|e| format!("community relay selection failed: {e}"))?;
-    totaldrop_core::relay::check_url(&chosen.url)
+    totaldrop_core::relay::check_url_with_proxy(&chosen.url, has_proxy)
         .map_err(|e| format!("community relay URL rejected: {e}"))?;
     Ok(Some(chosen.url.clone()))
 }
@@ -835,6 +884,11 @@ fn main() -> ExitCode {
         || cli.community_relay.is_some()
         || cli.relay_directory_min_sequence.is_some()
     {
+        let has_proxy = cli
+            .proxy
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|s| !s.is_empty());
         let resolved = now_unix_secs().and_then(|now| {
             resolve_relay(
                 cli.relay.take(),
@@ -843,6 +897,7 @@ fn main() -> ExitCode {
                 cli.community_relay.as_deref(),
                 cli.relay_directory_min_sequence,
                 now,
+                has_proxy,
             )
         });
         match resolved {
@@ -863,11 +918,23 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let route = paths(cli.relay, cli.stun, cli.relay_only);
-    if route.relay_only && route.relay.is_empty() {
-        eprintln!("totaldrop: {}", strings.get("cliRelayOnlyNeedsRelay", &[]));
-        return ExitCode::from(2);
-    }
+    let route = match paths(
+        cli.relay,
+        cli.stun,
+        cli.relay_only,
+        cli.proxy,
+        cli.pad,
+        cli.full_privacy,
+    ) {
+        Ok(route) => route,
+        Err((key, detail)) => {
+            eprintln!("totaldrop: {}", strings.get(key, &[]));
+            if let Some(detail) = detail {
+                eprintln!("  ({})", visible(&detail));
+            }
+            return ExitCode::from(2);
+        }
+    };
     let strings_for_exit = Arc::clone(&strings);
     let sending = matches!(cli.command, Command::Send { .. });
     let result = match cli.command {
@@ -1413,11 +1480,14 @@ mod tests {
             cli.community_relay.as_deref(),
             cli.relay_directory_min_sequence,
             now_unix_secs().unwrap(),
+            false,
         )
         .unwrap();
         assert!(resolved.is_none());
         assert_eq!(
-            paths(resolved, None, false).relay,
+            paths(resolved, None, false, None, false, false)
+                .unwrap()
+                .relay,
             totaldrop_core::relay::DEFAULT_RELAY
         );
 
@@ -1428,6 +1498,7 @@ mod tests {
             None,
             None,
             1_500,
+            false,
         )
         .unwrap();
         assert_eq!(
@@ -1472,6 +1543,7 @@ mod tests {
             cli.community_relay.as_deref(),
             cli.relay_directory_min_sequence,
             1_500,
+            false,
         )
         .unwrap();
 
@@ -1479,9 +1551,55 @@ mod tests {
             resolved.as_deref(),
             Some("wss://nyc1.relay.example.org:8443/v0/relay")
         );
-        let route = paths(resolved, None, cli.relay_only);
+        let route = paths(resolved, None, cli.relay_only, None, false, false).unwrap();
         assert_eq!(route.relay, "wss://nyc1.relay.example.org:8443/v0/relay");
         assert!(route.relay_only);
+    }
+
+    #[test]
+    fn community_relay_onion_url_requires_proxy() {
+        let signer = DirectorySigningKey::generate().unwrap();
+        let key_hex = hex_encode(&signer.public_key());
+        let onion_url =
+            "wss://2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion/v0/relay";
+        let dir = sign_relay_directory(
+            &signer,
+            1,
+            1_000,
+            2_000,
+            vec![CommunityRelay {
+                id: "tor-1".to_owned(),
+                url: onion_url.to_owned(),
+                region: "Tor Onion Service".to_owned(),
+                operator: "Example Community".to_owned(),
+            }],
+        )
+        .unwrap();
+        let file = TempFile::write("onion-dir", &dir.encode());
+
+        let err = resolve_relay(
+            None,
+            Some(file.path()),
+            std::slice::from_ref(&key_hex),
+            Some("tor-1"),
+            None,
+            1_500,
+            false,
+        )
+        .unwrap_err();
+        assert!(err.contains("rejected"), "{err}");
+
+        let resolved = resolve_relay(
+            None,
+            Some(file.path()),
+            std::slice::from_ref(&key_hex),
+            Some("tor-1"),
+            None,
+            1_500,
+            true,
+        )
+        .unwrap();
+        assert_eq!(resolved.as_deref(), Some(onion_url));
     }
 
     #[test]
@@ -1502,6 +1620,7 @@ mod tests {
             Some("eu-fra-1"),
             None,
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(err.contains("signature verification failed"), "{err}");
@@ -1515,6 +1634,7 @@ mod tests {
             Some("eu-fra-1"),
             None,
             2_500,
+            false,
         )
         .unwrap_err();
         assert!(expired_err.contains("expired"), "{expired_err}");
@@ -1526,6 +1646,7 @@ mod tests {
             Some("eu-fra-1"),
             Some(6),
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(
@@ -1540,6 +1661,7 @@ mod tests {
             Some("missing-relay"),
             None,
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(missing_id_err.contains("not found"), "{missing_id_err}");
@@ -1551,6 +1673,7 @@ mod tests {
             Some("eu-fra-1"),
             None,
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(bad_hex_err.contains("64 hexadecimal"), "{bad_hex_err}");
@@ -1567,6 +1690,7 @@ mod tests {
             Some("eu-fra-1"),
             None,
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(size_err.contains("exceeds"), "{size_err}");
@@ -1579,6 +1703,7 @@ mod tests {
             Some("eu-fra-1"),
             None,
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(dir_err.contains("must be a regular file"), "{dir_err}");
@@ -1593,6 +1718,7 @@ mod tests {
                 Some("eu-fra-1"),
                 None,
                 1_500,
+                false,
             )
             .unwrap_err();
             assert!(dev_err.contains("must be a regular file"), "{dev_err}");
@@ -1606,6 +1732,7 @@ mod tests {
             Some("eu-fra-1"),
             None,
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(
@@ -1715,6 +1842,7 @@ mod tests {
             Some("eu-fra-1"),
             None,
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(
@@ -1729,6 +1857,7 @@ mod tests {
             Some("eu-fra-1"),
             None,
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(
@@ -1743,6 +1872,7 @@ mod tests {
             None,
             None,
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(
@@ -1757,6 +1887,7 @@ mod tests {
             Some("eu-fra-1"),
             None,
             1_500,
+            false,
         )
         .unwrap_err();
         assert!(
@@ -1826,5 +1957,77 @@ mod tests {
                 assert_eq!(reveal_text(&rendered), rendered, "{tag} {sub}");
             }
         }
+    }
+
+    #[test]
+    fn proxy_pad_and_full_privacy_route_validation() {
+        use super::paths;
+        // Empty or whitespace-only proxy turns it off.
+        let off = paths(
+            Some(String::new()),
+            None,
+            false,
+            Some("   ".into()),
+            false,
+            false,
+        )
+        .unwrap();
+        assert!(off.proxy.is_none());
+        assert!(!off.relay_only);
+        assert!(!off.pad_sizes);
+
+        // --pad alone enables padding without forcing relay_only.
+        let pad_only = paths(Some(String::new()), None, false, None, true, false).unwrap();
+        assert!(!pad_only.relay_only);
+        assert!(pad_only.pad_sizes);
+
+        // --proxy implies relay_only and rejects empty relay.
+        let proxied = paths(
+            None,
+            None,
+            false,
+            Some("socks5h://127.0.0.1:9050".into()),
+            false,
+            false,
+        )
+        .unwrap();
+        assert!(proxied.relay_only);
+        assert!(proxied.proxy.is_some());
+        assert!(!proxied.pad_sizes);
+
+        let err = paths(
+            Some(String::new()),
+            None,
+            false,
+            Some("socks5h://127.0.0.1:9050".into()),
+            false,
+            false,
+        )
+        .unwrap_err();
+        assert_eq!(err, ("cliProxyNeedsRelay", None));
+
+        // --full-privacy implies relay_only + pad_sizes and rejects empty relay.
+        let fp = paths(None, None, false, None, false, true).unwrap();
+        assert!(fp.relay_only);
+        assert!(fp.pad_sizes);
+        let err = paths(Some(String::new()), None, false, None, false, true).unwrap_err();
+        assert_eq!(err, ("cliFullPrivacyNeedsRelay", None));
+
+        // Explicit --relay-only keeps its own error key even if combined.
+        let err = paths(Some(String::new()), None, true, None, false, true).unwrap_err();
+        assert_eq!(err, ("cliRelayOnlyNeedsRelay", None));
+
+        // Invalid proxy URL returns cliInvalidProxy with detail.
+        let (key, detail) = paths(
+            None,
+            None,
+            false,
+            Some("http://127.0.0.1:9050".into()),
+            false,
+            false,
+        )
+        .unwrap_err();
+        assert_eq!(key, "cliInvalidProxy");
+        assert!(detail.is_some());
     }
 }

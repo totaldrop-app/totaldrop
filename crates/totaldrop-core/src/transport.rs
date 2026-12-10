@@ -449,6 +449,19 @@ pub fn endpoint(
     endpoint_on(inner, own, peer)
 }
 
+/// Like [`endpoint`], without binding any OS UDP socket: every datagram travels
+/// exclusively through the relay link (`--relay-only` / `--proxy`, #39).
+pub fn endpoint_relay_only(
+    own: &EndpointKey,
+    peer: &[u8; 32],
+) -> Result<(
+    quinn::Endpoint,
+    crate::path::RelayPipes,
+    crate::path::Fallback,
+)> {
+    endpoint_on(crate::path::relay_only_socket(), own, peer)
+}
+
 /// [`endpoint`] on a socket that is already wrapped for quinn.
 fn endpoint_on(
     inner: Arc<dyn quinn::AsyncUdpSocket>,

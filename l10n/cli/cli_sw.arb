@@ -76,5 +76,11 @@
   "cliHelpRelayDirectory": "Njia ya orodha iliyosainiwa ya CBOR ya seva za kati za jamii (imezimwa kwa chaguo-msingi).",
   "cliHelpRelayDirectoryKey": "Ufunguo wa umma wa kuaminika wa Ed25519 wa baiti 32 katika heksadesimali (herufi 64; unaweza kurudiwa kwa mabadiliko ya funguo).",
   "cliHelpCommunityRelay": "Chagua waziwazi kitambulisho cha seva ya kati kutoka kwenye orodha ya jamii iliyothibitishwa.",
-  "cliHelpRelayDirectoryMinSequence": "Nambari ya chini ya mfuatano wa orodha inayokubaliwa kuzuia kurudishwa nyuma (chaguo-msingi: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Nambari ya chini ya mfuatano wa orodha inayokubaliwa kuzuia kurudishwa nyuma (chaguo-msingi: 0).",
+  "cliHelpProxy": "Proksi ya SOCKS5 (socks5h:// au socks5://) kama host:port, kwa mfano Tor. Majina ya mwenyeji hutatuliwa na proksi. Huwasha --relay-only. Thamani tupu huizima.",
+  "cliHelpPad": "Jaza toleo hadi kizidisho cha 4 KiB na, vifaa vyote viwili vinapoiunga mkono, kipande cha mwisho cha kila faili au maandishi hadi 64 KiB–1 MiB. Polepole zaidi, lakini huficha ukubwa kamili.",
+  "cliHelpFullPrivacy": "Hali ya faragha kamili: huwasha --relay-only na --pad. Changanya na --proxy (kwa mfano Tor) ili kuficha anwani yako ya IP kwa seva pia.",
+  "cliProxyNeedsRelay": "--proxy inahitaji seva ya upitishaji",
+  "cliFullPrivacyNeedsRelay": "--full-privacy inahitaji seva ya upitishaji",
+  "cliInvalidProxy": "Anwani ya proksi si sahihi. Tumia socks5h:// au socks5:// pamoja na mwenyeji na lango."
 }

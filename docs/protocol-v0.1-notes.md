@@ -671,6 +671,74 @@ pre-code human cryptography review package lives in
         certificate with `Error::WrongCode`, preventing silent downgrade to
         classical-only device authentication.
 
+## Section 6, continued: Tor / SOCKS5 proxy and size padding
+
+27. **SOCKS5h proxy and Tor v3 `.onion` servers** (#39). Clients can route
+    both rendezvous and relay WebSocket connections through a SOCKS5h proxy
+    (for example a local Tor daemon) so neither server sees the device's IP
+    address.
+    - Proxy URLs accept `socks5h://[user:pass@]host:port[/]` and normalize
+      `socks5://` strictly to remote DNS resolution (`ATYP = 0x03`, RFC
+      1928) so host names are never resolved locally. When credentials are
+      configured, the client offers only RFC 1929 username/password
+      authentication (`0x02`) so Tor stream-isolation credentials cannot be
+      silently skipped, and wipes credentials from memory on drop.
+    - Whenever a proxy is configured, relay-only mode is enforced
+      automatically: no STUN probes, no UPnP/PCP/NAT-PMP port mapping, no
+      local or public addresses in `HINTS`, and direct QUIC dials are
+      refused. Proxy errors fail closed with no fallback to direct TCP or
+      UDP connections.
+    - Any `.onion` server or relay address (case-insensitive, including
+      trailing dots, subdomains, and v2 `.onion`) is rejected before
+      connecting when no proxy is configured — even with `wss://` — so OS
+      DNS can never leak `.onion` lookups.
+    - With a proxy configured, `.onion` hosts must pass strict Tor
+      `rend-spec-v3` validation (canonical bare lowercase 56-character RFC
+      4648 base32 label + `.onion`, version byte `0x03`, and verified
+      SHA3-256 `".onion checksum"`). Plain `ws://` is permitted over a
+      proxy only for validated v3 `.onion` hosts (whose Tor circuits are
+      already end-to-end encrypted and key-authenticated) or for loopback
+      targets over a loopback proxy; clearnet hosts still require TLS 1.3
+      `wss://` with SNI and certificate verification against the target URL
+      host.
+
+28. **Offer and final-chunk size padding** (#39). Opt-in CLI size padding
+    (`--pad` / `--full-privacy`; detached from the app "Hide my address"
+    setting) hides exact manifest sizes and hides exact entry sizes up to
+    64 KiB (entries between 64 KiB and 1 MiB still reveal their power-of-two
+    bucket class: `128 KiB`, `256 KiB`, `512 KiB`, or `1 MiB`) without
+    breaking older peers or inflating small-file folders by 10×.
+    - `offer` field 9 (`padding`): optional byte string of all `0x00`
+      bytes, outside the signed manifest fields 1–4 and protected by the
+      session keys. When enabled, the sender chooses the length so the
+      encoded CBOR `offer` is an exact multiple of 4 KiB (`4096` bytes)
+      without exceeding `MAX_MANIFEST_BYTES` (16 MiB); offers that would
+      cross 16 MiB fail closed. Receivers reject non-bytes or any non-zero
+      byte in field 9 with `WireError::Field(9)`.
+    - `offer` field 10 (`padded_chunks`, boolean, absent means `false`,
+      outside fields 1–4) advertises power-of-two bucket final-chunk zero
+      padding (`padded_chunk_len(want)` in `[64 KiB, 1 MiB]`: `64 KiB`,
+      `128 KiB`, `256 KiB`, `512 KiB`, `1 MiB`). A receiver that supports
+      it echoes `accept` field 4 (`padded_chunks: true`) whenever the offer
+      set field 10.
+    - Negotiated `pad_chunks = offer.padded_chunks && accept.padded_chunks`:
+      when true, the sender zero-fills the tail of the reused chunk buffer
+      up to `padded_chunk_len(len)` and seals that bucketed plaintext for
+      the final chunk of every file (including 0-byte files -> `64 KiB`)
+      and every text before `EntryCipher::seal`. Progress counts only real
+      payload bytes. Because both peers know `want` from the encrypted
+      manifest, no extra wire field is needed.
+    - When `pad_chunks` is active, the receiver requires the decrypted
+      final chunk to be exactly `padded_chunk_len(want)`, verifies every
+      byte after the entry's real remaining length is `0x00` (failing closed
+      with a protocol error and discarding any `.part` file otherwise), and
+      hashes and writes only the real payload slice.
+    - Older versions: an old receiver ignores `offer` fields 9 and 10
+      (signature verification over fields 1–4 is unaffected) and omits
+      `accept` field 4, so the sender falls back to unpadded chunks while
+      keeping the 4 KiB padded offer. An old sender omits fields 9 and 10
+      and receives unpadded transfers as before.
+
 ## Known limits, to be closed before 1.0
 
 - The rendezvous server has no per-client rate limiting yet. Adding it
@@ -694,6 +762,8 @@ pre-code human cryptography review package lives in
 These parts of v0 are not implemented yet:
 
 - moving a relayed connection to a direct path that opens later;
-- the parts of privacy mode beyond relay only: Tor and size padding;
+- embedded Tor client (`arti`), GUI proxy settings, and GUI size-padding
+  toggles in the Android and Linux apps (CLI `--proxy` / `TOTALDROP_PROXY`
+  and opt-in CLI `--pad` / `--full-privacy` size padding ship in #39);
 - resuming a transfer (the `accept` bitmaps are always empty);
 - links and offline delivery, saved contacts and accounts.

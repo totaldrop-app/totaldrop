@@ -2001,8 +2001,9 @@ mod tests {
             stun: String::new(),
             relay_only: false,
             gateway: gw,
+            ..crate::PathOptions::default()
         };
-        let (h, mapping) = crate::own_hints(&socket, &key, &paths).await.unwrap();
+        let (h, mapping) = crate::own_hints(Some(&socket), &key, &paths).await.unwrap();
         let external = SocketAddr::from((PUBLIC, OPENED));
         assert_eq!(
             h.public.iter().map(|a| a.0).collect::<Vec<_>>(),
@@ -2020,7 +2021,7 @@ mod tests {
 
         paths.relay = "wss://relay.example".into();
         paths.relay_only = true;
-        let (h, mapping) = crate::own_hints(&socket, &key, &paths).await.unwrap();
+        let (h, mapping) = crate::own_hints(None, &key, &paths).await.unwrap();
         assert!(h.public.is_empty() && h.local.is_empty() && mapping.is_none());
         let asked = tokio::time::timeout(Duration::from_millis(300), seen.recv()).await;
         assert!(asked.is_err(), "privacy mode asked the router: {asked:?}");
@@ -2038,9 +2039,10 @@ mod tests {
             stun: String::new(),
             relay_only: false,
             gateway: gw,
+            ..crate::PathOptions::default()
         };
         let started = std::time::Instant::now();
-        let (_, mapping) = crate::own_hints(&socket, &key, &paths).await.unwrap();
+        let (_, mapping) = crate::own_hints(Some(&socket), &key, &paths).await.unwrap();
         assert!(mapping.is_none());
         assert!(
             started.elapsed() < Duration::from_millis(700),

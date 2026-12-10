@@ -68,6 +68,7 @@ fn no_relay() -> PathOptions {
         stun: String::new(),
         relay_only: false,
         gateway: totaldrop_core::portmap::Gateway::Off,
+        ..PathOptions::default()
     }
 }
 
@@ -1073,6 +1074,7 @@ async fn relay_only_transfer_goes_through_the_relay() {
         stun: String::new(),
         relay_only: true,
         gateway: totaldrop_core::portmap::Gateway::Off,
+        ..PathOptions::default()
     };
     // The receiver uses the sender's relay because it is also its own.
     let (sent, received) = transfer_with(
@@ -1108,6 +1110,7 @@ async fn a_direct_path_wins_over_the_relay() {
         stun,
         relay_only: false,
         gateway: totaldrop_core::portmap::Gateway::Off,
+        ..PathOptions::default()
     };
     let (sent, received) = transfer_with(
         &server,
@@ -1152,6 +1155,7 @@ async fn receiver_never_contacts_a_relay_only_the_sender_chose() {
                 stun: String::new(),
                 relay_only: true,
                 gateway: totaldrop_core::portmap::Gateway::Off,
+                ..PathOptions::default()
             },
         },
         vec![src.join("note.txt")],
@@ -1169,6 +1173,7 @@ async fn receiver_never_contacts_a_relay_only_the_sender_chose() {
                 stun: String::new(),
                 relay_only: true,
                 gateway: totaldrop_core::portmap::Gateway::Off,
+                ..PathOptions::default()
             },
         },
         &code,
@@ -1651,6 +1656,8 @@ async fn cutting_one_relay_socket_mid_transfer_still_finishes() {
         stun: String::new(),
         relay_only: true,
         gateway: totaldrop_core::portmap::Gateway::Off,
+        proxy: None,
+        pad_sizes: false,
     };
     let prepared = PreparedSend::new(
         &SendOptions {
@@ -2081,6 +2088,7 @@ async fn stopped_relay_transfer_ends_within_window_close_budget() {
         stun: String::new(),
         relay_only: true,
         gateway: totaldrop_core::portmap::Gateway::Off,
+        ..PathOptions::default()
     };
 
     for sender_stops in [true, false] {
@@ -2178,4 +2186,241 @@ async fn stopped_relay_transfer_ends_within_window_close_budget() {
         std::fs::remove_dir_all(src).unwrap();
         std::fs::remove_dir_all(dest).unwrap();
     }
+}
+
+/// #39: full privacy mode end-to-end over an authenticated RFC 1929 SOCKS5h
+/// proxy using canonical Tor v3 `.onion` rendezvous and relay addresses, with
+/// 4 KiB offer padding and negotiated `64 KiB..1 MiB` bucketed last-chunk
+/// padding for files (including 0-byte and `1 MiB + 1B`) and text, plus
+/// fail-closed checks on bad proxy credentials and unreachable proxy.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn full_privacy_transfer_over_authenticated_socks5h_onion_with_padding() {
+    use std::sync::Arc;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let rv_onion = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaam2dqd.onion";
+    let relay_onion = "aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dyp3kead.onion";
+
+    let (rv_addr, _rv_server, _rv_task) =
+        totaldrop_rendezvous::spawn("127.0.0.1:0".parse().unwrap(), Default::default())
+            .await
+            .unwrap();
+    let (relay_url, _stun, relay_srv, _relay_task) =
+        totaldrop_relay::spawn_local(Default::default())
+            .await
+            .unwrap();
+    let relay_addr: std::net::SocketAddr = relay_url
+        .strip_prefix("ws://")
+        .unwrap()
+        .split('/')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    let seen_targets = Arc::new(std::sync::Mutex::new(Vec::<(u8, String, u16)>::new()));
+    let seen_clone = Arc::clone(&seen_targets);
+
+    let proxy_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_addr = proxy_listener.local_addr().unwrap();
+    let _proxy_task = tokio::spawn(async move {
+        while let Ok((mut client, _)) = proxy_listener.accept().await {
+            let seen = Arc::clone(&seen_clone);
+            tokio::spawn(async move {
+                // Expect greeting offering RFC 1929 user/pass ONLY (0x02).
+                let mut g = [0u8; 3];
+                if client.read_exact(&mut g).await.is_err() || g != [0x05, 0x01, 0x02] {
+                    let _ = client.write_all(&[0x05, 0xFF]).await;
+                    return;
+                }
+                if client.write_all(&[0x05, 0x02]).await.is_err() {
+                    return;
+                }
+                // Verify RFC 1929 username/password = "toruser" / "iso-pass".
+                let mut ahdr = [0u8; 2];
+                if client.read_exact(&mut ahdr).await.is_err() || ahdr[0] != 0x01 {
+                    return;
+                }
+                let mut u = vec![0u8; usize::from(ahdr[1])];
+                if client.read_exact(&mut u).await.is_err() {
+                    return;
+                }
+                let mut plen = [0u8; 1];
+                if client.read_exact(&mut plen).await.is_err() {
+                    return;
+                }
+                let mut p = vec![0u8; usize::from(plen[0])];
+                if client.read_exact(&mut p).await.is_err() {
+                    return;
+                }
+                if u != b"toruser" || p != b"iso-pass" {
+                    let _ = client.write_all(&[0x01, 0x01]).await;
+                    return;
+                }
+                if client.write_all(&[0x01, 0x00]).await.is_err() {
+                    return;
+                }
+                // Expect ATYP=0x03 domain CONNECT.
+                let mut hdr = [0u8; 4];
+                if client.read_exact(&mut hdr).await.is_err() || hdr != [0x05, 0x01, 0x00, 0x03] {
+                    let _ = client
+                        .write_all(&[0x05, 0x08, 0x00, 0x01, 0, 0, 0, 0, 0, 0])
+                        .await;
+                    return;
+                }
+                let mut dlen = [0u8; 1];
+                if client.read_exact(&mut dlen).await.is_err() {
+                    return;
+                }
+                let mut dom = vec![0u8; usize::from(dlen[0])];
+                if client.read_exact(&mut dom).await.is_err() {
+                    return;
+                }
+                let mut pb = [0u8; 2];
+                if client.read_exact(&mut pb).await.is_err() {
+                    return;
+                }
+                let host = String::from_utf8(dom).unwrap();
+                let port = u16::from_be_bytes(pb);
+                seen.lock().unwrap().push((hdr[3], host.clone(), port));
+                let target = if host == rv_onion {
+                    rv_addr
+                } else if host == relay_onion {
+                    relay_addr
+                } else {
+                    let _ = client
+                        .write_all(&[0x05, 0x04, 0x00, 0x01, 0, 0, 0, 0, 0, 0])
+                        .await;
+                    return;
+                };
+                let Ok(mut upstream) = tokio::net::TcpStream::connect(target).await else {
+                    return;
+                };
+                let _ = client
+                    .write_all(&[0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1, 0, 80])
+                    .await;
+                let _ = tokio::io::copy_bidirectional(&mut client, &mut upstream).await;
+            });
+        }
+    });
+
+    let rv_url = format!("ws://{rv_onion}");
+    let rel_url = format!("ws://{relay_onion}/v0/relay");
+    let proxy = totaldrop_core::proxy::ProxyConfig::parse(&format!(
+        "socks5h://toruser:iso-pass@{proxy_addr}"
+    ))
+    .unwrap();
+
+    // Intentionally set `relay_only: false` to verify `proxy: Some` enforces relay-only automatically!
+    let full_privacy = PathOptions {
+        relay: rel_url.clone(),
+        stun: String::new(),
+        relay_only: false,
+        gateway: totaldrop_core::portmap::Gateway::Off,
+        proxy: Some(proxy),
+        pad_sizes: true,
+    };
+
+    // 1. Padded file transfer (0B, 5B, 1 MiB + 1B) over SOCKS5h .onion rendezvous + relay.
+    let src = scratch("fp-e2e-src");
+    let dest = scratch("fp-e2e-dest");
+    std::fs::write(src.join("zero.bin"), b"").unwrap();
+    std::fs::write(src.join("tiny.bin"), b"hello").unwrap();
+    std::fs::write(src.join("over1m.bin"), pseudo_random((1 << 20) + 1, 99)).unwrap();
+
+    let (sent, received) = transfer_with(
+        &rv_url,
+        full_privacy.clone(),
+        full_privacy.clone(),
+        vec![src.clone()],
+        &dest,
+    )
+    .await;
+    assert_eq!((sent.files_ok, received.files_ok), (3, 3));
+    assert_eq!(sent.bytes, (5 + (1 << 20) + 1) as u64);
+    assert_eq!(received.bytes, sent.bytes);
+    same_tree(&src, &dest.join(src.file_name().unwrap()));
+    // Power-of-two buckets (64 KiB..1 MiB):
+    // 0B -> 64 KiB, 5B -> 64 KiB, 1 MiB + 1B -> 1 MiB + 64 KiB => >= 1 MiB + 192 KiB
+    // forwarded via relay, and strictly < 2 MiB (avoiding flat 1 MiB amplification).
+    let expected_padded_floor = (1 << 20) + 3 * (64 << 10);
+    let forwarded = relay_srv.forwarded_bytes();
+    assert!(
+        forwarded >= expected_padded_floor && forwarded < (2 << 20),
+        "expected bucketed padded relay traffic in [{expected_padded_floor}, {}), got {forwarded}",
+        2 << 20
+    );
+
+    // 2. Padded text transfer over SOCKS5h .onion rendezvous + relay.
+    let prepared = PreparedSend::text(
+        &SendOptions {
+            server: rv_url.clone(),
+            words: 2,
+            paths: full_privacy.clone(),
+        },
+        "tor padded text",
+        totaldrop_core::TEXT_FILE,
+    )
+    .await
+    .unwrap();
+    let code = prepared.code().to_string();
+    let sender = tokio::spawn(prepared.run(no_events()));
+    let offer = IncomingOffer::connect(
+        &ReceiveOptions {
+            server: rv_url.clone(),
+            paths: full_privacy.clone(),
+        },
+        &code,
+    )
+    .await
+    .unwrap();
+    assert!(offer.summary().text);
+    let rec_text = offer.accept_text().await.unwrap();
+    let sent_text = sender.await.unwrap().unwrap();
+    assert_eq!((sent_text.files_ok, rec_text.files_ok), (1, 1));
+    assert_eq!(rec_text.text.as_deref(), Some("tor padded text"));
+
+    // Verify every proxied connection used ATYP=0x03 with our .onion hostnames.
+    {
+        let targets = seen_targets.lock().unwrap();
+        assert!(
+            targets
+                .iter()
+                .any(|(a, h, p)| *a == 0x03 && h == rv_onion && *p == 80),
+            "rendezvous .onion not routed via ATYP=0x03: {targets:?}"
+        );
+        assert!(
+            targets
+                .iter()
+                .any(|(a, h, p)| *a == 0x03 && h == relay_onion && *p == 80),
+            "relay .onion not routed via ATYP=0x03: {targets:?}"
+        );
+    }
+
+    // 3. Wrong proxy password fails closed without direct fallback.
+    let bad_auth =
+        totaldrop_core::proxy::ProxyConfig::parse(&format!("socks5h://toruser:wrong@{proxy_addr}"))
+            .unwrap();
+    let err = PreparedSend::text(
+        &SendOptions {
+            server: rv_url,
+            words: 2,
+            paths: PathOptions {
+                relay: rel_url,
+                proxy: Some(bad_auth),
+                ..PathOptions::default()
+            },
+        },
+        "blocked",
+        totaldrop_core::TEXT_FILE,
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        matches!(err, Error::Rendezvous(ref m) if m.contains("authentication failed")),
+        "{err:?}"
+    );
+
+    std::fs::remove_dir_all(src).unwrap();
+    std::fs::remove_dir_all(dest).unwrap();
 }

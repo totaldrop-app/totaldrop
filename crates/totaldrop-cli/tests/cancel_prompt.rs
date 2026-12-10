@@ -52,6 +52,7 @@ fn totaldrop(server: &str) -> Command {
         "TOTALDROP_SERVER",
         "TOTALDROP_RELAY",
         "TOTALDROP_STUN",
+        "TOTALDROP_PROXY",
         "LANGUAGE",
         "LC_MESSAGES",
         "LC_NUMERIC",
@@ -86,6 +87,7 @@ async fn sigint_at_the_prompt_declines_and_exits_within_two_seconds() {
                 stun: String::new(),
                 relay_only: false,
                 gateway: totaldrop_core::portmap::Gateway::Off,
+                ..PathOptions::default()
             },
         },
         vec![file],

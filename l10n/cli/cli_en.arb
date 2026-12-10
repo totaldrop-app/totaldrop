@@ -135,5 +135,17 @@
   "cliHelpCommunityRelay": "Explicitly choose a relay ID from the verified community relay directory.",
   "@cliHelpCommunityRelay": {"description": "Help: --community-relay"},
   "cliHelpRelayDirectoryMinSequence": "Minimum accepted directory sequence number for anti-rollback (default: 0).",
-  "@cliHelpRelayDirectoryMinSequence": {"description": "Help: --relay-directory-min-sequence"}
+  "@cliHelpRelayDirectoryMinSequence": {"description": "Help: --relay-directory-min-sequence"},
+  "cliHelpProxy": "SOCKS5 proxy (socks5h:// or socks5://) as host:port, for example Tor. Host names are resolved by the proxy. Implies --relay-only. An empty value turns it off.",
+  "@cliHelpProxy": {"description": "Help: --proxy. Keep SOCKS5, socks5h://, socks5://, host:port, Tor and --relay-only as they are"},
+  "cliHelpPad": "Pad the offer to a multiple of 4 KiB and, when both devices support it, the last chunk of each file or text to 64 KiB–1 MiB. Slower, but hides exact sizes.",
+  "@cliHelpPad": {"description": "Help: --pad. Keep 4 KiB and 64 KiB–1 MiB as they are"},
+  "cliHelpFullPrivacy": "Full privacy mode: implies --relay-only and --pad. Combine with --proxy (for example Tor) to hide your IP address from the servers too.",
+  "@cliHelpFullPrivacy": {"description": "Help: --full-privacy. Keep --relay-only, --pad, --proxy, Tor and IP as they are"},
+  "cliProxyNeedsRelay": "--proxy needs a relay",
+  "@cliProxyNeedsRelay": {"description": "--proxy is an option name and stays as it is"},
+  "cliFullPrivacyNeedsRelay": "--full-privacy needs a relay",
+  "@cliFullPrivacyNeedsRelay": {"description": "--full-privacy is an option name and stays as it is"},
+  "cliInvalidProxy": "The proxy address is not valid. Use socks5h:// or socks5:// with a host and port.",
+  "@cliInvalidProxy": {"description": "--proxy or TOTALDROP_PROXY could not be parsed. Keep socks5h:// and socks5:// as they are"}
 }

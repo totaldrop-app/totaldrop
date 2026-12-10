@@ -76,5 +76,11 @@
   "cliHelpRelayDirectory": "已签名的 CBOR 社区中继服务器目录路径（默认关闭）。",
   "cliHelpRelayDirectoryKey": "十六进制表示的受信任 32 字节 Ed25519 公钥（64 个字符；可重复指定以支持密钥轮换）。",
   "cliHelpCommunityRelay": "从已验证的社区中继服务器目录中显式选择一个中继 ID。",
-  "cliHelpRelayDirectoryMinSequence": "防回滚所接受的最小目录序列号（默认：0）。"
+  "cliHelpRelayDirectoryMinSequence": "防回滚所接受的最小目录序列号（默认：0）。",
+  "cliHelpProxy": "host:port 格式的 SOCKS5 代理 (socks5h:// 或 socks5:// )，例如 Tor。主机名由代理负责解析。自动启用 --relay-only。留空可关闭。",
+  "cliHelpPad": "将传输邀约填充至 4 KiB 的倍数，并在双方设备均支持时将每个文件或文本的最后一块填充至 64 KiB–1 MiB。速度较慢，但可隐藏精确大小。",
+  "cliHelpFullPrivacy": "完全隐私模式：自动启用 --relay-only 和 --pad。配合 --proxy (例如 Tor) 使用可同时向服务器隐藏您的 IP 地址。",
+  "cliProxyNeedsRelay": "--proxy 需要中继服务器",
+  "cliFullPrivacyNeedsRelay": "--full-privacy 需要中继服务器",
+  "cliInvalidProxy": "代理地址无效。请使用带主机和端口的 socks5h:// 或 socks5:// 。"
 }

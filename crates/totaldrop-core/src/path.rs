@@ -821,6 +821,63 @@ impl Drop for Watch {
     }
 }
 
+/// A virtual `AsyncUdpSocket` for `--relay-only` / `--proxy` mode (#39):
+/// never binds an OS UDP socket, drops any direct (non-relay) transmit, and
+/// yields no direct UDP packets so unsolicited LAN/WAN probes cannot trigger
+/// clearnet QUIC responses outside the relay or Tor proxy.
+#[derive(Debug)]
+struct RelayOnlyUdpSocket;
+
+#[derive(Debug)]
+struct ReadyPoller;
+
+impl UdpPoller for ReadyPoller {
+    fn poll_writable(self: Pin<&mut Self>, _cx: &mut Context) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+}
+
+impl AsyncUdpSocket for RelayOnlyUdpSocket {
+    fn create_io_poller(self: Arc<Self>) -> Pin<Box<dyn UdpPoller>> {
+        Box::pin(ReadyPoller)
+    }
+
+    fn try_send(&self, _transmit: &Transmit) -> io::Result<()> {
+        Ok(())
+    }
+
+    fn poll_recv(
+        &self,
+        _cx: &mut Context,
+        _bufs: &mut [IoSliceMut<'_>],
+        _meta: &mut [RecvMeta],
+    ) -> Poll<io::Result<usize>> {
+        Poll::Pending
+    }
+
+    fn local_addr(&self) -> io::Result<SocketAddr> {
+        Ok(SocketAddr::from(([127, 0, 0, 1], 0)))
+    }
+
+    fn max_transmit_segments(&self) -> usize {
+        1
+    }
+
+    fn max_receive_segments(&self) -> usize {
+        1
+    }
+
+    fn may_fragment(&self) -> bool {
+        false
+    }
+}
+
+/// Construct a virtual UDP socket for relay-only / proxy endpoints that binds
+/// no OS port and never transmits or receives direct UDP packets (#39).
+pub(crate) fn relay_only_socket() -> Arc<dyn AsyncUdpSocket> {
+    Arc::new(RelayOnlyUdpSocket)
+}
+
 /// A UDP socket that also reaches the other device through the relay.
 #[derive(Debug)]
 pub struct PathSocket {
@@ -1499,5 +1556,54 @@ mod tests {
         drop(guard);
 
         handle.join().unwrap();
+    }
+
+    #[test]
+    fn relay_only_socket_drops_direct_and_routes_relay_without_os_udp() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let (sock, mut pipes, _fb) = PathSocket::new(relay_only_socket());
+            // Direct (non-relay) transmit must succeed silently without reaching `outgoing`.
+            let direct = Transmit {
+                destination: "203.0.113.10:4433".parse().unwrap(),
+                ecn: None,
+                contents: b"direct-probe",
+                segment_size: None,
+                src_ip: None,
+            };
+            sock.try_send(&direct).unwrap();
+            assert!(pipes.outgoing.try_recv().is_err());
+
+            // Relay transmit must be queued on `outgoing`.
+            let via_relay = Transmit {
+                destination: RELAY_PEER,
+                ecn: None,
+                contents: b"relay-dgram",
+                segment_size: None,
+                src_ip: None,
+            };
+            sock.try_send(&via_relay).unwrap();
+            assert_eq!(
+                pipes.outgoing.recv().await.as_deref(),
+                Some(&b"relay-dgram"[..])
+            );
+
+            // Incoming relay datagram is received via `poll_recv` with `RELAY_PEER` source.
+            pipes.incoming.send(b"from-peer".to_vec()).await.unwrap();
+            let mut buf = [0u8; 64];
+            let mut meta = [RecvMeta::default()];
+            let n = std::future::poll_fn(|cx| {
+                let mut slices = [IoSliceMut::new(&mut buf)];
+                sock.poll_recv(cx, &mut slices, &mut meta)
+            })
+            .await
+            .unwrap();
+            assert_eq!(n, 1);
+            assert_eq!(meta[0].addr, RELAY_PEER);
+            assert_eq!(&buf[..meta[0].len], b"from-peer");
+        });
     }
 }
