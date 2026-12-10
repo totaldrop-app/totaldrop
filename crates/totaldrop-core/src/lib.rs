@@ -600,6 +600,13 @@ const POST_DRAIN_WAIT: Duration = Duration::from_millis(500);
 /// held open for the full 3 seconds (#555).
 const STOP_LINGER: Duration = Duration::from_secs(3);
 
+/// Wait up to `idle_wait` for `endpoint` to finish closing, unless the peer
+/// already closed the connection (`drained`): then the endpoint is only in
+/// QUIC's passive `3 * PTO` draining state and needs no outgoing packet,
+/// whereas when `drained` is `false` the endpoint and relay link must stay
+/// alive to transmit `CONNECTION_CLOSE` (#359, #512, #675). When `fallback`
+/// armed post-close replay, hand `(endpoint, link)` to a background linger
+/// task instead of delaying the caller.
 async fn linger_or_wait(
     endpoint: quinn::Endpoint,
     link: Standby,
@@ -872,18 +879,6 @@ fn close_wait_limit<T>(report: &Result<T>, normal: Duration) -> Duration {
         STOP_CLOSE_WAIT
     } else {
         normal
-    }
-}
-
-/// Wait up to `limit` for `endpoint` to finish closing, unless the peer
-/// already closed the connection (`drained`): then the endpoint is only in
-/// QUIC's passive `3 * PTO` draining state and needs no outgoing packet,
-/// whereas when `drained` is `false` the endpoint and relay link must stay
-/// alive to transmit `CONNECTION_CLOSE` (#359, #512).
-#[cfg(test)]
-async fn finish_endpoint(endpoint: quinn::Endpoint, drained: bool, limit: Duration) {
-    if !drained {
-        let _ = tokio::time::timeout(limit, endpoint.wait_idle()).await;
     }
 }
 
@@ -1369,17 +1364,18 @@ mod tests {
         );
     }
 
-    async fn delayed_endpoints(
-        one_way: Duration,
-    ) -> (
-        quinn::Endpoint,
-        quinn::Connection,
-        secure::SecureChannel,
-        quinn::Endpoint,
-        quinn::Connection,
-        secure::SecureChannel,
-        std::sync::Arc<std::sync::atomic::AtomicBool>,
-    ) {
+    struct DelayedEndpoints {
+        sender_ep: quinn::Endpoint,
+        sender_fb: path::Fallback,
+        sconn: quinn::Connection,
+        schan: secure::SecureChannel,
+        receiver_ep: quinn::Endpoint,
+        rconn: quinn::Connection,
+        rchan: secure::SecureChannel,
+        silent: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    async fn delayed_endpoints(one_way: Duration) -> DelayedEndpoints {
         use std::net::{SocketAddr, UdpSocket};
         use std::sync::Arc;
         use std::sync::atomic::{AtomicBool, Ordering};
@@ -1390,7 +1386,7 @@ mod tests {
         );
         let sa = UdpSocket::bind(SocketAddr::from(([127, 0, 0, 1], 0))).unwrap();
         let sb = UdpSocket::bind(SocketAddr::from(([127, 0, 0, 1], 0))).unwrap();
-        let (sender_ep, pa, _) = transport::endpoint(sa, &ka, &kb.public()).unwrap();
+        let (sender_ep, pa, sender_fb) = transport::endpoint(sa, &ka, &kb.public()).unwrap();
         let (receiver_ep, pb, _) = transport::endpoint(sb, &kb, &ka.public()).unwrap();
         let silent = Arc::new(AtomicBool::new(false));
         let forward = |mut rx: tokio::sync::mpsc::Receiver<Vec<u8>>,
@@ -1458,16 +1454,27 @@ mod tests {
             (conn, chan)
         };
         let ((rconn, rchan), (sconn, schan)) = tokio::join!(recv_side, send_side);
-        (sender_ep, sconn, schan, receiver_ep, rconn, rchan, silent)
+        DelayedEndpoints {
+            sender_ep,
+            sender_fb,
+            sconn,
+            schan,
+            receiver_ep,
+            rconn,
+            rchan,
+            silent,
+        }
     }
 
     /// #359: once the peer acknowledges `cancel` and closes the connection,
-    /// `finish_endpoint` skips QUIC's passive `3 * PTO` draining wait so
+    /// `linger_or_wait` skips QUIC's passive `3 * PTO` draining wait so
     /// stopping ends well within Linux's 1.5 s window-close budget.
     #[tokio::test]
     async fn acknowledged_stop_skips_passive_draining_wait() {
-        let (sender_ep, sconn, mut schan, receiver_ep, rconn, mut rchan, _) =
-            delayed_endpoints(Duration::from_millis(120)).await;
+        let mut d = delayed_endpoints(Duration::from_millis(120)).await;
+        let receiver_ep = d.receiver_ep;
+        let rconn = d.rconn;
+        let mut rchan = d.rchan;
         let peer = tokio::spawn(async move {
             let msg = crate::framing::read_frame(&mut rchan.recv, 64 * 1024)
                 .await
@@ -1482,17 +1489,25 @@ mod tests {
             let _ = tokio::time::timeout(Duration::from_secs(2), receiver_ep.wait_idle()).await;
         });
 
-        let err =
-            transfer::tell_stopped(&sconn, None, &mut schan.sealer, &mut schan.send, [1; 16]).await;
+        let err = transfer::tell_stopped(
+            &d.sconn,
+            None,
+            &mut d.schan.sealer,
+            &mut d.schan.send,
+            [1; 16],
+        )
+        .await;
         assert!(matches!(err, Error::Stopped));
         assert!(
-            transfer::peer_closed(&sconn),
+            transfer::peer_closed(&d.sconn),
             "peer's CONNECTION_CLOSE put sender into passive draining"
         );
         let drain_started = tokio::time::Instant::now();
-        finish_endpoint(
-            sender_ep,
-            transfer::peer_closed(&sconn),
+        linger_or_wait(
+            d.sender_ep,
+            Standby::Nothing,
+            &d.sender_fb,
+            transfer::peer_closed(&d.sconn),
             Duration::from_secs(5),
         )
         .await;
@@ -1505,29 +1520,41 @@ mod tests {
     }
 
     /// #359, #512: when the peer is silent and never sends `CONNECTION_CLOSE`,
-    /// `peer_closed` is `false` (`LocallyClosed`), so `finish_endpoint` keeps
+    /// `peer_closed` is `false` (`LocallyClosed`), so `linger_or_wait` keeps
     /// the endpoint alive for `wait_idle` up to `limit` instead of dropping it
     /// early before `CONNECTION_CLOSE` can leave.
     #[tokio::test]
     async fn silent_peer_keeps_endpoint_waiting_in_closing_state() {
-        let (sender_ep, sconn, mut schan, _receiver_ep, _rconn, _rchan, silent) =
-            delayed_endpoints(Duration::from_millis(120)).await;
-        silent.store(true, std::sync::atomic::Ordering::SeqCst);
+        let mut d = delayed_endpoints(Duration::from_millis(120)).await;
+        d.silent.store(true, std::sync::atomic::Ordering::SeqCst);
 
-        let err =
-            transfer::tell_stopped(&sconn, None, &mut schan.sealer, &mut schan.send, [2; 16]).await;
+        let err = transfer::tell_stopped(
+            &d.sconn,
+            None,
+            &mut d.schan.sealer,
+            &mut d.schan.send,
+            [2; 16],
+        )
+        .await;
         assert!(matches!(err, Error::Stopped));
         assert!(
-            !transfer::peer_closed(&sconn),
+            !transfer::peer_closed(&d.sconn),
             "local close after timeout must not look peer-closed"
         );
         let limit = Duration::from_millis(350);
         let wait_started = tokio::time::Instant::now();
-        finish_endpoint(sender_ep, transfer::peer_closed(&sconn), limit).await;
+        linger_or_wait(
+            d.sender_ep,
+            Standby::Nothing,
+            &d.sender_fb,
+            transfer::peer_closed(&d.sconn),
+            limit,
+        )
+        .await;
         let elapsed = wait_started.elapsed();
         assert!(
             elapsed >= Duration::from_millis(300),
-            "finish_endpoint skipped wait_idle early ({elapsed:?}) while actively closing"
+            "linger_or_wait skipped wait_idle early ({elapsed:?}) while actively closing"
         );
     }
 
@@ -1559,18 +1586,25 @@ mod tests {
             STOP_CLOSE_WAIT
         );
 
-        let (sender_ep, sconn, mut schan, _receiver_ep, _rconn, _rchan, silent) =
-            delayed_endpoints(Duration::from_millis(120)).await;
-        silent.store(true, std::sync::atomic::Ordering::SeqCst);
+        let mut d = delayed_endpoints(Duration::from_millis(120)).await;
+        d.silent.store(true, std::sync::atomic::Ordering::SeqCst);
 
-        let err =
-            transfer::tell_stopped(&sconn, None, &mut schan.sealer, &mut schan.send, [3; 16]).await;
+        let err = transfer::tell_stopped(
+            &d.sconn,
+            None,
+            &mut d.schan.sealer,
+            &mut d.schan.send,
+            [3; 16],
+        )
+        .await;
         assert!(matches!(err, Error::Stopped));
         let report: Result<()> = Err(err);
         let wait_started = tokio::time::Instant::now();
-        finish_endpoint(
-            sender_ep,
-            transfer::peer_closed(&sconn),
+        linger_or_wait(
+            d.sender_ep,
+            Standby::Nothing,
+            &d.sender_fb,
+            transfer::peer_closed(&d.sconn),
             close_wait_limit(&report, sender_normal),
         )
         .await;
