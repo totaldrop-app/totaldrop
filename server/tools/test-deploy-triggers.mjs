@@ -20,6 +20,7 @@ const read = (rel) => readFileSync(new URL(rel, root), "utf8");
 const WORKERS = [
   { dir: "rendezvous-worker", target: "rendezvous" },
   { dir: "relay-worker", target: "relay" },
+  { dir: "store-worker", target: "store" },
   { dir: "mail-worker", target: "mail" },
 ];
 
@@ -112,6 +113,7 @@ test("deploy.yml targets awk selects exact targets for deployable files and skip
     "relay",
     "rendezvous",
     "site",
+    "store",
   ]);
 
   // workflow_dispatch target mapping and unknown-base fallback must match the awk rules.
@@ -119,6 +121,7 @@ test("deploy.yml targets awk selects exact targets for deployable files and skip
     site: "site/public/",
     rendezvous: "server/rendezvous-worker/src/",
     relay: "server/relay-worker/src/",
+    store: "server/store-worker/src/",
     mail: "server/mail-worker/src/",
   };
   for (const [target, sentinel] of Object.entries(dispatchCases)) {
@@ -133,6 +136,7 @@ test("deploy.yml targets awk selects exact targets for deployable files and skip
     "relay",
     "rendezvous",
     "site",
+    "store",
   ]);
 });
 
