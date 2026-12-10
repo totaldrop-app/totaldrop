@@ -20,17 +20,18 @@
 #![forbid(unsafe_code)]
 
 use std::collections::HashMap;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use ashpd::desktop::global_shortcuts::{
-    BindShortcutsOptions, ConfigureShortcutsOptions, GlobalShortcuts, ListShortcutsOptions,
-    NewShortcut, Shortcut,
+    Activated, BindShortcutsOptions, ConfigureShortcutsOptions, GlobalShortcuts,
+    ListShortcutsOptions, NewShortcut, Shortcut, ShortcutsChanged,
 };
 use ashpd::desktop::{CreateSessionOptions, Session};
 use ashpd::{ActivationToken, WindowIdentifier};
-use futures_util::StreamExt as _;
+use futures_util::{Stream, StreamExt as _};
 
 use crate::instance::Package;
 
@@ -43,11 +44,27 @@ pub const MAX_TRIGGER_CHARS: usize = 128;
 /// Startup timeout for reaching `org.freedesktop.portal.GlobalShortcuts`.
 const SETUP_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// Best-effort budget for `org.freedesktop.host.portal.Registry.Register` so a
+/// stalled registry backend cannot exhaust `setup_portal`'s setup timeout.
+const REGISTER_HOST_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// Bounded wait when closing a half-initialized portal session after timeout.
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
+
 /// Initial delay before recreating a `GlobalShortcuts` session after `Closed`.
 const RECONNECT_INITIAL_BACKOFF: Duration = Duration::from_secs(1);
 
 /// Maximum delay between `GlobalShortcuts` session reconnect attempts.
 const RECONNECT_MAX_BACKOFF: Duration = Duration::from_secs(30);
+
+/// Consecutive failed reconnect attempts after `Session::Closed` (or portal
+/// owner loss) before falling back to `(false, "")` so a brief portal restart
+/// never flashes the manual `--screen=clipboard` instruction in Settings (#638).
+///
+/// Trade-off: if the portal stays hung rather than failing fast, 3 attempts
+/// (`1s + 2s + 4s` backoff plus up to `3 × 5s` setup timeouts) can keep the
+/// prior `"supported"` UI state visible for ~22–28 s before falling back.
+const RECONNECT_FALLBACK_ATTEMPTS: usize = 3;
 
 /// Command to bind in a desktop or window manager when the `GlobalShortcuts`
 /// portal is unavailable (#54).
@@ -174,7 +191,7 @@ pub struct Configure {
 
 struct HandleInner {
     tx: tokio::sync::mpsc::Sender<Configure>,
-    configuring: AtomicBool,
+    configuring: Arc<AtomicBool>,
 }
 
 struct ResetConfiguring<'a>(&'a AtomicBool);
@@ -227,11 +244,11 @@ fn desktop_mentions_hyprland(xdg_current_desktop: Option<&std::ffi::OsStr>) -> b
 /// Starts the background `GlobalShortcuts` portal listener on [`crate::runtime::RUNTIME`].
 pub fn start(callbacks: Callbacks) -> Handle {
     let (tx, rx) = tokio::sync::mpsc::channel(1);
+    let configuring = Arc::new(AtomicBool::new(false));
     let inner = Arc::new(HandleInner {
         tx,
-        configuring: AtomicBool::new(false),
+        configuring: Arc::clone(&configuring),
     });
-    let task_inner = Arc::clone(&inner);
     crate::runtime::RUNTIME.spawn(async move {
         let Ok(conn) = zbus::Connection::session().await else {
             (callbacks.state)(false, String::new());
@@ -240,7 +257,7 @@ pub fn start(callbacks: Callbacks) -> Handle {
         let register_host = !crate::theme::host::sandboxed();
         let hyprland = crate::theme::hyprland::running()
             || desktop_mentions_hyprland(std::env::var_os("XDG_CURRENT_DESKTOP").as_deref());
-        run_on(conn, register_host, hyprland, callbacks, rx, task_inner).await;
+        run_on(conn, register_host, hyprland, callbacks, rx, configuring).await;
     });
     Handle { inner: Some(inner) }
 }
@@ -250,6 +267,9 @@ struct PortalSetup {
     session: Session<GlobalShortcuts>,
     session_path: String,
     session_closed: zbus::proxy::SignalStream<'static>,
+    owner_changed: zbus::proxy::OwnerChangedStream<'static>,
+    activated: Pin<Box<dyn Stream<Item = Activated> + Send>>,
+    changed: Pin<Box<dyn Stream<Item = ShortcutsChanged> + Send>>,
     bound: bool,
     trigger: String,
 }
@@ -270,33 +290,83 @@ async fn watch_session_closed(
     proxy.receive_signal("Closed").await.ok()
 }
 
-async fn setup_portal(conn: &zbus::Connection, register_host: bool) -> Option<PortalSetup> {
-    if register_host && let Ok(app_id) = ashpd::AppID::try_from(crate::APP_ID) {
-        // Best-effort: older xdg-desktop-portal releases have no host Registry.
-        let _ = ashpd::register_host_app_with_connection(conn.clone(), app_id).await;
+async fn close_session_bounded(session: Session<GlobalShortcuts>) {
+    let _ = tokio::time::timeout(CLOSE_TIMEOUT, session.close()).await;
+}
+
+fn emit_state(
+    callbacks: &Callbacks,
+    last_state: &mut Option<(bool, String)>,
+    supported: bool,
+    trigger: String,
+) {
+    if last_state
+        .as_ref()
+        .is_some_and(|(prev_sup, prev_trig)| *prev_sup == supported && *prev_trig == trigger)
+    {
+        return;
     }
-    let portal = GlobalShortcuts::with_connection(conn.clone()).await.ok()?;
-    let session = portal
-        .create_session(CreateSessionOptions::default())
+    *last_state = Some((supported, trigger.clone()));
+    (callbacks.state)(supported, trigger);
+}
+
+async fn setup_portal(
+    conn: &zbus::Connection,
+    deadline: tokio::time::Instant,
+) -> Option<PortalSetup> {
+    let portal = tokio::time::timeout_at(deadline, GlobalShortcuts::with_connection(conn.clone()))
         .await
+        .ok()?
         .ok()?;
+    // Residual risk: if `create_session` itself times out after the portal
+    // creates the session object on the bus but before the `Request::Response`
+    // signal arrives, `ashpd` does not expose the unreturned `Session` handle
+    // to close; the portal cleans it up automatically when `conn` disconnects.
+    let session = tokio::time::timeout_at(
+        deadline,
+        portal.create_session(CreateSessionOptions::default()),
+    )
+    .await
+    .ok()?
+    .ok()?;
     let Some(session_path) = session_object_path(&session) else {
-        let _ = session.close().await;
+        close_session_bounded(session).await;
         return None;
     };
-    let Some(session_closed) = watch_session_closed(conn, &session_path).await else {
-        let _ = session.close().await;
-        return None;
-    };
-    let Ok(listed) = portal
-        .list_shortcuts(&session, ListShortcutsOptions::default())
-        .await
+    let Ok(Some(session_closed)) =
+        tokio::time::timeout_at(deadline, watch_session_closed(conn, &session_path)).await
     else {
-        let _ = session.close().await;
+        close_session_bounded(session).await;
+        return None;
+    };
+    let Ok(Ok(owner_changed)) =
+        tokio::time::timeout_at(deadline, portal.receive_owner_changed()).await
+    else {
+        close_session_bounded(session).await;
+        return None;
+    };
+    let Ok(Ok(activated_raw)) = tokio::time::timeout_at(deadline, portal.receive_activated()).await
+    else {
+        close_session_bounded(session).await;
+        return None;
+    };
+    let Ok(Ok(changed_raw)) =
+        tokio::time::timeout_at(deadline, portal.receive_shortcuts_changed()).await
+    else {
+        close_session_bounded(session).await;
+        return None;
+    };
+    let Ok(Ok(listed)) = tokio::time::timeout_at(
+        deadline,
+        portal.list_shortcuts(&session, ListShortcutsOptions::default()),
+    )
+    .await
+    else {
+        close_session_bounded(session).await;
         return None;
     };
     let Ok(response) = listed.response() else {
-        let _ = session.close().await;
+        close_session_bounded(session).await;
         return None;
     };
     let found = trigger_from_portal(response.shortcuts());
@@ -305,9 +375,51 @@ async fn setup_portal(conn: &zbus::Connection, register_host: bool) -> Option<Po
         session,
         session_path,
         session_closed,
+        owner_changed,
+        activated: Box::pin(activated_raw),
+        changed: Box::pin(changed_raw),
         bound: found.is_some(),
         trigger: found.unwrap_or_default(),
     })
+}
+
+enum SetupOutcome {
+    Ready(Box<PortalSetup>),
+    Failed,
+    Stopped,
+}
+
+async fn setup_portal_cancellable(
+    conn: &zbus::Connection,
+    deadline: tokio::time::Instant,
+    rx: &mut tokio::sync::mpsc::Receiver<Configure>,
+    configuring: &AtomicBool,
+    pending_configure: &mut Option<Configure>,
+    accept_pending: bool,
+) -> SetupOutcome {
+    let setup_fut = setup_portal(conn, deadline);
+    tokio::pin!(setup_fut);
+    loop {
+        tokio::select! {
+            res = &mut setup_fut => return match res {
+                Some(setup) => SetupOutcome::Ready(Box::new(setup)),
+                None => SetupOutcome::Failed,
+            },
+            cmd = rx.recv() => {
+                let Some(req) = cmd else {
+                    if pending_configure.take().is_some() {
+                        configuring.store(false, Ordering::Release);
+                    }
+                    return SetupOutcome::Stopped;
+                };
+                if accept_pending && pending_configure.is_none() {
+                    *pending_configure = Some(req);
+                } else {
+                    configuring.store(false, Ordering::Release);
+                }
+            }
+        }
+    }
 }
 
 async fn open_configure_dialog(
@@ -326,11 +438,15 @@ async fn open_configure_dialog(
 async fn refresh_from_list(
     portal: &GlobalShortcuts,
     session: &Session<GlobalShortcuts>,
+    timeout: Duration,
 ) -> Option<Option<String>> {
-    let listed = portal
-        .list_shortcuts(session, ListShortcutsOptions::default())
-        .await
-        .ok()?;
+    let listed = tokio::time::timeout(
+        timeout,
+        portal.list_shortcuts(session, ListShortcutsOptions::default()),
+    )
+    .await
+    .ok()?
+    .ok()?;
     let resp = listed.response().ok()?;
     Some(trigger_from_portal(resp.shortcuts()))
 }
@@ -338,47 +454,217 @@ async fn refresh_from_list(
 enum SessionEnd {
     /// Window dropped its handle or the session bus went away: exit task.
     Stop,
-    /// Portal closed our session (e.g. portal restart/update): reconnect with
-    /// backoff.
+    /// Portal closed our session or disappeared from the bus (e.g. portal
+    /// restart, update, or crash): reconnect with backoff.
     Closed,
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run_session(
     conn: &zbus::Connection,
     hyprland: bool,
     callbacks: &Callbacks,
+    last_state: &mut Option<(bool, String)>,
     rx: &mut tokio::sync::mpsc::Receiver<Configure>,
-    inner: &Arc<HandleInner>,
+    configuring: &AtomicBool,
+    setup_timeout: Duration,
     setup: PortalSetup,
+    mut pending_configure: Option<Configure>,
 ) -> SessionEnd {
     let portal = setup.portal;
-    let Ok(activated_raw) = portal.receive_activated().await else {
-        let _ = setup.session.close().await;
-        (callbacks.state)(false, String::new());
-        return SessionEnd::Stop;
-    };
-    let Ok(changed_raw) = portal.receive_shortcuts_changed().await else {
-        let _ = setup.session.close().await;
-        (callbacks.state)(false, String::new());
-        return SessionEnd::Stop;
-    };
-    let mut activated = Box::pin(activated_raw);
-    let mut changed = Box::pin(changed_raw);
+    let mut activated = setup.activated;
+    let mut changed = setup.changed;
     let mut session = setup.session;
     let mut session_path = setup.session_path;
     let mut session_closed = setup.session_closed;
+    let mut owner_changed = setup.owner_changed;
     let mut bound = setup.bound;
     let mut bind_attempted = false;
     let mut trigger = setup.trigger;
     let mut is_supported = supported(portal.version(), hyprland, &trigger, true);
 
-    (callbacks.state)(is_supported, trigger.clone());
+    emit_state(callbacks, last_state, is_supported, trigger.clone());
 
     loop {
+        if let Some(req) = pending_configure.take() {
+            let _guard = ResetConfiguring(configuring);
+            let parent = parent_window_identifier(req.parent_xid);
+            if !bound && !(portal.version() < 2 && bind_attempted) {
+                bind_attempted = true;
+                let item = NewShortcut::new(SEND_CLIPBOARD_ID, req.description);
+                let Ok(request) = portal
+                    .bind_shortcuts(
+                        &session,
+                        &[item],
+                        parent.as_ref(),
+                        BindShortcutsOptions::default(),
+                    )
+                    .await
+                else {
+                    is_supported = false;
+                    trigger.clear();
+                    emit_state(callbacks, last_state, false, String::new());
+                    continue;
+                };
+                let resp = match request.response() {
+                    Ok(resp) => resp,
+                    Err(ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled)) => {
+                        continue;
+                    }
+                    Err(_) => {
+                        is_supported = false;
+                        trigger.clear();
+                        emit_state(callbacks, last_state, false, String::new());
+                        continue;
+                    }
+                };
+                match trigger_from_portal(resp.shortcuts()) {
+                    Some(next_trigger) => {
+                        bound = true;
+                        if next_trigger.is_empty() && portal.version() >= 2 {
+                            // Portal v2 (e.g. KDE Plasma) binds silently and configures
+                            // keys in ConfigureShortcuts.
+                            open_configure_dialog(
+                                &portal,
+                                &session,
+                                parent.as_ref(),
+                                req.token.as_deref(),
+                            )
+                            .await;
+                            if let Some(Some(refreshed)) =
+                                refresh_from_list(&portal, &session, setup_timeout).await
+                            {
+                                trigger = refreshed;
+                            }
+                            is_supported = true;
+                            emit_state(callbacks, last_state, is_supported, trigger.clone());
+                        } else {
+                            is_supported =
+                                supported(portal.version(), hyprland, &next_trigger, false);
+                            trigger = if is_supported {
+                                next_trigger
+                            } else {
+                                String::new()
+                            };
+                            emit_state(callbacks, last_state, is_supported, trigger.clone());
+                        }
+                    }
+                    None if portal.version() < 2 => {
+                        is_supported = false;
+                        trigger.clear();
+                        emit_state(callbacks, last_state, false, String::new());
+                    }
+                    None => {}
+                }
+            } else if portal.version() >= 2 {
+                open_configure_dialog(&portal, &session, parent.as_ref(), req.token.as_deref())
+                    .await;
+                if let Some(found) = refresh_from_list(&portal, &session, setup_timeout).await {
+                    bound = found.is_some();
+                    let refreshed = found.unwrap_or_default();
+                    if !is_supported || refreshed != trigger {
+                        is_supported = true;
+                        trigger = refreshed;
+                        emit_state(callbacks, last_state, true, trigger.clone());
+                    }
+                }
+            } else {
+                // Portal v1 allows BindShortcuts once per session; recreate the
+                // session so a v1 dialog backend can rebind.
+                close_session_bounded(session).await;
+                let rebind_deadline = tokio::time::Instant::now() + setup_timeout;
+                let Ok(Ok(new_session)) = tokio::time::timeout_at(
+                    rebind_deadline,
+                    portal.create_session(CreateSessionOptions::default()),
+                )
+                .await
+                else {
+                    return SessionEnd::Closed;
+                };
+                let Some(next_path) = session_object_path(&new_session) else {
+                    close_session_bounded(new_session).await;
+                    return SessionEnd::Closed;
+                };
+                let Ok(Some(new_closed)) = tokio::time::timeout_at(
+                    rebind_deadline,
+                    watch_session_closed(conn, &next_path),
+                )
+                .await
+                else {
+                    close_session_bounded(new_session).await;
+                    return SessionEnd::Closed;
+                };
+                session_path = next_path;
+                session_closed = new_closed;
+                session = new_session;
+                bind_attempted = true;
+                let item = NewShortcut::new(SEND_CLIPBOARD_ID, req.description);
+                let rebound = match portal
+                    .bind_shortcuts(
+                        &session,
+                        &[item],
+                        parent.as_ref(),
+                        BindShortcutsOptions::default(),
+                    )
+                    .await
+                {
+                    Ok(request) => match request.response() {
+                        Ok(resp) => Ok(trigger_from_portal(resp.shortcuts())),
+                        Err(err) => Err(matches!(
+                            err,
+                            ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled)
+                        )),
+                    },
+                    Err(_) => Err(false),
+                };
+                match rebound {
+                    Ok(Some(next_trigger)) => {
+                        bound = true;
+                        let next_supported =
+                            supported(portal.version(), hyprland, &next_trigger, false);
+                        if next_supported != is_supported || next_trigger != trigger {
+                            is_supported = next_supported;
+                            trigger = next_trigger;
+                            emit_state(callbacks, last_state, is_supported, trigger.clone());
+                        }
+                    }
+                    Ok(None) | Err(_) => {
+                        let cancelled = matches!(rebound, Err(true));
+                        if let Some(found) =
+                            refresh_from_list(&portal, &session, setup_timeout).await
+                        {
+                            bound = found.is_some();
+                            let next_trigger = found.unwrap_or_default();
+                            let next_supported = supported(
+                                portal.version(),
+                                hyprland,
+                                &next_trigger,
+                                cancelled && is_supported,
+                            );
+                            if next_supported != is_supported || next_trigger != trigger {
+                                is_supported = next_supported;
+                                trigger = next_trigger;
+                                emit_state(callbacks, last_state, is_supported, trigger.clone());
+                            }
+                        } else {
+                            bound = false;
+                            if is_supported || !trigger.is_empty() {
+                                is_supported = false;
+                                trigger.clear();
+                                emit_state(callbacks, last_state, false, String::new());
+                            }
+                        }
+                    }
+                }
+            }
+            continue;
+        }
+
         tokio::select! {
             ev = activated.next() => {
                 let Some(ev) = ev else {
-                    let _ = session.close().await;
+                    close_session_bounded(session).await;
+                    emit_state(callbacks, last_state, false, String::new());
                     return SessionEnd::Stop;
                 };
                 if session_matches(Some(&session_path), ev.session_handle().as_str())
@@ -389,7 +675,8 @@ async fn run_session(
             }
             ev = changed.next() => {
                 let Some(ev) = ev else {
-                    let _ = session.close().await;
+                    close_session_bounded(session).await;
+                    emit_state(callbacks, last_state, false, String::new());
                     return SessionEnd::Stop;
                 };
                 if !session_matches(Some(&session_path), ev.session_handle().as_str()) {
@@ -402,175 +689,37 @@ async fn run_session(
                 if next_supported != is_supported || next_trigger != trigger {
                     is_supported = next_supported;
                     trigger = next_trigger;
-                    (callbacks.state)(is_supported, trigger.clone());
+                    emit_state(callbacks, last_state, is_supported, trigger.clone());
                 }
             }
             closed = session_closed.next() => {
                 if closed.is_some() {
-                    if is_supported || !trigger.is_empty() {
-                        (callbacks.state)(false, String::new());
-                    }
+                    // Keep the last known UI state during transient portal
+                    // restarts so Settings does not flash the manual fallback;
+                    // the reconnect loop falls back only after repeated failures (#638).
                     return SessionEnd::Closed;
                 }
+                close_session_bounded(session).await;
+                emit_state(callbacks, last_state, false, String::new());
+                return SessionEnd::Stop;
+            }
+            owner = owner_changed.next() => {
+                if owner.is_some() {
+                    // Portal bus name disappeared or changed owner (e.g. hard
+                    // crash without emitting `Session::Closed`): reconnect with
+                    // backoff.
+                    return SessionEnd::Closed;
+                }
+                close_session_bounded(session).await;
+                emit_state(callbacks, last_state, false, String::new());
                 return SessionEnd::Stop;
             }
             cmd = rx.recv() => {
                 let Some(req) = cmd else {
-                    let _ = session.close().await;
+                    close_session_bounded(session).await;
                     return SessionEnd::Stop;
                 };
-                let _guard = ResetConfiguring(&inner.configuring);
-                let parent = parent_window_identifier(req.parent_xid);
-                if !bound && !(portal.version() < 2 && bind_attempted) {
-                    bind_attempted = true;
-                    let item = NewShortcut::new(SEND_CLIPBOARD_ID, req.description);
-                    let Ok(request) = portal
-                        .bind_shortcuts(
-                            &session,
-                            &[item],
-                            parent.as_ref(),
-                            BindShortcutsOptions::default(),
-                        )
-                        .await
-                    else {
-                        is_supported = false;
-                        trigger.clear();
-                        (callbacks.state)(false, String::new());
-                        continue;
-                    };
-                    let resp = match request.response() {
-                        Ok(resp) => resp,
-                        Err(ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled)) => {
-                            continue;
-                        }
-                        Err(_) => {
-                            is_supported = false;
-                            trigger.clear();
-                            (callbacks.state)(false, String::new());
-                            continue;
-                        }
-                    };
-                    match trigger_from_portal(resp.shortcuts()) {
-                        Some(next_trigger) => {
-                            bound = true;
-                            if next_trigger.is_empty() && portal.version() >= 2 {
-                                // Portal v2 (e.g. KDE Plasma) binds silently and configures
-                                // keys in ConfigureShortcuts.
-                                open_configure_dialog(
-                                    &portal,
-                                    &session,
-                                    parent.as_ref(),
-                                    req.token.as_deref(),
-                                )
-                                .await;
-                                if let Some(Some(refreshed)) = refresh_from_list(&portal, &session).await {
-                                    trigger = refreshed;
-                                }
-                                is_supported = true;
-                                (callbacks.state)(is_supported, trigger.clone());
-                            } else {
-                                is_supported = supported(portal.version(), hyprland, &next_trigger, false);
-                                trigger = if is_supported { next_trigger } else { String::new() };
-                                (callbacks.state)(is_supported, trigger.clone());
-                            }
-                        }
-                        None if portal.version() < 2 => {
-                            is_supported = false;
-                            trigger.clear();
-                            (callbacks.state)(false, String::new());
-                        }
-                        None => {}
-                    }
-                } else if portal.version() >= 2 {
-                    open_configure_dialog(&portal, &session, parent.as_ref(), req.token.as_deref())
-                        .await;
-                    if let Some(found) = refresh_from_list(&portal, &session).await {
-                        bound = found.is_some();
-                        let refreshed = found.unwrap_or_default();
-                        if !is_supported || refreshed != trigger {
-                            is_supported = true;
-                            trigger = refreshed;
-                            (callbacks.state)(true, trigger.clone());
-                        }
-                    }
-                } else {
-                    // Portal v1 allows BindShortcuts once per session; recreate the
-                    // session so a v1 dialog backend can rebind.
-                    let _ = session.close().await;
-                    let Ok(new_session) = portal.create_session(CreateSessionOptions::default()).await else {
-                        (callbacks.state)(false, String::new());
-                        return SessionEnd::Stop;
-                    };
-                    let Some(next_path) = session_object_path(&new_session) else {
-                        let _ = new_session.close().await;
-                        (callbacks.state)(false, String::new());
-                        return SessionEnd::Stop;
-                    };
-                    let Some(new_closed) = watch_session_closed(conn, &next_path).await else {
-                        let _ = new_session.close().await;
-                        (callbacks.state)(false, String::new());
-                        return SessionEnd::Stop;
-                    };
-                    session_path = next_path;
-                    session_closed = new_closed;
-                    session = new_session;
-                    bind_attempted = true;
-                    let item = NewShortcut::new(SEND_CLIPBOARD_ID, req.description);
-                    let rebound = match portal
-                        .bind_shortcuts(
-                            &session,
-                            &[item],
-                            parent.as_ref(),
-                            BindShortcutsOptions::default(),
-                        )
-                        .await
-                    {
-                        Ok(request) => match request.response() {
-                            Ok(resp) => Ok(trigger_from_portal(resp.shortcuts())),
-                            Err(err) => Err(matches!(
-                                err,
-                                ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled)
-                            )),
-                        },
-                        Err(_) => Err(false),
-                    };
-                    match rebound {
-                        Ok(Some(next_trigger)) => {
-                            bound = true;
-                            let next_supported = supported(portal.version(), hyprland, &next_trigger, false);
-                            if next_supported != is_supported || next_trigger != trigger {
-                                is_supported = next_supported;
-                                trigger = next_trigger;
-                                (callbacks.state)(is_supported, trigger.clone());
-                            }
-                        }
-                        Ok(None) | Err(_) => {
-                            let cancelled = matches!(rebound, Err(true));
-                            if let Some(found) = refresh_from_list(&portal, &session).await {
-                                bound = found.is_some();
-                                let next_trigger = found.unwrap_or_default();
-                                let next_supported = supported(
-                                    portal.version(),
-                                    hyprland,
-                                    &next_trigger,
-                                    cancelled && is_supported,
-                                );
-                                if next_supported != is_supported || next_trigger != trigger {
-                                    is_supported = next_supported;
-                                    trigger = next_trigger;
-                                    (callbacks.state)(is_supported, trigger.clone());
-                                }
-                            } else {
-                                bound = false;
-                                if is_supported || !trigger.is_empty() {
-                                    is_supported = false;
-                                    trigger.clear();
-                                    (callbacks.state)(false, String::new());
-                                }
-                            }
-                        }
-                    }
-                }
+                pending_configure = Some(req);
             }
         }
     }
@@ -583,15 +732,16 @@ async fn run_on(
     hyprland: bool,
     callbacks: Callbacks,
     rx: tokio::sync::mpsc::Receiver<Configure>,
-    inner: Arc<HandleInner>,
+    configuring: Arc<AtomicBool>,
 ) {
-    run_on_with_backoff(
+    run_on_with_timeouts(
         conn,
         register_host,
         hyprland,
         callbacks,
         rx,
-        inner,
+        configuring,
+        SETUP_TIMEOUT,
         RECONNECT_INITIAL_BACKOFF,
         RECONNECT_MAX_BACKOFF,
     )
@@ -599,48 +749,141 @@ async fn run_on(
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn run_on_with_backoff(
+async fn run_on_with_timeouts(
     conn: zbus::Connection,
     register_host: bool,
     hyprland: bool,
     callbacks: Callbacks,
     mut rx: tokio::sync::mpsc::Receiver<Configure>,
-    inner: Arc<HandleInner>,
+    configuring: Arc<AtomicBool>,
+    setup_timeout: Duration,
     initial_backoff: Duration,
     max_backoff: Duration,
 ) {
-    let Ok(Some(mut setup)) =
-        tokio::time::timeout(SETUP_TIMEOUT, setup_portal(&conn, register_host)).await
-    else {
-        (callbacks.state)(false, String::new());
-        return;
+    let mut last_state: Option<(bool, String)> = None;
+    let mut pending_configure: Option<Configure> = None;
+
+    if register_host && let Ok(app_id) = ashpd::AppID::try_from(crate::APP_ID) {
+        // Register once per D-Bus connection rather than on every session
+        // reconnect (#638); best-effort with its own short timeout so a stalled
+        // Registry backend cannot consume `setup_portal`'s deadline.
+        let register_timeout = REGISTER_HOST_TIMEOUT.min(setup_timeout);
+        let register_fut = tokio::time::timeout(
+            register_timeout,
+            ashpd::register_host_app_with_connection(conn.clone(), app_id),
+        );
+        tokio::pin!(register_fut);
+        loop {
+            tokio::select! {
+                _ = &mut register_fut => break,
+                cmd = rx.recv() => {
+                    let Some(req) = cmd else {
+                        if pending_configure.take().is_some() {
+                            configuring.store(false, Ordering::Release);
+                        }
+                        return;
+                    };
+                    if pending_configure.is_none() {
+                        pending_configure = Some(req);
+                    } else {
+                        configuring.store(false, Ordering::Release);
+                    }
+                }
+            }
+        }
+    }
+
+    let initial_deadline = tokio::time::Instant::now() + setup_timeout;
+    let mut setup = match setup_portal_cancellable(
+        &conn,
+        initial_deadline,
+        &mut rx,
+        &configuring,
+        &mut pending_configure,
+        true,
+    )
+    .await
+    {
+        SetupOutcome::Stopped => return,
+        SetupOutcome::Ready(setup) => *setup,
+        SetupOutcome::Failed => {
+            if pending_configure.take().is_some() {
+                configuring.store(false, Ordering::Release);
+            }
+            emit_state(&callbacks, &mut last_state, false, String::new());
+            return;
+        }
     };
 
     loop {
-        match run_session(&conn, hyprland, &callbacks, &mut rx, &inner, setup).await {
+        match run_session(
+            &conn,
+            hyprland,
+            &callbacks,
+            &mut last_state,
+            &mut rx,
+            &configuring,
+            setup_timeout,
+            setup,
+            pending_configure.take(),
+        )
+        .await
+        {
             SessionEnd::Stop => return,
             SessionEnd::Closed => {}
         }
 
-        // Portal closed the session (e.g. portal restart or update): recreate
-        // with bounded exponential backoff while the window remains open.
+        // Portal closed the session or disappeared from the bus: recreate with
+        // bounded exponential backoff while the window remains open.
         let mut backoff = initial_backoff;
+        let mut failed_attempts: usize = 0;
+        let mut retry_at = tokio::time::Instant::now() + backoff;
         loop {
             tokio::select! {
                 cmd = rx.recv() => {
-                    if cmd.is_none() {
+                    let Some(req) = cmd else {
+                        if pending_configure.take().is_some() {
+                            configuring.store(false, Ordering::Release);
+                        }
                         return;
+                    };
+                    if failed_attempts < RECONNECT_FALLBACK_ATTEMPTS && pending_configure.is_none() {
+                        pending_configure = Some(req);
+                    } else {
+                        configuring.store(false, Ordering::Release);
+                        emit_state(&callbacks, &mut last_state, false, String::new());
                     }
-                    let _guard = ResetConfiguring(&inner.configuring);
                 }
-                () = tokio::time::sleep(backoff) => {
-                    if let Ok(Some(reconnected)) =
-                        tokio::time::timeout(SETUP_TIMEOUT, setup_portal(&conn, register_host)).await
+                () = tokio::time::sleep_until(retry_at) => {
+                    let deadline = tokio::time::Instant::now() + setup_timeout;
+                    let accept_pending = failed_attempts < RECONNECT_FALLBACK_ATTEMPTS;
+                    match setup_portal_cancellable(
+                        &conn,
+                        deadline,
+                        &mut rx,
+                        &configuring,
+                        &mut pending_configure,
+                        accept_pending,
+                    )
+                    .await
                     {
-                        setup = reconnected;
-                        break;
+                        SetupOutcome::Stopped => return,
+                        SetupOutcome::Ready(reconnected) => {
+                            setup = *reconnected;
+                            break;
+                        }
+                        SetupOutcome::Failed => {
+                            failed_attempts = failed_attempts.saturating_add(1);
+                            if failed_attempts >= RECONNECT_FALLBACK_ATTEMPTS {
+                                if pending_configure.take().is_some() {
+                                    configuring.store(false, Ordering::Release);
+                                }
+                                emit_state(&callbacks, &mut last_state, false, String::new());
+                            }
+                            backoff = backoff.saturating_mul(2).min(max_backoff);
+                            retry_at = tokio::time::Instant::now() + backoff;
+                        }
                     }
-                    backoff = backoff.saturating_mul(2).min(max_backoff);
                 }
             }
         }
@@ -853,16 +1096,38 @@ mod tests {
     struct MockState {
         session_path: String,
         shortcuts: Vec<(String, String)>,
+        register_calls: usize,
+        register_delay: Option<Duration>,
         create_session_calls: usize,
         close_calls: usize,
+        close_notify: Arc<tokio::sync::Notify>,
         bind_calls: usize,
         configure_calls: usize,
         last_bind_parent: String,
         last_configure_parent: String,
         fail_list_shortcuts: bool,
+        list_shortcuts_delay: Option<Duration>,
         bind_outcome: MockBindOutcome,
         bound_trigger_on_configure: String,
         clear_shortcuts_on_create_session: bool,
+    }
+
+    struct MockRegistry {
+        state: Arc<Mutex<MockState>>,
+    }
+
+    #[zbus::interface(name = "org.freedesktop.host.portal.Registry")]
+    impl MockRegistry {
+        async fn register(&self, _app_id: String, _options: HashMap<String, zbus::OwnedVariant>) {
+            let delay = {
+                let mut st = self.state.lock().unwrap();
+                st.register_calls += 1;
+                st.register_delay
+            };
+            if let Some(delay) = delay {
+                tokio::time::sleep(delay).await;
+            }
+        }
     }
 
     struct MockSession {
@@ -872,7 +1137,12 @@ mod tests {
     #[zbus::interface(name = "org.freedesktop.portal.Session")]
     impl MockSession {
         fn close(&self) {
-            self.state.lock().unwrap().close_calls += 1;
+            let notify = {
+                let mut st = self.state.lock().unwrap();
+                st.close_calls += 1;
+                Arc::clone(&st.close_notify)
+            };
+            notify.notify_waiters();
         }
     }
 
@@ -956,14 +1226,18 @@ mod tests {
                 &sender,
                 &token_of(&options, "handle_token"),
             );
-            let (current, fail) = {
+            let (current, fail, delay) = {
                 let st = self.state.lock().unwrap();
-                (st.shortcuts.clone(), st.fail_list_shortcuts)
+                (
+                    st.shortcuts.clone(),
+                    st.fail_list_shortcuts,
+                    st.list_shortcuts_delay.unwrap_or(Duration::from_millis(15)),
+                )
             };
             let conn = self.conn.clone();
             let req_emit = req.clone();
             tokio::spawn(async move {
-                tokio::time::sleep(Duration::from_millis(15)).await;
+                tokio::time::sleep(delay).await;
                 if fail {
                     let res: HashMap<&str, Variant<'_>> = HashMap::new();
                     let _ = conn
@@ -1124,6 +1398,22 @@ mod tests {
         }
     }
 
+    fn test_handle() -> (
+        Handle,
+        tokio::sync::mpsc::Receiver<Configure>,
+        Arc<AtomicBool>,
+    ) {
+        let (tx, rx) = tokio::sync::mpsc::channel(1);
+        let configuring = Arc::new(AtomicBool::new(false));
+        let handle = Handle {
+            inner: Some(Arc::new(HandleInner {
+                tx,
+                configuring: Arc::clone(&configuring),
+            })),
+        };
+        (handle, rx, configuring)
+    }
+
     #[tokio::test]
     async fn portal_unavailable_leaves_shortcut_unsupported() {
         let Some(bus) = PrivateBus::start() else {
@@ -1132,11 +1422,7 @@ mod tests {
         let conn = bus.connect().await;
         let seen = Arc::new(Mutex::new(Vec::<(bool, String)>::new()));
         let seen_cb = Arc::clone(&seen);
-        let (tx, rx) = tokio::sync::mpsc::channel(1);
-        let inner = Arc::new(HandleInner {
-            tx,
-            configuring: AtomicBool::new(false),
-        });
+        let (handle, rx, configuring) = test_handle();
         run_on(
             conn,
             false,
@@ -1146,17 +1432,18 @@ mod tests {
                 activated: Box::new(|_| {}),
             },
             rx,
-            inner,
+            configuring,
         )
         .await;
+        drop(handle);
         // Notifies the window once so `shortcutReady` flips to `true` and
         // Settings reveals the manual command fallback.
         assert_eq!(*seen.lock().unwrap(), vec![(false, String::new())]);
     }
 
-    async fn wait_until_idle(inner: &HandleInner) {
+    async fn wait_until_idle(configuring: &AtomicBool) {
         tokio::time::timeout(Duration::from_secs(3), async {
-            while inner.configuring.load(Ordering::Acquire) {
+            while configuring.load(Ordering::Acquire) {
                 tokio::time::sleep(Duration::from_millis(2)).await;
             }
         })
@@ -1196,14 +1483,7 @@ mod tests {
         let client_name = client.unique_name().unwrap().to_string();
         let (state_tx, mut state_rx) = tokio::sync::mpsc::unbounded_channel();
         let (act_tx, mut act_rx) = tokio::sync::mpsc::unbounded_channel();
-        let (cmd_tx, cmd_rx) = tokio::sync::mpsc::channel(1);
-        let inner = Arc::new(HandleInner {
-            tx: cmd_tx,
-            configuring: AtomicBool::new(false),
-        });
-        let handle = Handle {
-            inner: Some(Arc::clone(&inner)),
-        };
+        let (handle, cmd_rx, configuring) = test_handle();
 
         let task = tokio::spawn(run_on(
             client,
@@ -1218,7 +1498,7 @@ mod tests {
                 }),
             },
             cmd_rx,
-            inner,
+            configuring,
         ));
 
         // 1. Startup lists shortcuts without calling BindShortcuts.
@@ -1318,14 +1598,7 @@ mod tests {
         let client = bus.connect().await;
         let client_name = client.unique_name().unwrap().to_string();
         let (state_tx, mut state_rx) = tokio::sync::mpsc::unbounded_channel();
-        let (cmd_tx, cmd_rx) = tokio::sync::mpsc::channel(1);
-        let inner = Arc::new(HandleInner {
-            tx: cmd_tx,
-            configuring: AtomicBool::new(false),
-        });
-        let handle = Handle {
-            inner: Some(Arc::clone(&inner)),
-        };
+        let (handle, cmd_rx, configuring) = test_handle();
 
         let task = tokio::spawn(run_on(
             client,
@@ -1338,7 +1611,7 @@ mod tests {
                 activated: Box::new(|_| {}),
             },
             cmd_rx,
-            inner,
+            configuring,
         ));
 
         let initial = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
@@ -1411,14 +1684,7 @@ mod tests {
 
         let client = bus.connect().await;
         let (state_tx, mut state_rx) = tokio::sync::mpsc::unbounded_channel();
-        let (cmd_tx, cmd_rx) = tokio::sync::mpsc::channel(1);
-        let inner = Arc::new(HandleInner {
-            tx: cmd_tx,
-            configuring: AtomicBool::new(false),
-        });
-        let handle = Handle {
-            inner: Some(Arc::clone(&inner)),
-        };
+        let (handle, cmd_rx, configuring) = test_handle();
 
         let task = tokio::spawn(run_on(
             client,
@@ -1431,7 +1697,7 @@ mod tests {
                 activated: Box::new(|_| {}),
             },
             cmd_rx,
-            inner,
+            configuring,
         ));
 
         let initial = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
@@ -1483,14 +1749,7 @@ mod tests {
         let client_name = client.unique_name().unwrap().to_string();
         let (state_tx, mut state_rx) = tokio::sync::mpsc::unbounded_channel();
         let (act_tx, mut act_rx) = tokio::sync::mpsc::unbounded_channel();
-        let (cmd_tx, cmd_rx) = tokio::sync::mpsc::channel(1);
-        let inner = Arc::new(HandleInner {
-            tx: cmd_tx,
-            configuring: AtomicBool::new(false),
-        });
-        let handle = Handle {
-            inner: Some(Arc::clone(&inner)),
-        };
+        let (handle, cmd_rx, configuring) = test_handle();
 
         let task = tokio::spawn(run_on(
             client,
@@ -1505,7 +1764,7 @@ mod tests {
                 }),
             },
             cmd_rx,
-            inner,
+            configuring,
         ));
 
         // 1. On Hyprland/Omarchy (portal v1, unbound), Settings immediately shows
@@ -1591,14 +1850,7 @@ mod tests {
 
         let client = bus.connect().await;
         let (state_tx, mut state_rx) = tokio::sync::mpsc::unbounded_channel();
-        let (cmd_tx, cmd_rx) = tokio::sync::mpsc::channel(1);
-        let inner = Arc::new(HandleInner {
-            tx: cmd_tx,
-            configuring: AtomicBool::new(false),
-        });
-        let handle = Handle {
-            inner: Some(Arc::clone(&inner)),
-        };
+        let (handle, cmd_rx, configuring) = test_handle();
 
         let task = tokio::spawn(run_on(
             client,
@@ -1611,7 +1863,7 @@ mod tests {
                 activated: Box::new(|_| {}),
             },
             cmd_rx,
-            Arc::clone(&inner),
+            Arc::clone(&configuring),
         ));
 
         let initial = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
@@ -1622,7 +1874,7 @@ mod tests {
 
         // 1. Response(1, {}) (`Cancelled`) preserves `(true, "")` silently.
         handle.configure("Send clipboard".to_owned(), None, None);
-        wait_until_idle(&inner).await;
+        wait_until_idle(&configuring).await;
         assert_eq!(state.lock().unwrap().bind_calls, 1);
         assert!(state_rx.try_recv().is_err());
 
@@ -1666,14 +1918,7 @@ mod tests {
 
         let client2 = bus2.connect().await;
         let (state_tx2, mut state_rx2) = tokio::sync::mpsc::unbounded_channel();
-        let (cmd_tx2, cmd_rx2) = tokio::sync::mpsc::channel(1);
-        let inner2 = Arc::new(HandleInner {
-            tx: cmd_tx2,
-            configuring: AtomicBool::new(false),
-        });
-        let handle2 = Handle {
-            inner: Some(Arc::clone(&inner2)),
-        };
+        let (handle2, cmd_rx2, configuring2) = test_handle();
         let task2 = tokio::spawn(run_on(
             client2,
             false,
@@ -1685,7 +1930,7 @@ mod tests {
                 activated: Box::new(|_| {}),
             },
             cmd_rx2,
-            inner2,
+            configuring2,
         ));
         let initial2 = tokio::time::timeout(Duration::from_secs(3), state_rx2.recv())
             .await
@@ -1735,14 +1980,7 @@ mod tests {
 
         let client = bus.connect().await;
         let (state_tx, mut state_rx) = tokio::sync::mpsc::unbounded_channel();
-        let (cmd_tx, cmd_rx) = tokio::sync::mpsc::channel(1);
-        let inner = Arc::new(HandleInner {
-            tx: cmd_tx,
-            configuring: AtomicBool::new(false),
-        });
-        let handle = Handle {
-            inner: Some(Arc::clone(&inner)),
-        };
+        let (handle, cmd_rx, configuring) = test_handle();
 
         let task = tokio::spawn(run_on(
             client,
@@ -1755,7 +1993,7 @@ mod tests {
                 activated: Box::new(|_| {}),
             },
             cmd_rx,
-            Arc::clone(&inner),
+            Arc::clone(&configuring),
         ));
 
         let initial = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
@@ -1768,7 +2006,7 @@ mod tests {
         // 1. When the v1 backend keeps `"Alt+Shift+V"` across sessions and the user
         //    cancels re-bind, `refresh_from_list` preserves `bound = true` and trigger.
         handle.configure("Send clipboard".to_owned(), None, None);
-        wait_until_idle(&inner).await;
+        wait_until_idle(&configuring).await;
         assert_eq!(state.lock().unwrap().create_session_calls, 2);
         assert!(state_rx.try_recv().is_err());
 
@@ -1898,11 +2136,7 @@ mod tests {
         let client = bus.connect().await;
         let seen = Arc::new(Mutex::new(Vec::<(bool, String)>::new()));
         let seen_cb = Arc::clone(&seen);
-        let (tx, rx) = tokio::sync::mpsc::channel(1);
-        let inner = Arc::new(HandleInner {
-            tx,
-            configuring: AtomicBool::new(false),
-        });
+        let (handle, rx, configuring) = test_handle();
         run_on(
             client,
             false,
@@ -1912,9 +2146,10 @@ mod tests {
                 activated: Box::new(|_| {}),
             },
             rx,
-            inner,
+            configuring,
         )
         .await;
+        drop(handle);
         let st = state.lock().unwrap();
         assert_eq!(st.create_session_calls, 1);
         assert_eq!(st.close_calls, 1);
@@ -1922,7 +2157,197 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn portal_session_closed_reconnects_with_backoff_and_receives_activated() {
+    async fn portal_session_closed_reconnects_without_fallback_flash_and_registers_host_once() {
+        let Some(bus) = PrivateBus::start() else {
+            return skip_without_dbus("dbus-daemon is not installed");
+        };
+        let server = bus.connect().await;
+        let state = Arc::new(Mutex::new(MockState {
+            shortcuts: vec![(SEND_CLIPBOARD_ID.to_owned(), "Alt+Shift+V".to_owned())],
+            ..MockState::default()
+        }));
+        server
+            .object_server()
+            .at(
+                "/org/freedesktop/portal/desktop",
+                MockPortal {
+                    conn: server.clone(),
+                    version: 2,
+                    state: Arc::clone(&state),
+                },
+            )
+            .await
+            .unwrap();
+        server
+            .object_server()
+            .at(
+                "/org/freedesktop/portal/desktop",
+                MockRegistry {
+                    state: Arc::clone(&state),
+                },
+            )
+            .await
+            .unwrap();
+        server
+            .request_name("org.freedesktop.portal.Desktop")
+            .await
+            .unwrap();
+
+        let client = bus.connect().await;
+        let client_name = client.unique_name().unwrap().to_string();
+        let (state_tx, mut state_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (act_tx, mut act_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (handle, cmd_rx, configuring) = test_handle();
+
+        let task = tokio::spawn(run_on_with_timeouts(
+            client,
+            true,
+            false,
+            Callbacks {
+                state: Box::new(move |sup, trig| {
+                    let _ = state_tx.send((sup, trig));
+                }),
+                activated: Box::new(move |tok| {
+                    let _ = act_tx.send(tok);
+                }),
+            },
+            cmd_rx,
+            configuring,
+            SETUP_TIMEOUT,
+            Duration::from_millis(10),
+            Duration::from_millis(40),
+        ));
+
+        let initial = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(initial, (true, "Alt+Shift+V".to_owned()));
+        let first_session = state.lock().unwrap().session_path.clone();
+        // Inside a sandbox `ashpd::register_host_app_with_connection` is a
+        // no-op, so skip the host-registration assertion explicitly rather
+        // than asserting a vacuous `0 == 0`.
+        if !ashpd::is_sandboxed() {
+            assert_eq!(state.lock().unwrap().register_calls, 1);
+        }
+
+        // Update the trigger returned after portal restart so the new session emits
+        // a distinct state callback directly without any intermediate `(false, "")` flash.
+        state.lock().unwrap().shortcuts =
+            vec![(SEND_CLIPBOARD_ID.to_owned(), "Super+Shift+V".to_owned())];
+
+        // Simulate a portal restart closing the active session.
+        let closed_details: HashMap<&str, Variant<'_>> = HashMap::new();
+        server
+            .emit_signal(
+                Some(client_name.as_str()),
+                ObjectPath::try_from(first_session.as_str()).unwrap(),
+                "org.freedesktop.portal.Session",
+                "Closed",
+                &(closed_details,),
+            )
+            .await
+            .unwrap();
+
+        let recovered = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(recovered, (true, "Super+Shift+V".to_owned()));
+        let second_session = state.lock().unwrap().session_path.clone();
+        assert_eq!(state.lock().unwrap().create_session_calls, 2);
+        if !ashpd::is_sandboxed() {
+            assert_eq!(state.lock().unwrap().register_calls, 1);
+        }
+        assert_ne!(second_session, first_session);
+
+        // Activated on the recreated session reaches the window.
+        let mut opts: HashMap<&str, Variant<'_>> = HashMap::new();
+        opts.insert("activation_token", Variant::from("tok_after_reconnect"));
+        server
+            .emit_signal(
+                Some(client_name.as_str()),
+                "/org/freedesktop/portal/desktop",
+                "org.freedesktop.portal.GlobalShortcuts",
+                "Activated",
+                &(
+                    ObjectPath::try_from(second_session.as_str()).unwrap(),
+                    SEND_CLIPBOARD_ID,
+                    55u64,
+                    opts,
+                ),
+            )
+            .await
+            .unwrap();
+        let got_tok = tokio::time::timeout(Duration::from_secs(3), act_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(got_tok.as_deref(), Some("tok_after_reconnect"));
+
+        drop(handle);
+        tokio::time::timeout(Duration::from_secs(2), task)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn portal_timeout_closes_half_initialized_session() {
+        let Some(bus) = PrivateBus::start() else {
+            return skip_without_dbus("dbus-daemon is not installed");
+        };
+        let server = bus.connect().await;
+        let state = Arc::new(Mutex::new(MockState {
+            shortcuts: vec![(SEND_CLIPBOARD_ID.to_owned(), "Alt+Shift+V".to_owned())],
+            list_shortcuts_delay: Some(Duration::from_secs(5)),
+            ..MockState::default()
+        }));
+        server
+            .object_server()
+            .at(
+                "/org/freedesktop/portal/desktop",
+                MockPortal {
+                    conn: server.clone(),
+                    version: 2,
+                    state: Arc::clone(&state),
+                },
+            )
+            .await
+            .unwrap();
+        server
+            .request_name("org.freedesktop.portal.Desktop")
+            .await
+            .unwrap();
+
+        let client = bus.connect().await;
+        let seen = Arc::new(Mutex::new(Vec::<(bool, String)>::new()));
+        let seen_cb = Arc::clone(&seen);
+        let (handle, rx, configuring) = test_handle();
+        run_on_with_timeouts(
+            client,
+            false,
+            false,
+            Callbacks {
+                state: Box::new(move |sup, trig| seen_cb.lock().unwrap().push((sup, trig))),
+                activated: Box::new(|_| {}),
+            },
+            rx,
+            configuring,
+            Duration::from_secs(1),
+            Duration::from_millis(10),
+            Duration::from_millis(40),
+        )
+        .await;
+        drop(handle);
+        let st = state.lock().unwrap();
+        assert_eq!(st.create_session_calls, 1);
+        assert_eq!(st.close_calls, 1);
+        assert_eq!(*seen.lock().unwrap(), vec![(false, String::new())]);
+    }
+
+    #[tokio::test]
+    async fn portal_prolonged_disconnect_emits_fallback_then_recovers() {
         let Some(bus) = PrivateBus::start() else {
             return skip_without_dbus("dbus-daemon is not installed");
         };
@@ -1951,17 +2376,9 @@ mod tests {
         let client = bus.connect().await;
         let client_name = client.unique_name().unwrap().to_string();
         let (state_tx, mut state_rx) = tokio::sync::mpsc::unbounded_channel();
-        let (act_tx, mut act_rx) = tokio::sync::mpsc::unbounded_channel();
-        let (cmd_tx, cmd_rx) = tokio::sync::mpsc::channel(1);
-        let inner = Arc::new(HandleInner {
-            tx: cmd_tx,
-            configuring: AtomicBool::new(false),
-        });
-        let handle = Handle {
-            inner: Some(Arc::clone(&inner)),
-        };
+        let (handle, cmd_rx, configuring) = test_handle();
 
-        let task = tokio::spawn(run_on_with_backoff(
+        let task = tokio::spawn(run_on_with_timeouts(
             client,
             false,
             false,
@@ -1969,14 +2386,13 @@ mod tests {
                 state: Box::new(move |sup, trig| {
                     let _ = state_tx.send((sup, trig));
                 }),
-                activated: Box::new(move |tok| {
-                    let _ = act_tx.send(tok);
-                }),
+                activated: Box::new(|_| {}),
             },
             cmd_rx,
-            inner,
+            configuring,
+            SETUP_TIMEOUT,
             Duration::from_millis(10),
-            Duration::from_millis(40),
+            Duration::from_millis(20),
         ));
 
         let initial = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
@@ -1986,7 +2402,8 @@ mod tests {
         assert_eq!(initial, (true, "Alt+Shift+V".to_owned()));
         let first_session = state.lock().unwrap().session_path.clone();
 
-        // Simulate a portal restart closing the active session.
+        // Keep portal failing across RECONNECT_FALLBACK_ATTEMPTS so fallback triggers.
+        state.lock().unwrap().fail_list_shortcuts = true;
         let closed_details: HashMap<&str, Variant<'_>> = HashMap::new();
         server
             .emit_signal(
@@ -1999,46 +2416,303 @@ mod tests {
             .await
             .unwrap();
 
-        let dropped = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
+        let fallback = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(dropped, (false, String::new()));
+        assert_eq!(fallback, (false, String::new()));
+        {
+            let st = state.lock().unwrap();
+            assert!(st.create_session_calls > RECONNECT_FALLBACK_ATTEMPTS);
+            assert!(st.close_calls >= RECONNECT_FALLBACK_ATTEMPTS);
+        }
 
+        // Restoring the portal brings the shortcut state back cleanly.
+        state.lock().unwrap().fail_list_shortcuts = false;
         let recovered = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
             .await
             .unwrap()
             .unwrap();
         assert_eq!(recovered, (true, "Alt+Shift+V".to_owned()));
-        let second_session = state.lock().unwrap().session_path.clone();
-        assert_eq!(state.lock().unwrap().create_session_calls, 2);
-        assert_ne!(second_session, first_session);
 
-        // Activated on the recreated session reaches the window.
-        let mut opts: HashMap<&str, Variant<'_>> = HashMap::new();
-        opts.insert("activation_token", Variant::from("tok_after_reconnect"));
-        server
-            .emit_signal(
-                Some(client_name.as_str()),
-                "/org/freedesktop/portal/desktop",
-                "org.freedesktop.portal.GlobalShortcuts",
-                "Activated",
-                &(
-                    ObjectPath::try_from(second_session.as_str()).unwrap(),
-                    SEND_CLIPBOARD_ID,
-                    55u64,
-                    opts,
-                ),
-            )
-            .await
-            .unwrap();
-        let got_tok = tokio::time::timeout(Duration::from_secs(3), act_rx.recv())
+        drop(handle);
+        tokio::time::timeout(Duration::from_secs(2), task)
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(got_tok.as_deref(), Some("tok_after_reconnect"));
+    }
+
+    #[tokio::test]
+    async fn portal_reconnect_replays_pending_configure_without_resetting_backoff() {
+        let Some(bus) = PrivateBus::start() else {
+            return skip_without_dbus("dbus-daemon is not installed");
+        };
+        let server = bus.connect().await;
+        let state = Arc::new(Mutex::new(MockState {
+            bind_outcome: MockBindOutcome::BindTrigger(String::new()),
+            bound_trigger_on_configure: "Ctrl+Alt+V".to_owned(),
+            ..MockState::default()
+        }));
+        server
+            .object_server()
+            .at(
+                "/org/freedesktop/portal/desktop",
+                MockPortal {
+                    conn: server.clone(),
+                    version: 2,
+                    state: Arc::clone(&state),
+                },
+            )
+            .await
+            .unwrap();
+        server
+            .request_name("org.freedesktop.portal.Desktop")
+            .await
+            .unwrap();
+
+        let client = bus.connect().await;
+        let client_name = client.unique_name().unwrap().to_string();
+        let (state_tx, mut state_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (handle, cmd_rx, configuring) = test_handle();
+
+        let task = tokio::spawn(run_on_with_timeouts(
+            client,
+            false,
+            false,
+            Callbacks {
+                state: Box::new(move |sup, trig| {
+                    let _ = state_tx.send((sup, trig));
+                }),
+                activated: Box::new(|_| {}),
+            },
+            cmd_rx,
+            Arc::clone(&configuring),
+            SETUP_TIMEOUT,
+            Duration::from_millis(80),
+            Duration::from_millis(160),
+        ));
+
+        let initial = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(initial, (true, String::new()));
+        let first_session = state.lock().unwrap().session_path.clone();
+
+        // Force one failed reconnect attempt so the loop enters the backoff sleep.
+        state.lock().unwrap().fail_list_shortcuts = true;
+        let close_notify = Arc::clone(&state.lock().unwrap().close_notify);
+        let closed_details: HashMap<&str, Variant<'_>> = HashMap::new();
+        server
+            .emit_signal(
+                Some(client_name.as_str()),
+                ObjectPath::try_from(first_session.as_str()).unwrap(),
+                "org.freedesktop.portal.Session",
+                "Closed",
+                &(closed_details,),
+            )
+            .await
+            .unwrap();
+
+        tokio::time::timeout(Duration::from_secs(3), async {
+            loop {
+                let notified = close_notify.notified();
+                tokio::pin!(notified);
+                notified.as_mut().enable();
+                if state.lock().unwrap().close_calls >= 1 {
+                    break;
+                }
+                notified.await;
+            }
+        })
+        .await
+        .unwrap();
+
+        // Trigger Configure while backing off; reconnect must replay it once the
+        // portal recovers instead of dropping it or resetting the backoff timer.
+        handle.configure(
+            "Send clipboard".to_owned(),
+            Some("tok_replayed".to_owned()),
+            Some(0x2a),
+        );
+        handle.configure("Send clipboard".to_owned(), None, None);
+        state.lock().unwrap().fail_list_shortcuts = false;
+
+        let replayed = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(replayed, (true, "Ctrl+Alt+V".to_owned()));
+        wait_until_idle(&configuring).await;
+        {
+            let st = state.lock().unwrap();
+            assert_eq!(st.bind_calls, 1);
+            assert_eq!(st.configure_calls, 1);
+            assert_eq!(st.last_bind_parent, "x11:2a");
+            assert_eq!(st.last_configure_parent, "x11:2a");
+        }
 
         drop(handle);
-        let _ = tokio::time::timeout(Duration::from_secs(2), task).await;
+        tokio::time::timeout(Duration::from_secs(2), task)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn portal_owner_loss_without_session_closed_triggers_reconnect() {
+        let Some(bus) = PrivateBus::start() else {
+            return skip_without_dbus("dbus-daemon is not installed");
+        };
+        let server = bus.connect().await;
+        let state = Arc::new(Mutex::new(MockState {
+            shortcuts: vec![(SEND_CLIPBOARD_ID.to_owned(), "Alt+Shift+V".to_owned())],
+            ..MockState::default()
+        }));
+        server
+            .object_server()
+            .at(
+                "/org/freedesktop/portal/desktop",
+                MockPortal {
+                    conn: server.clone(),
+                    version: 2,
+                    state: Arc::clone(&state),
+                },
+            )
+            .await
+            .unwrap();
+        server
+            .request_name("org.freedesktop.portal.Desktop")
+            .await
+            .unwrap();
+
+        let client = bus.connect().await;
+        let (state_tx, mut state_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (handle, cmd_rx, configuring) = test_handle();
+
+        let task = tokio::spawn(run_on_with_timeouts(
+            client,
+            false,
+            false,
+            Callbacks {
+                state: Box::new(move |sup, trig| {
+                    let _ = state_tx.send((sup, trig));
+                }),
+                activated: Box::new(|_| {}),
+            },
+            cmd_rx,
+            configuring,
+            SETUP_TIMEOUT,
+            Duration::from_millis(10),
+            Duration::from_millis(40),
+        ));
+
+        let initial = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(initial, (true, "Alt+Shift+V".to_owned()));
+
+        // Simulate a hard portal crash + restart without emitting `Session::Closed`.
+        state.lock().unwrap().shortcuts =
+            vec![(SEND_CLIPBOARD_ID.to_owned(), "Super+Shift+K".to_owned())];
+        server
+            .release_name("org.freedesktop.portal.Desktop")
+            .await
+            .unwrap();
+        server
+            .request_name("org.freedesktop.portal.Desktop")
+            .await
+            .unwrap();
+
+        let recovered = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(recovered, (true, "Super+Shift+K".to_owned()));
+        assert_eq!(state.lock().unwrap().create_session_calls, 2);
+
+        drop(handle);
+        tokio::time::timeout(Duration::from_secs(2), task)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn stalled_registry_does_not_starve_initial_portal_setup() {
+        if ashpd::is_sandboxed() {
+            eprintln!("skipped: host registry is skipped inside a sandbox");
+            return;
+        }
+        let Some(bus) = PrivateBus::start() else {
+            return skip_without_dbus("dbus-daemon is not installed");
+        };
+        let server = bus.connect().await;
+        let state = Arc::new(Mutex::new(MockState {
+            shortcuts: vec![(SEND_CLIPBOARD_ID.to_owned(), "Alt+Shift+V".to_owned())],
+            register_delay: Some(Duration::from_secs(5)),
+            ..MockState::default()
+        }));
+        server
+            .object_server()
+            .at(
+                "/org/freedesktop/portal/desktop",
+                MockPortal {
+                    conn: server.clone(),
+                    version: 2,
+                    state: Arc::clone(&state),
+                },
+            )
+            .await
+            .unwrap();
+        server
+            .object_server()
+            .at(
+                "/org/freedesktop/portal/desktop",
+                MockRegistry {
+                    state: Arc::clone(&state),
+                },
+            )
+            .await
+            .unwrap();
+        server
+            .request_name("org.freedesktop.portal.Desktop")
+            .await
+            .unwrap();
+
+        let client = bus.connect().await;
+        let (state_tx, mut state_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (handle, cmd_rx, configuring) = test_handle();
+
+        let task = tokio::spawn(run_on_with_timeouts(
+            client,
+            true,
+            false,
+            Callbacks {
+                state: Box::new(move |sup, trig| {
+                    let _ = state_tx.send((sup, trig));
+                }),
+                activated: Box::new(|_| {}),
+            },
+            cmd_rx,
+            configuring,
+            Duration::from_secs(1),
+            Duration::from_millis(10),
+            Duration::from_millis(40),
+        ));
+
+        let initial = tokio::time::timeout(Duration::from_secs(4), state_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(initial, (true, "Alt+Shift+V".to_owned()));
+        assert_eq!(state.lock().unwrap().register_calls, 1);
+
+        drop(handle);
+        tokio::time::timeout(Duration::from_secs(2), task)
+            .await
+            .unwrap()
+            .unwrap();
     }
 }
