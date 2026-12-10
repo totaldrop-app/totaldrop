@@ -25,7 +25,7 @@
   <link rel="alternate" type="application/atom+xml" title="TotalDrop releases" href="https://github.com/totaldrop-app/totaldrop/releases.atom">
   <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" fetchpriority="low" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=9888cadfad">
+  <link rel="stylesheet" href="/styles.css?v=2c587c88a0">
   <script src="/lang.js?v=f3b3dd05e7" data-redirect></script>
 </head>
 <body>
@@ -58,6 +58,7 @@
           <a class="btn btn-primary" href="https://download.totaldrop.app/" data-i18n="hero.cta">Download the beta</a>
           <a class="btn btn-quiet" href="https://github.com/totaldrop-app/totaldrop" data-i18n="hero.source">Read the code</a>
         </div>
+        <p class="proto-badge">Protocol v0 · CPace · Noise XXpsk3 + ML-KEM-768 · QUIC</p>
         <ul class="hero-highlights" role="list">
           <li data-i18n="hero.h1">Android, Linux and CLI today</li>
           <li data-i18n="hero.h2">Post-quantum ML-KEM-768</li>
@@ -126,7 +127,7 @@
           <div class="app-body">
             <header>
               <h3 data-i18n="dl.linux">Linux app</h3>
-              <span class="pill is-beta">0.3.0-beta.6</span>
+              <span class="pill is-beta">0.3.0-beta.7</span>
             </header>
             <p data-i18n="apps.linux.d">Native Qt 6 and QML for Wayland, following KDE Plasma, Hyprland, Omarchy and GNOME live. Right-click any file or folder in Dolphin, Files or Nemo to send at once.</p>
             <ul class="app-tags" role="list">
@@ -203,11 +204,128 @@
       <p class="note" data-i18n="how.note">Across the internet, the two devices connect directly wherever they can. When a router or firewall is in the way, the encrypted transfer goes through our relay, which cannot read it.</p>
     </section>
 
+    <section class="block" id="protocol-flow" aria-labelledby="pf-title">
+      <div class="block-head">
+        <p class="eyebrow" data-i18n="pf.eyebrow">Protocol v0 · End-to-end flow</p>
+        <h2 id="pf-title" data-i18n="pf.title">How two devices verify and encrypt every transfer</h2>
+        <p data-i18n="pf.lede">Inspect the four stages TotalDrop runs before a single byte of your file leaves the device.</p>
+      </div>
+
+      <div class="tech-tabs pf-tabs" data-tabs>
+        <div role="tablist" aria-label="Protocol stages" data-i18n-label="pf.tabs">
+          <button type="button" role="tab" id="pf-tab-1" aria-selected="true" tabindex="0" data-i18n="pf.s1.tab">01 · CPace PAKE</button>
+          <button type="button" role="tab" id="pf-tab-2" aria-selected="false" tabindex="-1" data-i18n="pf.s2.tab">02 · Noise + ML-KEM-768</button>
+          <button type="button" role="tab" id="pf-tab-3" aria-selected="false" tabindex="-1" data-i18n="pf.s3.tab">03 · 4-Word SAS</button>
+          <button type="button" role="tab" id="pf-tab-4" aria-selected="false" tabindex="-1" data-i18n="pf.s4.tab">04 · Direct QUIC / Relay</button>
+        </div>
+
+        <div role="tabpanel" aria-labelledby="pf-tab-1">
+          <div class="panel-inner pf-stage">
+            <div class="pf-stage-head">
+              <span class="pf-step-tag">01 / 04</span>
+              <code class="pf-spec">CPace (ristretto255) · 1-attempt PAKE</code>
+            </div>
+            <h3 data-i18n="pf.s1.t">Turn the short code into a one-time key</h3>
+            <p data-i18n="pf.s1.d">Your device sends only the leading number (such as 7) to the rendezvous server to open a slot. The secret words drive a CPace PAKE exchange over ristretto255: a wrong guess fails immediately and burns the attempt, making offline brute force impossible.</p>
+          </div>
+        </div>
+
+        <div role="tabpanel" aria-labelledby="pf-tab-2" hidden="until-found">
+          <div class="panel-inner pf-stage">
+            <div class="pf-stage-head">
+              <span class="pf-step-tag">02 / 04</span>
+              <code class="pf-spec">Noise_XXpsk3_25519_ChaChaPoly_BLAKE2b + ML-KEM-768</code>
+            </div>
+            <h3 data-i18n="pf.s2.t">Classical and post-quantum hybrid handshake</h3>
+            <p data-i18n="pf.s2.d">Once CPace authenticates the mailbox certificates, the receiver encapsulates a NIST ML-KEM-768 secret and mixes it with Noise XXpsk3 (X25519 + ChaChaPoly + BLAKE2b). Even a future quantum computer recording today's traffic cannot decrypt the session.</p>
+          </div>
+        </div>
+
+        <div role="tabpanel" aria-labelledby="pf-tab-3" hidden="until-found">
+          <div class="panel-inner pf-stage">
+            <div class="pf-stage-head">
+              <span class="pf-step-tag">03 / 04</span>
+              <code class="pf-spec">BLAKE3 transcript → 4 BIP-39 words</code>
+            </div>
+            <h3 data-i18n="pf.s3.t">Four shared words prove nobody is in the middle</h3>
+            <p data-i18n="pf.s3.d">Both devices independently hash the full handshake transcript with BLAKE3 into four BIP-39 words. If both screens show the same four words, both sides share the exact same classical and post-quantum keys.</p>
+          </div>
+        </div>
+
+        <div role="tabpanel" aria-labelledby="pf-tab-4" hidden="until-found">
+          <div class="panel-inner pf-stage" data-pf-transport>
+            <div class="pf-stage-head">
+              <span class="pf-step-tag">04 / 04</span>
+              <code class="pf-spec">QUIC · TLS 1.3 RPK · Streaming CBOR · BLAKE3</code>
+            </div>
+            <h3 data-i18n="pf.s4.t">Stream encrypted chunks directly, or stay blind behind a relay</h3>
+            <p data-i18n="pf.s4.d">Transfers stream over QUIC with TLS 1.3 raw public keys, zero-DOM streaming CBOR framing, and per-chunk BLAKE3 verification. Choose direct peer-to-peer speed or privacy mode through a blind relay.</p>
+            <div class="pf-route-bar">
+              <span class="dl-arch-label" id="pf-route-label" data-i18n="pf.route.label">Transport path</span>
+              <div class="dl-arch-switch" role="radiogroup" data-pf-route aria-labelledby="pf-route-label">
+                <button type="button" role="radio" id="pf-route-direct" data-route="direct" aria-checked="true" tabindex="0" data-i18n="pf.route.direct">Direct P2P (QUIC)</button>
+                <button type="button" role="radio" id="pf-route-relay" data-route="relay" aria-checked="false" tabindex="-1" data-i18n="pf.route.relay">Privacy mode (Blind relay)</button>
+              </div>
+            </div>
+            <div class="pf-visibility">
+              <div class="pf-vis-col">
+                <h4 data-i18n="pf.sees.title">What our server sees</h4>
+                <div class="pf-route-slots">
+                  <div class="pf-route-slot" data-route-slot="direct">
+                    <div class="pf-slot-inner">
+                      <p class="dl-nojs-arch" data-i18n="pf.route.direct">Direct P2P (QUIC)</p>
+                      <p data-i18n="pf.direct.sees">Rendezvous sees your IP address and the numeric prefix (such as 7) briefly to introduce the peers; Cloudflare keeps a sample of requests for at least 31 days. The encrypted file transfer flows directly between the two devices over QUIC.</p>
+                    </div>
+                  </div>
+                  <div class="pf-route-slot" data-route-slot="relay" hidden="until-found">
+                    <div class="pf-slot-inner">
+                      <p class="dl-nojs-arch" data-i18n="pf.route.relay">Privacy mode (Blind relay)</p>
+                      <p data-i18n="pf.relay.sees">Rendezvous and the relay see your IP address, the numeric prefix, and opaque encrypted stream bytes routed by random session tokens. Neither device learns the other's IP address.</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="pf-vis-col is-blind">
+                <h4 data-i18n="pf.blind.title">What our server never sees</h4>
+                <p data-i18n="pf.blind.d">Never the code words, never filenames or folder structure, never file contents or clipboard text, and never the CPace, X25519, or ML-KEM-768 session keys.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="callout is-quiet">
+        <p data-i18n="pf.disclaimer">This interactive walkthrough explains how TotalDrop's apps run the protocol. File and text transfers never run in a web browser; they happen only in the signed TotalDrop apps.</p>
+      </div>
+    </section>
+
     <section class="block" id="security" aria-labelledby="sec-title">
       <div class="block-head">
         <p class="eyebrow" data-i18n="sec.eyebrow">Cryptography and formal verification</p>
         <h2 id="sec-title" data-i18n="sec.title">Only you and the receiver can open it</h2>
       </div>
+      <dl class="spec-strip">
+        <div>
+          <dt data-i18n="sec.spec.models">Tamarin models</dt>
+          <dd>8</dd>
+          <dd class="spec-sub" data-i18n="sec.spec.lemmas">100 lemmas · 44 mutants</dd>
+        </div>
+        <div>
+          <dt data-i18n="sec.spec.fuzz">Fuzz targets</dt>
+          <dd>9</dd>
+          <dd class="spec-sub"><code>cargo-fuzz</code></dd>
+        </div>
+        <div>
+          <dt data-i18n="sec.spec.rust">Rust core</dt>
+          <dd><code>0</code></dd>
+          <dd class="spec-sub"><code>unsafe_code = "forbid"</code></dd>
+        </div>
+        <div>
+          <dt data-i18n="sec.spec.lang">Languages</dt>
+          <dd>35</dd>
+          <dd class="spec-sub" data-i18n="sec.spec.trackers">0 trackers</dd>
+        </div>
+      </dl>
       <dl class="facts">
         <div>
           <dt data-i18n="sec.f1.t">Encrypted before it leaves</dt>
@@ -223,7 +341,7 @@
         </div>
         <div>
           <dt data-i18n="sec.f4.t">Proved with Tamarin, audited before 1.0</dt>
-          <dd data-i18n="sec.f4.d">Six symbolic models, 61 machine-checked lemmas and 27 regression mutants verify the upcoming server-blind Ghost Ring account in the Tamarin prover. Version 1.0 waits for an independent audit.</dd>
+          <dd data-i18n="sec.f4.d">Eight Tamarin symbolic models, 100 machine-checked lemmas and 44 regression mutants verify the v0 hybrid handshake and the upcoming server-blind Ghost Ring account. Version 1.0 waits for an independent audit.</dd>
         </div>
       </dl>
       <p class="note"><a href="/privacy" data-i18n="sec.privacy">Read the privacy policy</a></p>
@@ -293,6 +411,6 @@
     </p>
   </footer>
 
-  <script src="/app.js?v=0d1d89098c" defer></script>
+  <script src="/app.js?v=c750dea840" defer></script>
 </body>
 </html>

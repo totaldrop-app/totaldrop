@@ -53,6 +53,10 @@ jobs:
         run: node --test site/tools/test-showcase.mjs
       - name: Theme switcher stays zero-FOUC, zero-cookie, and CSP-clean
         run: node --test site/tools/test-theme.mjs
+      - name: Guided download hub stays zero-CLS, accessible, and hydrated from release links
+        run: node --test site/tools/test-download.mjs
+      - name: Homepage protocol flow and proof strip stay accurate and translated
+        run: node --test site/tools/test-protocol-flow.mjs
       - name: Every page links only to files that exist
         working-directory: site/public
         run: |
