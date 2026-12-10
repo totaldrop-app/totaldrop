@@ -7,11 +7,12 @@
 #
 #   packaging/check-package-contents.sh dist/packages/totaldrop-….deb|.rpm|.pkg.tar.zst|.AppImage|.tar.gz …
 #   packaging/check-package-contents.sh --flatpak DIR
-#   packaging/check-package-contents.sh --check deb|rpm|arch|flatpak|appimage FILES DEPS
+#   packaging/check-package-contents.sh --check deb|rpm|arch|flatpak|appimage|cli FILES DEPS
 #
 # The first form reads the package with its own distribution's tools, in
 # the image packaging/build.sh built it in (totaldrop-build-…), so it runs
-# right after build.sh on any machine with Docker. --flatpak checks an
+# right after build.sh on any machine with Docker. Standalone CLI archives
+# (totaldrop-cli-*.tar.gz) are inspected directly with tar. --flatpak checks an
 # installed or built Flatpak's files/ folder: the sandbox cannot add to
 # another program's menu, so the menus must not be there. --check is the
 # check itself on a list of files (one path per line) and the package's
@@ -49,11 +50,70 @@ LICENSES/MIT.txt
 LICENSES/Apache-2.0.txt
 LICENSING.md"
 
+cli_required="totaldrop
+README.md
+LICENSING.md
+LICENSES/GPL-3.0-or-later.txt
+LICENSES/MIT.txt
+LICENSES/Apache-2.0.txt"
+
 # check FORMAT FILES DEPS: FILES lists the package's paths, DEPS holds its
 # dependency fields, one "field: value" per line, field names lowercase:
 # depends, recommends, suggests (deb, rpm) or depend, optdepend (arch).
 check() {
   format=$1 files=$2 deps=$3 bad=0
+  if [ "$format" = cli ]; then
+    # Validate raw archive entries BEFORE stripping leading "/" or "./" so
+    # absolute paths, "./", traversal (".."), stray directories, duplicates,
+    # and filenames with spaces or globs can never slip past.
+    raw=$(grep . "$files" || true)
+    [ -n "$raw" ] || { echo "empty CLI archive" >&2; return 1; }
+    if printf '%s\n' "$raw" | grep -Eq '^(/|\./)'; then
+      echo "CLI archive contains absolute or ./-prefixed path" >&2
+      return 1
+    fi
+    if printf '%s\n' "$raw" | grep -Eq '(^|/)\.\.(/|$)'; then
+      echo "CLI archive contains parent-directory traversal" >&2
+      return 1
+    fi
+    all_roots=$(printf '%s\n' "$raw" | cut -d/ -f1 | sort -u)
+    if [ "$(printf '%s\n' "$all_roots" | grep -c . || true)" -ne 1 ] ||
+       ! printf '%s\n' "$all_roots" | grep -Eq '^totaldrop-cli-[A-Za-z0-9._-]+$'; then
+      echo "CLI archive must unpack into one totaldrop-cli-* directory" >&2
+      return 1
+    fi
+    entries=$(printf '%s\n' "$raw" | grep -v '/$' || true)
+    [ -n "$entries" ] || { echo "empty CLI archive" >&2; return 1; }
+    if printf '%s\n' "$entries" | grep -qv '/'; then
+      echo "CLI archive has files outside its top-level directory" >&2
+      return 1
+    fi
+    rel=$(printf '%s\n' "$entries" | sed 's,^[^/]*/,,')
+    expected_count=$(printf '%s\n' "$cli_required" | grep -c .)
+    actual_count=$(printf '%s\n' "$rel" | grep -c .)
+    if [ "$actual_count" -ne "$expected_count" ]; then
+      echo "CLI archive file count mismatch: expected $expected_count, got $actual_count" >&2
+      bad=1
+    fi
+    while IFS= read -r req; do
+      [ -n "$req" ] || continue
+      if ! printf '%s\n' "$rel" | grep -qxF "$req"; then
+        echo "missing $req in CLI archive" >&2; bad=1
+      fi
+    done <<EOF
+$cli_required
+EOF
+    while IFS= read -r got; do
+      [ -n "$got" ] || continue
+      if ! printf '%s\n' "$cli_required" | grep -qxF "$got"; then
+        echo "unexpected file $got in CLI archive" >&2; bad=1
+      fi
+    done <<EOF
+$rel
+EOF
+    [ "$bad" = 0 ] && echo "CLI archive contents ok"
+    return "$bad"
+  fi
   # Paths without a leading "/" or "./", so every format reads the same.
   paths=$(sed -e 's,^\./,,' -e 's,^/,,' "$files")
   for m in $menus; do
@@ -136,7 +196,7 @@ run() {
     "$image" sh -ec "$1" sh "/pkg/$name"
 }
 
-[ $# -ge 1 ] || { echo "one or more .deb, .rpm, .pkg.tar.zst, .AppImage or portable .tar.gz packages" >&2; exit 2; }
+[ $# -ge 1 ] || { echo "one or more .deb, .rpm, .pkg.tar.zst, .AppImage or .tar.gz packages" >&2; exit 2; }
 failed=0
 for arg in "$@"; do
   [ -f "$arg" ] || { echo "not a file: $arg" >&2; exit 2; }
@@ -169,6 +229,12 @@ for arg in "$@"; do
     list='tar -tzf "$1"'
     strip='s|^[^/]*/||p'
     fields=':' ;;
+  totaldrop-cli-*.tar.gz) format=cli
+    tar -tzf "$pkg" > "$tmp/files"
+    : > "$tmp/deps"
+    echo "--- $name"
+    check "$format" "$tmp/files" "$tmp/deps" || failed=1
+    continue ;;
   *) echo "unknown package type: $name" >&2; exit 2 ;;
   esac
   run "$list" > "$tmp/files.raw"

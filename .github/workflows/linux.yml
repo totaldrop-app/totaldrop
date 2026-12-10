@@ -84,10 +84,14 @@ jobs:
       - name: Portable desktop user installer
         run: dash packaging/appimage/test_install_user.sh
 
-  # Native x86_64 and ARM64 packages plus Universal .AppImage (x86_64,
-  # aarch64, armhf) and Portable Desktop .tar.gz bundles (6 arches; #86, #761).
-  # Arch has no official ARM64 Docker image; 32-bit x86 Qt 6 GUI is deferred
-  # due to upstream cxx-qt-lib 0.10.0 QVariant ABI mismatch on Linux x86-32.
+  # Native x86_64 and ARM64 packages plus Debian 13 multiarch cross-builds
+  # (armhf, riscv64, ppc64el, s390x; #86, #727), Universal .AppImage (x86_64,
+  # aarch64, armhf), and Portable Desktop .tar.gz bundles (6 arches; #761).
+  # Debian i386 Qt 6 GUI builds are deferred because upstream cxx-qt-lib 0.10.0
+  # fails static_assert on QVariant size (20 vs 16 bytes) under Linux i386 SysV
+  # ABI (alignof(double)==4); 32-bit x86 Linux users are served by the
+  # i686-unknown-linux-musl CLI job below. Arch has no official ARM64 Docker
+  # image; Arch ARM/32/RISC-V builds follow in #726 Phase 4.
   package:
     name: Package (${{ matrix.format }}, ${{ matrix.arch }})
     needs: check
@@ -97,10 +101,14 @@ jobs:
       matrix:
         include:
           - { format: arch, arch: x86_64, runner: ubuntu-latest }
-          - { format: deb, arch: x86_64, runner: ubuntu-latest }
+          - { format: deb, arch: x86_64, deb_arch: amd64, runner: ubuntu-latest }
           - { format: rpm, arch: x86_64, runner: ubuntu-latest }
-          - { format: deb, arch: aarch64, runner: ubuntu-24.04-arm }
+          - { format: deb, arch: aarch64, deb_arch: arm64, runner: ubuntu-24.04-arm }
           - { format: rpm, arch: aarch64, runner: ubuntu-24.04-arm }
+          - { format: deb, arch: armhf, deb_arch: armhf, runner: ubuntu-latest }
+          - { format: deb, arch: riscv64, deb_arch: riscv64, runner: ubuntu-latest }
+          - { format: deb, arch: ppc64el, deb_arch: ppc64el, runner: ubuntu-latest }
+          - { format: deb, arch: s390x, deb_arch: s390x, runner: ubuntu-latest }
           - { format: appimage, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
           - { format: appimage, arch: aarch64, target_arch: aarch64, runner: ubuntu-24.04-arm }
           - { format: appimage, arch: armhf, target_arch: armhf, runner: ubuntu-latest }
@@ -114,7 +122,7 @@ jobs:
       - name: Build package
         env:
           FORMAT: ${{ matrix.format }}
-          TARGET_ARCH: ${{ matrix.target_arch }}
+          TARGET_ARCH: ${{ matrix.target_arch || matrix.deb_arch }}
         run: packaging/build.sh "$FORMAT" ${TARGET_ARCH:+"$TARGET_ARCH"}
       # The file-manager menus are in the package and Nautilus's Python
       # bindings only suggested (#319), read with the distribution's own
@@ -273,12 +281,70 @@ jobs:
           set -- dist/packages/totaldrop-desktop-*.tar.gz
           [ $# -eq 1 ] && [ -f "$1" ] || { echo "expected one portable desktop tarball" >&2; exit 1; }
           packaging/smoke-package.sh appimage "$TARGET_ARCH" "$1"
+      # Cross-built .deb packages skip dh_auto_test during dpkg-buildpackage, so
+      # execute the packaged CLI (loopback encrypted transfer against a local
+      # rendezvous server) and totaldrop-desktop --version under qemu-user in a
+      # --network none container (#727).
+      - name: Smoke test under QEMU (loopback transfer)
+        if: ${{ matrix.format == 'deb' && (matrix.arch == 'armhf' || matrix.arch == 'riscv64' || matrix.arch == 'ppc64el' || matrix.arch == 's390x') }}
+        env:
+          DEB_ARCH: ${{ matrix.deb_arch }}
+        run: |
+          set -- dist/packages/*.deb
+          [ $# -eq 1 ] && [ -f "$1" ] || { echo "expected one .deb package" >&2; exit 1; }
+          packaging/smoke-package.sh deb "$DEB_ARCH" "$1"
       # Uploaded even when the check fails, to look inside the package.
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: totaldrop-linux-${{ matrix.format }}-${{ matrix.arch }}
           path: dist/packages/*
+          if-no-files-found: error
+
+  # Standalone Linux CLI archives across all 8 Linux CPU architectures
+  # (ADR 0015, #727): 7 targets are statically linked with musl;
+  # s390x-unknown-linux-gnu links glibc because Rust has no
+  # s390x-unknown-linux-musl target (note: s390x is big-endian, ppc64le is
+  # little-endian). Every target runs an offline loopback encrypted transfer
+  # smoke test (natively on x86_64, under qemu-user on the 7 other targets).
+  cli:
+    name: CLI (${{ matrix.target }})
+    needs: check
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-unknown-linux-musl
+          - aarch64-unknown-linux-musl
+          - i686-unknown-linux-musl
+          - armv7-unknown-linux-musleabihf
+          - riscv64gc-unknown-linux-musl
+          - powerpc64le-unknown-linux-musl
+          - loongarch64-unknown-linux-musl
+          - s390x-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build CLI archive
+        env:
+          TARGET: ${{ matrix.target }}
+        run: packaging/build.sh cli "$TARGET"
+      - name: CLI archive contents
+        run: packaging/check-package-contents.sh dist/packages/totaldrop-cli-*.tar.gz
+      - name: Smoke test (loopback transfer)
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -- dist/packages/totaldrop-cli-*.tar.gz
+          [ $# -eq 1 ] && [ -f "$1" ] || { echo "expected one CLI archive" >&2; exit 1; }
+          packaging/smoke-package.sh cli "$TARGET" "$1"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: totaldrop-cli-${{ matrix.target }}
+          path: dist/packages/totaldrop-cli-*.tar.gz
           if-no-files-found: error
 
   # The Flatpak (docs/kararlar/0014-steam-deck.md): the supported install on

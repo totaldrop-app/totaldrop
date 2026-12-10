@@ -152,6 +152,20 @@ test("extracts real repository targets cleanly without network calls", () => {
         t.source === "packaging/containers/appimage.Dockerfile",
     ),
   );
+  assert.ok(
+    targets.some(
+      (t) =>
+        t.kind === "eol" &&
+        t.source === "packaging/containers/debian-cross.Dockerfile",
+    ),
+  );
+  assert.ok(
+    targets.some(
+      (t) =>
+        t.kind === "eol" &&
+        t.source === "packaging/containers/cli-linux.Dockerfile",
+    ),
+  );
   const exempt = targets.filter((t) => t.kind === "exempt");
   assert.ok(exempt.some((t) => t.source === "packaging/containers/arch.Dockerfile"));
 });

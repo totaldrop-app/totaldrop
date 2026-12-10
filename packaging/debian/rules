@@ -1,12 +1,60 @@
 #!/usr/bin/make -f
 # The toolchain comes from rustup (rust-toolchain.toml pins the newest
 # stable Rust, which distributions do not ship yet).
+include /usr/share/dpkg/architecture.mk
+
 export DH_VERBOSE = 1
-export QMAKE = /usr/lib/qt6/bin/qmake
 export CARGO_TARGET_DIR = $(CURDIR)/target
 # No build times in the embedded Qt resources, for the build and the tests
 # alike (#252, #266; why: packaging/check-versions.sh).
 export CXX_QT_AUTORCC_OPTIONS = --format-version:1:--no-zstd
+
+ifeq ($(DEB_HOST_ARCH),amd64)
+  RUST_TARGET = x86_64-unknown-linux-gnu
+  RUST_TARGET_UNDER = x86_64_unknown_linux_gnu
+  RUST_TARGET_UPPER = X86_64_UNKNOWN_LINUX_GNU
+else ifeq ($(DEB_HOST_ARCH),arm64)
+  RUST_TARGET = aarch64-unknown-linux-gnu
+  RUST_TARGET_UNDER = aarch64_unknown_linux_gnu
+  RUST_TARGET_UPPER = AARCH64_UNKNOWN_LINUX_GNU
+else ifeq ($(DEB_HOST_ARCH),armhf)
+  RUST_TARGET = armv7-unknown-linux-gnueabihf
+  RUST_TARGET_UNDER = armv7_unknown_linux_gnueabihf
+  RUST_TARGET_UPPER = ARMV7_UNKNOWN_LINUX_GNUEABIHF
+else ifeq ($(DEB_HOST_ARCH),ppc64el)
+  RUST_TARGET = powerpc64le-unknown-linux-gnu
+  RUST_TARGET_UNDER = powerpc64le_unknown_linux_gnu
+  RUST_TARGET_UPPER = POWERPC64LE_UNKNOWN_LINUX_GNU
+else ifeq ($(DEB_HOST_ARCH),riscv64)
+  RUST_TARGET = riscv64gc-unknown-linux-gnu
+  RUST_TARGET_UNDER = riscv64gc_unknown_linux_gnu
+  RUST_TARGET_UPPER = RISCV64GC_UNKNOWN_LINUX_GNU
+else ifeq ($(DEB_HOST_ARCH),s390x)
+  RUST_TARGET = s390x-unknown-linux-gnu
+  RUST_TARGET_UNDER = s390x_unknown_linux_gnu
+  RUST_TARGET_UPPER = S390X_UNKNOWN_LINUX_GNU
+else
+  $(error Unsupported Debian host architecture: $(DEB_HOST_ARCH))
+endif
+
+ifeq ($(DEB_BUILD_ARCH),$(DEB_HOST_ARCH))
+  export QMAKE = /usr/lib/qt6/bin/qmake
+  CARGO_TARGET_FLAGS =
+  BIN_DIR = $(CARGO_TARGET_DIR)/release
+else
+  export QMAKE = $(firstword $(wildcard /usr/bin/$(DEB_HOST_GNU_TYPE)-qmake6 /usr/bin/$(DEB_HOST_MULTIARCH)-qmake6))
+  ifeq ($(strip $(QMAKE)),)
+    $(error Missing cross qmake6 for $(DEB_HOST_GNU_TYPE) / $(DEB_HOST_MULTIARCH))
+  endif
+  export PKG_CONFIG = $(DEB_HOST_GNU_TYPE)-pkg-config
+  export PKG_CONFIG_ALLOW_CROSS = 1
+  export CC_$(RUST_TARGET_UNDER) = $(DEB_HOST_GNU_TYPE)-gcc
+  export CXX_$(RUST_TARGET_UNDER) = $(DEB_HOST_GNU_TYPE)-g++
+  export AR_$(RUST_TARGET_UNDER) = $(DEB_HOST_GNU_TYPE)-ar
+  export CARGO_TARGET_$(RUST_TARGET_UPPER)_LINKER = $(DEB_HOST_GNU_TYPE)-g++
+  CARGO_TARGET_FLAGS = --target $(RUST_TARGET)
+  BIN_DIR = $(CARGO_TARGET_DIR)/$(RUST_TARGET)/release
+endif
 
 %:
 	dh $@
@@ -14,13 +62,17 @@ export CXX_QT_AUTORCC_OPTIONS = --format-version:1:--no-zstd
 override_dh_auto_configure:
 
 override_dh_auto_build:
-	cargo build --release --locked -p totaldrop-linux -p totaldrop-cli
+	cargo build --release --locked $(CARGO_TARGET_FLAGS) -p totaldrop-linux -p totaldrop-cli
 
 override_dh_auto_test:
+ifeq ($(DEB_BUILD_ARCH),$(DEB_HOST_ARCH))
+  ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
 	cargo test --release --locked -p totaldrop-linux -p totaldrop-proto
+  endif
+endif
 
 override_dh_auto_install:
-	packaging/linux/install.sh $(CURDIR)/debian/totaldrop /usr $(CARGO_TARGET_DIR)/release
+	packaging/linux/install.sh $(CURDIR)/debian/totaldrop /usr $(BIN_DIR)
 
 override_dh_auto_clean:
 
