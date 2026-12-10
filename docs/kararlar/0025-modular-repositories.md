@@ -29,14 +29,18 @@
   key and deployment token in a single repo, and forces every `crates/` edit
   to fan out across every desktop and mobile OS runner before merge.
 
-  Eleven dedicated repositories have been provisioned under the
-  `totaldrop-app` GitHub organization alongside `.github` (#548). They
-  currently hold initial synced snapshots (`sync c86c298`, plus #433 ported
-  to `totaldrop-linux`), pre-ADR scaffold/prototype commits in the reserved
-  client repos, and scaffolded `Deploy *` / `Package (*)` workflow files with
-  no deployment environments or secrets; rule 4 ("Phase 0") and rule 6 govern
-  them as frozen mirrors until each area's Phase 2/3 cutover PR (or future
-  platform ADR) lands.
+  Dedicated repositories have been provisioned under the `totaldrop-app` GitHub
+  organization alongside `.github` (#548). The initial eleven repositories
+  hold synced snapshots (`sync c86c298`, plus #433 ported to `totaldrop-linux`),
+  pre-ADR scaffold/prototype commits in the reserved client repos, and
+  scaffolded `Deploy *` / `Package (*)` workflow files with no deployment
+  environments or secrets; `totaldrop-ios-tvos` is being split into standalone
+  `totaldrop-ios`, `totaldrop-ipados`, and `totaldrop-tvos` repositories
+  (`totaldrop-app/totaldrop-ios-tvos#19`, migration PRs `totaldrop-ios#2`,
+  `totaldrop-ipados#2`, and `totaldrop-tvos#2`; broader one-platform-one-repository
+  alignment is tracked in `totaldrop-app/totaldrop-core#12`). Rule 4 ("Phase 0")
+  and rule 6 govern all pre-cutover repositories as frozen mirrors until each
+  area's Phase 2/3 cutover PR (or future platform ADR) lands.
 
 ## Options considered
 
@@ -57,7 +61,7 @@
 ## Decision
 
 Adopt **Option 3**. Once the shared workflows and gates below are in place,
-TotalDrop migrates in dependency order (rule 4) from the monorepo to eleven
+TotalDrop migrates in dependency order (rule 4) from the monorepo to thirteen
 repositories under `totaldrop-app` (plus `totaldrop-app/.github` for shared
 reusable workflows, scripts, governance defaults, `SECURITY.md`, and
 templates):
@@ -73,7 +77,9 @@ templates):
 | `totaldrop-android` | Flutter Material 3 Expressive Android client ([0011](0011-android-material-3-expressive.md)), `app/rust` FFI bridge, and Google Play release pipeline | Pinned `core-vX.Y.Z` + `l10n` archive |
 | `totaldrop-windows` | Windows 11 `WinUI 3` client and Explorer extension ([0016](0016-windows-microsoft-store.md)) | Pinned `core-vX.Y.Z` + `l10n` archive |
 | `totaldrop-macos` | Reserved for the macOS client ([0009](0009-ios-macos.md); UI stack subject to rule 6) | Pinned `core-vX.Y.Z` + `l10n` archive |
-| `totaldrop-ios-tvos` | Reserved for the iOS/iPadOS client ([0009](0009-ios-macos.md); UI stack and any tvOS target subject to rule 6) | Pinned `core-vX.Y.Z` + `l10n` archive |
+| `totaldrop-ios` | Reserved for the iPhone (iOS) client ([0009](0009-ios-macos.md); UI stack subject to rule 6; split from `totaldrop-ios-tvos` per `totaldrop-app/totaldrop-ios-tvos#19`) | Pinned `core-vX.Y.Z` + `l10n` archive |
+| `totaldrop-ipados` | Reserved for the iPad (iPadOS) client ([0009](0009-ios-macos.md); UI stack subject to rule 6; split from `totaldrop-ios-tvos` per `totaldrop-app/totaldrop-ios-tvos#19`) | Pinned `core-vX.Y.Z` + `l10n` archive |
+| `totaldrop-tvos` | Reserved for a future Apple TV (tvOS) client (subject to rule 6; split from `totaldrop-ios-tvos` per `totaldrop-app/totaldrop-ios-tvos#19`) | Pinned `core-vX.Y.Z` + `l10n` archive |
 | `totaldrop-web-wasm` | Reserved repository for a future browser receiver (unimplemented until accepted by its own ADR and `T9` threat-model revision; see rule 6) | Reserved |
 
 ### Governance and technical rules
@@ -222,7 +228,7 @@ templates):
        (`applied-cryptography-review` in `totaldrop-core` and
        `totaldrop-formal-fuzz`, `web-design-pro` in `totaldrop-site`,
        `android-app-engineering` in `totaldrop-android`,
-       `ios-app-engineering` in `totaldrop-ios-tvos`,
+       `ios-app-engineering` in `totaldrop-ios` and `totaldrop-ipados`,
        `macos-app-engineering` in `totaldrop-macos`, and
        `windows-app-engineering` in `totaldrop-windows`).
    - **Cross-repo site/client contracts (`site.yml`):**
@@ -245,7 +251,7 @@ templates):
 4. **Interim frozen-mirror rule, history import, dependency-ordered cutover, and archival:**
    - **Phase 0 (interim frozen-mirror rule, in force until each area's Phase 2/3 cutover PR):**
      Until this record is `Accepted` and a specific area's Phase 2 or Phase 3
-     cutover PR merges (or, for the four reserved repositories, until their
+     cutover PR merges (or, for the six reserved repositories, until their
      own platform ADR and cutover PR land), `totaldrop-app/totaldrop` is the
      **sole canonical source of truth** and **sole deployment and release
      origin**. Every not-yet-cut-over `totaldrop-*` repository is a **frozen
@@ -256,7 +262,7 @@ templates):
      acceptance of this record and stay disabled until that repository's
      cutover PR lands.
    - **History import vs. bootstrap commits (`main` ruleset procedure):** All
-     eleven modular repositories already enforce active `main`
+     thirteen modular repositories enforce active `main`
      (`non_fast_forward`, `deletion`, `required_linear_history`,
      `required_status_checks`, `bypass_actors: []`) and `main review`
      (`pull_request`, `bypass_actors: []`) rulesets, and currently hold no
@@ -273,8 +279,9 @@ templates):
        `non_fast_forward` and `pull_request` with `bypass_actors: []`, and
        then merge the modular CI/packaging wiring through the reviewed
        cutover PR on top before cutting its first tag.
-     - **Four reserved repositories (`totaldrop-windows`, `totaldrop-macos`,
-       `totaldrop-ios-tvos`, `totaldrop-web-wasm`):** These have no directory
+     - **Six reserved repositories (`totaldrop-windows`, `totaldrop-macos`,
+       `totaldrop-ios`, `totaldrop-ipados`, `totaldrop-tvos`,
+       `totaldrop-web-wasm`):** These have no directory
        in `totaldrop-app/totaldrop` to filter history from; any pre-ADR
        scaffold or prototype commits currently on their `main` branches are
        non-authoritative under Phase 0 and rule 6, and will either be reset
@@ -354,10 +361,10 @@ templates):
        model `T9` (both servers reject WebSockets carrying an `Origin` header
        with HTTP 403). Remains unimplemented until a dedicated ADR and `T9`
        threat-model revision are accepted.
-     - **`totaldrop-macos` and `totaldrop-ios-tvos` UI stack & tvOS:**
+     - **`totaldrop-macos`, `totaldrop-ios`, `totaldrop-ipados`, and `totaldrop-tvos` UI stack & tvOS:**
        [0009](0009-ios-macos.md) step 2 explicitly deferred choosing between
-       native SwiftUI and Flutter for iOS and macOS, and did not include
-       `tvOS` or Finder extensions; those require dedicated ADRs.
+       native SwiftUI and Flutter for iOS, iPadOS, and macOS, and did not
+       include `tvOS` or Finder extensions; those require dedicated ADRs.
      - **`totaldrop-android` UI stack & TV:** Today's Android client is
        Flutter ([0011](0011-android-material-3-expressive.md)); any move to
        Jetpack Compose or Android TV requires its own ADR.
@@ -392,9 +399,9 @@ templates):
   `totaldrop-proto` / `totaldrop-core` and `totaldrop-servers` can no longer
   land in one atomic commit; they require ordered PRs across repositories and
   strict `N` / `N-1` server wire compatibility during client rollouts.
-- **13-repository administrative load and bus-factor surface:** Two
+- **15-repository administrative load and bus-factor surface:** Two
   maintainers (`GOVERNANCE.md`) now administer `totaldrop-app/.github`,
-  eleven modular repositories, and the archived `totaldrop-app/totaldrop`
+  thirteen modular repositories, and the archived `totaldrop-app/totaldrop`
   monorepo (rulesets, `CODEOWNERS`, Dependabot, CodeQL/OSV-Scanner, and
   release/deploy environments), increasing the bus-factor cost already noted
   in `GOVERNANCE.md` unless shared workflows and automated drift checks in

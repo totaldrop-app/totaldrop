@@ -1,17 +1,20 @@
 ---
 name: ios-app-engineering
-description: "Use when working on TotalDrop for iPhone and iPad (app/ios/ or a future ios/ folder): UI toolkit choice, Human Interface Guidelines, share extension, background transfers, privacy manifest, CI builds on GitHub macOS runners and App Store release."
+description: "Use when working on TotalDrop for iPhone and iPad (totaldrop-app/totaldrop-ios and totaldrop-app/totaldrop-ipados): UI toolkit choice, Human Interface Guidelines, share extension, background transfers, privacy manifest, CI builds on GitHub macOS runners and App Store release."
 ---
 
 # iOS and iPadOS (TotalDrop)
 
-Apply `software-engineering-discipline` for process. The plan is decision
-0009 (`docs/kararlar/0009-ios-macos.md`): build and test on GitHub's free
-macOS runners; the Apple Developer account is needed only for release. The
-UI toolkit (SwiftUI or the Flutter app's iOS target) is a separate decision
-record, judged by fit with the system and its integrations. CI uses a
-pinned image (for example `macos-15`) and a pinned Xcode, never
-`macos-latest`.
+Apply `software-engineering-discipline` for process. Standalone iPhone and
+iPad work lives in `totaldrop-app/totaldrop-ios` and
+`totaldrop-app/totaldrop-ipados` (split from `totaldrop-ios-tvos` alongside
+`totaldrop-app/totaldrop-tvos`; see `docs/kararlar/0025-modular-repositories.md`
+and `totaldrop-app/totaldrop-ios-tvos#19`). The plan is decision 0009
+(`docs/kararlar/0009-ios-macos.md`): build and test on GitHub's free macOS
+runners; the Apple Developer account is needed only for release. The UI
+toolkit (SwiftUI or the Flutter app's iOS target) is a separate decision
+record, judged by fit with the system and its integrations. CI uses a pinned
+image (for example `macos-15`) and a pinned Xcode, never `macos-latest`.
 
 ## Design
 
