@@ -71,6 +71,11 @@ impl cxx_qt::Initialize for qobject::Launcher {
         let thread = self.qt_thread();
         instance::listen(move |o| {
             // Gone with the window: nothing is left to show it in.
+            // `theme::host::init_env()` snapshotted every Rust-read env var
+            // before worker threads started, so setting XDG_ACTIVATION_TOKEN
+            // on the Qt GUI thread immediately before `opened` /
+            // `requestActivate()` does not race with Rust `std::env` reads
+            // (#178, #770).
             let _ = thread.queue(move |obj| {
                 if let Some(t) = &o.token {
                     qobject::set_activation_token(&QString::from(t.as_str()));

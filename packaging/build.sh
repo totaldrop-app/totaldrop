@@ -50,42 +50,44 @@ else
   docker build -q -t "$image" -f "$root/packaging/containers/$df.Dockerfile" "$root/packaging/containers" >/dev/null
 fi
 tar -C "$root" --exclude=./target --exclude=./dist --exclude=./.git --exclude=./app/build \
-    --exclude=./app/.dart_tool --exclude=./fuzz/target \
+    --exclude=./app/.dart_tool --exclude=./app/android --exclude=./app/ios --exclude=./site \
+    --exclude=./fuzz/target --exclude=./.flatpak-builder --exclude=./flatpak-build \
+    --exclude=./flatpak-repo \
     --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner \
     --mode=u+rwX,go=rX --transform "s,^\.,$src," -cf "$work/$src.tar" .
 gzip -n "$work/$src.tar"
 
 case $format in
 deb)
-  docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e SOURCE_DATE_EPOCH -v "$work:/w" "$image" sh -ec "
-    cd /w && tar xzf $src.tar.gz && cd $src && cp -r packaging/debian debian
+  docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e CARGO_HOME=/tmp/cargo -e SOURCE_DATE_EPOCH -e "SRC=$src" -v "$work:/w" "$image" sh -ec '
+    cd /w && tar xzf "$SRC.tar.gz" && cd "$SRC" && cp -r packaging/debian debian
     export RUSTUP_TOOLCHAIN=1.99.1
     dpkg-buildpackage -b -us -uc
-    lintian --no-tag-display-limit ../*.deb || true"
+    lintian --no-tag-display-limit --fail-on error ../*.deb'
   cp "$work"/*.deb "$out/" ;;
 rpm)
-  docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e SOURCE_DATE_EPOCH -v "$work:/w" "$image" sh -ec "
-    mkdir -p /tmp/rpm/SOURCES && cp /w/$src.tar.gz /tmp/rpm/SOURCES/
-    tar xzf /w/$src.tar.gz -C /tmp $src/packaging/rpm/totaldrop.spec
+  docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e CARGO_HOME=/tmp/cargo -e SOURCE_DATE_EPOCH -e "SRC=$src" -v "$work:/w" "$image" sh -ec '
+    mkdir -p /tmp/rpm/SOURCES && cp "/w/$SRC.tar.gz" /tmp/rpm/SOURCES/
+    tar xzf "/w/$SRC.tar.gz" -C /tmp "$SRC/packaging/rpm/totaldrop.spec"
     export RUSTUP_TOOLCHAIN=1.99.1
-    rpmbuild --define '_topdir /tmp/rpm' --define 'use_source_date_epoch_as_buildtime 1' \
-      --define '_buildhost reproducible' \
-      --define 'clamp_mtime_to_source_date_epoch 1' -bb /tmp/$src/packaging/rpm/totaldrop.spec
-    cp /tmp/rpm/RPMS/*/*.rpm /w/"
+    rpmbuild --define "_topdir /tmp/rpm" --define "use_source_date_epoch_as_buildtime 1" \
+      --define "_buildhost reproducible" \
+      --define "clamp_mtime_to_source_date_epoch 1" -bb "/tmp/$SRC/packaging/rpm/totaldrop.spec"
+    cp /tmp/rpm/RPMS/*/*.rpm /w/'
   cp "$work"/*.rpm "$out/" ;;
 arch)
   cp "$root/packaging/arch/PKGBUILD" "$work/"
   mv "$work/$src.tar.gz" "$work/totaldrop-$ver.tar.gz"
-  docker run --rm -e SOURCE_DATE_EPOCH -v "$work:/w" "$image" sh -ec "
+  docker run --rm -e SOURCE_DATE_EPOCH -e "HOST_UID=$(id -u)" -e "HOST_GID=$(id -g)" -v "$work:/w" "$image" sh -ec '
+    trap '\''chown -R "$HOST_UID:$HOST_GID" /w'\'' EXIT
     chown -R builder /w && cd /w
-    sudo -u builder env TOTALDROP_RUST=1.99.1 RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo \
-      PATH=/opt/cargo/bin:\$PATH SOURCE_DATE_EPOCH=\$SOURCE_DATE_EPOCH \
-      makepkg -sf --noconfirm
-    chown -R $(id -u):$(id -g) /w"
+    sudo -u builder env TOTALDROP_RUST=1.99.1 RUSTUP_HOME=/opt/rustup CARGO_HOME=/tmp/cargo \
+      PATH=/opt/cargo/bin:$PATH SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
+      makepkg -sf --noconfirm'
   cp "$work"/*.pkg.tar.zst "$out/" ;;
 appimage)
   docker run --rm -u "$(id -u):$(id -g)" \
-    -e HOME=/tmp -e SOURCE_DATE_EPOCH \
+    -e HOME=/tmp -e CARGO_HOME=/tmp/cargo -e SOURCE_DATE_EPOCH \
     -e "TD_SRC=$src" -e "TD_TARGET_ARCH=$target_arch" \
     -v "$work:/w" "$image" sh -ec '
       cd /w && tar xzf "$TD_SRC.tar.gz"

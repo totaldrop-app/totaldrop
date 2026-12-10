@@ -88,8 +88,18 @@ text_size() {
   readelf -SW "$1" | awk '$2 == ".text" { print $6 }'
 }
 
+# Defined symbol sizes, types, and names (excluding raw addresses, which shift
+# when cxx-qt links the Qt libraries in a different order; #256, #770).
+# On stripped PIE release binaries `.symtab` is absent so `readelf -sW` covers
+# `.dynsym` (paired with exact `.rodata`, `.data`, `.init_array`, `NEEDED`,
+# and `.text` size checks below).
+symbols() {
+  readelf -sW "$1" | awk 'NR > 3 && $7 != "UND" && $8 != "" { print $3, $4, $5, $8 }' | sort
+}
+
 status=0
-for pkg in $(names "$tmp/first.sums"); do
+names "$tmp/first.sums" > "$tmp/pkgs"
+while IFS= read -r pkg; do
   cmp -s "$a/$pkg" "$b/$pkg" && continue
   extract "$a/$pkg" "$tmp/1/$pkg"
   extract "$b/$pkg" "$tmp/2/$pkg"
@@ -133,7 +143,16 @@ for pkg in $(names "$tmp/first.sums"); do
     */usr/bin/totaldrop-desktop)
       section "$one" .rodata "$tmp/ro1"
       section "$two" .rodata "$tmp/ro2"
+      section "$one" .data "$tmp/data1"
+      section "$two" .data "$tmp/data2"
+      section "$one" .init_array "$tmp/init1"
+      section "$two" .init_array "$tmp/init2"
+      symbols "$one" > "$tmp/sym1"
+      symbols "$two" > "$tmp/sym2"
       if cmp -s "$tmp/ro1" "$tmp/ro2" &&
+        cmp -s "$tmp/data1" "$tmp/data2" &&
+        cmp -s "$tmp/init1" "$tmp/init2" &&
+        cmp -s "$tmp/sym1" "$tmp/sym2" &&
         [ "$(needed "$one")" = "$(needed "$two")" ] &&
         [ "$(text_size "$one")" = "$(text_size "$two")" ]; then
         echo "::warning::$pkg: $f differs only in the Qt link order (#256)"
@@ -153,5 +172,5 @@ for pkg in $(names "$tmp/first.sums"); do
     echo "::error::$pkg: archives differ in metadata, compression, or trailing bytes"
     status=1
   fi
-done
+done < "$tmp/pkgs"
 exit $status

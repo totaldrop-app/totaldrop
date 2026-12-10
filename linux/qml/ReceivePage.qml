@@ -271,6 +271,7 @@ Page {
             VerificationWords { words: page.transfer.words; Layout.fillWidth: true; Layout.topMargin: Theme.s8 }
             Label {
                 text: page.transfer.isText ? Strings.s.receiveOfferTextNote : page.transfer.destination
+                textFormat: Text.PlainText
                 color: Theme.muted
                 elide: Text.ElideMiddle
                 Layout.fillWidth: true

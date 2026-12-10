@@ -182,13 +182,14 @@ impl cxx_qt::Initialize for qobject::SystemTheme {
             }));
         }
 
-        // Hyprland: rounding, after every configuration reload.
-        if hypr {
+        // Hyprland: rounding, after every configuration reload (native installs
+        // only; inside Flatpak the IPC socket is never mounted, #770).
+        if hypr && !crate::theme::host::sandboxed() {
             let (s, t) = (shared.clone(), thread.clone());
             RUNTIME.spawn(async move {
-                let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+                let (tx, mut rx) = tokio::sync::mpsc::channel(1);
                 tokio::spawn(hyprland::on_config_reload(move || {
-                    let _ = tx.send(());
+                    let _ = tx.try_send(());
                 }));
                 while rx.recv().await.is_some() {
                     let r = hyprland::rounding().await;
@@ -250,7 +251,7 @@ fn watch_files(
 ) {
     use notify::{RecursiveMode, Watcher};
 
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<()>();
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
     let watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         if let Ok(event) = res {
             let relevant = match source {
@@ -266,7 +267,7 @@ fn watch_files(
                     .any(|p| p.file_name().is_some_and(|n| n == "kdeglobals")),
             };
             if relevant {
-                let _ = tx.send(());
+                let _ = tx.try_send(());
             }
         }
     });

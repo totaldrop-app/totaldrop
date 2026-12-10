@@ -109,6 +109,11 @@ pub mod qobject {
         #[cxx_name = "shownChars"]
         fn shown_chars(self: &Transfer) -> i32;
 
+        /// Whether `text` contains hidden control or Bidi characters (#770).
+        #[qinvokable]
+        #[cxx_name = "hasHiddenChars"]
+        fn has_hidden_chars(self: &Transfer, text: &QString) -> bool;
+
         /// The clipboard's text exactly, or empty (#326).
         #[qinvokable]
         #[cxx_name = "clipboardText"]
@@ -154,8 +159,8 @@ pub mod qobject {
         #[cxx_name = "codeFromLink"]
         fn code_from_link(self: &Transfer, text: &QString) -> QString;
 
-        /// `name \t bytes \t is-folder` for a local path or file URL; a
-        /// folder is -1 bytes until `measure` answers.
+        /// JSON `{"name", "bytes", "dir"}` for a local path or file URL; a
+        /// folder is -1 bytes until `measure` answers (#770).
         #[qinvokable]
         fn describe(self: &Transfer, path: &QString) -> QString;
 
@@ -180,10 +185,11 @@ pub mod qobject {
         #[cxx_name = "readQrImage"]
         fn read_qr_image(self: Pin<&mut Transfer>, title: &QString);
 
-        /// Save the rendezvous server. False if it is not a wss:// URL.
+        /// Save the rendezvous server. Returns `""` on success, `"invalid"` if
+        /// it is not a valid `wss://` URL, or `"storage"` if writing failed.
         #[qinvokable]
         #[cxx_name = "saveServer"]
-        fn save_server(self: Pin<&mut Transfer>, url: &QString) -> bool;
+        fn save_server(self: Pin<&mut Transfer>, url: &QString) -> QString;
 
         /// Turn privacy mode on or off and keep the choice. False, and
         /// unchanged, if the choice could not be saved.
@@ -347,9 +353,13 @@ struct Shown {
     hidden: bool,
 }
 
+fn text_has_hidden_chars(text: &str) -> bool {
+    // Only named characters make it differ; \r\n is shown as \n.
+    reveal_text(text) != text.replace("\r\n", "\n")
+}
+
 fn shown(text: &str) -> Shown {
     let revealed = reveal_text(text);
-    // Only named characters make it differ; \r\n is shown as \n.
     let hidden = revealed != text.replace("\r\n", "\n");
     match revealed.char_indices().nth(SHOWN_CHARS) {
         Some((at, _)) => Shown {
@@ -387,11 +397,34 @@ fn strings(l: &QStringList) -> Vec<String> {
         .collect()
 }
 
-fn path_of(s: &str) -> PathBuf {
-    match s.strip_prefix("file://") {
-        Some(rest) => PathBuf::from(desktop::percent_decode(rest)),
-        None => PathBuf::from(s),
+fn path_of(s: &str) -> Option<PathBuf> {
+    if s.get(..7)
+        .is_some_and(|p| p.eq_ignore_ascii_case("file://"))
+    {
+        desktop::local_file_url_to_path(s)
+    } else if s.is_empty() || s.contains('\0') {
+        None
+    } else {
+        Some(PathBuf::from(s))
     }
+}
+
+fn describe_json(path: &str) -> String {
+    let Some(p) = path_of(path) else {
+        return serde_json::json!({ "name": "", "bytes": 0, "dir": false }).to_string();
+    };
+    let name = p
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    // A folder's size can take minutes to add up; it comes later, by
+    // `measure`, and is -1 until then.
+    let (bytes, dir) = match std::fs::metadata(&p) {
+        Ok(m) if m.is_dir() => (-1, true),
+        Ok(m) => (i64::try_from(m.len()).unwrap_or(i64::MAX), false),
+        Err(_) => (0, false),
+    };
+    serde_json::json!({ "name": name, "bytes": bytes, "dir": dir }).to_string()
 }
 
 /// The error kinds QML knows (Strings: `error` + kind).
@@ -609,7 +642,7 @@ impl qobject::Transfer {
     }
 
     fn send(self: Pin<&mut Self>, paths: &QStringList, strong: bool) {
-        let paths: Vec<PathBuf> = strings(paths).iter().map(|p| path_of(p)).collect();
+        let paths: Vec<PathBuf> = strings(paths).iter().filter_map(|p| path_of(p)).collect();
         if paths.is_empty() {
             return;
         }
@@ -636,6 +669,10 @@ impl qobject::Transfer {
 
     fn shown_chars(&self) -> i32 {
         count(SHOWN_CHARS)
+    }
+
+    fn has_hidden_chars(&self, text: &QString) -> bool {
+        text_has_hidden_chars(&text.to_string())
     }
 
     fn clipboard_text(&self) -> QString {
@@ -919,19 +956,7 @@ impl qobject::Transfer {
     }
 
     fn describe(&self, path: &QString) -> QString {
-        let p = path_of(&path.to_string());
-        let name = p
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        // A folder's size can take minutes to add up; it comes later, by
-        // `measure`, and is -1 until then.
-        let (bytes, dir) = match std::fs::metadata(&p) {
-            Ok(m) if m.is_dir() => (-1, true),
-            Ok(m) => (i64::try_from(m.len()).unwrap_or(i64::MAX), false),
-            Err(_) => (0, false),
-        };
-        QString::from(format!("{name}\t{bytes}\t{}", u8::from(dir)).as_str())
+        QString::from(describe_json(&path.to_string()).as_str())
     }
 
     fn measure(self: Pin<&mut Self>, path: &QString) {
@@ -941,7 +966,9 @@ impl qobject::Transfer {
             let Ok(_turn) = MEASURING.acquire().await else {
                 return;
             };
-            let dir = path_of(&path);
+            let Some(dir) = path_of(&path) else {
+                return;
+            };
             let bytes = tokio::task::spawn_blocking(move || desktop::folder_size(&dir))
                 .await
                 .unwrap_or(0);
@@ -952,9 +979,8 @@ impl qobject::Transfer {
     fn local_paths(&self, urls: &QList<QUrl>) -> QStringList {
         list(
             urls.iter()
-                .map(|u| u.to_string())
-                .filter(|u| u.starts_with("file://"))
-                .map(|u| path_of(&u).display().to_string()),
+                .filter_map(|u| desktop::local_file_url_to_path(&u.to_string()))
+                .map(|p| p.display().to_string()),
         )
     }
 
@@ -988,22 +1014,26 @@ impl qobject::Transfer {
         });
     }
 
-    fn save_server(mut self: Pin<&mut Self>, url: &QString) -> bool {
+    fn save_server(mut self: Pin<&mut Self>, url: &QString) -> QString {
         let url = url.to_string();
         if !Settings::valid_server(&url) {
-            return false;
+            return QString::from("invalid");
         }
         let mut s = Settings::load();
         s.server = Some(url.clone());
-        let _ = s.save();
+        if !s.save() {
+            return QString::from("storage");
+        }
         self.as_mut().set_server(QString::from(&url));
-        true
+        QString::from("")
     }
 
     fn reset_server(mut self: Pin<&mut Self>) {
         let mut s = Settings::load();
         s.server = None;
-        let _ = s.save();
+        if !s.save() {
+            return;
+        }
         self.as_mut()
             .set_server(QString::from(totaldrop_core::rendezvous::DEFAULT_SERVER));
     }
@@ -1022,9 +1052,13 @@ impl cxx_qt::Initialize for qobject::Transfer {
         }
         let s = Settings::load();
         let default = totaldrop_core::rendezvous::DEFAULT_SERVER;
+        let server = s
+            .server
+            .as_deref()
+            .filter(|u| Settings::valid_server(u))
+            .unwrap_or(default);
         self.as_mut().set_default_server(QString::from(default));
-        self.as_mut()
-            .set_server(QString::from(s.server.as_deref().unwrap_or(default)));
+        self.as_mut().set_server(QString::from(server));
         self.as_mut().set_privacy_mode(s.privacy_mode);
         self.as_mut().set_destination(QString::from(
             desktop::downloads().display().to_string().as_str(),
@@ -1489,5 +1523,44 @@ mod tests {
         assert_eq!(kind(&e), "RateLimited");
         assert_eq!(connect_kind(&e), "RateLimited");
         assert_eq!(send_kind(&e), "RateLimited");
+    }
+
+    #[test]
+    fn describe_json_preserves_tabs_html_and_bidi_without_delimiter_injection() {
+        let dir = temp_dest("describe");
+        let name = "a\t9999\t1<b>\u{202E}gpj.exe";
+        let file = dir.join(name);
+        std::fs::write(&file, b"hello").unwrap();
+        let raw = super::describe_json(file.to_str().unwrap());
+        let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(v["name"].as_str(), Some(name));
+        assert_eq!(v["bytes"].as_i64(), Some(5));
+        assert_eq!(v["dir"].as_bool(), Some(false));
+
+        let dir_raw = super::describe_json(dir.to_str().unwrap());
+        let dv: serde_json::Value = serde_json::from_str(&dir_raw).unwrap();
+        assert_eq!(dv["bytes"].as_i64(), Some(-1));
+        assert_eq!(dv["dir"].as_bool(), Some(true));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn path_of_rejects_remote_file_urls_and_nul_bytes() {
+        assert_eq!(
+            super::path_of("file://localhost/tmp/ok.txt"),
+            Some(PathBuf::from("/tmp/ok.txt"))
+        );
+        assert_eq!(super::path_of("file://evil.example/tmp/x"), None);
+        assert_eq!(super::path_of("file:///tmp/a%00b"), None);
+        assert_eq!(super::path_of("/tmp/a\0b"), None);
+        assert_eq!(super::path_of(""), None);
+    }
+
+    #[test]
+    fn detects_hidden_characters_in_outgoing_text() {
+        assert!(!super::text_has_hidden_chars("hello\r\nworld\t!"));
+        assert!(super::text_has_hidden_chars("safe\u{202E}txt"));
+        assert!(super::text_has_hidden_chars("zero\u{200B}width"));
+        assert!(super::text_has_hidden_chars("ctrl\x07bell"));
     }
 }

@@ -23,16 +23,21 @@ finish-args:
   - --device=dri
   # Received files go to ~/Downloads/TotalDrop and nowhere else.
   - --filesystem=xdg-download/TotalDrop:create
-  # Desktop notifications when a transfer ends (linux/src/desktop.rs).
-  - --talk-name=org.freedesktop.Notifications
+  # Desktop notifications use org.freedesktop.portal.Notification (ashpd),
+  # which requires no direct D-Bus talk-name (Y-01, #770).
   # The desktop's theme, read only (linux/src/theme): Plasma's kdeglobals,
-  # Omarchy's theme folder, the person's GTK settings and themes, and
-  # Hyprland's socket for its corner rounding. Flathub's linter calls the
-  # GTK and Omarchy ones unnecessary, because GTK apps theme themselves
-  # through the runtime; TotalDrop is a Qt app that copies the desktop's
-  # colours (docs/tasarim.md), so it reads them. The reasons are in
-  # lint-exceptions.json. Legacy ~/.themes is not read in the sandbox.
+  # Hyprland's plain config files (for decoration:rounding), Omarchy's theme
+  # folder, and the person's GTK settings and themes.
+  # Hyprland's runtime socket directory (xdg-run/hypr) is intentionally NOT
+  # mounted because :ro bind mounts do not block connect()/write() on Unix
+  # sockets (#770).
+  # Flathub's linter calls the GTK, Hyprland and Omarchy ones unnecessary,
+  # because GTK apps theme themselves through the runtime; TotalDrop is a Qt
+  # app that copies the desktop's colours and corner rounding (docs/tasarim.md),
+  # so it reads them. The reasons are in lint-exceptions.json. Legacy ~/.themes
+  # is not read in the sandbox.
   - --filesystem=xdg-config/kdeglobals:ro
+  - --filesystem=xdg-config/hypr:ro
   - --filesystem=xdg-config/omarchy:ro
   - --filesystem=xdg-data/omarchy:ro
   # Flatpak has no xdg-state location: the XDG default.
@@ -40,7 +45,6 @@ finish-args:
   - --filesystem=xdg-config/gtk-3.0:ro
   - --filesystem=xdg-config/gtk-4.0:ro
   - --filesystem=xdg-data/themes:ro
-  - --filesystem=xdg-run/hypr:ro
 modules:
   # The same Rust as every other build (rust-toolchain.toml, linux.yml), not
   # the SDK extension's: the workspace needs 1.99. Only the compiler is

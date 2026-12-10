@@ -12,12 +12,20 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use ashpd::desktop::file_chooser::{FileFilter, SelectedFiles};
+use ashpd::desktop::notification::{Notification, NotificationProxy};
+
+/// Maximum dimensions and memory budget when decoding an untrusted QR image (#770).
+const MAX_QR_DIMENSION: u32 = 8192;
+const MAX_QR_ALLOC_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Where received files go: `~/Downloads/TotalDrop` (localized by XDG).
 /// The command line's Flatpak default is the same folder: keep it equal to
 /// `downloads` in `crates/totaldrop-cli/src/sandbox.rs`.
 pub fn downloads() -> PathBuf {
-    downloads_in(dirs::download_dir(), dirs::home_dir())
+    downloads_in(
+        crate::theme::host::download_dir(),
+        crate::theme::host::home_dir(),
+    )
 }
 
 /// The folder for what `dirs` found, made absolute against the current
@@ -55,8 +63,8 @@ pub fn file_url(path: &Path) -> String {
     out
 }
 
-/// Decode `%XX` escapes of a file URL path.
-pub fn percent_decode(s: &str) -> String {
+/// Decode `%XX` escapes of a file URL path into raw bytes.
+fn percent_decode_bytes(s: &str) -> Vec<u8> {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -72,7 +80,40 @@ pub fn percent_decode(s: &str) -> String {
         out.push(bytes[i]);
         i += 1;
     }
-    String::from_utf8_lossy(&out).into_owned()
+    out
+}
+
+/// Decode `%XX` escapes of a file URL path.
+pub fn percent_decode(s: &str) -> String {
+    String::from_utf8_lossy(&percent_decode_bytes(s)).into_owned()
+}
+
+/// Convert a local `file://` URI into an absolute filesystem [`PathBuf`] (#770).
+///
+/// Accepts only an empty authority (`file:///...`) or case-insensitive
+/// `localhost` (`file://localhost/...`), rejecting remote hosts, non-absolute
+/// paths, and NUL bytes (`%00` or raw `\0`).
+pub fn local_file_url_to_path(url: &str) -> Option<PathBuf> {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt as _;
+
+    let prefix = url.get(..7)?;
+    if !prefix.eq_ignore_ascii_case("file://") {
+        return None;
+    }
+    let rest = &url[7..];
+    let slash = rest.find('/')?;
+    let host = &rest[..slash];
+    if !host.is_empty() && !host.eq_ignore_ascii_case("localhost") {
+        return None;
+    }
+    let raw_path = &rest[slash..];
+    let path_part = raw_path.split(['?', '#']).next().unwrap_or(raw_path);
+    let decoded = percent_decode_bytes(path_part);
+    if decoded.is_empty() || decoded[0] != b'/' || decoded.contains(&0) {
+        return None;
+    }
+    Some(PathBuf::from(OsString::from_vec(decoded)))
 }
 
 /// Total size of the regular files under `dir`.
@@ -147,9 +188,15 @@ pub fn qr_modules(text: &str) -> (String, i32) {
 }
 
 /// Read the first QR code in the image at `path`, dark on light or light
-/// on dark.
+/// on dark, enforcing strict pixel-dimension and allocation caps (#770).
 pub fn read_qr(path: &Path) -> Option<String> {
-    let img = image::open(path).ok()?.to_luma8();
+    let mut reader = image::ImageReader::open(path).ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_QR_DIMENSION);
+    limits.max_image_height = Some(MAX_QR_DIMENSION);
+    limits.max_alloc = Some(MAX_QR_ALLOC_BYTES);
+    reader.limits(limits);
+    let img = reader.decode().ok()?.to_luma8();
     let try_decode = |img: image::GrayImage| {
         let mut prepared = rqrr::PreparedImage::prepare(img);
         prepared
@@ -166,9 +213,7 @@ pub fn read_qr(path: &Path) -> Option<String> {
 }
 
 fn file_path(u: &ashpd::Uri) -> Option<PathBuf> {
-    u.as_str()
-        .strip_prefix("file://")
-        .map(|p| PathBuf::from(percent_decode(p)))
+    local_file_url_to_path(u.as_str())
 }
 
 /// Ask the desktop's file chooser for files to send.
@@ -211,32 +256,44 @@ pub async fn pick_image(title: &str) -> Option<PathBuf> {
     files.uris().first().and_then(file_path)
 }
 
-/// A desktop notification through `org.freedesktop.Notifications`, which
-/// every desktop answers (Plasma, mako and swaync on Hyprland, GNOME).
+/// A desktop notification: outside Flatpak calls `org.freedesktop.Notifications`
+/// directly first (preserving the `"TotalDrop"` app name and `APP_ID` icon) and
+/// falls back to `org.freedesktop.portal.Notification` if the session daemon is
+/// unavailable; inside Flatpak uses `org.freedesktop.portal.Notification` only
+/// so the manifest needs no direct `--talk-name=org.freedesktop.Notifications`
+/// (#770, matching `sleep.rs`).
 pub async fn notify(title: String, body: String) {
-    let Ok(conn) = zbus::Connection::session().await else {
-        return;
-    };
-    let hints: HashMap<&str, zbus::Variant<'_>> =
-        HashMap::from([("desktop-entry", zbus::Variant::from(crate::APP_ID))]);
-    let _ = conn
-        .call_method(
-            Some("org.freedesktop.Notifications"),
-            "/org/freedesktop/Notifications",
-            Some("org.freedesktop.Notifications"),
-            "Notify",
-            &(
-                "TotalDrop",
-                0u32,
-                crate::APP_ID,
-                title.as_str(),
-                body.as_str(),
-                Vec::<&str>::new(),
-                hints,
-                -1i32,
-            ),
-        )
-        .await;
+    if !crate::theme::host::sandboxed()
+        && let Ok(conn) = zbus::Connection::session().await
+    {
+        let hints: HashMap<&str, zbus::Variant<'_>> =
+            HashMap::from([("desktop-entry", zbus::Variant::from(crate::APP_ID))]);
+        let direct = conn
+            .call_method(
+                Some("org.freedesktop.Notifications"),
+                "/org/freedesktop/Notifications",
+                Some("org.freedesktop.Notifications"),
+                "Notify",
+                &(
+                    "TotalDrop",
+                    0u32,
+                    crate::APP_ID,
+                    title.as_str(),
+                    body.as_str(),
+                    Vec::<&str>::new(),
+                    hints,
+                    -1i32,
+                ),
+            )
+            .await;
+        if direct.is_ok() {
+            return;
+        }
+    }
+    if let Ok(proxy) = NotificationProxy::new().await {
+        let notif = Notification::new(&title).body(body.as_str());
+        let _ = proxy.add_notification("transfer", notif).await;
+    }
 }
 
 #[cfg(test)]
@@ -428,5 +485,65 @@ mod tests {
     fn decodes_file_urls() {
         assert_eq!(percent_decode("/home/a%20b/%C3%A7.txt"), "/home/a b/ç.txt");
         assert_eq!(percent_decode("100%"), "100%");
+    }
+
+    #[test]
+    fn local_file_url_accepts_only_local_non_nul_paths() {
+        assert_eq!(
+            local_file_url_to_path("file:///home/a%20b/file.txt"),
+            Some(PathBuf::from("/home/a b/file.txt"))
+        );
+        assert_eq!(
+            local_file_url_to_path("file://localhost/tmp/test.txt"),
+            Some(PathBuf::from("/tmp/test.txt"))
+        );
+        assert_eq!(
+            local_file_url_to_path("FILE://LOCALHOST/tmp/x%231.txt?ignored#frag"),
+            Some(PathBuf::from("/tmp/x#1.txt"))
+        );
+        // Remote hosts, non-file schemes, relative paths, and NUL bytes are rejected.
+        for bad in [
+            "file://evil.example/etc/passwd",
+            "file://127.0.0.1/etc/passwd",
+            "https://totaldrop.app/r#7-abandon-ability",
+            "file://localhost",
+            "file:///tmp/bad%00name.txt",
+            "file:///tmp/bad\0name.txt",
+            "/tmp/plain.txt",
+        ] {
+            assert_eq!(local_file_url_to_path(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn read_qr_rejects_oversized_png_dimensions() {
+        // Minimal PNG signature + IHDR chunk claiming 10000x10000 pixels (> MAX_QR_DIMENSION).
+        let mut png = Vec::new();
+        png.extend_from_slice(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+        png.extend_from_slice(&13u32.to_be_bytes());
+        let mut ihdr = Vec::with_capacity(17);
+        ihdr.extend_from_slice(b"IHDR");
+        ihdr.extend_from_slice(&10_000u32.to_be_bytes());
+        ihdr.extend_from_slice(&10_000u32.to_be_bytes());
+        ihdr.extend_from_slice(&[8, 6, 0, 0, 0]);
+        // Standard IEEE CRC-32 over "IHDR" + 13 data bytes.
+        let mut crc: u32 = 0xFFFF_FFFF;
+        for &b in &ihdr {
+            crc ^= u32::from(b);
+            for _ in 0..8 {
+                crc = if crc & 1 != 0 {
+                    (crc >> 1) ^ 0xEDB8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        png.extend_from_slice(&ihdr);
+        png.extend_from_slice(&(!crc).to_be_bytes());
+        let tmp =
+            std::env::temp_dir().join(format!("totaldrop-qr-bomb-{}.png", std::process::id()));
+        std::fs::write(&tmp, &png).unwrap();
+        assert_eq!(read_qr(&tmp), None);
+        let _ = std::fs::remove_file(&tmp);
     }
 }
