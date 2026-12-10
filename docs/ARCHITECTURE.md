@@ -332,7 +332,7 @@ into their own UI state: Qt properties on Linux
    `PairCore` (`server/relay-worker/src/pair-core.ts:159`).
 
 The Rust servers are the second implementation of the same protocol:
-`server/totaldrop-rendezvous/src/lib.rs:343` `serve`,
+`server/totaldrop-rendezvous/src/lib.rs:438` `serve`,
 `server/totaldrop-relay/src/lib.rs:336` `serve`.
 
 ## 3. Data model and state
@@ -405,7 +405,7 @@ not appear in `pair.ts`, `pair-core.ts`, or `totals.ts` (checked with grep).
 | Android | `SharedPreferencesWithCache`: `rendezvous_server`, `privacy_mode`, background-permission flags (`app/lib/data/settings_repository.dart:13-17`); stages `SendStage`, `ReceiveStage` (`app/lib/ui/send/send_view_model.dart:21`, `app/lib/ui/receive/receive_view_model.dart:27`) | Settings persistent, stage in memory |
 | Rendezvous Worker | The SQLite tables above; rate-limit counters in memory (`server/rendezvous-worker/src/limit.ts:98` `RateLimiter`) | Mailbox at most 60 min; counters drop when the object sleeps |
 | Relay Worker | WebSocket attachments + per-pair `"totals"` in DO KV + alarm | Pair window at most 6 hours, then `deleteAll()` |
-| Rust servers | In memory only: `HashMap` (`server/totaldrop-rendezvous/src/lib.rs:236-239`, `server/totaldrop-relay/src/lib.rs:148-160`) | Pair totals swept after 6 hours; dropped on process restart |
+| Rust servers | In memory only: `HashMap` (`server/totaldrop-rendezvous/src/lib.rs:331-334`, `server/totaldrop-relay/src/lib.rs:148-160`) | Pair totals swept after 6 hours; dropped on process restart |
 
 ## 4. Configuration
 
@@ -432,6 +432,7 @@ not counted.
 | `WAYLAND_DISPLAY`, `DISPLAY`, `QT_QPA_PLATFORMTHEME`, `QT_QUICK_CONTROLS_STYLE` | Linux startup (`linux/src/main.rs:56-59`, `linux/src/main.rs:81`) | If a display is present and no theme plugin is set, **sets** `QT_QPA_PLATFORMTHEME=gtk3`; sets the controls style if unset |
 | `XDG_RUNTIME_DIR` | Linux Hyprland detection (`linux/src/theme/hyprland.rs:18`) | Locates the Hyprland socket |
 | `TOTALDROP_VERSION` | Dart compile-time define (`app/lib/main.dart:30-31`) | Version shown in Settings |
+| `TOTALDROP_TRUSTED_PROXIES` | Rust rendezvous server (`server/totaldrop-rendezvous/src/main.rs:25`) | Comma-separated reverse-proxy peer IPs trusted for `X-Forwarded-For` rate limiting (off by default; merged with `--trusted-proxy`; `X-Real-IP` and RFC 7239 `Forwarded` ignored) |
 | `GITHUB_TOKEN` | Site tool (`site/tools/team.mjs:208`) | Higher API rate limit for `--fetch`; never printed |
 
 ### 4.2 Settings and configuration files
@@ -448,17 +449,29 @@ not counted.
 | `REUSE.toml` | Per-file licensing |
 | `~/.config/totaldrop/settings.toml` (user) | Linux app settings |
 
-The Rust servers take configuration only as positional arguments. The
-rendezvous server takes one argument, the listen address (default
-`127.0.0.1:4000`, `server/totaldrop-rendezvous/src/main.rs:12-15`). The
-relay server takes two arguments: the WebSocket address and the UDP
-discovery address (both default to `127.0.0.1:4100`, one TCP and one UDP;
-`server/totaldrop-relay/src/main.rs:20-24`). Timeouts and limits come from
-the in-code defaults of `Config` (`Config::default()`,
-`server/totaldrop-rendezvous/src/main.rs:20`; structs at
-`server/totaldrop-rendezvous/src/lib.rs:47`,
-`server/totaldrop-relay/src/lib.rs:42`); no config file or environment
-variable is read.
+The Rust servers take configuration from command-line arguments and, for
+reverse-proxy trust on the rendezvous server, one opt-in environment variable.
+The rendezvous server takes an optional positional listen address (default
+`127.0.0.1:4000`, `server/totaldrop-rendezvous/src/main.rs:24`) and
+repeatable `--trusted-proxy <IP>` flags (merged with
+`TOTALDROP_TRUSTED_PROXIES`, disabled by default). When the direct TCP peer
+matches `trusted_proxies`, rate limiting extracts the rightmost untrusted
+`X-Forwarded-For` address (`X-Real-IP` and RFC 7239 `Forwarded` are
+intentionally ignored, failing closed to the TCP peer when `X-Forwarded-For`
+is absent or malformed); trusting loopback (`127.0.0.1`/`::1`) under host
+networking lets any local process on the same host pick its rate-limit bucket
+and is suitable only for dedicated single-tenant hosts (and the reverse proxy
+must overwrite client-supplied `X-Forwarded-For` or append the real client IP
+on the right). By contrast, the Cloudflare rendezvous Worker reads the
+platform-injected `CF-Connecting-IP` header
+(`server/rendezvous-worker/src/index.ts:171`), which external clients cannot
+forge. The relay server takes two positional arguments: the WebSocket address
+and the UDP discovery address (both default to `127.0.0.1:4100`, one TCP and
+one UDP; `server/totaldrop-relay/src/main.rs:20-24`). Timeouts and limits come
+from the in-code defaults of `Config` (`Config::default()`,
+`server/totaldrop-rendezvous/src/main.rs:206-210`; structs at
+`server/totaldrop-rendezvous/src/lib.rs:57`,
+`server/totaldrop-relay/src/lib.rs:42`); no config file is read.
 
 ### 4.3 Feature flags
 
@@ -638,4 +651,4 @@ document:
 | #425 | Fixed: the losing mapping in the race is also closed (`crates/totaldrop-core/src/portmap.rs:326`) | 2.1 (`own_hints`) |
 | #426 | Fixed: counting in `server/relay-worker/src/count.ts:36` `noteGiven` | 3.2 (`Pair`), 5.2 |
 | #427 | Fixed: folder is opened via URL (`linux/qml/ResultPanel.qml:135`) | — (interface) |
-| #428 | Fixed: STUN error loop (`crates/totaldrop-core/src/relay.rs:244` `collect_stun_replies`), Rust rendezvous token (`server/totaldrop-rendezvous/src/lib.rs:128` `token_matches`); open: `snow` | 2.1, 2.4, 7.5 |
+| #428 | Fixed: STUN error loop (`crates/totaldrop-core/src/relay.rs:244` `collect_stun_replies`), Rust rendezvous token (`server/totaldrop-rendezvous/src/lib.rs:157` `token_matches`); open: `snow` | 2.1, 2.4, 7.5 |
