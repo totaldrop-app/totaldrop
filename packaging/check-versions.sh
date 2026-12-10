@@ -5,12 +5,13 @@
 # Check that every place naming a version names the same one.
 #
 # The Linux app: linux/Cargo.toml, the Arch PKGBUILD, the RPM spec, the
-# Debian changelog and the newest release in the AppStream metainfo. RPM,
-# Debian and AppStream must write a pre-release with "~" (0.1.0~beta.4), so
-# that it sorts before the final release. With a tag (linux-v0.1.0-beta.5),
-# the tag must match too, and the command line the packages ship must have
-# a version higher than any released one, or the highest with the same
-# code (check-cli-version.sh; it needs the full history, which the release
+# Debian changelog, the newest release in the AppStream metainfo, and the
+# Nix flake (which reads Cargo.toml directly). RPM, Debian and AppStream
+# must write a pre-release with "~" (0.1.0~beta.4), so that it sorts before
+# the final release. With a tag (linux-v0.1.0-beta.5), the tag must match
+# too, and the command line the packages ship must have a version higher
+# than any released one, or the highest with the same code
+# (check-cli-version.sh; it needs the full history, which the release
 # workflow fetches).
 #
 # The tools: every pinned Rust version (the Flatpak's too) equals
@@ -21,9 +22,10 @@
 # updates) with the Flatpak image's kde-<version> tag matching the manifest's
 # runtime-version, and no workflow runs npm install scripts.
 #
-# The recipes: every Linux package recipe and the Flatpak keep build times
-# out of the Qt resources in the same way, and the AppStream metainfo names
-# the same license as the RPM spec and the PKGBUILD.
+# The recipes: every Linux package recipe, the Flatpak and the Nix flake
+# keep build times out of the Qt resources in the same way, and the
+# AppStream metainfo names the same license as the RPM spec and the
+# PKGBUILD.
 #
 #   packaging/check-versions.sh [linux-vX.Y.Z[-pre]]
 set -eu
@@ -50,6 +52,76 @@ same packaging/debian/changelog \
   "$(sed -n '1s/^[^(]*(\([^)]*\)).*/\1/p' "$root/packaging/debian/changelog" | sed 's/-[0-9][0-9]*$//')" "$tilde"
 same packaging/linux/app.totaldrop.TotalDrop.metainfo.xml \
   "$(sed -n 's/.*<release version="\([^"]*\)".*/\1/p' "$root/packaging/linux/app.totaldrop.TotalDrop.metainfo.xml" | head -1)" "$tilde"
+# strip_nix_code FILE: strip Nix # line comments and /* ... */ block
+# comments, and mask string literal bodies ("..." -> "", ''...'' -> '''')
+# so readFile and hardcoded-version checks only inspect real Nix code.
+strip_nix_code() {
+  awk -v q="'" '
+    BEGIN { st = 0; qq = q q }
+    {
+      line = $0; n = length(line); out = ""; i = 1
+      while (i <= n) {
+        if (st == 1) {
+          if (substr(line, i, 2) == "*/") {
+            st = 0; out = out " "; i += 2
+          } else {
+            i++
+          }
+        } else if (st == 2) {
+          c = substr(line, i, 1)
+          if (c == "\\" && i < n) {
+            i += 2
+          } else if (c == "\"") {
+            st = 0; out = out "\""; i++
+          } else {
+            i++
+          }
+        } else if (st == 3) {
+          if (substr(line, i, 2) == qq) {
+            c3 = substr(line, i + 2, 1)
+            if (c3 == q || c3 == "$") {
+              i += 3
+            } else if (c3 == "\\" && i + 3 <= n) {
+              i += 4
+            } else {
+              st = 0; out = out qq; i += 2
+            }
+          } else {
+            i++
+          }
+        } else {
+          c = substr(line, i, 1)
+          c2 = substr(line, i, 2)
+          if (c == "#") {
+            break
+          } else if (c2 == "/*") {
+            st = 1; out = out " "; i += 2
+          } else if (c2 == qq) {
+            st = 3; out = out qq; i += 2
+          } else if (c == "\"") {
+            st = 2; out = out "\""; i++
+          } else {
+            out = out c; i++
+          }
+        }
+      }
+      print out
+    }
+  ' "$1"
+}
+flake=flake.nix
+if [ ! -f "$root/$flake" ]; then
+  fail "$flake: missing"
+else
+  flake_code=$(strip_nix_code "$root/$flake" | tr '\n' ' ' | sed 's/[[:space:]][[:space:]]*/ /g')
+  for src_toml in ./linux/Cargo.toml ./Cargo.toml ./rust-toolchain.toml; do
+    printf '%s\n' "$flake_code" | grep -qF "builtins.readFile $src_toml" ||
+      fail "$flake: must read version and toolchain from $src_toml"
+  done
+  if printf '%s\n' "$flake_code" | grep -Eq '(^|[[:space:];{])(version|desktopVersion|cliVersion)[[:space:]]*=[[:space:]]*("|'\'''\'')'; then
+    fail "$flake: version must be read from Cargo.toml, not hardcoded"
+  fi
+fi
 if [ $# -ge 1 ]; then
   same "tag $1" "${1#linux-v}" "$cargo"
   "$root/packaging/check-cli-version.sh" || status=1
@@ -426,9 +498,143 @@ done
 # overrides the common one, prints "+ VALUE": it does not count, but its
 # value must be right too.
 rcc=--format-version:1:--no-zstd
+nix_rcc_values() {
+  awk -v q="'" '
+    function emit_ml_rcc(s,    v, c1, p, tail) {
+      if (s ~ /^[[:space:]]*(#.*)?$/) return
+      if (s !~ /(^|[^A-Za-z0-9_])CXX_QT_AUTORCC_OPTIONS[[:space:]]*=/) return
+      v = s
+      sub(/.*CXX_QT_AUTORCC_OPTIONS[[:space:]]*=[[:space:]]*/, "", v)
+      c1 = substr(v, 1, 1)
+      if (c1 == "\"" || c1 == q) {
+        v = substr(v, 2)
+        p = index(v, c1)
+        if (p > 0) {
+          tail = substr(v, p + 1)
+          if (tail ~ /^[[:space:]]*$/ || tail ~ /^[[:space:]]+#/) {
+            v = substr(v, 1, p - 1)
+          } else {
+            v = "<invalid>"
+          }
+        } else {
+          v = "<invalid>"
+        }
+      } else {
+        sub(/[[:space:]]+#.*$/, "", v)
+        sub(/[[:space:]]+$/, "", v)
+      }
+      print "+ " v
+    }
+    BEGIN { st = 0; qq = q q; depth = 0; td_depth = -1; env_depth = -1; want_td = 0; want_env = 0 }
+    {
+      line = $0; n = length(line); i = 1
+      code_str = ""; code_ns = ""; ml = ""
+      rcc_cnt = 0
+      while (i <= n) {
+        if (st == 1) {
+          if (substr(line, i, 2) == "*/") {
+            st = 0; code_str = code_str " "; code_ns = code_ns " "; i += 2
+          } else {
+            i++
+          }
+        } else if (st == 2) {
+          c = substr(line, i, 1)
+          if (c == "\\" && i < n) {
+            code_str = code_str substr(line, i, 2); i += 2
+          } else if (c == "\"") {
+            st = 0; code_str = code_str "\""; code_ns = code_ns "\""; i++
+          } else {
+            code_str = code_str c; i++
+          }
+        } else if (st == 3) {
+          if (substr(line, i, 2) == qq) {
+            c3 = substr(line, i + 2, 1)
+            if (c3 == q || c3 == "$") {
+              ml = ml substr(line, i, 3); i += 3
+            } else if (c3 == "\\" && i + 3 <= n) {
+              ml = ml substr(line, i, 4); i += 4
+            } else {
+              st = 0; code_str = code_str qq; code_ns = code_ns qq; i += 2
+            }
+          } else {
+            ml = ml substr(line, i, 1); i++
+          }
+        } else {
+          c = substr(line, i, 1)
+          c2 = substr(line, i, 2)
+          if (c == "#") {
+            break
+          } else if (c2 == "/*") {
+            st = 1; code_str = code_str " "; code_ns = code_ns " "; i += 2
+          } else if (c2 == qq) {
+            st = 3; code_str = code_str qq; code_ns = code_ns qq; i += 2
+          } else if (c == "\"") {
+            st = 2; code_str = code_str "\""; code_ns = code_ns "\""; i++
+          } else if (c == "{") {
+            if (td_depth < 0 && (want_td || code_ns ~ /(^|[[:space:];{])totaldrop[[:space:]]*=[[:space:]]*rustPlatform\.buildRustPackage[[:space:]]*(rec[[:space:]]+)?$/)) {
+              depth++; td_depth = depth; want_td = 0
+            } else if (td_depth >= 0 && env_depth < 0 && depth == td_depth && (want_env || code_ns ~ /(^|[[:space:];{])env[[:space:]]*=[[:space:]]*$/)) {
+              depth++; env_depth = depth; want_env = 0
+            } else {
+              depth++; want_td = 0; want_env = 0
+            }
+            code_str = code_str "{"; code_ns = code_ns "{"; i++
+          } else if (c == "}") {
+            depth--
+            if (env_depth >= 0 && depth < env_depth) env_depth = -1
+            if (td_depth >= 0 && depth < td_depth) { td_depth = -1; env_depth = -1 }
+            code_str = code_str "}"; code_ns = code_ns "}"; i++
+          } else {
+            code_str = code_str c; code_ns = code_ns c; i++
+            if (c == "=" && code_ns ~ /(^|[^A-Za-z0-9_])CXX_QT_AUTORCC_OPTIONS[[:space:]]*=$/) {
+              rcc_cnt++
+              rcc_pos[rcc_cnt] = length(code_str)
+              in_env_block = (td_depth >= 0 && env_depth >= 0 && depth == env_depth && code_ns ~ /(^|[[:space:];{])CXX_QT_AUTORCC_OPTIONS[[:space:]]*=$/)
+              in_env_dot = (td_depth >= 0 && env_depth < 0 && depth == td_depth && code_ns ~ /(^|[[:space:];{])env\.CXX_QT_AUTORCC_OPTIONS[[:space:]]*=$/)
+              rcc_flag[rcc_cnt] = (in_env_block || in_env_dot) ? 1 : 0
+            }
+          }
+        }
+      }
+      if (code_ns !~ /^[[:space:]]*$/) {
+        if (td_depth < 0 && code_ns ~ /(^|[[:space:];{])totaldrop[[:space:]]*=[[:space:]]*rustPlatform\.buildRustPackage[[:space:]]*(rec[[:space:]]+)?$/) {
+          want_td = 1; want_env = 0
+        } else if (td_depth >= 0 && env_depth < 0 && depth == td_depth && code_ns ~ /(^|[[:space:];{])env[[:space:]]*=[[:space:]]*$/) {
+          want_env = 1; want_td = 0
+        } else {
+          want_td = 0; want_env = 0
+        }
+      }
+      for (k = 1; k <= rcc_cnt; k++) {
+        rest = substr(code_str, rcc_pos[k] + 1)
+        sub(/^[[:space:]]*/, "", rest)
+        c1 = substr(rest, 1, 1)
+        if (c1 == "\"") {
+          out = ""; closed = 0; j = 2; m = length(rest)
+          while (j <= m) {
+            if (substr(rest, j, 1) == "\\" && j < m) {
+              out = out substr(rest, j, 2); j += 2
+            } else if (substr(rest, j, 1) == "\"") {
+              closed = 1; j++; break
+            } else {
+              out = out substr(rest, j, 1); j++
+            }
+          }
+          tail = substr(rest, j)
+          v = (!closed || tail !~ /^[[:space:]]*;/) ? "<invalid>" : out
+        } else {
+          v = rest; sub(/[[:space:]]*;.*$/, "", v); sub(/[[:space:]]+$/, "", v)
+        }
+        print (rcc_flag[k] ? "-" : "+") " " v
+      }
+      emit_ml_rcc(ml)
+    }
+  ' "$1"
+}
 rcc_values() {
   yml=0
   case $1 in
+    *.nix) nix_rcc_values "$1"; return ;;
     *.yml) yml=1 set_re='^[[:space:]]+CXX_QT_AUTORCC_OPTIONS:' ;;
     */rules) set_re='^export[[:space:]]+CXX_QT_AUTORCC_OPTIONS[[:space:]]*:?=' ;;
     *) set_re='^[[:space:]]*export[[:space:]]+CXX_QT_AUTORCC_OPTIONS=' ;;
@@ -461,6 +667,7 @@ rcc_values() {
 # sets it to nothing else anywhere.
 check_rcc() {
   f=$1 want=$2
+  [ -f "$root/$f" ] || { fail "$f: missing"; return 0; }
   got=$(rcc_values "$root/$f")
   secs=$(printf '%s\n' "$got" | cut -d' ' -f1 | grep -v '^+$' | sort -u | tr '\n' ' ' | sed 's/ $//' || true)
   if [ -n "$secs" ]; then
@@ -481,6 +688,7 @@ check_rcc packaging/rpm/totaldrop.spec "%build %check"
 check_rcc packaging/arch/PKGBUILD "build() check()"
 check_rcc packaging/flatpak/app.totaldrop.TotalDrop.yml "-"
 check_rcc packaging/appimage/build.sh "-"
+check_rcc flake.nix "-"
 
 # One license, written the SPDX way: the PKGBUILD's list joined with AND.
 license=$(sed -n 's/^License:[[:space:]]*//p' "$root/packaging/rpm/totaldrop.spec" | head -1)

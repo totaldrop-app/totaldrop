@@ -21,3 +21,7 @@ __pycache__/
 .flatpak-builder/
 /flatpak-build/
 /flatpak-repo/
+
+# Nix build symlinks
+/result
+/result-*

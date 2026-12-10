@@ -44,7 +44,9 @@ same time. Each platform is released at its own pace.
 
 At the root, `deny.toml` (cargo-deny) and `osv-scanner.toml` (OSV-Scanner,
 used by OpenSSF Scorecard) ignore the same advisories for the same
-reasons. `SECURITY-INSIGHTS.yml` summarises the security information in a
+reasons. `flake.nix` and `flake.lock` define the official Nix Flake for
+`totaldrop` and `totaldrop-cli` (triggered by `linux.yml`).
+`SECURITY-INSIGHTS.yml` summarises the security information in a
 machine-readable form. Any PR that changes something it describes updates
 it too.
 
@@ -188,6 +190,18 @@ locally, you need `flatpak-builder` and the Flathub remote:
 node tools/flatpak-cargo-sources.mjs write
 flatpak-builder --user --force-clean --install-deps-from=flathub \
   flatpak-build packaging/flatpak/app.totaldrop.TotalDrop.yml
+```
+
+The official Nix Flake lives at the repository root (`flake.nix` +
+`flake.lock`) and reads its versions and Rust toolchain directly from
+`Cargo.toml`, `linux/Cargo.toml`, `Cargo.lock`, and `rust-toolchain.toml`
+for `x86_64-linux` and `aarch64-linux`:
+
+```bash
+nix flake check --no-build --all-systems
+nix build .#totaldrop-cli
+nix build .#totaldrop
+nix develop
 ```
 
 Packages must be reproducible: a second build from the same source must

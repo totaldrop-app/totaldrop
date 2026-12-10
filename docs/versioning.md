@@ -83,6 +83,7 @@ Every native package or store version is derived deterministically from
 | Debian (`debian/changelog`) | `0.3.0~beta.7-1` |
 | RPM (`totaldrop.spec`) | `Version: 0.3.0~beta.7` |
 | AppStream | `0.3.0~beta.7` (`type="development"` before final, `type="stable"` on final) |
+| Nix Flake (`flake.nix`) | Reads `linux/Cargo.toml` directly (`0.3.0-beta.7`) |
 | Windows MSIX (`Package.appxmanifest`) | `0.3.0.14` (four `uint16` fields) |
 | Apple (`Info.plist` / Xcode) | `CFBundleShortVersionString` `0.3.0`, `CFBundleVersion` `14` (full SemVer shown in About) |
 
