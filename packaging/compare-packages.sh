@@ -39,7 +39,40 @@ extract() { # package, folder
   mkdir -p "$dst_dir"
   case $pkg_in in
   *.deb) dpkg-deb -x "$pkg_in" "$dst_dir" ;;
-  *.rpm | *.pkg.tar.zst) bsdtar -xf "$pkg_in" -C "$dst_dir" ;;
+  *.rpm | *.pkg.tar.zst)
+    bsdtar -xf "$pkg_in" -C "$dst_dir"
+    # Arch's own metadata (.PKGINFO, .BUILDINFO, .MTREE) records checksums.
+    rm -f "$dst_dir/.PKGINFO" "$dst_dir/.BUILDINFO" "$dst_dir/.MTREE" ;;
+  *.apk)
+    python3 -I -c '
+import io, re, sys, tarfile, zlib
+data = open(sys.argv[1], "rb").read()
+out_payload = sys.argv[2]
+pos = 0
+streams = []
+while pos < len(data):
+    d = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    plain = d.decompress(data[pos:]) + d.flush()
+    assert d.eof, "truncated gzip stream in .apk"
+    consumed = len(data) - pos - len(d.unused_data)
+    assert consumed > 0, "zero-length gzip stream in .apk"
+    streams.append((data[pos:pos + consumed], plain))
+    pos += consumed
+assert pos == len(data), "trailing bytes after .apk gzip streams"
+assert len(streams) == 3, f"expected 3 gzip streams in .apk, got {len(streams)}"
+with tarfile.open(fileobj=io.BytesIO(streams[0][1]), mode="r:") as tf:
+    members = tf.getmembers()
+    assert len(members) == 1 and members[0].isreg(), f"unexpected .SIGN stream members: {[m.name for m in members]}"
+    assert re.fullmatch(r"\.SIGN\.RSA(?:256|512)?\.[A-Za-z0-9._-]+\.pub", members[0].name), f"unexpected signature member: {members[0].name}"
+with open(out_payload, "wb") as f:
+    f.write(streams[1][0])
+    f.write(streams[2][0])
+' "$pkg_in" "${dst_dir}.apk-payload"
+    bsdtar -xf "$pkg_in" -C "$dst_dir"
+    # Alpine .apk files carry a leading .SIGN.* stream from the ephemeral
+    # build-time signing key; stream 0 was validated above and streams 1+2 are
+    # compared byte-for-byte below.
+    rm -f "$dst_dir"/.SIGN.* ;;
   *.tar.gz) tar -xzpf "$pkg_in" -C "$dst_dir" ;;
   *.AppImage)
     bounds=$(python3 -I -c 'import struct,sys
@@ -60,8 +93,6 @@ print(off, off+padded)' "$pkg_in")
     unsquashfs -o "$off" -d "$dst_dir/squashfs-root" "$pkg_in" >/dev/null ;;
   *) echo "::error::unknown package type: $pkg_in"; exit 1 ;;
   esac
-  # Arch's own metadata (.PKGINFO, .BUILDINFO, .MTREE) records checksums.
-  rm -f "$dst_dir/.PKGINFO" "$dst_dir/.BUILDINFO" "$dst_dir/.MTREE"
 }
 
 entry_type() {
@@ -102,6 +133,7 @@ for pkg in $(names "$tmp/first.sums"); do
   fi
   pkg_diff=0
   allowed_diff=0
+  apk_pkginfo_diff=0
   while IFS= read -r f; do
     one=$tmp/1/$pkg/$f two=$tmp/2/$pkg/$f
     t1=$(entry_type "$one")
@@ -130,6 +162,14 @@ for pkg in $(names "$tmp/first.sums"); do
     [ "$t1" = file ] || continue
     cmp -s -- "$one" "$two" && continue
     case $f in
+    ./.PKGINFO)
+      if [ "${pkg%.apk}" != "$pkg" ]; then
+        apk_pkginfo_diff=1
+      else
+        echo "::error::$pkg: $f differs"
+        pkg_diff=1
+        status=1
+      fi ;;
     */usr/bin/totaldrop-desktop)
       section "$one" .rodata "$tmp/ro1"
       section "$two" .rodata "$tmp/ro2"
@@ -149,9 +189,39 @@ for pkg in $(names "$tmp/first.sums"); do
       status=1 ;;
     esac
   done < "$tmp/files1"
+  if [ "$apk_pkginfo_diff" -eq 1 ]; then
+    # On Alpine, .PKGINFO embeds datahash (SHA-256 of data.tar.gz). Allow only
+    # a single valid datahash line to differ when totaldrop-desktop triggered
+    # the #256 warning; any other .PKGINFO drift (builddate, packager, size,
+    # deps, missing/duplicate datahash) fails.
+    dh1=$(grep -cE '^datahash = [0-9a-f]{64}$' "$tmp/1/$pkg/.PKGINFO" || true)
+    dh2=$(grep -cE '^datahash = [0-9a-f]{64}$' "$tmp/2/$pkg/.PKGINFO" || true)
+    dh1_all=$(grep -c '^datahash = ' "$tmp/1/$pkg/.PKGINFO" || true)
+    dh2_all=$(grep -c '^datahash = ' "$tmp/2/$pkg/.PKGINFO" || true)
+    grep -v '^datahash = ' "$tmp/1/$pkg/.PKGINFO" > "$tmp/pi1" || true
+    grep -v '^datahash = ' "$tmp/2/$pkg/.PKGINFO" > "$tmp/pi2" || true
+    if [ "$allowed_diff" -eq 1 ] &&
+      [ "$dh1" -eq 1 ] && [ "$dh2" -eq 1 ] &&
+      [ "$dh1_all" -eq 1 ] && [ "$dh2_all" -eq 1 ] &&
+      cmp -s "$tmp/pi1" "$tmp/pi2"; then
+      echo "::warning::$pkg: ./.PKGINFO differs only in datahash due to Qt link order (#256)"
+    else
+      echo "::error::$pkg: ./.PKGINFO differs"
+      diff -u "$tmp/1/$pkg/.PKGINFO" "$tmp/2/$pkg/.PKGINFO" || true
+      pkg_diff=1
+      status=1
+    fi
+  fi
   if [ "$pkg_diff" = 0 ] && [ "$allowed_diff" = 0 ]; then
-    echo "::error::$pkg: archives differ in metadata, compression, or trailing bytes"
-    status=1
+    if [ "${pkg%.apk}" != "$pkg" ]; then
+      if ! cmp -s "$tmp/1/$pkg.apk-payload" "$tmp/2/$pkg.apk-payload"; then
+        echo "::error::$pkg: .apk control/data gzip streams differ in metadata, compression, or trailing bytes"
+        status=1
+      fi
+    else
+      echo "::error::$pkg: archives differ in metadata, compression, or trailing bytes"
+      status=1
+    fi
   fi
 done
 exit $status

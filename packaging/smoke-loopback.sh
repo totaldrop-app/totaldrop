@@ -149,20 +149,56 @@ recv_pid=""
 
 cleanup() {
   trap - EXIT INT TERM
-  for p in $recv_pid $send_pid $rv_pid; do
+  for p in $recv_pid $send_pid $rv_pid $ver_pid; do
     [ -n "$p" ] && kill "$p" 2>/dev/null || true
   done
-  for p in $recv_pid $send_pid $rv_pid; do
+  for p in $recv_pid $send_pid $rv_pid $ver_pid; do
     [ -n "$p" ] && wait "$p" 2>/dev/null || true
   done
   rm -rf -- "$tmp"
 }
+ver_pid=""
 trap cleanup EXIT
 trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
+# Run a target binary with a bounded timeout and capture stdout/stderr cleanly.
+run_target_bounded() {
+  out_file=$1
+  err_file=$2
+  shift 2
+  : > "$out_file"
+  : > "$err_file"
+  run_target "$@" >"$out_file" 2>"$err_file" &
+  ver_pid=$!
+  elapsed=0
+  while kill -0 "$ver_pid" 2>/dev/null; do
+    if [ "$elapsed" -ge "$timeout_sec" ]; then
+      kill "$ver_pid" 2>/dev/null || true
+      wait "$ver_pid" 2>/dev/null || true
+      ver_pid=""
+      echo "smoke-loopback: command timed out after ${timeout_sec}s: $*" >&2
+      cat -- "$err_file" >&2
+      return 1
+    fi
+    sleep 1
+    elapsed=$((elapsed + 1))
+  done
+  set +e
+  wait "$ver_pid"
+  rc=$?
+  set -e
+  ver_pid=""
+  if [ "$rc" -ne 0 ]; then
+    cat -- "$err_file" >&2
+    return "$rc"
+  fi
+  return 0
+}
+
 # 1. Verify CLI --version.
-cli_ver_out=$(run_target cli "$cli" --version)
+run_target_bounded "$tmp/cli-ver.out" "$tmp/cli-ver.err" cli "$cli" --version
+cli_ver_out=$(cat -- "$tmp/cli-ver.out")
 echo "smoke CLI: $cli_ver_out"
 if [ -n "$expected_cli_ver" ]; then
   want="totaldrop $expected_cli_ver"
@@ -179,7 +215,8 @@ fi
 
 # 2. Optional: verify desktop --version offscreen with eager symbol binding.
 if [ -n "$desktop" ]; then
-  desk_ver_out=$(run_target desktop "$desktop" --version)
+  run_target_bounded "$tmp/desk-ver.out" "$tmp/desk-ver.err" desktop "$desktop" --version
+  desk_ver_out=$(cat -- "$tmp/desk-ver.out")
   echo "smoke Desktop: $desk_ver_out"
   if [ -n "$expected_desktop_ver" ]; then
     want="totaldrop-desktop $expected_desktop_ver"
@@ -196,13 +233,15 @@ if [ -n "$desktop" ]; then
 fi
 
 # 3. Start local loopback rendezvous server on an ephemeral port.
+: > "$tmp/rv.out"
+: > "$tmp/rv.err"
 "$rendezvous" 127.0.0.1:0 >"$tmp/rv.out" 2>"$tmp/rv.err" &
 rv_pid=$!
 
 port=""
 elapsed=0
 while [ "$elapsed" -lt "$timeout_sec" ]; do
-  port=$(sed -n 's/^totaldrop-rendezvous listening on 127\.0\.0\.1:\([0-9][0-9]*\)$/\1/p' "$tmp/rv.err" | head -1)
+  port=$(sed -n 's/^totaldrop-rendezvous listening on 127\.0\.0\.1:\([0-9][0-9]*\)$/\1/p' "$tmp/rv.err" | head -n 1)
   [ -n "$port" ] && break
   if ! kill -0 "$rv_pid" 2>/dev/null; then
     echo "smoke-loopback: rendezvous exited before listening" >&2
@@ -230,6 +269,8 @@ LC_ALL=C awk 'BEGIN {
 want_sha=$(sha256sum -- "$payload" | awk '{print $1}')
 
 # 5. Start target-arch sender strictly against 127.0.0.1 with relay/STUN off.
+: > "$tmp/send.out"
+: > "$tmp/send.err"
 (
   export TOTALDROP_SERVER="ws://127.0.0.1:$port"
   export TOTALDROP_RELAY=""
@@ -241,7 +282,7 @@ send_pid=$!
 code=""
 elapsed=0
 while [ "$elapsed" -lt "$timeout_sec" ]; do
-  code=$(sed -n 's/^totaldrop receive \([0-9][0-9]*-[a-z][a-z-]*\)$/\1/p' "$tmp/send.out" | head -1)
+  code=$(sed -n 's/^totaldrop receive \([0-9][0-9]*-[a-z][a-z-]*\)$/\1/p' "$tmp/send.out" | head -n 1)
   [ -n "$code" ] && break
   if ! kill -0 "$send_pid" 2>/dev/null; then
     echo "smoke-loopback: sender exited before printing transfer code" >&2
@@ -262,6 +303,8 @@ fi
 # 6. Run target-arch receiver and wait up to $timeout_sec seconds.
 recv_dir="$tmp/received"
 mkdir -p -- "$recv_dir"
+: > "$tmp/recv.out"
+: > "$tmp/recv.err"
 (
   export TOTALDROP_SERVER="ws://127.0.0.1:$port"
   export TOTALDROP_RELAY=""
@@ -310,6 +353,7 @@ set -e
 send_pid=""
 if [ "$send_rc" -ne 0 ]; then
   echo "smoke-loopback: sender failed (exit $send_rc)" >&2
+  cat -- "$tmp/send.err" >&2
   exit 1
 fi
 

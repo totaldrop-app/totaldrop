@@ -1,5 +1,5 @@
-# Linux desktop app: checks, and the packages (Arch, .deb, .rpm and the
-# Flatpak; all but Arch also for ARM64) built separately, each in its own
+# Linux desktop app: checks, and the packages (Arch, .deb, .rpm, Alpine .apk
+# across 6 architectures, and the Flatpak) built separately, each in its own
 # container. linux-release.yml turns them into a release from a `linux-v*`
 # tag.
 name: Linux
@@ -85,9 +85,12 @@ jobs:
         run: dash packaging/appimage/test_install_user.sh
 
   # Native x86_64 and ARM64 packages plus Universal .AppImage (x86_64,
-  # aarch64, armhf) and Portable Desktop .tar.gz bundles (6 arches; #86, #761).
-  # Arch has no official ARM64 Docker image; 32-bit x86 Qt 6 GUI is deferred
-  # due to upstream cxx-qt-lib 0.10.0 QVariant ABI mismatch on Linux x86-32.
+  # aarch64, armhf), Portable Desktop .tar.gz bundles (6 arches; #86, #761),
+  # and Alpine 3.23 (musl + Qt 6.10, #783) builds natively on x86_64/aarch64
+  # and cross-compiled on armv7, ppc64le, riscv64, and loongarch64 with offline
+  # qemu-user loopback verification (s390x has no upstream Rust musl target;
+  # 32-bit x86 Qt 6 GUI is deferred due to upstream cxx-qt-lib QVariant ABI
+  # mismatch). Arch has no official ARM64 Docker image.
   package:
     name: Package (${{ matrix.format }}, ${{ matrix.arch }})
     needs: check
@@ -99,8 +102,14 @@ jobs:
           - { format: arch, arch: x86_64, runner: ubuntu-latest }
           - { format: deb, arch: x86_64, runner: ubuntu-latest }
           - { format: rpm, arch: x86_64, runner: ubuntu-latest }
+          - { format: alpine, arch: x86_64, runner: ubuntu-latest }
           - { format: deb, arch: aarch64, runner: ubuntu-24.04-arm }
           - { format: rpm, arch: aarch64, runner: ubuntu-24.04-arm }
+          - { format: alpine, arch: aarch64, runner: ubuntu-24.04-arm }
+          - { format: alpine, arch: armv7, runner: ubuntu-latest }
+          - { format: alpine, arch: ppc64le, runner: ubuntu-latest }
+          - { format: alpine, arch: riscv64, runner: ubuntu-latest }
+          - { format: alpine, arch: loongarch64, runner: ubuntu-latest }
           - { format: appimage, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
           - { format: appimage, arch: aarch64, target_arch: aarch64, runner: ubuntu-24.04-arm }
           - { format: appimage, arch: armhf, target_arch: armhf, runner: ubuntu-latest }
@@ -115,7 +124,13 @@ jobs:
         env:
           FORMAT: ${{ matrix.format }}
           TARGET_ARCH: ${{ matrix.target_arch }}
-        run: packaging/build.sh "$FORMAT" ${TARGET_ARCH:+"$TARGET_ARCH"}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          if [ "$FORMAT" = alpine ]; then
+            packaging/build.sh "$FORMAT" "$ARCH"
+          else
+            packaging/build.sh "$FORMAT" ${TARGET_ARCH:+"$TARGET_ARCH"}
+          fi
       # The file-manager menus are in the package and Nautilus's Python
       # bindings only suggested (#319), read with the distribution's own
       # tools in the image build.sh just used.
@@ -125,9 +140,21 @@ jobs:
         run: |
           case $FORMAT in
             arch) packaging/check-package-contents.sh dist/packages/*.pkg.tar.zst ;;
+            alpine) packaging/check-package-contents.sh dist/packages/*.apk ;;
             appimage) packaging/check-package-contents.sh dist/packages/* ;;
             *) packaging/check-package-contents.sh dist/packages/*."$FORMAT" ;;
           esac
+      # Offline (--network none) end-to-end encrypted loopback transfer and
+      # offscreen Qt 6 version check (native on x86_64/aarch64; qemu-user on
+      # cross architectures, #783, #726).
+      - name: Offline loopback smoke test (Alpine)
+        if: matrix.format == 'alpine'
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -- dist/packages/*-"$ARCH".apk
+          [ $# -eq 1 ] && [ -f "$1" ] || { echo "expected one Alpine package for $ARCH" >&2; exit 1; }
+          packaging/smoke-package.sh alpine "$ARCH" "$1"
       # Arch PKGBUILD, built package, and staged AUR recipes (totaldrop and
       # totaldrop-bin) pass namcap and makepkg --printsrcinfo (#34).
       - name: Arch PKGBUILD, package, and AUR staging pass namcap

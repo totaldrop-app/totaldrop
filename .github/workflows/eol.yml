@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # End-of-life check (#399, #392): compares the container base images in
-# packaging/containers/ (Debian, Fedora; Arch is rolling) and the pinned Node
+# packaging/containers/ (Debian, Fedora, Alpine; Arch is rolling) and the pinned Node
 # major in .github/workflows/ against endoflife.date, failing 60 days ahead of
 # end of life so an upgrade can be planned calmly. Pull requests run only the
 # offline unit tests and target extraction so external downtime never blocks a

@@ -40,8 +40,11 @@ same() {
 cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/linux/Cargo.toml" | head -1)
 [ -n "$cargo" ] || { echo "no version in linux/Cargo.toml" >&2; exit 1; }
 tilde=$(printf %s "$cargo" | sed 's/-/~/')
+apk_ver=$(printf %s "$cargo" | sed -E 's/-([A-Za-z]+)\.([0-9]+)$/_\1\2/; s/-/_/g')
 
 same packaging/arch/PKGBUILD "$(sed -n 's/^_ver=\(.*\)$/\1/p' "$root/packaging/arch/PKGBUILD" | head -1)" "$cargo"
+same "packaging/alpine/APKBUILD (_ver)" "$(sed -n 's/^_ver=\(.*\)$/\1/p' "$root/packaging/alpine/APKBUILD" | head -1)" "$cargo"
+same "packaging/alpine/APKBUILD (pkgver)" "$(sed -n 's/^pkgver=\(.*\)$/\1/p' "$root/packaging/alpine/APKBUILD" | head -1)" "$apk_ver"
 same "packaging/rpm/totaldrop.spec (Version)" \
   "$(sed -n 's/^Version:[[:space:]]*\(.*\)$/\1/p' "$root/packaging/rpm/totaldrop.spec" | head -1)" "$tilde"
 same "packaging/rpm/totaldrop.spec (upstream_version)" \
@@ -58,7 +61,8 @@ fi
 rust=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$root/rust-toolchain.toml" | head -1)
 [ -n "$rust" ] || fail "no channel in rust-toolchain.toml"
 for f in .github/workflows/core.yml .github/workflows/linux.yml packaging/build.sh \
-  packaging/containers/arch.Dockerfile packaging/containers/debian.Dockerfile \
+  packaging/containers/arch.Dockerfile packaging/containers/alpine.Dockerfile \
+  packaging/containers/alpine-cross.Dockerfile packaging/containers/debian.Dockerfile \
   packaging/containers/fedora.Dockerfile packaging/containers/appimage.Dockerfile; do
   [ -f "$root/$f" ] || { fail "$f: missing"; continue; }
   # A file on this list with no pin left is a pin that was lost.
@@ -392,11 +396,28 @@ EOF
 
 # The deb, rpm, and appimage images pin the same rustup-init release and checksums.
 rustup_args() { grep -E '^ARG RUSTUP_(VERSION|SHA256_[A-Z0-9_]+)=' "$root/packaging/containers/$1.Dockerfile" | sort; }
+rustup_ver() { sed -n 's/^ARG RUSTUP_VERSION=\(.*\)$/\1/p' "$root/packaging/containers/$1.Dockerfile" | head -1; }
 rustup_deb=$(rustup_args debian)
 [ -n "$rustup_deb" ] || fail "packaging/containers/debian.Dockerfile: no RUSTUP_* ARGs"
 for df in fedora appimage; do
   same "packaging/containers/$df.Dockerfile (RUSTUP_* ARGs)" "$(rustup_args "$df")" "$rustup_deb"
 done
+
+# The Alpine native and cross images pin the same @sha256 alpine base digest
+# and the same musl rustup-init release and checksums (#783).
+alpine_base=$(sed -n 's/^FROM \(alpine:[^ ]*\).*/\1/p' "$root/packaging/containers/alpine.Dockerfile" | head -1)
+if [ -z "$alpine_base" ]; then
+  fail "no alpine FROM in packaging/containers/alpine.Dockerfile"
+else
+  printf '%s' "$alpine_base" | grep -qE '@sha256:[0-9a-f]{64}$' ||
+    fail "packaging/containers/alpine.Dockerfile: image '$alpine_base' must pin a @sha256 digest"
+  alpine_cross_base=$(sed -n 's/^FROM \(alpine:[^ ]*\).*/\1/p' "$root/packaging/containers/alpine-cross.Dockerfile" | head -1)
+  same "packaging/containers/alpine-cross.Dockerfile (base)" "$alpine_cross_base" "$alpine_base"
+fi
+rustup_alpine=$(rustup_args alpine)
+[ -n "$rustup_alpine" ] || fail "packaging/containers/alpine.Dockerfile: no RUSTUP_* ARGs"
+same "packaging/containers/alpine.Dockerfile (RUSTUP_VERSION)" "$(rustup_ver alpine)" "$(rustup_ver debian)"
+same "packaging/containers/alpine-cross.Dockerfile (RUSTUP_* ARGs)" "$(rustup_args alpine-cross)" "$rustup_alpine"
 
 # Qt's resource compiler stores each file's modification time, and the
 # qmldir that cxx-qt writes during the build carries the build's own time
@@ -405,19 +426,19 @@ done
 # format 1 has no timestamps (and no zstd). The QML files are compiled
 # ahead of time by qmlcachegen, so nothing reads these timestamps at run
 # time. Each recipe sets CXX_QT_AUTORCC_OPTIONS itself, so a build straight
-# from dpkg-buildpackage, rpmbuild or makepkg is reproducible too (#266);
+# from dpkg-buildpackage, rpmbuild, makepkg or abuild is reproducible too (#266);
 # build.sh does not set it, so the reproducible builds check the recipes.
-# The RPM spec and the PKGBUILD set it in the test step as well, so the
+# The RPM spec, PKGBUILD and APKBUILD set it in the test step as well, so the
 # tests build the same Qt resources; and where the tests run before the
-# install step (the PKGBUILD, like debian/rules), cargo test may relink the
-# binaries that step copies.
+# install step (PKGBUILD, APKBUILD, like debian/rules), cargo test may relink
+# the binaries that step copies.
 #
 # One pass prints "SECTION VALUE" for each line that sets it, outside
 # comments: SECTION is the RPM section (%build) or the shell function
 # (build()) the line is in, or "-" before any. Only an export counts: a
 # plain variable never reaches cargo. In debian/rules, a make export at
 # the top, with = or := (not ?=, which lets the environment win); in the
-# spec and the PKGBUILD, a shell export (make's spaced form would fail
+# spec, PKGBUILD and APKBUILD, a shell export (make's spaced form would fail
 # there and set nothing). In the Flatpak, only a key of the env: mapping
 # right under build-options: (not a per-arch one, which leaves the other
 # architecture without it) of the totaldrop module itself, not of a module
@@ -479,6 +500,7 @@ EOF
 check_rcc packaging/debian/rules "-"
 check_rcc packaging/rpm/totaldrop.spec "%build %check"
 check_rcc packaging/arch/PKGBUILD "build() check()"
+check_rcc packaging/alpine/APKBUILD "build() check()"
 check_rcc packaging/flatpak/app.totaldrop.TotalDrop.yml "-"
 check_rcc packaging/appimage/build.sh "-"
 
@@ -499,6 +521,8 @@ arch_license=$(sed -n 's/^license=(\(.*\))[[:space:]]*$/\1/p' "$root/packaging/a
     print out
   }')
 same "packaging/arch/PKGBUILD (license)" "$arch_license" "$license"
+alpine_license=$(sed -n 's/^license="\(.*\)"[[:space:]]*$/\1/p' "$root/packaging/alpine/APKBUILD" | head -1)
+same "packaging/alpine/APKBUILD (license)" "$alpine_license" "$license"
 
 [ $status -eq 0 ] && echo "versions agree: $cargo; Rust $rust; Flutter $flutter; Node $node"
 exit $status

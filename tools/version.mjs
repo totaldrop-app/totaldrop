@@ -143,6 +143,7 @@ export function projectVersion(version, build = null) {
   const preSuffix = p.channel ? `${p.channel}.${p.pre}` : null;
   const tilde = preSuffix ? `${base}~${preSuffix}` : base;
   const arch = preSuffix ? `${base}_${preSuffix}` : base;
+  const alpine = p.channel ? `${base}_${p.channel}${p.pre}` : base;
   const out = {
     semver: p.raw,
     base,
@@ -150,6 +151,7 @@ export function projectVersion(version, build = null) {
     debChangelog: `${tilde}-1`,
     rpm: tilde,
     arch,
+    alpine,
     appstream: tilde,
     appstreamType: preSuffix ? "development" : "stable",
   };
@@ -437,6 +439,14 @@ export function checkRepo(root) {
     if (existsSync(pkgbuild)) {
       const m = /^_ver=(\S+)\s*$/m.exec(readFileSync(pkgbuild, "utf8"));
       same("packaging/arch/PKGBUILD (_ver)", m ? m[1] : null, want);
+    }
+    const apkbuild = join(root, "packaging", "alpine", "APKBUILD");
+    if (existsSync(apkbuild)) {
+      const apkText = readFileSync(apkbuild, "utf8");
+      const v = /^_ver=(\S+)\s*$/m.exec(apkText);
+      const pv = /^pkgver=(\S+)\s*$/m.exec(apkText);
+      same("packaging/alpine/APKBUILD (_ver)", v ? v[1] : null, want);
+      same("packaging/alpine/APKBUILD (pkgver)", pv ? pv[1] : null, proj.alpine);
     }
     const spec = join(root, "packaging", "rpm", "totaldrop.spec");
     if (existsSync(spec)) {
@@ -1148,6 +1158,15 @@ export function bumpComponent(
       staged.set(pkgbuild, updated);
     }
 
+    const apkbuild = join(root, "packaging", "alpine", "APKBUILD");
+    if (existsSync(apkbuild)) {
+      const updated = readStaged(apkbuild)
+        .replace(/^_ver=\S+/m, `_ver=${targetVersion}`)
+        .replace(/^pkgver=\S+/m, `pkgver=${proj.alpine}`)
+        .replace(/^pkgrel=[0-9]+/m, "pkgrel=0");
+      staged.set(apkbuild, updated);
+    }
+
     const spec = join(root, "packaging", "rpm", "totaldrop.spec");
     if (existsSync(spec)) {
       let updated = readStaged(spec)
@@ -1360,7 +1379,7 @@ export function main(argv, root = fileURLToPath(new URL("..", import.meta.url)))
       "  version.mjs check [--tag <tag>] [--rev <rev>] [--main-ref <ref>]\n" +
       "  version.mjs plan [<component>] [--json]\n" +
       "  version.mjs bump <component> [--level <lvl> | --set <ver>] [--build <n>] [--stage pre-1.0|stable] [--date YYYY-MM-DD]\n" +
-      "  version.mjs project <component> [--format all|semver|android|deb|rpm|arch|appstream|msix|apple]",
+      "  version.mjs project <component> [--format all|semver|android|deb|rpm|arch|alpine|appstream|msix|apple]",
   );
   return 2;
 }
