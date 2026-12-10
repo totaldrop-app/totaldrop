@@ -190,5 +190,11 @@
   "receiveScanQrHint": "Richt de camera op de QR-code op het scherm van de verzender.",
   "receiveCameraDenied": "Cameratoegang is niet toegestaan. U kunt de code nog steeds typen of plakken.",
   "receiveCameraUnavailable": "Er is geen camera beschikbaar op dit apparaat. Typ of plak in plaats daarvan de code.",
-  "receiveWith": "Ontvangen met TotalDrop"
+  "receiveWith": "Ontvangen met TotalDrop",
+  "shareText": "Tekst delen",
+  "openLink": "Link openen",
+  "openLinkTitle": "Deze link openen?",
+  "openLinkBody": "Het onderstaande adres wordt geopend in uw browser.",
+  "openLinkConfirm": "Openen",
+  "openLinkFailed": "Geen enkele app op dit apparaat kon de link openen."
 }

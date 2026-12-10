@@ -190,5 +190,11 @@
   "receiveScanQrHint": "Namiřte fotoaparát na QR kód na obrazovce odesílatele.",
   "receiveCameraDenied": "Přístup k fotoaparátu nebyl povolen. Kód můžete dál napsat nebo vložit.",
   "receiveCameraUnavailable": "Na tomto zařízení není dostupný fotoaparát. Kód napište nebo vložte.",
-  "receiveWith": "Přijmout přes TotalDrop"
+  "receiveWith": "Přijmout přes TotalDrop",
+  "shareText": "Sdílet text",
+  "openLink": "Otevřít odkaz",
+  "openLinkTitle": "Otevřít tento odkaz?",
+  "openLinkBody": "Adresa níže se otevře v prohlížeči.",
+  "openLinkConfirm": "Otevřít",
+  "openLinkFailed": "Žádná aplikace v tomto zařízení nedokázala odkaz otevřít."
 }

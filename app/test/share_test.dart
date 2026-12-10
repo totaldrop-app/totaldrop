@@ -57,6 +57,10 @@ class _Rust implements RustLibApi {
       QrGrid(modules: '${'10' * 220}1', width: 21);
 
   @override
+  String? crateApiL10NSingleWebUrl({required String text}) =>
+      text.startsWith('https://') ? text : null;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

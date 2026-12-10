@@ -190,5 +190,11 @@
   "receiveScanQrHint": "وجّه الكاميرا إلى رمز QR على شاشة المرسِل.",
   "receiveCameraDenied": "لم يُسمح بالوصول إلى الكاميرا. ما زال بإمكانك كتابة الرمز أو لصقه.",
   "receiveCameraUnavailable": "لا تتوفر كاميرا على هذا الجهاز. اكتب الرمز أو الصقه بدلاً من ذلك.",
-  "receiveWith": "الاستلام عبر TotalDrop"
+  "receiveWith": "الاستلام عبر TotalDrop",
+  "shareText": "مشاركة النص",
+  "openLink": "فتح الرابط",
+  "openLinkTitle": "فتح هذا الرابط؟",
+  "openLinkBody": "سيُفتح العنوان أدناه في المتصفح.",
+  "openLinkConfirm": "فتح",
+  "openLinkFailed": "لم يتمكن أي تطبيق على هذا الجهاز من فتح الرابط."
 }

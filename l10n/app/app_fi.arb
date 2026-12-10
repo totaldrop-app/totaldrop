@@ -190,5 +190,11 @@
   "receiveScanQrHint": "Osoita kameralla lähettäjän näytöllä näkyvää QR-koodia.",
   "receiveCameraDenied": "Kameran käyttöä ei sallittu. Voit silti kirjoittaa tai liittää koodin.",
   "receiveCameraUnavailable": "Tässä laitteessa ei ole käytettävää kameraa. Kirjoita tai liitä koodi sen sijaan.",
-  "receiveWith": "Vastaanota TotalDropilla"
+  "receiveWith": "Vastaanota TotalDropilla",
+  "shareText": "Jaa teksti",
+  "openLink": "Avaa linkki",
+  "openLinkTitle": "Avataanko tämä linkki?",
+  "openLinkBody": "Alla oleva osoite avautuu selaimessasi.",
+  "openLinkConfirm": "Avaa",
+  "openLinkFailed": "Mikään tämän laitteen sovellus ei voinut avata linkkiä."
 }
