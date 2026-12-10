@@ -287,5 +287,7 @@
   "receiveCameraUnavailable": "No camera is available on this device. Type or paste the code instead.",
   "@receiveCameraUnavailable": {"description": "Shown on the Receive screen when the device has no usable camera (#29)"},
   "receiveWith": "Receive with TotalDrop",
-  "@receiveWith": {"description": "Android Quick Settings tile that opens the Receive screen directly (#53)"}
+  "@receiveWith": {"description": "Android Quick Settings tile that opens the Receive screen directly (#53)"},
+  "errorRelayLimitExceeded": "This transfer is larger than the hosted relay limit. Turn off privacy mode for a direct transfer, or use a self-hosted relay.",
+  "@errorRelayLimitExceeded": {"description": "Error shown when a transfer requires the hosted relay (e.g. privacy mode or no direct path) and exceeds the hosted relay size limit (ADR 0027)"}
 }

@@ -76,5 +76,6 @@
   "cliHelpRelayDirectory": "Sti til en signert CBOR-katalog over fellesskapets reléservere (av som standard).",
   "cliHelpRelayDirectoryKey": "Betrodd 32-byte offentlig Ed25519-nøkkel i heksadesimal (64 tegn; kan gjentas ved nøkkelrotasjon).",
   "cliHelpCommunityRelay": "Velg uttrykkelig en reléserver-ID fra den verifiserte fellesskapskatalogen.",
-  "cliHelpRelayDirectoryMinSequence": "Minste godtatte sekvensnummer for katalogen mot tilbakerulling (standard: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Minste godtatte sekvensnummer for katalogen mot tilbakerulling (standard: 0).",
+  "cliErrRelayLimit": "Denne overføringen overstiger størrelsesgrensen for det vertsbaserte reléet. Tillat en direkte tilkobling (uten --relay-only), eller bruk en selvhostet --relay."
 }

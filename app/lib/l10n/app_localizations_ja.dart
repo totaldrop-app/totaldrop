@@ -659,4 +659,8 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get receiveWith => 'TotalDropで受信';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'この転送はホスト型リレーのサイズ上限を超えています。直接転送するためにプライバシーモードをオフにするか、セルフホスト型リレーを使用してください。';
 }

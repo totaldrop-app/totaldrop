@@ -190,5 +190,6 @@
   "receiveScanQrHint": "Namiřte fotoaparát na QR kód na obrazovce odesílatele.",
   "receiveCameraDenied": "Přístup k fotoaparátu nebyl povolen. Kód můžete dál napsat nebo vložit.",
   "receiveCameraUnavailable": "Na tomto zařízení není dostupný fotoaparát. Kód napište nebo vložte.",
-  "receiveWith": "Přijmout přes TotalDrop"
+  "receiveWith": "Přijmout přes TotalDrop",
+  "errorRelayLimitExceeded": "Tento přenos překračuje limit velikosti hostovaného přenašeče. Pro přímý přenos vypněte režim soukromí nebo použijte vlastní přenašeč."
 }

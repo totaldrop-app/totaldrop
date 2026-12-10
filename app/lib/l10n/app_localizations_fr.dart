@@ -725,4 +725,8 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get receiveWith => 'Recevoir avec TotalDrop';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Ce transfert dépasse la limite de taille du relais hébergé. Désactivez le mode confidentialité pour un transfert direct ou utilisez un relais auto-hébergé.';
 }

@@ -190,5 +190,6 @@
   "receiveScanQrHint": "보내는 사람의 화면에 있는 QR 코드에 카메라를 비추세요.",
   "receiveCameraDenied": "카메라 접근이 허용되지 않았습니다. 코드를 직접 입력하거나 붙여넣을 수 있습니다.",
   "receiveCameraUnavailable": "이 기기에서 사용할 수 있는 카메라가 없습니다. 대신 코드를 입력하거나 붙여넣으세요.",
-  "receiveWith": "TotalDrop으로 받기"
+  "receiveWith": "TotalDrop으로 받기",
+  "errorRelayLimitExceeded": "이 전송은 호스팅 릴레이 크기 제한을 초과합니다. 직접 전송하려면 개인정보 보호 모드를 끄거나 자체 호스팅 릴레이를 사용하세요."
 }

@@ -76,5 +76,6 @@
   "cliHelpRelayDirectory": "Calea către un director CBOR semnat de servere releu comunitare (dezactivat implicit).",
   "cliHelpRelayDirectoryKey": "Cheie publică Ed25519 de încredere de 32 de octeți în hexazecimal (64 de caractere; repetabilă pentru rotația cheilor).",
   "cliHelpCommunityRelay": "Alege explicit un ID de server releu din directorul comunitar verificat.",
-  "cliHelpRelayDirectoryMinSequence": "Numărul minim de secvență acceptat al directorului împotriva revenirii la o versiune veche (implicit: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Numărul minim de secvență acceptat al directorului împotriva revenirii la o versiune veche (implicit: 0).",
+  "cliErrRelayLimit": "Acest transfer depășește limita de dimensiune a releului găzduit. Permite o conexiune directă (fără --relay-only) sau folosește un --relay găzduit propriu."
 }

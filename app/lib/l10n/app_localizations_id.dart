@@ -692,4 +692,8 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get receiveWith => 'Terima dengan TotalDrop';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Transfer ini melebihi batas ukuran relai yang dihosting. Matikan mode privasi untuk transfer langsung, atau gunakan relai yang dihosting sendiri.';
 }

@@ -718,4 +718,8 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get receiveWith => 'Recibir con TotalDrop';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Esta transferencia supera el límite de tamaño del repetidor alojado. Desactiva el modo de privacidad para una transferencia directa o usa un repetidor propio.';
 }

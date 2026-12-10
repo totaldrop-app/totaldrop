@@ -117,6 +117,8 @@ pub enum ErrorKind {
     TextDamaged,
     /// Anything else.
     Other,
+    /// The transfer exceeds the hosted relay's session size limit (ADR 0027).
+    RelayLimitExceeded,
 }
 
 /// Why a transfer ended.
@@ -157,6 +159,7 @@ impl From<totaldrop_core::Error> for TransferError {
             E::Rendezvous(_) if e.is_rate_limited() => ErrorKind::RateLimited,
             E::Rendezvous(_) => ErrorKind::Server,
             E::Connect(_) => ErrorKind::Connect,
+            E::RelayLimitExceeded { .. } => ErrorKind::RelayLimitExceeded,
             E::InvalidOffer(_) => ErrorKind::InvalidOffer,
             E::Io(_) => ErrorKind::Storage,
             _ => ErrorKind::Other,
@@ -915,5 +918,14 @@ mod tests {
             code_from_qr("http://totaldrop.app/r#7-harbor-rocket".into()),
             None
         );
+    }
+
+    #[test]
+    fn relay_limit_exceeded_maps_to_distinct_error_kind() {
+        let err = TransferError::from(totaldrop_core::Error::RelayLimitExceeded {
+            bytes: 3 * 1024 * 1024 * 1024,
+            limit: 2 * 1024 * 1024 * 1024,
+        });
+        assert_eq!(err.kind, ErrorKind::RelayLimitExceeded);
     }
 }

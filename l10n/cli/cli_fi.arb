@@ -76,5 +76,6 @@
   "cliHelpRelayDirectory": "Polku allekirjoitettuun CBOR-muotoiseen yhteisön välityspalvelinhakemistoon (oletuksena pois käytöstä).",
   "cliHelpRelayDirectoryKey": "Luotettu 32 tavun julkinen Ed25519-avain heksamuodossa (64 merkkiä; toistettavissa avainten vaihtoa varten).",
   "cliHelpCommunityRelay": "Valitse välityspalvelimen tunnus nimenomaisesti vahvistetusta yhteisöhakemistosta.",
-  "cliHelpRelayDirectoryMinSequence": "Pienin hyväksytty hakemiston järjestysnumero vanhaan versioon palauttamisen estämiseksi (oletus: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Pienin hyväksytty hakemiston järjestysnumero vanhaan versioon palauttamisen estämiseksi (oletus: 0).",
+  "cliErrRelayLimit": "Tämä siirto ylittää ylläpidetyn välityspalvelimen kokorajan. Salli suora yhteys (ilman --relay-only) tai käytä itse ylläpidettyä --relay-palvelinta."
 }

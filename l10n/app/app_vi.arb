@@ -190,5 +190,6 @@
   "receiveScanQrHint": "Hướng camera vào mã QR trên màn hình người gửi.",
   "receiveCameraDenied": "Chưa cho phép truy cập camera. Bạn vẫn có thể nhập hoặc dán mã.",
   "receiveCameraUnavailable": "Thiết bị này không có camera khả dụng. Hãy nhập hoặc dán mã thay thế.",
-  "receiveWith": "Nhận bằng TotalDrop"
+  "receiveWith": "Nhận bằng TotalDrop",
+  "errorRelayLimitExceeded": "Lần truyền này vượt quá giới hạn dung lượng của máy chủ chuyển tiếp được lưu trữ. Hãy tắt chế độ riêng tư để truyền trực tiếp hoặc dùng máy chủ chuyển tiếp tự lưu trữ."
 }

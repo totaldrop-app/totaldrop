@@ -659,4 +659,8 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get receiveWith => 'TotalDrop으로 받기';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      '이 전송은 호스팅 릴레이 크기 제한을 초과합니다. 직접 전송하려면 개인정보 보호 모드를 끄거나 자체 호스팅 릴레이를 사용하세요.';
 }

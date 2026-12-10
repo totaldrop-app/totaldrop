@@ -2179,3 +2179,71 @@ async fn stopped_relay_transfer_ends_within_window_close_budget() {
         std::fs::remove_dir_all(dest).unwrap();
     }
 }
+
+/// ADR 0027: `estimated_wire_bytes` must conservatively cover real per-datagram
+/// relay+QUIC framing (~6.5%), ACKs, and handshake overhead so any file passing
+/// the pre-flight check completes over a relay capped at that budget, while a
+/// file too close to the cap (e.g. ~92% raw size) is caught upfront.
+#[tokio::test(flavor = "multi_thread")]
+async fn near_cap_transfer_over_capped_relay_matches_wire_estimate() {
+    let cap: u64 = 4 * 1024 * 1024;
+    // 3.50 MB raw -> ~3.92 MB estimated (< 4 MiB cap): must complete cleanly.
+    let fits_size: usize = 3_500_000;
+    let est_fits = totaldrop_proto::estimated_wire_bytes([fits_size as u64]).unwrap();
+    assert!(
+        est_fits <= cap,
+        "expected {fits_size} B estimate ({est_fits}) <= {cap}"
+    );
+    // 3.85 MB raw (~92% of 4 MiB cap): would have passed a 20 B/MiB estimate
+    // and died mid-transfer once relay+QUIC framing is counted; must be > cap.
+    let too_close: u64 = 3_850_000;
+    let est_too_close = totaldrop_proto::estimated_wire_bytes([too_close]).unwrap();
+    assert!(
+        est_too_close > cap,
+        "expected {too_close} B estimate ({est_too_close}) > {cap}"
+    );
+
+    let server = server().await;
+    let (relay_url, stun, _relay, _task) = totaldrop_relay::spawn_local(totaldrop_relay::Config {
+        session_bytes: cap,
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let paths = PathOptions {
+        relay: relay_url,
+        stun,
+        relay_only: true,
+        gateway: totaldrop_core::portmap::Gateway::Off,
+    };
+
+    let src = scratch("near-cap-src");
+    let dest = scratch("near-cap-dest");
+    let file = src.join("near-cap.bin");
+    let payload: Vec<u8> = (0..fits_size).map(|i| (i % 251) as u8).collect();
+    std::fs::write(&file, &payload).unwrap();
+
+    let prepared = PreparedSend::new(
+        &SendOptions {
+            server: server.clone(),
+            words: 2,
+            paths: paths.clone(),
+        },
+        vec![file],
+    )
+    .await
+    .unwrap();
+    let code = prepared.code().to_string();
+
+    let sender = tokio::spawn(prepared.run(no_events()));
+    let offer = IncomingOffer::connect(&ReceiveOptions { server, paths }, &code)
+        .await
+        .unwrap();
+    let received = offer.accept(&dest, no_events()).await.unwrap();
+    let sent = sender.await.unwrap().unwrap();
+
+    assert_eq!((sent.files_ok, received.files_ok), (1, 1));
+    assert_eq!(std::fs::read(dest.join("near-cap.bin")).unwrap(), payload);
+    std::fs::remove_dir_all(src).unwrap();
+    std::fs::remove_dir_all(dest).unwrap();
+}

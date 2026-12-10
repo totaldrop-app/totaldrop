@@ -715,4 +715,8 @@ class AppLocalizationsEl extends AppLocalizations {
 
   @override
   String get receiveWith => 'Λήψη με το TotalDrop';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Αυτή η μεταφορά υπερβαίνει το όριο μεγέθους του φιλοξενούμενου αναμεταδότη. Απενεργοποιήστε τη λειτουργία απορρήτου για απευθείας μεταφορά ή χρησιμοποιήστε δικό σας αναμεταδότη.';
 }

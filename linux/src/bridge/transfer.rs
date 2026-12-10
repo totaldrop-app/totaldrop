@@ -408,6 +408,7 @@ fn kind(e: &totaldrop_core::Error) -> &'static str {
         E::Rendezvous(_) if e.is_rate_limited() => "RateLimited",
         E::Rendezvous(_) => "Server",
         E::Connect(_) => "Connect",
+        E::RelayLimitExceeded { .. } => "RelayLimitExceeded",
         E::InvalidOffer(_) => "InvalidOffer",
         E::Io(_) => "Storage",
         _ => "Other",
@@ -1489,5 +1490,16 @@ mod tests {
         assert_eq!(kind(&e), "RateLimited");
         assert_eq!(connect_kind(&e), "RateLimited");
         assert_eq!(send_kind(&e), "RateLimited");
+    }
+
+    #[test]
+    fn a_hosted_relay_limit_is_named() {
+        let e = E::RelayLimitExceeded {
+            bytes: 3 * 1024 * 1024 * 1024,
+            limit: 2 * 1024 * 1024 * 1024,
+        };
+        assert_eq!(kind(&e), "RelayLimitExceeded");
+        assert_eq!(connect_kind(&e), "RelayLimitExceeded");
+        assert_eq!(send_kind(&e), "RelayLimitExceeded");
     }
 }

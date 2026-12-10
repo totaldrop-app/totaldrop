@@ -704,4 +704,8 @@ class AppLocalizationsDa extends AppLocalizations {
 
   @override
   String get receiveWith => 'Modtag med TotalDrop';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Denne overførsel overstiger størrelsesgrænsen for den hostede relæserver. Slå privatlivstilstand fra for en direkte overførsel, eller brug en selvhostet relæserver.';
 }

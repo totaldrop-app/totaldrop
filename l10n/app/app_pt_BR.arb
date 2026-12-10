@@ -190,5 +190,6 @@
   "receiveScanQrHint": "Aponte a câmera para o código QR na tela do remetente.",
   "receiveCameraDenied": "O acesso à câmera não foi permitido. Você ainda pode digitar ou colar o código.",
   "receiveCameraUnavailable": "Nenhuma câmera está disponível neste dispositivo. Digite ou cole o código.",
-  "receiveWith": "Receber com o TotalDrop"
+  "receiveWith": "Receber com o TotalDrop",
+  "errorRelayLimitExceeded": "Esta transferência excede o limite de tamanho do retransmissor hospedado. Desative o modo de privacidade para uma transferência direta ou use um retransmissor próprio."
 }

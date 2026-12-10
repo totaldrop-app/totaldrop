@@ -132,7 +132,8 @@ QtObject {
         receiveTextShortened: "Only the beginning of the text is shown. Copy text copies all of it.",
         copyText: "Copy text",
         textCopied: "Text copied",
-        errorTextDamaged: "The text did not arrive intact, so it is not shown."
+        errorTextDamaged: "The text did not arrive intact, so it is not shown.",
+        errorRelayLimitExceeded: "This transfer is larger than the hosted relay limit. Turn off privacy mode for a direct transfer, or use a self-hosted relay."
     })
 
     function f(key, args) {

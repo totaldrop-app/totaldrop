@@ -19,8 +19,9 @@ export { Pair };
 
 export interface Env {
   PAIR: DurableObjectNamespace<Pair>;
-  /** Overrides of the pair limits, for local tests only (`wrangler dev --var`);
-   * production sets neither. */
+  /** Overrides of the 32 GiB / 6 h pair limits (used in local tests via
+   * `wrangler dev --var` and reserved for activating ADR 0027's 2 GiB / 2 h
+   * hosted cap in `wrangler.jsonc` once a pre-flight client release ships). */
   SESSION_BYTES?: string;
   SESSION_TIME_MS?: string;
 }

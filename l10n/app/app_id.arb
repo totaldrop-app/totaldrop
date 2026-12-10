@@ -190,5 +190,6 @@
   "receiveScanQrHint": "Arahkan kamera ke kode QR di layar pengirim.",
   "receiveCameraDenied": "Akses kamera tidak diizinkan. Anda tetap dapat mengetik atau menempelkan kode.",
   "receiveCameraUnavailable": "Tidak ada kamera yang tersedia di perangkat ini. Ketik atau tempelkan kode sebagai gantinya.",
-  "receiveWith": "Terima dengan TotalDrop"
+  "receiveWith": "Terima dengan TotalDrop",
+  "errorRelayLimitExceeded": "Transfer ini melebihi batas ukuran relai yang dihosting. Matikan mode privasi untuk transfer langsung, atau gunakan relai yang dihosting sendiri."
 }
