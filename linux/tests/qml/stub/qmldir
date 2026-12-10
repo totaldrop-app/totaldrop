@@ -7,6 +7,7 @@ module app.totaldrop
 singleton SystemTheme 1.0 SystemTheme.qml
 singleton Theme 1.0 Theme.qml
 singleton Strings 1.0 Strings.qml
+Launcher 1.0 Launcher.qml
 Transfer 1.0 Transfer.qml
 ActionCard 1.0 ActionCard.qml
 Divider 1.0 Divider.qml
@@ -21,6 +22,7 @@ ReceivePage 1.0 ReceivePage.qml
 ResultPanel 1.0 ResultPanel.qml
 SecondaryButton 1.0 SecondaryButton.qml
 SendPage 1.0 SendPage.qml
+SettingsPage 1.0 SettingsPage.qml
 StageHeading 1.0 StageHeading.qml
 Toggle 1.0 Toggle.qml
 TransferProgress 1.0 TransferProgress.qml
