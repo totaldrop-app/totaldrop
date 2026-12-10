@@ -641,29 +641,52 @@ test("CLI entry point handles check, plan --json, project --format, and strict p
   const run = (args, cwd = REPO_ROOT) =>
     spawnSync(process.execPath, [SCRIPT_PATH, ...args], { cwd, encoding: "utf8" });
 
+  const captureMain = (args, root) => {
+    const lines = [];
+    const origLog = console.log;
+    console.log = (...parts) => lines.push(parts.join(" "));
+    try {
+      const status = main(args, root);
+      return { status, stdout: lines.join("\n") };
+    } finally {
+      console.log = origLog;
+    }
+  };
+
+  // Fixed fixture manifest with hard-coded expected projections so a broken
+  // msix or apple derivation is always caught regardless of live versions.json.
+  const fixtureRoot = makeFixture();
+  try {
+    const proj = captureMain(["project", "android", "--format", "msix"], fixtureRoot);
+    assert.equal(proj.status, 0);
+    assert.equal(proj.stdout.trim(), "0.3.0.14");
+
+    const apple = captureMain(["project", "android", "--format", "apple"], fixtureRoot);
+    assert.equal(apple.status, 0);
+    assert.deepEqual(JSON.parse(apple.stdout), {
+      shortVersion: "0.3.0",
+      bundleVersion: "14",
+      displayVersion: "0.3.0-beta.7",
+    });
+  } finally {
+    rmSync(fixtureRoot, { recursive: true, force: true });
+  }
+
+  // Live-manifest checks cover only `check` and `plan`.
+  const android = readManifest(REPO_ROOT).data.components.android;
+
   const chk = run(["check"]);
   assert.equal(chk.status, 0);
-  assert.match(chk.stdout, /version check ok:.*android 0\.3\.0-beta\.7\+14/);
-
-  const proj = run(["project", "android", "--format", "msix"]);
-  assert.equal(proj.status, 0);
-  assert.equal(proj.stdout.trim(), "0.3.0.14");
-
-  const apple = run(["project", "android", "--format", "apple"]);
-  assert.equal(apple.status, 0);
-  assert.deepEqual(JSON.parse(apple.stdout), {
-    shortVersion: "0.3.0",
-    bundleVersion: "14",
-    displayVersion: "0.3.0-beta.7",
-  });
+  assert.match(chk.stdout, /^version check ok:/);
+  assert.ok(chk.stdout.includes(`android ${android.version}+${android.build}`));
 
   const plan = run(["plan", "android", "--json"]);
   assert.equal(plan.status, 0);
   const parsed = JSON.parse(plan.stdout);
   assert.equal(parsed.length, 1);
   assert.equal(parsed[0].component, "android");
-  assert.equal(parsed[0].currentVersion, "0.3.0-beta.7");
-  assert.equal(parsed[0].currentBuild, 14);
+  assert.equal(parsed[0].currentVersion, android.version);
+  assert.equal(parsed[0].currentBuild, android.build);
 
   assert.equal(main(["unknown-subcommand"], REPO_ROOT), 2);
   const badFlag = run(["check", "--nope"]);

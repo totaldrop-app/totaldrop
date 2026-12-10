@@ -10,6 +10,270 @@ All notable changes to TotalDrop are recorded here. The format follows
 Entries for the next release are in [changelog.d/](changelog.d/), one file
 per change, and move here when it is released (docs/surec.md).
 
+## [android-0.4.0-beta.1] - 2026-12-08
+
+### Added
+
+- **Android:** Show a high-contrast QR code (with tap-to-enlarge
+  dialog) on the Android Send waiting screen, add a CameraX + zxing-cpp QR
+  scanner on Android Receive that fills in the transfer code without
+  auto-connecting, and align `classify_link`/`from_link` QR prefix handling
+  across Android, Linux, and CLI (#29).
+- **Android:** Added a "Receive with TotalDrop" Quick Settings tile that
+  opens the Receive screen directly (#53).
+- **Formal model:** Add Tamarin model for Ghost Ring fork resolution,
+  phrase rotation, policy transitions, and late forks with six mutation
+  checks, add TLA+ timing-bound evaluation, and write the settled rules
+  into docs/hesap.md (#251).
+- **Android:** At first start TotalDrop asks you to let it run without
+  battery restrictions, so that a transfer keeps going when you switch
+  apps or lock the screen. It opens TotalDrop's app info, where battery
+  use is set; on Xiaomi, Redmi and POCO phones it also opens Xiaomi's own
+  battery saver and Autostart. The page is not shown when nothing
+  restricts TotalDrop. If a transfer went to the background while Android
+  still restricted it, or after "Not now", the page comes back once, when
+  the transfer has ended; it is always in Settings (#338).
+- **Android:** Where both devices have IPv6, a transfer also tries a
+  direct IPv6 path, which needs no way through a home router's NAT.
+  IPv4 works as before, also with older versions. An IPv6 address built
+  from the network card's hardware address is never shown to the other
+  device (#403).
+- **Android:** A receive link opens Receive with the code filled in.
+  When TotalDrop is installed from Google Play, a shared
+  `https://totaldrop.app/r#…` link opens the app straight away (verified
+  App Links); the "Open in TotalDrop" button on that page uses
+  `totaldrop://r/…`. Nothing connects until you do (#445).
+- **Android:** Adapt every screen for foldable devices and large screens
+  (book and tabletop postures, two-pane unfolded layouts, and narrow cover
+  displays) and accept files or text dragged from other apps in split-screen
+  multi-window mode (#632).
+- **Web:** Self-hosted IBM Plex Mono typography, Mineral precision UI
+  primitives, and a zero-FOUC, zero-cookie theme switcher across all 35
+  languages, with automated theme and showcase checks in CI (#774).
+
+### Changed
+
+- **Core:** Decode and encode wire messages, including transfer manifests up
+  to 16 MiB and 100 000 entries, with a zero-DOM streaming CBOR cursor so
+  manifest memory stays linear and bounded instead of spiking to ~1 GiB
+  while keeping the v0 wire format unchanged (#47).
+- **Site:** The privacy policy, version 9, says that the relay keeps a
+  transfer's start time and how much encrypted data each of its two random
+  keys has sent, without IP addresses, for at most 6 hours from the first
+  connection to enforce its 32 GiB and 6-hour limits across reconnections,
+  and then deletes them (#190).
+- **Android:** The transfer socket asks the system for buffers of up to
+  4 MiB each way, so bursts of packets on a fast local network are less
+  likely to be dropped by the receiver and slow the transfer down. How
+  much a device grants depends on its system (#341).
+- **Android:** When the receiver connects, the sender sees the words to
+  compare and that the receiver has yet to accept, as on Linux, instead
+  of "Sending" before anything is sent (#342).
+- **Site, README:** The download page and all 35 README files now point at
+  Linux 0.3.0-beta.7 (including Fedora 44 RPMs and the updated
+  `gh attestation verify` command). The Linux requirements line updates
+  Fedora 43 to Fedora 44, and "What's new" lists the Linux 0.3.0-beta.7
+  changes in all 35 languages (#392).
+- **Android:** When the rendezvous server refuses a connection
+  because of too many requests, TotalDrop now asks to wait a moment and try
+  again instead of reporting that the server could not be reached (#394).
+- **Android:** The privacy text in Settings says that our servers
+  keep no logs of their own, but Cloudflare, which runs them, keeps a
+  sample of requests with IP addresses for at least 31 days (#510).
+- **Web:** The site adopts the Mineral surface and colour system (decision
+  0022): neutral alabaster and obsidian grounds, crisp white and graphite
+  cards, and Cobalt interactive controls keep the violet Köşe mark distinct
+  in both light and dark themes. The home page adds a real-app showcase for
+  Android and Linux and an interactive BIP-39 transfer-code specimen, the
+  download and roadmap pages clarify that the CLI is prebuilt on Linux today
+  or built from source with Cargo, the team page aligns merge and release
+  responsibilities with project governance across all 35 languages, and
+  all pages add OS text-scale support, zoom-safe fluid typography, coarse
+  touch targets, accessible copy announcements, and cross-document view
+  transitions (#481, #529).
+- **Site:** Privacy policy v9 and threat model (`T19`) cover optional
+  on-device Android QR camera scanning (#541).
+- **Android:** Center screen columns within 560 dp on tablets and wide
+  displays, and add a "Send files" / "Send text" mode switcher on the
+  Send screen; switching from text to files now takes a second tap on
+  "Add files" instead of opening the file picker immediately (#545).
+- **Site:** First-time visitors whose browser prefers another language now
+  redirect from the six English pages before the page body is painted,
+  avoiding the English flash and speeding up the first translated view
+  without inline scripts, while translated pages keep `lang.js` deferred
+  and explicit `?lang=` links consistently take precedence over a saved
+  browser choice even when storage is read-only (#554).
+- **Android:** Enable Android 13+ Predictive Back transitions, match status
+  and navigation bar icons to the light or dark theme edge to edge, pad
+  Settings above the navigation bar, and disable Save until the server
+  address changes (#590).
+- **Site:** Refreshed the `/team/` page's offline GitHub snapshot and
+  contributor figures through 2026-12-03 (#729).
+- **Site:** Add the November 2026 ledger row (`0 USD` in / `0 USD` out,
+  noting maintainer-covered top-tier Google AI Ultra and Claude
+  subscriptions) to `/donate/` and `docs/bagis-dokumu.md`, update the
+  `/donate/` and `/roadmap/` headers to December 2026, and refresh
+  `/roadmap/` item statuses for Linux 0.3.0-beta.7 and late-November
+  milestones across all 35 languages (#738).
+
+### Fixed
+
+- **Android:** Stopping a receive prevents any further files from being
+  placed while letting an in-progress save finish cleanly, and saving into a
+  symbolic link stays in the folder it pointed to when the transfer began
+  (#92).
+- **Core:** Retries transient destination probe unlink and empty created
+  directory removal failures briefly so Windows antivirus, indexing, or
+  delete-pending locks do not abort healthy receives or leave empty
+  folders behind (#92).
+- **Server:** The relay, on Cloudflare and in Rust, now counts the 32 GiB
+  byte limit per key and the 6-hour time limit per pair across reconnects,
+  instead of starting over on each connection (#190).
+- **Android:** The screens no longer run off the phone with the largest
+  text size Android offers (200 %): the progress line wraps instead of
+  running off with a large file, the choose-files, preparing, done,
+  declined, connecting and error screens scroll when they are taller
+  than the phone, and the error screen no longer runs off when More
+  information is open. The error screen now sits in the middle of the
+  screen instead of at the top. Decline and Accept, and Copy and Share,
+  go one above the other when a label would not fit on one line beside
+  the other, instead of breaking into two lines (#322).
+- **Android:** Declining or accepting an offer does something only while
+  the offer waits for an answer: a second tap, or a decline that comes
+  back after the person moved on, no longer changes the screen or
+  answers the sender again (#342).
+- **Android:** Stopping a transfer finishes promptly without extra wait
+  time, including over the relay or when the other device has gone quiet or
+  already closed the connection (#359, #651, #654).
+- **Android:** Disposing the send or receive view model while a transfer,
+  file pick or clipboard read is still awaiting no longer skips declining a
+  late offer or releasing a reserved code, and no longer notifies listeners
+  after disposal; resetting and re-entering text mode while a clipboard
+  read waits for window focus no longer lets the earlier read overwrite the
+  new box (#342, #399).
+- **Android:** A transfer that falls back to the relay no longer hangs
+  for minutes when the network drops while the connection to the relay is
+  full: the keep-alive ping and the closing of the connection now give up
+  after 10 seconds, as every other write to the relay already did, and
+  the app connects again (#424).
+- **Android:** When a direct connection that had gone quiet comes back,
+  the transfer picks up within moments of the device returning to it,
+  instead of standing still for 10 seconds or more. The side that had
+  moved onto the relay sends its last few packets once more on the direct
+  path, which makes QUIC resend what was lost at once (#435).
+- **Server:** When the Rust rendezvous server ends a mailbox connection
+  itself, such as when a code expires or a side sends too many messages,
+  Windows clients now receive the reason instead of "connection aborted"
+  when messages or keep-alive pings are still in flight: every close the
+  server starts now waits up to 2 seconds for the client to close (#447).
+- **Android:** Accepting a transfer checks free disk space
+  first and tells the sender when the destination has too little room,
+  and creates folders on a background thread so a large folder tree stays
+  responsive to stopping (#455).
+- **All platforms:** A relay that accepts sign-in and then stalls is no
+  longer retried for hours: the link now gives up after 10 sessions in a
+  row that ended without carrying a datagram from the other device (#460).
+- **Android:** The transfer percent is written the way the device's
+  region writes it, as the sizes beside it already are: "%50" with a
+  Turkish region, "50 %" with a German one. It is rounded down, so it no
+  longer reads 100% while the last bytes are still arriving, and a screen
+  reader now hears the same number (#483).
+- **Android:** Byte sizes and file names keep their own character
+  order and start-edge alignment in right-to-left languages (#493).
+- **Android:** English safety-critical fallback strings now lay out left to
+  right in right-to-left languages instead of moving trailing punctuation to
+  the start of the line (#509).
+- **Android:** When one side stops a transfer and its closing
+  packets are delayed or lost until the QUIC connection finishes draining,
+  the other side now still learns that the transfer was stopped instead of
+  reporting a lost connection ("reset by peer") (#512).
+- **Android:** Receive-link classification now runs strictly in
+  `totaldrop-proto` instead of Dart, so opening a `https://totaldrop.app/r`
+  or `totaldrop://r` link with a query string shows the invalid-code
+  message on Receive instead of an empty field (#516).
+- **Android:** Closing the app or aborting a receive while a
+  file is arriving removes partial `.part` files and empty created folders
+  right away without placing any file after the stop (#528).
+- **Android:** Add in-screen Cancel and Stop actions across active
+  transfer stages, preserve the typed Receive code on retry when the
+  code was not spent, show a neutral icon on intentional stops, and
+  say "text" when declining a text offer (#591).
+- **Android:** Resolve the active user's public Downloads folder via
+  Android's platform API for secondary users and Work Profiles, and
+  index received files in MediaStore (#592).
+- **Android:** Pass estimated transfer bytes for sends and accepted
+  receives to the background transfer job and dismiss its ongoing
+  notification immediately when Stop is tapped (#593).
+- **Android, site:** Re-check `vm.busy` after Send back-stop confirmation,
+  preserve typed Receive codes on rate-limit errors, attach English
+  `LocaleStringAttribute` semantics to English safety fallbacks in RTL
+  locales, and clean up and gitignore `--build` temp folders on 320 px
+  layout check failures (#674).
+- **Site:** Redirect `/privacy/en`, `/privacy/`, `.html`, and case variants
+  such as `/privacy/pt-br` or `/privacy/zh-hans` to their canonical privacy
+  policy addresses with 301 (#732).
+- **Android:** Receive now ignores duplicate Connect taps while connecting,
+  guards post-await decline and Paste updates against leaving the screen,
+  sanitizes picked filenames for hidden control and Bidi characters on the
+  Send screen, and checks `app/lib/main.dart`'s fallback version against
+  `app/pubspec.yaml` in release builds (#757).
+  Pressing Stop on the notification while a receive is still connecting now
+  returns to code entry instead of reopening a dead offer, a late Stop
+  confirmation can no longer reset a newer session, a transfer stream that
+  ends without a result now fails the transfer instead of hanging, the
+  received-text cache is cleared when a transfer is reset, and storage,
+  clipboard, share, and battery-settings errors no longer escape as uncaught
+  exceptions (#757).
+
+### Security
+
+- **Core:** Add post-quantum hybrid (`Ed25519 + ML-DSA-65`) device
+  certificates for v1, deterministic known-answer tests, strict v0/v1 wire
+  validation, and anti-downgrade verification rules (#42).
+- **Android:** A device no longer dials a broadcast or multicast address
+  that the other side names as one of its addresses, so a transfer
+  cannot make it send to every device on the local network (#450).
+- **Android:** The build now checks the Gradle download against its
+  published SHA-256 checksum, so a changed or swapped Gradle cannot build
+  the app (#457).
+- **Android:** Update the transitive `url` crate to 2.5.9 (with
+  `form_urlencoded` 1.2.3) to resolve RUSTSEC-2026-0592, a stack overflow
+  in `Url::origin()` on nested `blob:` URLs (#633).
+- **Android:** Verify built APKs in CI with Android SDK `zipalign -c -P 16`
+  (requiring Build-Tools 35+), harden 16 KB ELF checks for duplicate or
+  missing 64-bit native libraries, and validate Gradle wrapper checksums and
+  `verification-metadata.xml` integrity in CI (#672).
+- **Server:** Enforce pre-parse frame size and CBOR array length limits in
+  the Cloudflare rendezvous Worker and count `/v0/allocate` upgrades against
+  the per-client rate limit before accepting the socket (#677).
+- **Core:** Enable `zeroize` on `chacha20poly1305` and `ml-kem`, wipe
+  transient handshake and control-message secret buffers on drop, and add
+  negative handshake tests (#678).
+- **Core:** Update `curve25519-dalek` to 5.1.0 to resolve RUSTSEC-2026-0620,
+  an arithmetic bug in its AVX-512 backend; TotalDrop never enabled that
+  backend, so released builds were not affected (#687).
+- **Core:** Update `snow` to 0.10.3 to resolve RUSTSEC-2026-0626 (handshake
+  error rollback) and drop the remaining `curve25519-dalek` 4.1.3 copy;
+  TotalDrop drops the handshake state on any error, so released builds were
+  not affected (#691).
+- **Core & crypto:** bound handshake, rendezvous, offer, and sender stream
+  timeouts, cap control-frame decoding and reject directory hashes,
+  separate standalone ML-DSA-65 signing context from hybrid certificates,
+  zeroize secret keys/tokens in wire and allocation types, defer shared
+  UPnP loser release, reject case-colliding directory prefixes and
+  overlong UTF-8 disambiguated filenames, and expand crypto fuzz targets
+  (#767).
+- **Android:** Keep the Send stop confirmation working when the peer
+  accepts while the dialog is open, guard `MainActivity` and `SharedFiles`
+  against malformed external intent extras, add `CancellationSignal` and
+  queue generation invalidation to `ShareCopier`, guard `ReceiveView`
+  decline pops against non-current routes, randomize the
+  `Download/TotalDrop` write probe, handle notification stop cleanly during
+  preparation, and pin Cargokit to `rust-toolchain.toml` with `--locked`
+  and `--enforce-lockfile` (#769).
+- **Android:** Update `serde_json` to `1.0.157` to address
+  RUSTSEC-2026-0649 and RUSTSEC-2026-0650 (#812).
+
 ## [linux-0.3.0-beta.7] - 2026-11-28
 
 ### Added

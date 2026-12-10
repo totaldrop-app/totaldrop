@@ -29,7 +29,7 @@ import 'ui/setup/background_reminder.dart';
 /// Shown in Settings; kept in step with pubspec.yaml by the release script.
 const appVersion = String.fromEnvironment(
   'TOTALDROP_VERSION',
-  defaultValue: '0.3.0-beta.7',
+  defaultValue: '0.4.0-beta.1',
 );
 
 Future<void> main() async {
