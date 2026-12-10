@@ -80,7 +80,12 @@ test("no translated text is left in English, and what is missing is marked as En
       for (const m of html.matchAll(/<([a-z0-9]+)\b([^>]*)\bdata-i18n="([^"]+)"([^>]*)>([\s\S]*?)<\/\1>/g)) {
         seen += 1;
         const translated = typeof d[m[3]] === "string" && d[m[3]] !== "";
-        if (translated) assert.equal(m[5], esc(d[m[3]]), `${tag}/${page} ${m[3]}`);
+        if (translated) {
+          const unwrapped = isRtl(tag)
+            ? m[5].replace(/^<bdi dir="rtl">([\s\S]*)<\/bdi>$/, "$1").replace(/<bdi dir="ltr">([^<]*)<\/bdi>/g, "$1")
+            : m[5];
+          assert.equal(unwrapped, esc(d[m[3]]), `${tag}/${page} ${m[3]}`);
+        }
         else assert.ok(/ lang="en" dir="ltr"/.test(m[2] + m[4]), `${tag}/${page} ${m[3]} is marked English`);
       }
       assert.ok(seen > 20, `${tag}/${page} has translated elements`);
