@@ -51,6 +51,29 @@ function canonicalPrivacyPath(pathname) {
   return pathname === target ? null : target;
 }
 
+export const SECURITY_HEADERS = Object.freeze({
+  "Content-Security-Policy":
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests",
+  "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), browsing-topics=()",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Resource-Policy": "same-origin",
+});
+
+// Cloudflare Pages `_headers` is not applied to responses constructed inside
+// Functions, so every 301 carries the baseline security headers explicitly and
+// upgrades http:// requests to https:// in a single hop.
+function redirect(location) {
+  const target = new URL(location);
+  target.protocol = "https:";
+  return new Response(null, {
+    status: 301,
+    headers: { ...SECURITY_HEADERS, Location: target.toString() },
+  });
+}
+
 export async function onRequest({ request, next, env }) {
   const url = new URL(request.url);
   const wasWww = url.hostname === "www.totaldrop.app";
@@ -66,13 +89,13 @@ export async function onRequest({ request, next, env }) {
       const canonical = CANONICAL_TAG.get(dm[1].toLowerCase());
       if (canonical === "en") {
         url.pathname = "/";
-        return Response.redirect(url.toString(), 301);
+        return redirect(url.toString());
       }
       if (canonical) {
         const canonicalRoot = `/${canonical}/`;
         if (url.pathname !== canonicalRoot && url.pathname !== `${canonicalRoot}index.html`) {
           url.pathname = canonicalRoot;
-          return Response.redirect(url.toString(), 301);
+          return redirect(url.toString());
         }
         // Only a language has a download page under it; anything else that
         // looks like one (a two-letter folder) is answered as before. Every
@@ -89,9 +112,9 @@ export async function onRequest({ request, next, env }) {
   const targetPath = canonicalSitePath(url.pathname) ?? canonicalPrivacyPath(url.pathname);
   if (targetPath !== null) {
     url.pathname = targetPath;
-    return Response.redirect(url.toString(), 301);
+    return redirect(url.toString());
   }
-  if (wasWww) return Response.redirect(url.toString(), 301);
+  if (wasWww) return redirect(url.toString());
   return next();
 }
 

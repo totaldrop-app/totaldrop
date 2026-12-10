@@ -422,11 +422,27 @@ test("middleware redirects /en/ and non-canonical language tags with 301 without
     ["https://totaldrop.app/tr/roadmap", "https://totaldrop.app/tr/roadmap/"],
     ["https://totaldrop.app/tr/index.html", "https://totaldrop.app/tr/"],
     ["https://www.totaldrop.app/en/roadmap?a=1", "https://totaldrop.app/roadmap/?a=1"],
+    ["http://www.totaldrop.app/en/roadmap?a=1", "https://totaldrop.app/roadmap/?a=1"],
+    ["http://www.totaldrop.app/privacy?ref=test", "https://totaldrop.app/privacy?ref=test"],
+    ["http://download.totaldrop.app/en/", "https://download.totaldrop.app/"],
   ];
+  const headersFile = readFileSync(join(pub, "_headers"), "utf8");
+  const expectedSecurityHeaders = Object.entries(middlewareMod.SECURITY_HEADERS);
+  assert.ok(expectedSecurityHeaders.length >= 7, "middleware exports baseline security headers");
+  for (const [name, value] of expectedSecurityHeaders) {
+    assert.ok(
+      headersFile.includes(`  ${name}: ${value}`),
+      `_middleware.js SECURITY_HEADERS.${name} must match site/public/_headers`,
+    );
+  }
+
   for (const [from, to] of redirects) {
     const { res } = await ask(from);
     assert.equal(res.status, 301, `${from} status`);
     assert.equal(res.headers.get("location"), to, `${from} -> ${to}`);
+    for (const [name, value] of expectedSecurityHeaders) {
+      assert.equal(res.headers.get(name), value, `${from} header ${name}`);
+    }
   }
 
   // Unknown suffixes and protocol-relative lookalikes must fall through, never redirect.
