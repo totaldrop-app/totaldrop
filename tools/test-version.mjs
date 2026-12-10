@@ -105,6 +105,9 @@ function makeFixture(overrides = {}) {
     "packaging/rpm/totaldrop.spec":
       "%global upstream_version 0.3.0-beta.6\nName:           totaldrop\nVersion:        0.3.0~beta.6\nRelease:        3%{?dist}\n\n" +
       "%changelog\n* Sat Nov 07 2026 TotalDrop <hello@totaldrop.app> - 0.3.0~beta.6-1\n- Release 0.3.0-beta.6.\n",
+    "packaging/rpm/totaldrop-opensuse.spec":
+      "%global upstream_version 0.3.0-beta.6\nName:           totaldrop\nVersion:        0.3.0~beta.6\nRelease:        3.opensuse\n\n" +
+      "%changelog\n* Sat Nov 07 2026 TotalDrop <hello@totaldrop.app> - 0.3.0~beta.6-1.opensuse\n- Release 0.3.0-beta.6.\n",
     "packaging/debian/changelog":
       "totaldrop (0.3.0~beta.6-1) unstable; urgency=medium\n\n  * Release 0.3.0-beta.6.\n\n" +
       " -- TotalDrop <hello@totaldrop.app>  Thu, 12 Nov 2026 12:00:00 +0000\n\n",
@@ -348,6 +351,11 @@ test("checkRepo catches drift across every manifest, lockfile, recipe, and inter
       "packaging/rpm/totaldrop.spec (Version)",
     ],
     [
+      "packaging/rpm/totaldrop-opensuse.spec",
+      "%global upstream_version 0.3.0-beta.6\nVersion:        0.3.0-beta.6\n",
+      "packaging/rpm/totaldrop-opensuse.spec (Version)",
+    ],
+    [
       "packaging/debian/changelog",
       "totaldrop (0.3.0~beta.5-1) unstable; urgency=medium\n",
       "packaging/debian/changelog",
@@ -495,6 +503,12 @@ test("planComponent and bumpComponent update every component atomically, includi
       readFileSync(join(root, "packaging/rpm/totaldrop.spec"), "utf8"),
       /^\* Sun Nov 15 2026 TotalDrop <hello@totaldrop\.app> - 0\.3\.1~beta\.1-1$/m,
     );
+    const suseBumped = readFileSync(join(root, "packaging/rpm/totaldrop-opensuse.spec"), "utf8");
+    assert.match(suseBumped, /^Release:\s+1\.opensuse$/m);
+    assert.match(
+      suseBumped,
+      /^\* Sun Nov 15 2026 TotalDrop <hello@totaldrop\.app> - 0\.3\.1~beta\.1-1\.opensuse$/m,
+    );
 
     // Reject non-increasing Android build numbers and non-increasing SemVer.
     assert.throws(() => bumpComponent(root, "android", { level: "prerelease", build: 15 }), /above current/);
@@ -505,6 +519,7 @@ test("planComponent and bumpComponent update every component atomically, includi
     assert.equal(rc.version, "1.0.0-rc.1");
     assert.equal(planComponent(root, "linux").recommendedLevel, "prerelease");
     assert.match(readFileSync(join(root, "packaging/rpm/totaldrop.spec"), "utf8"), /^Version:\s+1\.0\.0~rc\.1$/m);
+    assert.match(readFileSync(join(root, "packaging/rpm/totaldrop-opensuse.spec"), "utf8"), /^Version:\s+1\.0\.0~rc\.1$/m);
     assert.match(
       readFileSync(join(root, "packaging/linux/app.totaldrop.TotalDrop.metainfo.xml"), "utf8"),
       /version="1\.0\.0~rc\.1" date="2026-12-01" type="development"/,
@@ -513,6 +528,7 @@ test("planComponent and bumpComponent update every component atomically, includi
     const ga = bumpComponent(root, "linux", { level: "release", date: "2026-12-10" });
     assert.equal(ga.version, "1.0.0");
     assert.match(readFileSync(join(root, "packaging/rpm/totaldrop.spec"), "utf8"), /^Version:\s+1\.0\.0$/m);
+    assert.match(readFileSync(join(root, "packaging/rpm/totaldrop-opensuse.spec"), "utf8"), /^Version:\s+1\.0\.0$/m);
     assert.match(
       readFileSync(join(root, "packaging/linux/app.totaldrop.TotalDrop.metainfo.xml"), "utf8"),
       /version="1\.0\.0" date="2026-12-10" type="stable"/,

@@ -194,6 +194,15 @@ const PORTABLE_DESKTOP_ARCHES = [
   "riscv64",
   "s390x",
 ];
+const EXTRA_FEDORA_RPM_ARCHES = ["ppc64le", "s390x"];
+const OPENSUSE_RPM_ARCHES = [
+  "x86_64",
+  "aarch64",
+  "armv7hl",
+  "ppc64le",
+  "riscv64",
+  "s390x",
+];
 
 export function resolvePackages(tag, names) {
   const version = parseTag(tag);
@@ -205,11 +214,21 @@ export function resolvePackages(tag, names) {
   const portableDesktopRe = new RegExp(
     `^totaldrop-desktop-${verEsc}-(${PORTABLE_DESKTOP_ARCHES.join("|")})\\.tar\\.gz$`,
   );
+  const debRpmVer = escapeRegExp(version.replace("-", "."));
+  const extraFedoraRpmRe = new RegExp(
+    `^totaldrop-${debRpmVer}-([1-9]\\d*\\.fc[1-9]\\d*)\\.(${EXTRA_FEDORA_RPM_ARCHES.join("|")})\\.rpm$`,
+  );
+  const openSuseRpmRe = new RegExp(
+    `^totaldrop-${debRpmVer}-([1-9]\\d*\\.opensuse)\\.(${OPENSUSE_RPM_ARCHES.join("|")})\\.rpm$`,
+  );
   const packages = {};
   const extras = [];
   const suffixes = {};
   const appImages = new Map();
   const portableDesktops = new Map();
+  const extraFedoraRpms = new Map();
+  const openSuseRpms = new Map();
+  let openSuseSuffix = null;
 
   for (const name of names) {
     let matchedSlot = null;
@@ -253,6 +272,36 @@ export function resolvePackages(tag, names) {
       continue;
     }
 
+    const fm = extraFedoraRpmRe.exec(name);
+    if (fm) {
+      const [, rel, arch] = fm;
+      if (extraFedoraRpms.has(arch)) {
+        throw new Error(
+          `multiple Fedora RPM packages match ${arch}: "${safeText(extraFedoraRpms.get(arch).name)}" and "${safeText(name)}"`,
+        );
+      }
+      extraFedoraRpms.set(arch, { name, rel });
+      continue;
+    }
+
+    const sm = openSuseRpmRe.exec(name);
+    if (sm) {
+      const [, rel, arch] = sm;
+      if (openSuseRpms.has(arch)) {
+        throw new Error(
+          `multiple openSUSE RPM packages match ${arch}: "${safeText(openSuseRpms.get(arch))}" and "${safeText(name)}"`,
+        );
+      }
+      if (openSuseSuffix !== null && openSuseSuffix !== rel) {
+        throw new Error(
+          `openSUSE RPM release mismatch in SHA256SUMS: "${safeText(openSuseSuffix)}" vs "${safeText(rel)}" (${safeText(name)})`,
+        );
+      }
+      openSuseSuffix = rel;
+      openSuseRpms.set(arch, name);
+      continue;
+    }
+
     extras.push(safeText(name));
   }
 
@@ -272,6 +321,13 @@ export function resolvePackages(tag, names) {
     throw new Error(
       `RPM release/distro mismatch between x86_64 (${safeText(packages.rpmX64)}) and aarch64 (${safeText(packages.rpmArm64)})`,
     );
+  }
+  for (const [arch, entry] of extraFedoraRpms) {
+    if (entry.rel !== suffixes.rpmX64) {
+      throw new Error(
+        `RPM release/distro mismatch between x86_64 (${safeText(packages.rpmX64)}) and ${arch} (${safeText(entry.name)})`,
+      );
+    }
   }
   return { tag, version, packages, nameSet: new Set(Object.values(packages)) };
 }

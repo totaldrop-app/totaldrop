@@ -219,6 +219,22 @@ for ok in libzstd.so.1 libcap-ng.so.0 libSMtest.so.1; do
     "$(printf '%s\nusr/lib/%s\n' "$appimage_files" "$ok")" ""
 done
 
+# openSUSE RPMs use python3-nautilus as a weak dependency (#758).
+suse_deps='depends: qt6-declarative-imports
+depends: qt6-wayland
+depends: libQt6Svg6
+recommends: (kf6-qqc2-desktop-style if plasma6-workspace)
+recommends: (python3-nautilus if nautilus)'
+expect pass "opensuse rpm as built" opensuse "$rpm_files" "$suse_deps"
+expect fail "opensuse rpm without the suggestion" opensuse "$rpm_files" \
+  "$(printf '%s\n' "$suse_deps" | grep -v python3-nautilus)"
+expect fail "opensuse rpm recommends only a longer name" opensuse "$rpm_files" \
+  "$(printf '%s\n' "$suse_deps" | sed 's/(python3-nautilus if/(python3-nautilus-extra if/')"
+expect fail "opensuse rpm requires the bindings" opensuse "$rpm_files" \
+  "$(printf '%s\ndepends: python3-nautilus\n' "$suse_deps")"
+expect fail "opensuse rpm with no requires read" opensuse "$rpm_files" \
+  "$(printf '%s\n' "$suse_deps" | grep -v '^depends:')"
+
 # Wrong use stops with an explanation, not a pass.
 if sh "$check" --check deb "$tmp/missing" "$tmp/missing" > /dev/null 2>&1; then
   echo "FAIL missing listing passed"; failed=1

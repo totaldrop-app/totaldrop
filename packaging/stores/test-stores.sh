@@ -244,9 +244,10 @@ if sh "$here/prepare-copr-obs.sh" --tag "linux-v$ver" --source-sha256 "$src_sha2
      grep -qF "sha256sum -c -" "$co_out/copr/.copr/Makefile" &&
      grep -qF "<param name=\"checksum\">$src_sha256</param>" "$co_out/obs/_service" &&
      [ -s "$co_out/copr/totaldrop.spec" ] &&
-     [ ! -e "$co_out/obs/totaldrop.spec" ] &&
-     [ -s "$co_out/obs/README.md" ]; then
-    pass_msg "prepare-copr-obs.sh stages SHA-256 verified COPR Makefile and guards missing openSUSE spec"
+     [ -s "$co_out/obs/totaldrop.spec" ] &&
+     cmp -s "$root/packaging/rpm/totaldrop-opensuse.spec" "$co_out/obs/totaldrop.spec" &&
+     [ ! -e "$co_out/obs/README.md" ]; then
+    pass_msg "prepare-copr-obs.sh stages SHA-256 verified COPR Makefile and openSUSE OBS spec"
   else
     fail_msg "prepare-copr-obs.sh" "unexpected output"
   fi
