@@ -152,6 +152,7 @@ export function projectVersion(version, build = null) {
     arch,
     appstream: tilde,
     appstreamType: preSuffix ? "development" : "stable",
+    snapGrade: !preSuffix && p.major >= 1 ? "stable" : "devel",
   };
   if (build !== null && build !== undefined) {
     if (!Number.isSafeInteger(build) || build < 1) {
@@ -462,6 +463,14 @@ export function checkRepo(root) {
       const type = /\btype="([^"]*)"/.exec(attrs);
       same("packaging/linux/app.totaldrop.TotalDrop.metainfo.xml (version)", ver ? ver[1] : null, proj.appstream);
       same("packaging/linux/app.totaldrop.TotalDrop.metainfo.xml (type)", type ? type[1] : null, proj.appstreamType);
+    }
+    const snapcraft = join(root, "packaging", "snap", "snapcraft.yaml");
+    if (existsSync(snapcraft)) {
+      const yaml = readFileSync(snapcraft, "utf8");
+      const ver = /^version:\s*(?:"([^"\n#]+)"|'([^'\n#]+)'|([^\s#\n]+))\s*(?:#.*)?$/m.exec(yaml);
+      const grade = /^grade:\s*(?:"([^"\n#]+)"|'([^'\n#]+)'|([^\s#\n]+))\s*(?:#.*)?$/m.exec(yaml);
+      same("packaging/snap/snapcraft.yaml (version)", ver ? (ver[1] ?? ver[2] ?? ver[3]) : null, want);
+      same("packaging/snap/snapcraft.yaml (grade)", grade ? (grade[1] ?? grade[2] ?? grade[3]) : null, proj.snapGrade);
     }
   }
 
@@ -1193,6 +1202,14 @@ export function bumpComponent(
           "    </release>\n";
         staged.set(metainfo, xml.replace("<releases>\n", () => `<releases>\n${entryXml}`));
       }
+    }
+
+    const snapcraft = join(root, "packaging", "snap", "snapcraft.yaml");
+    if (existsSync(snapcraft)) {
+      const updated = readStaged(snapcraft)
+        .replace(/^version:\s*.*$/m, `version: "${targetVersion}"`)
+        .replace(/^grade:\s*\S+/m, `grade: ${proj.snapGrade}`);
+      staged.set(snapcraft, updated);
     }
 
     if (existsSync(cargoLockPath)) {

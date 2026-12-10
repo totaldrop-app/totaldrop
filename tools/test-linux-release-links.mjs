@@ -646,3 +646,39 @@ test("resolvePackages accepts Universal AppImage and Portable Desktop tar.gz bun
     /multiple AppImage packages match x86_64/,
   );
 });
+
+test("resolvePackages accepts Snap packages and rejects bad or duplicate Snap entries", () => {
+  const spec = resolvePackages(SAMPLE_TAG, [
+    ...SAMPLE_PACKAGES,
+    "totaldrop_99.88.77-beta.1_amd64.snap",
+    "totaldrop_99.88.77-beta.1_arm64.snap",
+  ]);
+  assert.equal(spec.version, "99.88.77-beta.1");
+  assert.equal(spec.nameSet.size, 7);
+
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop_99.88.77-beta.1_riscv64.snap",
+      ]),
+    /unexpected package/,
+  );
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop_0.0.1_amd64.snap",
+      ]),
+    /unexpected package/,
+  );
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop_99.88.77-beta.1_amd64.snap",
+        "totaldrop_99.88.77-beta.1_amd64.snap",
+      ]),
+    /multiple Snap packages match amd64/,
+  );
+});

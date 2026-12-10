@@ -112,6 +112,8 @@ function makeFixture(overrides = {}) {
       '<?xml version="1.0" encoding="UTF-8"?>\n<component type="desktop-application">\n  <releases>\n' +
       '    <release version="0.3.0~beta.6" date="2026-11-12" type="development">\n' +
       "      <description><p>TotalDrop 0.3.0-beta.6.</p></description>\n    </release>\n  </releases>\n</component>\n",
+    "packaging/snap/snapcraft.yaml":
+      'name: totaldrop\nbase: core24\nversion: "0.3.0-beta.6"\ngrade: devel\nconfinement: strict\n',
     "server/totaldrop-rendezvous/Cargo.toml":
       '[package]\nname = "totaldrop-rendezvous"\nversion = "0.1.0-beta.1"\n\n[dependencies]\n' +
       'totaldrop-proto = { path = "../../crates/totaldrop-proto", version = "0.2.0-beta.5" }\n',
@@ -509,6 +511,8 @@ test("planComponent and bumpComponent update every component atomically, includi
       readFileSync(join(root, "packaging/linux/app.totaldrop.TotalDrop.metainfo.xml"), "utf8"),
       /version="1\.0\.0~rc\.1" date="2026-12-01" type="development"/,
     );
+    assert.match(readFileSync(join(root, "packaging/snap/snapcraft.yaml"), "utf8"), /^version:\s*"1\.0\.0-rc\.1"$/m);
+    assert.match(readFileSync(join(root, "packaging/snap/snapcraft.yaml"), "utf8"), /^grade:\s*devel$/m);
 
     const ga = bumpComponent(root, "linux", { level: "release", date: "2026-12-10" });
     assert.equal(ga.version, "1.0.0");
@@ -517,6 +521,18 @@ test("planComponent and bumpComponent update every component atomically, includi
       readFileSync(join(root, "packaging/linux/app.totaldrop.TotalDrop.metainfo.xml"), "utf8"),
       /version="1\.0\.0" date="2026-12-10" type="stable"/,
     );
+    assert.match(readFileSync(join(root, "packaging/snap/snapcraft.yaml"), "utf8"), /^version:\s*"1\.0\.0"$/m);
+    assert.match(readFileSync(join(root, "packaging/snap/snapcraft.yaml"), "utf8"), /^grade:\s*stable$/m);
+    assert.deepEqual(checkRepo(root), []);
+
+    // Drift in snapcraft.yaml version or grade is caught by checkRepo.
+    const snapPath = join(root, "packaging/snap/snapcraft.yaml");
+    const snapClean = readFileSync(snapPath, "utf8");
+    writeFileSync(snapPath, snapClean.replace('version: "1.0.0"', 'version: "0.9.0"'));
+    has(checkRepo(root), "packaging/snap/snapcraft.yaml (version)");
+    writeFileSync(snapPath, snapClean.replace("grade: stable", "grade: devel"));
+    has(checkRepo(root), "packaging/snap/snapcraft.yaml (grade)");
+    writeFileSync(snapPath, snapClean);
     assert.deepEqual(checkRepo(root), []);
 
     // Post-1.0 channel progressions and pre-release stripping via nextSemver.

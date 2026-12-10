@@ -14,10 +14,18 @@ use std::path::{Path, PathBuf};
 use ashpd::desktop::file_chooser::{FileFilter, SelectedFiles};
 
 /// Where received files go: `~/Downloads/TotalDrop` (localized by XDG).
+/// Inside Snap, `snapd` redirects `HOME` to `$SNAP_USER_DATA`; use
+/// `$SNAP_REAL_HOME/Downloads/TotalDrop` so received files land in the folder
+/// granted by the `totaldrop-downloads` `personal-files` plug (#762).
 /// The command line's Flatpak default is the same folder: keep it equal to
 /// `downloads` in `crates/totaldrop-cli/src/sandbox.rs`.
 pub fn downloads() -> PathBuf {
-    downloads_in(dirs::download_dir(), dirs::home_dir())
+    downloads_for_env(
+        crate::theme::host::is_snap(),
+        crate::theme::host::host_home_dir(),
+        dirs::download_dir(),
+        dirs::home_dir(),
+    )
 }
 
 /// The folder for what `dirs` found, made absolute against the current
@@ -25,11 +33,21 @@ pub fn downloads() -> PathBuf {
 /// download folder and no home the folder is `./TotalDrop`, which as a
 /// `file://` URL names another place. Only if the current folder cannot be
 /// read does it stay relative.
-fn downloads_in(download: Option<PathBuf>, home: Option<PathBuf>) -> PathBuf {
-    let dir = download
-        .or_else(|| home.map(|h| h.join("Downloads")))
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("TotalDrop");
+fn downloads_for_env(
+    snap: bool,
+    host_home: Option<PathBuf>,
+    download: Option<PathBuf>,
+    home: Option<PathBuf>,
+) -> PathBuf {
+    let base = if snap {
+        host_home
+            .map(|h| h.join("Downloads"))
+            .or(download)
+            .or_else(|| home.map(|h| h.join("Downloads")))
+    } else {
+        download.or_else(|| home.map(|h| h.join("Downloads")))
+    };
+    let dir = base.unwrap_or_else(|| PathBuf::from(".")).join("TotalDrop");
     std::path::absolute(&dir).unwrap_or(dir)
 }
 
@@ -303,24 +321,41 @@ mod tests {
         // #441: a relative folder became `file://./TotalDrop`, and "Open
         // folder" asked for host `.`.
         let cwd = std::env::current_dir().unwrap();
-        assert_eq!(downloads_in(None, None), cwd.join("TotalDrop"));
         assert_eq!(
-            downloads_in(None, Some(PathBuf::from("ada"))),
+            downloads_for_env(false, None, None, None),
+            cwd.join("TotalDrop")
+        );
+        assert_eq!(
+            downloads_for_env(false, None, None, Some(PathBuf::from("ada"))),
             cwd.join("ada/Downloads/TotalDrop")
         );
         assert_eq!(
-            downloads_in(Some(PathBuf::from("dl")), None),
+            downloads_for_env(false, None, Some(PathBuf::from("dl")), None),
             cwd.join("dl/TotalDrop")
         );
         assert_eq!(
-            downloads_in(
+            downloads_for_env(
+                false,
+                None,
                 Some(PathBuf::from("/home/ada/İndirilenler")),
                 Some(PathBuf::from("/home/ada"))
             ),
             PathBuf::from("/home/ada/İndirilenler/TotalDrop")
         );
         assert_eq!(
-            downloads_in(None, Some(PathBuf::from("/home/ada"))),
+            downloads_for_env(false, None, None, Some(PathBuf::from("/home/ada"))),
+            PathBuf::from("/home/ada/Downloads/TotalDrop")
+        );
+        // Inside Snap (#762), prefer $SNAP_REAL_HOME/Downloads/TotalDrop over
+        // the snap-confined $SNAP_USER_DATA downloads path so files land in the
+        // folder granted by the `totaldrop-downloads` personal-files plug.
+        assert_eq!(
+            downloads_for_env(
+                true,
+                Some(PathBuf::from("/home/ada")),
+                Some(PathBuf::from("/home/ada/snap/totaldrop/1/Downloads")),
+                Some(PathBuf::from("/home/ada/snap/totaldrop/1")),
+            ),
             PathBuf::from("/home/ada/Downloads/TotalDrop")
         );
     }

@@ -17,16 +17,56 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// Whether TotalDrop runs inside a Flatpak sandbox.
-pub fn sandboxed() -> bool {
+pub fn is_flatpak() -> bool {
     Path::new("/.flatpak-info").exists()
+}
+
+/// Whether TotalDrop runs inside a Snap sandbox.
+pub fn is_snap() -> bool {
+    std::env::var_os("SNAP").is_some()
+}
+
+/// Whether TotalDrop runs inside a sandboxed package (Flatpak or Snap).
+pub fn sandboxed() -> bool {
+    is_flatpak() || is_snap()
+}
+
+/// The real user home directory on the host.
+///
+/// Inside Snap, `snapd` sets `HOME` to `$SNAP_USER_DATA` and exposes the user's
+/// real home directory in `SNAP_REAL_HOME`; read-only `personal-files` plugs
+/// mount host theme files under `$SNAP_REAL_HOME`.
+pub fn host_home_dir() -> Option<PathBuf> {
+    resolve_host_home(
+        is_snap(),
+        std::env::var_os("SNAP_REAL_HOME"),
+        dirs::home_dir(),
+    )
+}
+
+fn resolve_host_home(
+    snap: bool,
+    snap_real_home: Option<OsString>,
+    home: Option<PathBuf>,
+) -> Option<PathBuf> {
+    if snap
+        && let Some(real) = snap_real_home
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+    {
+        return Some(real);
+    }
+    home
 }
 
 /// The desktop's configuration folder, usually `~/.config`.
 pub fn config_dir() -> Option<PathBuf> {
     pick(
         sandboxed(),
-        std::env::var_os("HOST_XDG_CONFIG_HOME"),
-        dirs::home_dir(),
+        is_flatpak()
+            .then(|| std::env::var_os("HOST_XDG_CONFIG_HOME"))
+            .flatten(),
+        host_home_dir(),
         ".config",
         dirs::config_dir,
     )
@@ -36,8 +76,10 @@ pub fn config_dir() -> Option<PathBuf> {
 pub fn data_dir() -> Option<PathBuf> {
     pick(
         sandboxed(),
-        std::env::var_os("HOST_XDG_DATA_HOME"),
-        dirs::home_dir(),
+        is_flatpak()
+            .then(|| std::env::var_os("HOST_XDG_DATA_HOME"))
+            .flatten(),
+        host_home_dir(),
         ".local/share",
         dirs::data_dir,
     )
@@ -52,7 +94,7 @@ pub fn state_dir() -> Option<PathBuf> {
     pick(
         sandboxed(),
         None,
-        dirs::home_dir(),
+        host_home_dir(),
         ".local/state",
         dirs::state_dir,
     )
@@ -117,5 +159,24 @@ mod tests {
     #[test]
     fn no_home_no_folder() {
         assert_eq!(pick(true, None, None, ".config", || None), None);
+    }
+
+    #[test]
+    fn snap_uses_absolute_snap_real_home() {
+        let snap_home = Some(PathBuf::from("/home/deck/snap/totaldrop/1"));
+        assert_eq!(
+            resolve_host_home(true, Some("/home/deck".into()), snap_home.clone()),
+            Some(PathBuf::from("/home/deck"))
+        );
+        // Relative SNAP_REAL_HOME is ignored and falls back to HOME.
+        assert_eq!(
+            resolve_host_home(true, Some("relative/home".into()), snap_home.clone()),
+            snap_home
+        );
+        // Outside Snap, SNAP_REAL_HOME is ignored.
+        assert_eq!(
+            resolve_host_home(false, Some("/other".into()), home()),
+            home()
+        );
     }
 }

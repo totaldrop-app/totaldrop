@@ -190,6 +190,20 @@ flatpak-builder --user --force-clean --install-deps-from=flathub \
   flatpak-build packaging/flatpak/app.totaldrop.TotalDrop.yml
 ```
 
+The strictly confined Snap recipe lives at `packaging/snap/snapcraft.yaml`
+(`core24` + `kde-neon-6`, `amd64` while `kde-qt6-core24-sdk` is
+`amd64`-only upstream; [decision 0015](kararlar/0015-paket-yoneticileri.md)).
+Snapcraft expects the recipe at `snap/snapcraft.yaml` relative to the
+repository root, so stage it from a clean working tree before packing and
+remove `snap/` afterwards:
+
+```bash
+mkdir -p snap && cp packaging/snap/snapcraft.yaml snap/snapcraft.yaml
+snapcraft pack
+packaging/check-package-contents.sh --snap totaldrop_*.snap
+rm -rf snap
+```
+
 Packages must be reproducible: a second build from the same source must
 produce a byte-for-byte identical package. The `Reproducible` workflow
 (`.github/workflows/reproducible.yml`) checks this: it builds each format

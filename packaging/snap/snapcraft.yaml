@@ -1,0 +1,224 @@
+# SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# TotalDrop for Linux as a strictly confined Snap (core24 + kde-neon-6).
+#
+# Snapcraft resolves project files at the repository root (`snap/snapcraft.yaml`),
+# so local and CI builds stage this file before packing:
+#   mkdir -p snap && cp packaging/snap/snapcraft.yaml snap/snapcraft.yaml
+#   snapcraft pack
+#
+# arm64 is intentionally omitted until KDE publishes `kde-qt6-core24-sdk`
+# for arm64 in the Snap Store (currently amd64-only; canonical/snapcraft#5128).
+name: totaldrop
+base: core24
+version: "0.3.0-beta.7"
+license: GPL-3.0-or-later AND (MIT OR Apache-2.0)
+adopt-info: totaldrop
+grade: devel
+confinement: strict
+
+platforms:
+  amd64:
+    build-on: [amd64]
+    build-for: [amd64]
+
+plugs:
+  # Default received-files directory (~Downloads/TotalDrop), matching Flatpak's
+  # --filesystem=xdg-download/TotalDrop:create. Files to send come through
+  # xdg-desktop-portal instead of a broad home plug.
+  totaldrop-downloads:
+    interface: personal-files
+    write:
+      - $HOME/Downloads/TotalDrop
+  # Read-only host desktop theme configuration so Plasma, Hyprland, Omarchy,
+  # and GTK light/dark/accent rules work inside strict confinement via
+  # $SNAP_REAL_HOME (matches packaging/flatpak/app.totaldrop.TotalDrop.yml).
+  host-theme-config:
+    interface: personal-files
+    read:
+      - $HOME/.config/kdeglobals
+      - $HOME/.config/gtk-3.0
+      - $HOME/.config/gtk-4.0
+      - $HOME/.config/hypr
+      - $HOME/.local/share/themes
+      - $HOME/.local/state/omarchy
+
+slots:
+  # Session bus name for single-window activation and totaldrop:// handoff (#178).
+  dbus-totaldrop:
+    interface: dbus
+    bus: session
+    name: app.totaldrop.TotalDrop
+
+apps:
+  # Primary app name matches the snap name so desktop launchers and
+  # `snap run totaldrop` open the GUI. `kde-neon-6` already injects
+  # desktop, desktop-legacy, opengl, wayland, x11, audio-playback,
+  # unity7, network, and network-bind.
+  totaldrop:
+    command: usr/bin/totaldrop-desktop
+    desktop: usr/share/applications/app.totaldrop.TotalDrop.desktop
+    common-id: app.totaldrop.TotalDrop
+    extensions: [kde-neon-6]
+    slots:
+      - dbus-totaldrop
+    plugs:
+      - totaldrop-downloads
+      - host-theme-config
+
+  # Standalone CLI (`totaldrop.cli`): pure Rust, no Qt/GUI extension or
+  # desktop plugs — minimal network plus `home` so explicit CLI file paths
+  # (`totaldrop.cli send <file>`) and `--out` directories work from a shell.
+  cli:
+    command: usr/bin/totaldrop
+    plugs:
+      - network
+      - network-bind
+      - home
+
+parts:
+  # Same pinned Rust 1.99.1 official archive and SHA-256 checksums as
+  # packaging/flatpak/app.totaldrop.TotalDrop.yml; nothing ships in the snap.
+  rust:
+    plugin: nil
+    build-packages:
+      - curl
+      - ca-certificates
+      - xz-utils
+    override-build: |
+      set -eu
+      rust_ver="1.99.1"
+      arch="$(uname -m)"
+      case "$arch" in
+        x86_64)
+          sum="231fcae47ee950621374725b5fc3b5441d2fbda2955ac45dd7dc816d8876cfe7"
+          ;;
+        aarch64)
+          sum="a48fb1e853be56ce9b8e2751f5464dbd5e16440cd81e237920f3a5e7e806333e"
+          ;;
+        *)
+          echo "Unsupported architecture for Rust $rust_ver: $arch" >&2
+          exit 1
+          ;;
+      esac
+      tarball="rust-${rust_ver}-${arch}-unknown-linux-gnu.tar.xz"
+      url="https://static.rust-lang.org/dist/${tarball}"
+      work="$(mktemp -d)"
+      trap 'rm -rf "$work"' EXIT
+      curl --proto '=https' --tlsv1.2 -fsSL "$url" -o "$work/$tarball"
+      printf '%s  %s\n' "$sum" "$work/$tarball" | sha256sum -c -
+      tar -xJf "$work/$tarball" -C "$work"
+      "$work/rust-${rust_ver}-${arch}-unknown-linux-gnu/install.sh" \
+        --prefix="$CRAFT_PART_INSTALL/opt/rust" \
+        --disable-ldconfig \
+        --components="rustc,cargo,rust-std-${arch}-unknown-linux-gnu"
+    prime:
+      - -*
+
+  totaldrop:
+    after: [rust]
+    plugin: nil
+    parse-info:
+      - usr/share/metainfo/app.totaldrop.TotalDrop.metainfo.xml
+    # Copy only the workspace paths needed to build totaldrop-linux and
+    # totaldrop-cli so gitignored Android signing settings (app/android,
+    # CLAUDE.md) and local build trees (.git, target, dist, site) are
+    # never copied into LXD part storage.
+    override-pull: |
+      set -eu
+      rm -rf Cargo.toml Cargo.lock crates l10n linux LICENSES LICENSING.md server app packaging
+      cp -a \
+        "$CRAFT_PROJECT_DIR/Cargo.toml" \
+        "$CRAFT_PROJECT_DIR/Cargo.lock" \
+        "$CRAFT_PROJECT_DIR/crates" \
+        "$CRAFT_PROJECT_DIR/l10n" \
+        "$CRAFT_PROJECT_DIR/linux" \
+        "$CRAFT_PROJECT_DIR/LICENSES" \
+        "$CRAFT_PROJECT_DIR/LICENSING.md" \
+        .
+      mkdir -p server app packaging
+      cp -a \
+        "$CRAFT_PROJECT_DIR/server/totaldrop-rendezvous" \
+        "$CRAFT_PROJECT_DIR/server/totaldrop-relay" \
+        server/
+      cp -a "$CRAFT_PROJECT_DIR/app/rust" app/
+      cp -a "$CRAFT_PROJECT_DIR/packaging/linux" packaging/
+    build-packages:
+      - build-essential
+      - pkg-config
+    build-environment:
+      - PATH: "$CRAFT_STAGE/opt/rust/bin:/snap/kde-qt6-core24-sdk/current/usr/bin/qt6:${PATH}"
+      # No build times in embedded Qt resources (#252, #266; packaging/check-versions.sh).
+      - CXX_QT_AUTORCC_OPTIONS: --format-version:1:--no-zstd
+    override-build: |
+      set -eu
+      # qt-build-utils invokes qmake, rcc, moc, and qmlcachegen with env_clear(),
+      # which strips kde-neon-6's LD_LIBRARY_PATH. Register the SDK and Mesa
+      # library dirs (matching kde_neon_6) in ld.so.cache so Qt 6 build tools
+      # and transitive deps (libproxy/libpxbackend-1.0.so, Mesa) resolve cleanly,
+      # and remove the file on exit so the linter and host cache stay clean.
+      ld_conf=/etc/ld.so.conf.d/kde-qt6-core24-sdk.conf
+      trap 'rm -f "$ld_conf" && ldconfig' EXIT
+      printf '%s\n' \
+        "/snap/kde-qt6-core24-sdk/current/usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}" \
+        "/snap/kde-qt6-core24-sdk/current/usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}/libproxy" \
+        "/snap/kde-qt6-core24-sdk/current/usr/lib" \
+        "/snap/kf6-core24-sdk/current/usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}" \
+        "/snap/kf6-core24-sdk/current/usr/lib" \
+        "/snap/mesa-2404/current/usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}" \
+        > "$ld_conf"
+      ldconfig
+
+      qmake_bin=""
+      for candidate in \
+        /snap/kde-qt6-core24-sdk/current/usr/bin/qt6/qmake6 \
+        /snap/kde-qt6-core24-sdk/current/usr/bin/qt6/qmake \
+        /snap/kde-qt6-core24-sdk/current/usr/bin/qmake6 \
+        /snap/kde-qt6-core24-sdk/current/usr/bin/qmake \
+        /snap/kde-qt6-core24-sdk/current/usr/lib/qt6/bin/qmake6 \
+        /snap/kde-qt6-core24-sdk/current/usr/lib/qt6/bin/qmake; do
+        if [ -f "$candidate" ] && [ -x "$candidate" ]; then
+          qmake_bin="$candidate"
+          break
+        fi
+      done
+      if [ -z "$qmake_bin" ]; then
+        qmake_bin="$(find -L /snap/kde-qt6-core24-sdk/current -type f -perm /111 -name qmake6 -print -quit 2>/dev/null || true)"
+      fi
+      if [ -z "$qmake_bin" ]; then
+        qmake_bin="$(find -L /snap/kde-qt6-core24-sdk/current -type f -perm /111 -name qmake -print -quit 2>/dev/null || true)"
+      fi
+      if [ -z "$qmake_bin" ] || [ ! -x "$qmake_bin" ]; then
+        echo "Could not locate executable qmake6/qmake in kde-qt6-core24-sdk" >&2
+        exit 1
+      fi
+      export QMAKE="$qmake_bin"
+      export QT_VERSION_MAJOR=6
+      qt_ver="$(env -i "$QMAKE" -query QT_VERSION)"
+      echo "Using Qt $qt_ver via $QMAKE"
+      case "$qt_ver" in
+        6.*) ;;
+        *)
+          echo "Expected Qt 6 from $QMAKE, got: $qt_ver" >&2
+          exit 1
+          ;;
+      esac
+
+      cargo build --release --locked -p totaldrop-linux -p totaldrop-cli
+      sh packaging/linux/install.sh "$CRAFT_PART_INSTALL" /usr target/release
+      install -Dm644 -t "$CRAFT_PART_INSTALL/usr/share/licenses/totaldrop" \
+        LICENSES/GPL-3.0-or-later.txt \
+        LICENSES/MIT.txt \
+        LICENSES/Apache-2.0.txt \
+        LICENSING.md
+
+      # Sandboxed snaps cannot register host file-manager menus; remove them.
+      rm -rf \
+        "$CRAFT_PART_INSTALL/usr/share/kio" \
+        "$CRAFT_PART_INSTALL/usr/share/nemo" \
+        "$CRAFT_PART_INSTALL/usr/share/nautilus-python"
+    prime:
+      - -usr/share/kio
+      - -usr/share/nemo
+      - -usr/share/nautilus-python
