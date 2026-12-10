@@ -24,8 +24,8 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" fetchpriority="low" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=9888cadfad">
-  <script src="/lang.js?v=f3b3dd05e7" data-redirect></script>
+  <link rel="stylesheet" href="/styles.css?v=c3ff2e659c">
+  <script src="/lang.js?v=57a7ce214c" data-redirect></script>
 </head>
 <body data-page="download">
   <a class="skip" href="#main" data-i18n="skip">Skip to content</a>
@@ -38,7 +38,7 @@
     <nav class="top-nav" aria-label="Main" data-i18n-label="nav.label">
       <a href="https://totaldrop.app/#why" data-i18n="nav.why">Why TotalDrop</a>
       <a href="https://totaldrop.app/#how" data-i18n="nav.how">How it works</a>
-      <a href="https://totaldrop.app/#security" data-i18n="nav.security">Security</a>
+      <a href="https://totaldrop.app/security/" data-i18n="nav.security">Security</a>
       <a class="nav-dl" href="https://download.totaldrop.app/" aria-current="page"><svg class="nav-dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span data-i18n="nav.download">Download</span></a>
       <button type="button" class="theme-toggle"><span class="theme-to-dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><span class="visually-hidden" data-i18n="theme.toDark">Switch to dark theme</span></span><span class="theme-to-light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><span class="visually-hidden" data-i18n="theme.toLight">Switch to light theme</span></span></button>
       <a class="lang-jump" href="#languages" data-i18n="lang.label">Language</a>
@@ -51,48 +51,468 @@
       <p class="eyebrow"><span data-i18n="dl.version">Android 0.3.0-beta.7 · Linux 0.3.0-beta.7</span> · <time datetime="2026-11-28" data-i18n="dl.date">28 November 2026</time></p>
       <h1 id="dl-title" data-i18n="dl.title">Download TotalDrop</h1>
       <p class="lede" data-i18n="dl.lede">Free, open source, no account. Pick your device; the one you are using now is marked.</p>
+      <dl class="spec-strip">
+        <div>
+          <dt data-i18n="dl.linux">Linux app</dt>
+          <dd><code data-linux-version>0.3.0-beta.7</code></dd>
+        </div>
+        <div>
+          <dt data-i18n="dl.android">Android</dt>
+          <dd><code>0.3.0-beta.7</code></dd>
+        </div>
+        <div>
+          <dt data-i18n="dl.cli">Command line</dt>
+          <dd><code>0.2.0-beta.6</code></dd>
+        </div>
+        <div>
+          <dt data-i18n="dl.spec.verify">Verification</dt>
+          <dd><code>SHA-256 · Sigstore</code></dd>
+        </div>
+      </dl>
     </section>
 
     <section class="block" aria-labelledby="dl-platforms">
       <h2 id="dl-platforms" class="visually-hidden" data-i18n="dl.platforms">Platforms</h2>
       <ul class="platforms" role="list">
-        <li class="platform" data-platform="android">
+        <li class="platform" id="android" data-platform="android">
           <span class="yours" data-i18n="dl.yours">For this device</span>
           <header><h3 data-i18n="dl.android">Android</h3><span class="pill is-beta" data-i18n="dl.beta">Beta</span></header>
           <p data-i18n="dl.android.d">The full app, in your language, following your phone's colours, with share-sheet and clipboard sending.</p>
-          <ul>
+          <ol>
             <li data-i18n="dl.android.r1">Android 15 or later, 64-bit</li>
             <li data-i18n="dl.android.r2">Testing on Google Play, by invitation while the beta is closed</li>
-          </ul>
+            <li data-i18n="dl.android.r3">Email hello@totaldrop.app with your Google Play email to receive the test link</li>
+          </ol>
+          <div class="cmd-box">
+            <div class="cmd-head">
+              <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.android.email">Beta invitation email</span></span>
+              <button class="copy" type="button" data-copy="hello@totaldrop.app" data-i18n="dl.copy.address">Copy address</button>
+            </div>
+            <pre tabindex="0" role="group" aria-label="Beta invitation email" data-i18n-label="dl.android.email"><code>hello@totaldrop.app</code></pre>
+          </div>
           <div class="actions"><a class="btn btn-primary" href="mailto:hello@totaldrop.app?subject=TotalDrop%20Android%20beta" data-i18n="dl.android.cta">Ask to join the beta</a></div>
         </li>
-        <li class="platform" data-platform="cli">
-          <span class="yours" data-i18n="dl.yours">For this device</span>
+
+        <li class="platform" id="cli" data-platform="cli">
+          <span class="yours" data-i18n="dl.cli.today">Works today</span>
           <header><h3 data-i18n="dl.cli">Command line</h3><span class="pill is-ready" data-i18n="dl.ready">Available</span></header>
           <p data-i18n="dl.cli.d">Prebuilt in the Linux packages today, or built from source with Cargo. Sends files, whole folders and text from arguments or standard input.</p>
-          <pre class="cmd" tabindex="0" role="group" aria-label="Install command" data-i18n-label="dl.cmd.install"><code>cargo install --locked \
+          <div class="cmd-box">
+            <div class="cmd-head">
+              <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.install">Install command</span><span class="cmd-lang">cargo</span></span>
+              <button class="copy" type="button" data-copy="cargo install --locked --git https://github.com/totaldrop-app/totaldrop totaldrop-cli" data-i18n="dl.copy">Copy command</button>
+            </div>
+            <pre tabindex="0" role="group" aria-label="Install command" data-i18n-label="dl.cmd.install"><code>cargo install --locked \
   --git https://github.com/totaldrop-app/totaldrop \
   totaldrop-cli</code></pre>
-          <button class="copy" type="button" data-copy="cargo install --locked --git https://github.com/totaldrop-app/totaldrop totaldrop-cli" data-i18n="dl.copy">Copy command</button>
-          <pre class="cmd" tabindex="0" role="group" aria-label="Usage example" data-i18n-label="dl.cmd.use"><code>totaldrop send ~/Photos/trip
+          </div>
+          <div class="cmd-box">
+            <div class="cmd-head">
+              <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.use">Usage example</span><span class="cmd-lang">totaldrop</span></span>
+            </div>
+            <pre tabindex="0" role="group" aria-label="Usage example" data-i18n-label="dl.cmd.use"><code>totaldrop send ~/Photos/trip
 totaldrop send --text "hello"
 totaldrop receive 7-harbor-rocket</code></pre>
+          </div>
         </li>
-        <li class="platform" data-platform="linux">
+
+        <li class="platform is-wide" id="linux" data-platform="linux">
           <span class="yours" data-i18n="dl.yours">For this device</span>
           <header><h3 data-i18n="dl.linux">Linux app</h3><span class="pill is-beta" data-i18n="dl.beta">Beta</span></header>
           <p data-i18n="dl.linux.d">Built with Qt 6 for Wayland. It takes its colours, fonts and icons from your desktop: Plasma, Hyprland, Omarchy, GNOME.</p>
-          <ul>
-            <li data-i18n="dl.linux.r1">A separate package for each family of distributions: all for x86-64; Debian, Ubuntu and Fedora also for ARM64</li>
-            <li data-i18n="dl.linux.r2">The .pkg, .deb and .rpm packages also install the totaldrop command and right-click menus for Dolphin, Files and Nemo</li>
-            <li data-i18n="dl.linux.r3">Use one Linux package at a time. The Flatpak and the .pkg, .deb or .rpm package share one name, so while one of them is open, starting the other brings the open window forward instead of opening a second one.</li>
-          </ul>
-          <div class="actions">
-            <a class="btn btn-primary" href="https://github.com/totaldrop-app/totaldrop/releases/download/linux-v0.3.0-beta.7/totaldrop-0.3.0_beta.7-1-x86_64.pkg.tar.zst" aria-label="Arch, Omarchy, Manjaro, x86-64" data-i18n-label="dl.linux.arch.label" data-i18n="dl.linux.arch">Arch, Omarchy, Manjaro</a>
-            <a class="btn btn-quiet" href="https://github.com/totaldrop-app/totaldrop/releases/download/linux-v0.3.0-beta.7/totaldrop_0.3.0.beta.7-1_amd64.deb" aria-label="Debian, Ubuntu (.deb), x86-64" data-i18n-label="dl.linux.deb.label" data-i18n="dl.linux.deb">Debian, Ubuntu (.deb)</a>
-            <a class="btn btn-quiet" href="https://github.com/totaldrop-app/totaldrop/releases/download/linux-v0.3.0-beta.7/totaldrop-0.3.0.beta.7-1.fc44.x86_64.rpm" aria-label="Fedora (.rpm), x86-64" data-i18n-label="dl.linux.rpm.label" data-i18n="dl.linux.rpm">Fedora (.rpm)</a>
-            <a class="btn btn-quiet" href="https://github.com/totaldrop-app/totaldrop/releases/download/linux-v0.3.0-beta.7/totaldrop-0.3.0-beta.7-x86_64.flatpak" aria-label="Flatpak, x86-64" data-i18n-label="dl.linux.flatpak.label" data-i18n="dl.linux.flatpak">Flatpak</a>
-            <p class="arch-alt"><span data-i18n="dl.linux.arm">The buttons above are for x86-64. For ARM64:</span> <a href="https://github.com/totaldrop-app/totaldrop/releases/download/linux-v0.3.0-beta.7/totaldrop_0.3.0.beta.7-1_arm64.deb" data-i18n="dl.linux.deb.arm">Debian, Ubuntu (.deb, ARM64)</a> · <a href="https://github.com/totaldrop-app/totaldrop/releases/download/linux-v0.3.0-beta.7/totaldrop-0.3.0.beta.7-1.fc44.aarch64.rpm" data-i18n="dl.linux.rpm.arm">Fedora (.rpm, ARM64)</a> · <a href="https://github.com/totaldrop-app/totaldrop/releases/download/linux-v0.3.0-beta.7/totaldrop-0.3.0-beta.7-aarch64.flatpak" data-i18n="dl.linux.flatpak.arm">Flatpak (ARM64)</a></p>
+          <p data-i18n="dl.linux.r2">The .pkg, .deb and .rpm packages also install the totaldrop command and right-click menus for Dolphin, Files and Nemo</p>
+
+          <div class="dl-linux-hub" data-linux-hub>
+            <div class="dl-arch-bar">
+              <span class="dl-arch-label" id="dl-arch-label" data-i18n="dl.linux.arch.select">Architecture</span>
+              <div class="dl-arch-switch" role="radiogroup" data-arch-group aria-labelledby="dl-arch-label">
+                <button type="button" role="radio" id="dl-arch-x64" data-arch="x64" aria-checked="true" tabindex="0">x86-64</button>
+                <button type="button" role="radio" id="dl-arch-arm64" data-arch="arm64" aria-checked="false" tabindex="-1">ARM64</button>
+              </div>
+            </div>
+
+            <div class="tech-tabs is-bare" data-tabs>
+              <div role="tablist" aria-label="Linux distribution" data-i18n-label="dl.linux.tabs">
+                <button type="button" role="tab" id="dl-tab-arch" data-distro="arch" aria-selected="true" tabindex="0" data-i18n="dl.linux.tab.arch">Arch / Omarchy</button>
+                <button type="button" role="tab" id="dl-tab-deb" data-distro="deb" aria-selected="false" tabindex="-1" data-i18n="dl.linux.tab.deb">Debian / Ubuntu</button>
+                <button type="button" role="tab" id="dl-tab-rpm" data-distro="rpm" aria-selected="false" tabindex="-1" data-i18n="dl.linux.tab.rpm">Fedora</button>
+                <button type="button" role="tab" id="dl-tab-flatpak" data-distro="flatpak" aria-selected="false" tabindex="-1" data-i18n="dl.linux.flatpak">Flatpak</button>
+              </div>
+
+              <div role="tabpanel" aria-labelledby="dl-tab-arch" data-distro-panel="arch">
+                <div class="panel-inner">
+                  <h4 class="dl-nojs-heading" data-i18n="dl.linux.tab.arch">Arch / Omarchy</h4>
+                  <div class="dl-arch-slots">
+                    <div class="dl-arch-slot" data-arch-slot="x64">
+                      <div class="dl-slot-inner">
+                        <p class="dl-step-head" data-i18n="dl.linux.step1">1. Download package</p>
+                        <div class="actions">
+                          <a class="btn btn-primary" href="https://github.com/totaldrop-app/totaldrop/releases/download/linux-v0.3.0-beta.7/totaldrop-0.3.0_beta.7-1-x86_64.pkg.tar.zst" aria-label="Arch, Omarchy, Manjaro, x86-64" data-i18n-label="dl.linux.arch.label" data-i18n="dl.linux.arch">Arch, Omarchy, Manjaro</a>
+                        </div>
+                        <p class="dl-step-head" data-i18n="dl.linux.step2">2. Install from terminal</p>
+                        <div class="cmd-box" data-slot-cmd="arch-x64">
+                          <div class="cmd-head">
+                            <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.install">Install command</span><span class="cmd-lang">bash · pacman · x86-64</span></span>
+                            <button class="copy" type="button" data-copy="sudo pacman -U ~/Downloads/totaldrop-*-x86_64.pkg.tar.zst" data-i18n="dl.copy">Copy command</button>
+                          </div>
+                          <pre tabindex="0" role="group" aria-label="Install command" data-i18n-label="dl.cmd.install"><code>sudo pacman -U ~/Downloads/totaldrop-*-x86_64.pkg.tar.zst</code></pre>
+                        </div>
+                        <details class="dl-disclosure dl-js-only">
+                          <summary data-i18n="dl.linux.oneline.sum">Or download, check, and install in one command</summary>
+                          <div class="dl-disclosure-body">
+                            <div class="cmd-box" data-slot-oneline="arch-x64">
+                              <div class="cmd-head">
+                                <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.oneline">One-line install</span><span class="cmd-lang">curl · sha256sum · pacman</span></span>
+                                <button class="copy" type="button" data-copy="" data-i18n="dl.copy">Copy command</button>
+                              </div>
+                              <pre tabindex="0" role="group" aria-label="One-line install" data-i18n-label="dl.cmd.oneline"><code></code></pre>
+                            </div>
+                          </div>
+                        </details>
+                      </div>
+                    </div>
+                    <div class="dl-arch-slot" data-arch-slot="arm64" hidden="until-found">
+                      <div class="dl-slot-inner">
+                        <p class="dl-nojs-arch">ARM64</p>
+                        <div class="callout is-quiet">
+                          <p class="callout-title" data-i18n="dl.linux.arch.arm.t">Arch is x86-64 only</p>
+                          <p data-i18n="dl.linux.arch.arm.d">Arch packages are built for x86-64 only. Use the Flatpak (ARM64) tab, or build the CLI from source with Cargo.</p>
+                          <div class="dl-inline-actions">
+                            <button type="button" class="dl-inline-action" data-tab-target="dl-tab-flatpak" data-i18n="dl.linux.use.flatpak">Switch to Flatpak</button>
+                            <button type="button" class="dl-inline-action" data-arch-target="dl-arch-x64" data-i18n="dl.linux.use.x64">Switch to x86-64</button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div role="tabpanel" aria-labelledby="dl-tab-deb" data-distro-panel="deb" hidden="until-found">
+                <div class="panel-inner">
+                  <h4 class="dl-nojs-heading" data-i18n="dl.linux.tab.deb">Debian / Ubuntu</h4>
+                  <div class="callout">
+                    <p class="callout-title" data-i18n="dl.linux.deb.callout.t">Requires Qt 6.8 (Debian 13+ or Ubuntu 25.04+)</p>
+                    <p data-i18n="dl.linux.deb.callout.d">Ubuntu 24.04 LTS, Debian 12, Linux Mint, and Pop!_OS ship older Qt 6 libraries. Use the Flatpak tab on those systems.</p>
+                    <button type="button" class="dl-inline-action" data-tab-target="dl-tab-flatpak" data-i18n="dl.linux.use.flatpak">Switch to Flatpak</button>
+                  </div>
+                  <div class="dl-arch-slots">
+                    <div class="dl-arch-slot" data-arch-slot="x64">
+                      <div class="dl-slot-inner">
+                        <p class="dl-step-head" data-i18n="dl.linux.step1">1. Download package</p>
+                        <div class="actions">
+                          <a class="btn btn-primary" href="https://github.com/totaldrop-app/totaldrop/releases/download/linux-v0.3.0-beta.7/totaldrop_0.3.0.beta.7-1_amd64.deb" aria-label="Debian, Ubuntu (.deb), x86-64" data-i18n-label="dl.linux.deb.label" data-i18n="dl.linux.deb">Debian, Ubuntu (.deb)</a>
+                        </div>
+                        <p class="dl-step-head" data-i18n="dl.linux.step2">2. Install from terminal</p>
+                        <div class="cmd-box" data-slot-cmd="deb-x64">
+                          <div class="cmd-head">
+                            <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.install">Install command</span><span class="cmd-lang">bash · apt · x86-64</span></span>
+                            <button class="copy" type="button" data-copy="sudo apt install ~/Downloads/totaldrop_*_amd64.deb" data-i18n="dl.copy">Copy command</button>
+                          </div>
+                          <pre tabindex="0" role="group" aria-label="Install command" data-i18n-label="dl.cmd.install"><code>sudo apt install ~/Downloads/totaldrop_*_amd64.deb</code></pre>
+                        </div>
+                        <details class="dl-disclosure dl-js-only">
+                          <summary data-i18n="dl.linux.oneline.sum">Or download, check, and install in one command</summary>
+                          <div class="dl-disclosure-body">
+                            <div class="cmd-box" data-slot-oneline="deb-x64">
+                              <div class="cmd-head">
+                                <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.oneline">One-line install</span><span class="cmd-lang">curl · sha256sum · apt</span></span>
+                                <button class="copy" type="button" data-copy="" data-i18n="dl.copy">Copy command</button>
+                              </div>
+                              <pre tabindex="0" role="group" aria-label="One-line install" data-i18n-label="dl.cmd.oneline"><code></code></pre>
+                            </div>
+                          </div>
+                        </details>
+                      </div>
+                    </div>
+                    <div class="dl-arch-slot" data-arch-slot="arm64" hidden="until-found">
+                      <div class="dl-slot-inner">
+                        <p class="dl-nojs-arch">ARM64</p>
+                        <p class="dl-step-head" data-i18n="dl.linux.step1">1. Download package</p>
+                        <div class="actions">
+                          <a class="btn btn-primary" href="https://github.com/totaldrop-app/totaldrop/releases/download/linux-v0.3.0-beta.7/totaldrop_0.3.0.beta.7-1_arm64.deb" data-i18n="dl.linux.deb.arm">Debian, Ubuntu (.deb, ARM64)</a>
+                        </div>
+                        <p class="dl-step-head" data-i18n="dl.linux.step2">2. Install from terminal</p>
+                        <div class="cmd-box" data-slot-cmd="deb-arm64">
+                          <div class="cmd-head">
+                            <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.install">Install command</span><span class="cmd-lang">bash · apt · ARM64</span></span>
+                            <button class="copy" type="button" data-copy="sudo apt install ~/Downloads/totaldrop_*_arm64.deb" data-i18n="dl.copy">Copy command</button>
+                          </div>
+                          <pre tabindex="0" role="group" aria-label="Install command" data-i18n-label="dl.cmd.install"><code>sudo apt install ~/Downloads/totaldrop_*_arm64.deb</code></pre>
+                        </div>
+                        <details class="dl-disclosure dl-js-only">
+                          <summary data-i18n="dl.linux.oneline.sum">Or download, check, and install in one command</summary>
+                          <div class="dl-disclosure-body">
+                            <div class="cmd-box" data-slot-oneline="deb-arm64">
+                              <div class="cmd-head">
+                                <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.oneline">One-line install</span><span class="cmd-lang">curl · sha256sum · apt</span></span>
+                                <button class="copy" type="button" data-copy="" data-i18n="dl.copy">Copy command</button>
+                              </div>
+                              <pre tabindex="0" role="group" aria-label="One-line install" data-i18n-label="dl.cmd.oneline"><code></code></pre>
+                            </div>
+                          </div>
+                        </details>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div role="tabpanel" aria-labelledby="dl-tab-rpm" data-distro-panel="rpm" hidden="until-found">
+                <div class="panel-inner">
+                  <h4 class="dl-nojs-heading" data-i18n="dl.linux.tab.rpm">Fedora</h4>
+                  <div class="callout">
+                    <p class="callout-title" data-i18n="dl.linux.rpm.callout.t">Built for Fedora 44 or later</p>
+                    <p data-i18n="dl.linux.rpm.callout.d">Fedora 43 and older ship earlier Qt 6 libraries. Use the Flatpak tab on Fedora 43 or older, or on openSUSE.</p>
+                    <button type="button" class="dl-inline-action" data-tab-target="dl-tab-flatpak" data-i18n="dl.linux.use.flatpak">Switch to Flatpak</button>
+                  </div>
+                  <div class="dl-arch-slots">
+                    <div class="dl-arch-slot" data-arch-slot="x64">
+                      <div class="dl-slot-inner">
+                        <p class="dl-step-head" data-i18n="dl.linux.step1">1. Download package</p>
+                        <div class="actions">
+                          <a class="btn btn-primary" href="https://github.com/totaldrop-app/totaldrop/releases/download/linux-v0.3.0-beta.7/totaldrop-0.3.0.beta.7-1.fc44.x86_64.rpm" aria-label="Fedora (.rpm), x86-64" data-i18n-label="dl.linux.rpm.label" data-i18n="dl.linux.rpm">Fedora (.rpm)</a>
+                        </div>
+                        <p class="dl-step-head" data-i18n="dl.linux.step2">2. Install from terminal</p>
+                        <div class="cmd-box" data-slot-cmd="rpm-x64">
+                          <div class="cmd-head">
+                            <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.install">Install command</span><span class="cmd-lang">bash · dnf · x86-64</span></span>
+                            <button class="copy" type="button" data-copy="sudo dnf install ~/Downloads/totaldrop-*.x86_64.rpm" data-i18n="dl.copy">Copy command</button>
+                          </div>
+                          <pre tabindex="0" role="group" aria-label="Install command" data-i18n-label="dl.cmd.install"><code>sudo dnf install ~/Downloads/totaldrop-*.x86_64.rpm</code></pre>
+                        </div>
+                        <details class="dl-disclosure dl-js-only">
+                          <summary data-i18n="dl.linux.oneline.sum">Or download, check, and install in one command</summary>
+                          <div class="dl-disclosure-body">
+                            <div class="cmd-box" data-slot-oneline="rpm-x64">
+                              <div class="cmd-head">
+                                <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.oneline">One-line install</span><span class="cmd-lang">curl · sha256sum · dnf</span></span>
+                                <button class="copy" type="button" data-copy="" data-i18n="dl.copy">Copy command</button>
+                              </div>
+                              <pre tabindex="0" role="group" aria-label="One-line install" data-i18n-label="dl.cmd.oneline"><code></code></pre>
+                            </div>
+                          </div>
+                        </details>
+                      </div>
+                    </div>
+                    <div class="dl-arch-slot" data-arch-slot="arm64" hidden="until-found">
+                      <div class="dl-slot-inner">
+                        <p class="dl-nojs-arch">ARM64</p>
+                        <p class="dl-step-head" data-i18n="dl.linux.step1">1. Download package</p>
+                        <div class="actions">
+                          <a class="btn btn-primary" href="https://github.com/totaldrop-app/totaldrop/releases/download/linux-v0.3.0-beta.7/totaldrop-0.3.0.beta.7-1.fc44.aarch64.rpm" data-i18n="dl.linux.rpm.arm">Fedora (.rpm, ARM64)</a>
+                        </div>
+                        <p class="dl-step-head" data-i18n="dl.linux.step2">2. Install from terminal</p>
+                        <div class="cmd-box" data-slot-cmd="rpm-arm64">
+                          <div class="cmd-head">
+                            <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.install">Install command</span><span class="cmd-lang">bash · dnf · ARM64</span></span>
+                            <button class="copy" type="button" data-copy="sudo dnf install ~/Downloads/totaldrop-*.aarch64.rpm" data-i18n="dl.copy">Copy command</button>
+                          </div>
+                          <pre tabindex="0" role="group" aria-label="Install command" data-i18n-label="dl.cmd.install"><code>sudo dnf install ~/Downloads/totaldrop-*.aarch64.rpm</code></pre>
+                        </div>
+                        <details class="dl-disclosure dl-js-only">
+                          <summary data-i18n="dl.linux.oneline.sum">Or download, check, and install in one command</summary>
+                          <div class="dl-disclosure-body">
+                            <div class="cmd-box" data-slot-oneline="rpm-arm64">
+                              <div class="cmd-head">
+                                <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.oneline">One-line install</span><span class="cmd-lang">curl · sha256sum · dnf</span></span>
+                                <button class="copy" type="button" data-copy="" data-i18n="dl.copy">Copy command</button>
+                              </div>
+                              <pre tabindex="0" role="group" aria-label="One-line install" data-i18n-label="dl.cmd.oneline"><code></code></pre>
+                            </div>
+                          </div>
+                        </details>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div role="tabpanel" aria-labelledby="dl-tab-flatpak" data-distro-panel="flatpak" hidden="until-found">
+                <div class="panel-inner">
+                  <h4 class="dl-nojs-heading" data-i18n="dl.linux.flatpak">Flatpak</h4>
+                  <div class="callout">
+                    <p class="callout-title" data-i18n="dl.linux.flatpak.callout.t">Add Flathub for your user first</p>
+                    <p data-i18n="dl.linux.flatpak.callout.d">Works on Ubuntu 24.04 LTS, Debian 12, Linux Mint, Pop!_OS, Fedora 43 or older, openSUSE, SteamOS, and immutable desktops without sudo. Add the Flathub --user remote once per account so Flatpak can fetch the org.kde.Platform//6.11 runtime.</p>
+                  </div>
+                  <div class="dl-arch-slots">
+                    <div class="dl-arch-slot" data-arch-slot="x64">
+                      <div class="dl-slot-inner">
+                        <p class="dl-step-head" data-i18n="dl.linux.step1">1. Download package</p>
+                        <div class="actions">
+                          <a class="btn btn-primary" href="https://github.com/totaldrop-app/totaldrop/releases/download/linux-v0.3.0-beta.7/totaldrop-0.3.0-beta.7-x86_64.flatpak" aria-label="Flatpak, x86-64" data-i18n-label="dl.linux.flatpak.label" data-i18n="dl.linux.flatpak">Flatpak</a>
+                        </div>
+                        <p class="dl-step-head" data-i18n="dl.linux.step2">2. Install from terminal</p>
+                        <div class="cmd-box" data-slot-cmd="flatpak-x64">
+                          <div class="cmd-head">
+                            <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.install">Install command</span><span class="cmd-lang">bash · flatpak · x86-64</span></span>
+                            <button class="copy" type="button" data-copy="flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo && flatpak install --user ~/Downloads/totaldrop-*-x86_64.flatpak && flatpak run app.totaldrop.TotalDrop" data-i18n="dl.copy">Copy command</button>
+                          </div>
+                          <pre tabindex="0" role="group" aria-label="Install command" data-i18n-label="dl.cmd.install"><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo && \
+  flatpak install --user ~/Downloads/totaldrop-*-x86_64.flatpak && \
+  flatpak run app.totaldrop.TotalDrop</code></pre>
+                        </div>
+                        <details class="dl-disclosure dl-js-only">
+                          <summary data-i18n="dl.linux.oneline.sum">Or download, check, and install in one command</summary>
+                          <div class="dl-disclosure-body">
+                            <div class="cmd-box" data-slot-oneline="flatpak-x64">
+                              <div class="cmd-head">
+                                <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.oneline">One-line install</span><span class="cmd-lang">curl · sha256sum · flatpak</span></span>
+                                <button class="copy" type="button" data-copy="" data-i18n="dl.copy">Copy command</button>
+                              </div>
+                              <pre tabindex="0" role="group" aria-label="One-line install" data-i18n-label="dl.cmd.oneline"><code></code></pre>
+                            </div>
+                          </div>
+                        </details>
+                      </div>
+                    </div>
+                    <div class="dl-arch-slot" data-arch-slot="arm64" hidden="until-found">
+                      <div class="dl-slot-inner">
+                        <p class="dl-nojs-arch">ARM64</p>
+                        <p class="dl-step-head" data-i18n="dl.linux.step1">1. Download package</p>
+                        <div class="actions">
+                          <a class="btn btn-primary" href="https://github.com/totaldrop-app/totaldrop/releases/download/linux-v0.3.0-beta.7/totaldrop-0.3.0-beta.7-aarch64.flatpak" data-i18n="dl.linux.flatpak.arm">Flatpak (ARM64)</a>
+                        </div>
+                        <p class="dl-step-head" data-i18n="dl.linux.step2">2. Install from terminal</p>
+                        <div class="cmd-box" data-slot-cmd="flatpak-arm64">
+                          <div class="cmd-head">
+                            <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.install">Install command</span><span class="cmd-lang">bash · flatpak · ARM64</span></span>
+                            <button class="copy" type="button" data-copy="flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo && flatpak install --user ~/Downloads/totaldrop-*-aarch64.flatpak && flatpak run app.totaldrop.TotalDrop" data-i18n="dl.copy">Copy command</button>
+                          </div>
+                          <pre tabindex="0" role="group" aria-label="Install command" data-i18n-label="dl.cmd.install"><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo && \
+  flatpak install --user ~/Downloads/totaldrop-*-aarch64.flatpak && \
+  flatpak run app.totaldrop.TotalDrop</code></pre>
+                        </div>
+                        <details class="dl-disclosure dl-js-only">
+                          <summary data-i18n="dl.linux.oneline.sum">Or download, check, and install in one command</summary>
+                          <div class="dl-disclosure-body">
+                            <div class="cmd-box" data-slot-oneline="flatpak-arm64">
+                              <div class="cmd-head">
+                                <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.oneline">One-line install</span><span class="cmd-lang">curl · sha256sum · flatpak</span></span>
+                                <button class="copy" type="button" data-copy="" data-i18n="dl.copy">Copy command</button>
+                              </div>
+                              <pre tabindex="0" role="group" aria-label="One-line install" data-i18n-label="dl.cmd.oneline"><code></code></pre>
+                            </div>
+                          </div>
+                        </details>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <details class="dl-disclosure" data-verify-box>
+              <summary data-i18n="dl.linux.verify.sum">3. Verify SHA-256 checksum and Sigstore provenance (optional)</summary>
+              <div class="dl-disclosure-body">
+                <p data-i18n="dl.linux.verify.sha">Download SHA256SUMS for this release and verify the downloaded package:</p>
+                <div class="cmd-box" data-verify-cmd="sha">
+                  <div class="cmd-head">
+                    <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.verify">Verify checksum</span><span class="cmd-lang">SHA256SUMS</span></span>
+                    <button class="copy" type="button" data-copy="cd ~/Downloads && sha256sum -c --ignore-missing SHA256SUMS" data-i18n="dl.copy">Copy command</button>
+                  </div>
+                  <pre tabindex="0" role="group" aria-label="Verify checksum" data-i18n-label="dl.cmd.verify"><code>cd ~/Downloads && sha256sum -c --ignore-missing SHA256SUMS</code></pre>
+                </div>
+                <p data-i18n="dl.linux.verify.attest">Verify the GitHub Actions build provenance online, or offline with the release Sigstore bundle:</p>
+                <div class="cmd-box" data-verify-cmd="attest">
+                  <div class="cmd-head">
+                    <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.attest">Verify provenance (online)</span><span class="cmd-lang" data-verify-file>gh attestation</span></span>
+                    <button class="copy" type="button" data-copy="gh attestation verify ~/Downloads/totaldrop-* --repo totaldrop-app/totaldrop" data-i18n="dl.copy">Copy command</button>
+                  </div>
+                  <pre tabindex="0" role="group" aria-label="Verify provenance (online)" data-i18n-label="dl.cmd.attest"><code>gh attestation verify ~/Downloads/totaldrop-* --repo totaldrop-app/totaldrop</code></pre>
+                </div>
+                <div class="cmd-box" data-verify-cmd="bundle">
+                  <div class="cmd-head">
+                    <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.bundle">Verify provenance (offline bundle)</span><span class="cmd-lang">Sigstore</span></span>
+                    <button class="copy" type="button" data-copy="cd ~/Downloads && gh attestation verify totaldrop-* --repo totaldrop-app/totaldrop --bundle totaldrop-linux-*.sigstore.json" data-i18n="dl.copy">Copy command</button>
+                  </div>
+                  <pre tabindex="0" role="group" aria-label="Verify provenance (offline bundle)" data-i18n-label="dl.cmd.bundle"><code>cd ~/Downloads && gh attestation verify totaldrop-* --repo totaldrop-app/totaldrop --bundle totaldrop-linux-*.sigstore.json</code></pre>
+                </div>
+              </div>
+            </details>
+
+            <div class="dl-accordion">
+              <h4 class="dl-subhead" id="dl-troubleshoot" data-i18n="dl.linux.help.sum">Troubleshooting and uninstall</h4>
+              <details class="dl-disclosure">
+                <summary data-i18n="dl.linux.help.runtime.t">Flatpak cannot find org.kde.Platform//6.11</summary>
+                <div class="dl-disclosure-body">
+                  <p data-i18n="dl.linux.help.runtime.d">Run the flatpak remote-add --user command first, then rerun flatpak install --user. A system-wide Flathub remote is not used by --user installs.</p>
+                  <div class="cmd-box">
+                    <div class="cmd-head">
+                      <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.flathub">Add Flathub user remote</span><span class="cmd-lang">bash · flatpak</span></span>
+                      <button class="copy" type="button" data-copy="flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo" data-i18n="dl.copy">Copy command</button>
+                    </div>
+                    <pre tabindex="0" role="group" aria-label="Add Flathub user remote" data-i18n-label="dl.cmd.flathub"><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo</code></pre>
+                  </div>
+                </div>
+              </details>
+              <details class="dl-disclosure">
+                <summary data-i18n="dl.linux.help.qt.t">Missing libqt6 or Qt 6.8 dependency</summary>
+                <div class="dl-disclosure-body">
+                  <p data-i18n="dl.linux.help.qt.d">Native .deb and .rpm packages need Qt 6.8 (Debian 13+, Ubuntu 25.04+, Fedora 44+). On Ubuntu 24.04 LTS, Debian 12, Linux Mint, Pop!_OS, Fedora 43 or older, or openSUSE, switch to the Flatpak tab.</p>
+                  <button type="button" class="dl-inline-action" data-tab-target="dl-tab-flatpak" data-i18n="dl.linux.use.flatpak">Switch to Flatpak</button>
+                </div>
+              </details>
+              <details class="dl-disclosure">
+                <summary data-i18n="dl.linux.help.path.t">Unsupported file or No such file</summary>
+                <div class="dl-disclosure-body">
+                  <p data-i18n="dl.linux.help.path.d">Pass the path to the downloaded file (such as ~/Downloads/ or ./), not just its bare name, and make sure the command matches the architecture you downloaded.</p>
+                </div>
+              </details>
+              <details class="dl-disclosure">
+                <summary data-i18n="dl.linux.help.one.t">Use one Linux package at a time</summary>
+                <div class="dl-disclosure-body">
+                  <p data-i18n="dl.linux.r3">Use one Linux package at a time. The Flatpak and the .pkg, .deb or .rpm package share one name, so while one of them is open, starting the other brings the open window forward instead of opening a second one.</p>
+                </div>
+              </details>
+              <details class="dl-disclosure">
+                <summary data-i18n="dl.linux.help.fm.t">Right-click menus in Dolphin, Nemo, or GNOME Files</summary>
+                <div class="dl-disclosure-body">
+                  <p data-i18n="dl.linux.help.fm.d">System packages (.pkg, .deb, .rpm) add menus for Dolphin and Nemo automatically. For GNOME Files, install nautilus-python (Arch, Fedora) or python3-nautilus (Debian, Ubuntu) and run nautilus -q. Flatpak uses drag-and-drop or Open With instead.</p>
+                  <div class="cmd-box">
+                    <div class="cmd-head">
+                      <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.nautilus">Restart GNOME Files</span><span class="cmd-lang">bash · nautilus</span></span>
+                      <button class="copy" type="button" data-copy="nautilus -q" data-i18n="dl.copy">Copy command</button>
+                    </div>
+                    <pre tabindex="0" role="group" aria-label="Restart GNOME Files" data-i18n-label="dl.cmd.nautilus"><code>nautilus -q</code></pre>
+                  </div>
+                </div>
+              </details>
+              <details class="dl-disclosure">
+                <summary data-i18n="dl.linux.help.uninst.t">Uninstall TotalDrop on Linux</summary>
+                <div class="dl-disclosure-body">
+                  <p data-i18n="dl.linux.help.uninst.d">Remove TotalDrop with the same package tool you used to install it:</p>
+                  <div class="cmd-box">
+                    <div class="cmd-head">
+                      <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.uninstall">Uninstall</span><span class="cmd-lang">Arch · pacman</span></span>
+                      <button class="copy" type="button" data-copy="sudo pacman -R totaldrop" data-i18n="dl.copy">Copy command</button>
+                    </div>
+                    <pre tabindex="0" role="group" aria-label="Uninstall" data-i18n-label="dl.cmd.uninstall"><code>sudo pacman -R totaldrop</code></pre>
+                  </div>
+                  <div class="cmd-box">
+                    <div class="cmd-head">
+                      <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.uninstall">Uninstall</span><span class="cmd-lang">Debian / Ubuntu · apt</span></span>
+                      <button class="copy" type="button" data-copy="sudo apt remove totaldrop" data-i18n="dl.copy">Copy command</button>
+                    </div>
+                    <pre tabindex="0" role="group" aria-label="Uninstall" data-i18n-label="dl.cmd.uninstall"><code>sudo apt remove totaldrop</code></pre>
+                  </div>
+                  <div class="cmd-box">
+                    <div class="cmd-head">
+                      <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.uninstall">Uninstall</span><span class="cmd-lang">Fedora · dnf</span></span>
+                      <button class="copy" type="button" data-copy="sudo dnf remove totaldrop" data-i18n="dl.copy">Copy command</button>
+                    </div>
+                    <pre tabindex="0" role="group" aria-label="Uninstall" data-i18n-label="dl.cmd.uninstall"><code>sudo dnf remove totaldrop</code></pre>
+                  </div>
+                  <div class="cmd-box">
+                    <div class="cmd-head">
+                      <span class="cmd-head-meta"><span class="cmd-title" data-i18n="dl.cmd.uninstall">Uninstall</span><span class="cmd-lang">Flatpak</span></span>
+                      <button class="copy" type="button" data-copy="flatpak uninstall --user app.totaldrop.TotalDrop" data-i18n="dl.copy">Copy command</button>
+                    </div>
+                    <pre tabindex="0" role="group" aria-label="Uninstall" data-i18n-label="dl.cmd.uninstall"><code>flatpak uninstall --user app.totaldrop.TotalDrop</code></pre>
+                  </div>
+                </div>
+              </details>
+            </div>
           </div>
         </li>
       </ul>
@@ -162,8 +582,6 @@ totaldrop receive 7-harbor-rocket</code></pre>
       <h2 id="dl-verify" data-i18n="dl.verify.title">Check what you install</h2>
       <ul class="notes">
         <li data-i18n="dl.verify.v1">Get TotalDrop only from Google Play, from this page or from the project's GitHub releases. We do not publish anywhere else.</li>
-        <li data-i18n="dl.verify.v4">On Linux, install the file you downloaded with sudo pacman -U, sudo apt install ./ or sudo dnf install ./ and its name.</li>
-        <li data-i18n="dl.verify.v5">A Flatpak installs without sudo: flatpak install --user ./totaldrop-*.flatpak</li>
         <li data-i18n="dl.verify.v2">Every release on GitHub lists SHA-256 checksums. Compare them before you run a file.</li>
         <li data-i18n="dl.verify.v3">Everything is built from the public source code, which you can read and build yourself.</li>
       </ul>
@@ -188,6 +606,6 @@ totaldrop receive 7-harbor-rocket</code></pre>
     </p>
   </footer>
 
-  <script src="/app.js?v=0d1d89098c" defer></script>
+  <script src="/app.js?v=c750dea840" defer></script>
 </body>
 </html>

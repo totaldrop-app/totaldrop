@@ -43,6 +43,7 @@ test("every HTML page sets Mineral theme-color, color-scheme, and text-scale met
   const pages = [
     "index.html",
     "download/index.html",
+    "security/index.html",
     "donate/index.html",
     "roadmap/index.html",
     "brand/index.html",

@@ -53,11 +53,17 @@ jobs:
         run: node --test site/tools/test-showcase.mjs
       - name: Theme switcher stays zero-FOUC, zero-cookie, and CSP-clean
         run: node --test site/tools/test-theme.mjs
+      - name: Guided download hub stays zero-CLS, accessible, and hydrated from release links
+        run: node --test site/tools/test-download.mjs
+      - name: Homepage protocol flow and proof strip stay accurate and translated
+        run: node --test site/tools/test-protocol-flow.mjs
+      - name: Security architecture page stays grounded in formal models, fuzz targets, and 35 locales
+        run: node --test site/tools/test-security-page.mjs
       - name: Every page links only to files that exist
         working-directory: site/public
         run: |
           status=0
-          for page in index.html download/index.html donate/index.html roadmap/index.html brand/index.html team/index.html r/index.html privacy.html privacy/*.html 404.html; do
+          for page in index.html download/index.html security/index.html donate/index.html roadmap/index.html brand/index.html team/index.html r/index.html privacy.html privacy/*.html 404.html; do
             for ref in $(grep -oE '(href|src)="/[^"#]*"' "$page" | sed -E 's/.*="\/([^"?]*)[^"]*"/\1/'); do
               [ -z "$ref" ] && continue
               [ -e "$ref" ] || [ -e "$ref/index.html" ] || [ -e "$ref.html" ] || { echo "$page → /$ref missing"; status=1; }

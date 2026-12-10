@@ -152,6 +152,27 @@ repos:
         files: ^site/(public/|tools/(build|privacy|test-theme)\.mjs$)|^REUSE\.toml$
         pass_filenames: false
 
+      - id: site-download
+        name: site guided download hub and zero-CLS highlight
+        language: system
+        entry: node --test site/tools/test-download.mjs
+        files: ^site/(public/(download/index\.html|app\.js|styles\.css|i18n/)|tools/test-download\.mjs$)
+        pass_filenames: false
+
+      - id: site-protocol-flow
+        name: site homepage protocol flow and verified proof strip
+        language: system
+        entry: node --test site/tools/test-protocol-flow.mjs
+        files: ^site/(public/(index\.html|app\.js|styles\.css|i18n/)|tools/test-protocol-flow\.mjs$)|^(formal|fuzz)/
+        pass_filenames: false
+
+      - id: site-security-page
+        name: site /security/ architecture page, formal matrix, and fuzz list
+        language: system
+        entry: node --test site/tools/test-security-page.mjs
+        files: ^site/(public/(security/index\.html|styles\.css|i18n/)|tools/test-security-page\.mjs$)|^(formal|fuzz)/
+        pass_filenames: false
+
       # --- Every change (ci.yml) ---
       - id: changelog-tool
         name: the changelog tool works
