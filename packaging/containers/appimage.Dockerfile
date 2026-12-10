@@ -35,7 +35,9 @@ RUN set -eu; \
       build-essential $cross_pkg lld ca-certificates curl git file binutils \
       patchelf squashfs-tools desktop-file-utils appstream python3 \
       qt6-base-dev-tools qt6-declarative-dev-tools \
-      "pkgconf$suf" "qt6-base-dev$suf" "qt6-declarative-dev$suf" \
+      libwayland-bin wayland-protocols \
+      "pkgconf$suf" "qt6-base-dev$suf" "qt6-base-private-dev$suf" \
+      "qt6-declarative-dev$suf" "libwayland-dev$suf" \
       "qml6-module-qtqml-workerscript$suf" "qml6-module-qtquick$suf" \
       "qml6-module-qtquick-controls$suf" "qml6-module-qtquick-layouts$suf" \
       "qml6-module-qtquick-shapes$suf" "qml6-module-qtquick-templates$suf" \
