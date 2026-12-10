@@ -3013,6 +3013,7 @@ dependencies = [
  "totaldrop-proto",
  "totaldrop-relay",
  "totaldrop-rendezvous",
+ "totaldrop-store",
 ]
 
 [[package]]
@@ -3020,17 +3021,24 @@ name = "totaldrop-core"
 version = "0.2.0-beta.6"
 dependencies = [
  "blake3",
+ "bytes",
  "fs4",
  "futures-util",
  "getrandom 0.4.3",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "igd-next",
  "quinn",
  "ring",
  "rustls",
+ "rustls-pki-types",
  "snow",
  "socket2",
  "tempfile",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite",
  "totaldrop-crypto",
  "totaldrop-proto",
@@ -3047,9 +3055,11 @@ dependencies = [
  "curve25519-dalek",
  "ed25519-dalek",
  "getrandom 0.4.3",
+ "hmac",
  "ml-dsa",
  "ml-kem",
  "sha2",
+ "subtle",
  "zeroize",
 ]
 
@@ -3124,6 +3134,21 @@ dependencies = [
  "subtle",
  "tokio",
  "tokio-tungstenite",
+ "totaldrop-proto",
+]
+
+[[package]]
+name = "totaldrop-store"
+version = "0.1.0-beta.1"
+dependencies = [
+ "bytes",
+ "getrandom 0.4.3",
+ "hmac",
+ "http",
+ "httparse",
+ "sha2",
+ "subtle",
+ "tokio",
  "totaldrop-proto",
 ]
 
