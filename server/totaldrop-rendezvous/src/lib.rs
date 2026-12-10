@@ -28,7 +28,7 @@
 //!
 //! Serve it behind a TLS 1.3 terminator on port 443 (spec section 5).
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::hash::{BuildHasher, RandomState};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -120,6 +120,8 @@ const IO_TIMEOUT: Duration = Duration::from_secs(10);
 /// then drops the error frame before the client reads it (#442, #447). Both
 /// rate refusals and later server closes drain up to this bound.
 const CLOSE_LINGER: Duration = Duration::from_secs(2);
+/// Pause after a transient `accept()` error (such as EMFILE) to avoid a busy loop.
+const ACCEPT_BACKOFF: Duration = Duration::from_millis(50);
 /// What a client over its rate is told.
 pub const TOO_MANY: &str = "too many requests";
 
@@ -204,6 +206,22 @@ enum Route {
     Mailbox(u32),
 }
 
+/// Parse an HTTP upgrade path strictly, matching the Worker's
+/// `^/v0/mailbox/([1-9][0-9]{0,9})$` (rejecting `+1`, `01`, and leading zeros; #768).
+fn parse_route(path: &str) -> Option<Route> {
+    if path == "/v0/allocate" {
+        return Some(Route::Allocate);
+    }
+    let rest = path.strip_prefix("/v0/mailbox/")?;
+    let first = rest.bytes().next()?;
+    if rest.len() > 10 || !matches!(first, b'1'..=b'9') || !rest.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let n = rest.parse::<u32>().ok()?;
+    (n > 0).then_some(Route::Mailbox(n))
+}
+
 /// What a connection holds: a nameplate number and the mailbox it pointed to
 /// when this connection got it. A number can be reused after expiry; the
 /// mailbox ID cannot, so every request is checked against both.
@@ -237,6 +255,15 @@ struct State {
     nameplates: HashMap<u32, Nameplate>,
     retired: HashMap<u32, Instant>,
     cooling: HashMap<u32, Instant>,
+    /// Freed numbers ready for immediate reuse, lowest first (`O(log N)`; #768).
+    pool: BTreeSet<u32>,
+    /// Highest number ever handed out so far (`1..=high`).
+    high: u32,
+    /// Currently cooling (non-retired) numbers, lowest first for fallback reuse.
+    cooling_order: BTreeSet<u32>,
+    /// Monotonic insertion queues so `free_rested()` pops only expired entries.
+    cooling_queue: VecDeque<(Instant, u32)>,
+    retired_queue: VecDeque<(Instant, u32)>,
     scary: VecDeque<Instant>,
     next_conn: ConnId,
     limiter: Limiter,
@@ -255,22 +282,87 @@ impl State {
             .is_some_and(|t| now.saturating_duration_since(*t) < COOLDOWN)
     }
 
-    fn free_nameplate(&self, now: Instant, cfg: &Config) -> Option<u32> {
-        let range = cfg.max_nameplates.saturating_mul(4);
-        let usable = |n: &u32| !self.nameplates.contains_key(n) && !self.is_retired(*n, now, cfg);
-        (1u32..=u32::MAX)
-            .take(range)
-            .find(|n| usable(n) && !self.is_cooling(*n, now))
-            .or_else(|| (1u32..=u32::MAX).take(range).find(usable))
-    }
-
-    fn remove(&mut self, n: u32, now: Instant) {
-        if self.nameplates.remove(&n).is_some() {
-            self.cooling.insert(n, now);
+    /// Move retired and cooling numbers whose wait has ended back into `pool`
+    /// in amortized `O(1)` per expired entry (#768).
+    fn free_rested(&mut self, now: Instant, cfg: &Config) {
+        while let Some(&(t, n)) = self.retired_queue.front() {
+            if now.saturating_duration_since(t) < cfg.retire_for {
+                break;
+            }
+            self.retired_queue.pop_front();
+            if self.retired.get(&n) == Some(&t) {
+                self.retired.remove(&n);
+                if !self.nameplates.contains_key(&n) && !self.cooling.contains_key(&n) {
+                    self.pool.insert(n);
+                }
+            }
+        }
+        while let Some(&(t, n)) = self.cooling_queue.front() {
+            if now.saturating_duration_since(t) < COOLDOWN {
+                break;
+            }
+            self.cooling_queue.pop_front();
+            if self.cooling.get(&n) == Some(&t) {
+                self.cooling.remove(&n);
+                self.cooling_order.remove(&n);
+                if !self.nameplates.contains_key(&n) && !self.retired.contains_key(&n) {
+                    self.pool.insert(n);
+                }
+            }
         }
     }
 
-    fn attack_wave(&mut self, now: Instant, cfg: &Config) -> bool {
+    fn free_nameplate(&mut self, now: Instant, cfg: &Config) -> Option<u32> {
+        self.free_rested(now, cfg);
+        while let Some(n) = self.pool.pop_first() {
+            if !self.nameplates.contains_key(&n)
+                && !self.is_retired(n, now, cfg)
+                && !self.is_cooling(n, now)
+            {
+                return Some(n);
+            }
+        }
+        let max_range = u32::try_from(cfg.max_nameplates.saturating_mul(4)).unwrap_or(u32::MAX);
+        if self.high < max_range {
+            self.high = self.high.saturating_add(1);
+            return Some(self.high);
+        }
+        while let Some(n) = self.cooling_order.pop_first() {
+            if !self.nameplates.contains_key(&n) && !self.is_retired(n, now, cfg) {
+                self.cooling.remove(&n);
+                return Some(n);
+            }
+        }
+        None
+    }
+
+    fn retire(&mut self, n: u32, now: Instant) {
+        self.pool.remove(&n);
+        self.cooling.remove(&n);
+        self.cooling_order.remove(&n);
+        self.retired.insert(n, now);
+        self.retired_queue.push_back((now, n));
+        if self.retired_queue.len() > self.retired.len().saturating_mul(2).max(64) {
+            let retired = &self.retired;
+            self.retired_queue
+                .retain(|&(t, num)| retired.get(&num) == Some(&t));
+        }
+    }
+
+    fn remove(&mut self, n: u32, now: Instant) {
+        if self.nameplates.remove(&n).is_some() && !self.retired.contains_key(&n) {
+            self.cooling.insert(n, now);
+            self.cooling_order.insert(n);
+            self.cooling_queue.push_back((now, n));
+            if self.cooling_queue.len() > self.cooling.len().saturating_mul(2).max(64) {
+                let cooling = &self.cooling;
+                self.cooling_queue
+                    .retain(|&(t, num)| cooling.get(&num) == Some(&t));
+            }
+        }
+    }
+
+    fn prune_scary(&mut self, now: Instant, cfg: &Config) {
         while self
             .scary
             .front()
@@ -278,6 +370,10 @@ impl State {
         {
             self.scary.pop_front();
         }
+    }
+
+    fn attack_wave(&mut self, now: Instant, cfg: &Config) -> bool {
+        self.prune_scary(now, cfg);
         self.scary.len() >= cfg.scary_threshold
     }
 
@@ -302,10 +398,8 @@ impl State {
         for n in expired_numbers {
             self.remove(n, now);
         }
-        self.retired
-            .retain(|_, t| now.saturating_duration_since(*t) < cfg.retire_for);
-        self.cooling
-            .retain(|_, t| now.saturating_duration_since(*t) < COOLDOWN);
+        self.free_rested(now, cfg);
+        self.prune_scary(now, cfg);
         self.limiter.sweep(now);
         told
     }
@@ -317,6 +411,15 @@ impl State {
             .get_mut(&n)
             .filter(|np| np.mailbox == id)
             .map(|np| (n, np))
+    }
+}
+
+/// Aborts the background sweeper task when `Server::serve` is dropped (#768).
+struct AbortOnDrop(tokio::task::JoinHandle<()>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
     }
 }
 
@@ -342,7 +445,7 @@ impl Server {
     /// Accept connections on `listener` until the task is dropped.
     pub async fn serve(self, listener: TcpListener) {
         let sweeper = self.clone();
-        tokio::spawn(async move {
+        let _sweeper_guard = AbortOnDrop(tokio::spawn(async move {
             let mut tick = tokio::time::interval(sweeper.config.sweep_interval);
             loop {
                 tick.tick().await;
@@ -357,9 +460,10 @@ impl Server {
                     });
                 }
             }
-        });
+        }));
         loop {
             let Ok((stream, addr)) = listener.accept().await else {
+                tokio::time::sleep(ACCEPT_BACKOFF).await;
                 continue;
             };
             let Ok(permit) = self.slots.clone().try_acquire_owned() else {
@@ -382,10 +486,21 @@ impl Server {
         let mut ws_config = WebSocketConfig::default();
         ws_config.max_message_size = Some(MAX_MAILBOX_BODY.saturating_add(1024));
         ws_config.max_frame_size = Some(MAX_MAILBOX_BODY.saturating_add(1024));
-        let mut path = String::new();
+        let mut route: Option<Route> = None;
         let callback = |req: &Request, resp: Response| {
-            path = req.uri().path().to_owned();
-            refuse_browsers(req, resp)
+            let resp = refuse_browsers(req, resp)?;
+            match parse_route(req.uri().path()) {
+                Some(r) => {
+                    route = Some(r);
+                    Ok(resp)
+                }
+                None => {
+                    let mut not_found = ErrorResponse::new(Some("not found\n".to_owned()));
+                    *not_found.status_mut() =
+                        tokio_tungstenite::tungstenite::http::StatusCode::NOT_FOUND;
+                    Err(not_found)
+                }
+            }
         };
         let accepted = tokio::time::timeout(
             IO_TIMEOUT,
@@ -395,15 +510,8 @@ impl Server {
         let Ok(Ok(mut ws)) = accepted else {
             return;
         };
-        let route = match path.as_str() {
-            "/v0/allocate" => Route::Allocate,
-            p => match p
-                .strip_prefix("/v0/mailbox/")
-                .and_then(|n| n.parse::<u32>().ok())
-            {
-                Some(n) if n > 0 => Route::Mailbox(n),
-                _ => return,
-            },
+        let Some(route) = route else {
+            return;
         };
         // Every allocation and every mailbox opening counts, as in the
         // Worker; a client over its rate gets a reason, not a dropped socket.
@@ -491,6 +599,12 @@ impl Server {
                     exit = Exit::ClientClosedWs;
                     break;
                 }
+                Message::Text(_) => {
+                    final_msg = Some(ServerMessage::Error {
+                        reason: "malformed message".into(),
+                    });
+                    break;
+                }
                 _ => break,
             };
             let reply = match ClientMessage::decode(&data) {
@@ -543,6 +657,9 @@ impl Server {
         held: &mut Held,
         msg: ClientMessage,
     ) -> Result<(), &'static str> {
+        if route == Route::Allocate && !matches!(msg, ClientMessage::Allocate) {
+            return Err("only allocate here");
+        }
         match msg {
             ClientMessage::Allocate => {
                 if route != Route::Allocate {
@@ -556,22 +673,26 @@ impl Server {
                 if wave {
                     tokio::time::sleep(self.config.wave_delay).await;
                 }
+                let mut mailbox = [0u8; 16];
+                getrandom::fill(&mut mailbox).map_err(|_| "server error")?;
+                let mut token = [0u8; 16];
+                getrandom::fill(&mut token).map_err(|_| "server error")?;
                 let mut st = self.state.lock().await;
                 let now = Instant::now();
                 if st.nameplates.len() >= self.config.max_nameplates {
                     return Err("server busy");
                 }
                 let n = st.free_nameplate(now, &self.config).ok_or("server busy")?;
-                let mut mailbox = [0u8; 16];
-                getrandom::fill(&mut mailbox).map_err(|_| "server error")?;
-                let mut token = [0u8; 16];
-                getrandom::fill(&mut token).map_err(|_| "server error")?;
-                outbox
+                if outbox
                     .try_send(ServerMessage::Allocated {
                         nameplate: n,
                         token,
                     })
-                    .map_err(|_| "closed")?;
+                    .is_err()
+                {
+                    st.pool.insert(n);
+                    return Err("closed");
+                }
                 st.nameplates.insert(
                     n,
                     Nameplate {
@@ -585,6 +706,7 @@ impl Server {
                     },
                 );
                 st.cooling.remove(&n);
+                st.cooling_order.remove(&n);
                 // An allocation connection does nothing else.
                 Err("done")
             }
@@ -668,9 +790,12 @@ impl Server {
                 Ok(())
             }
             ClientMessage::Close { mood } => {
+                if held.is_none() {
+                    return Err("claim first");
+                }
                 self.close(conn, *held, mood).await;
                 *held = None;
-                Err("closed")
+                Err("done")
             }
         }
     }
@@ -707,12 +832,12 @@ impl Server {
             np.pending.clear();
             np.pending_bytes = 0;
         }
+        if scary {
+            st.retire(n, now);
+            st.scary.push_back(now);
+        }
         if all_closed {
             st.remove(n, now);
-        }
-        if scary {
-            st.retired.insert(n, now);
-            st.scary.push_back(now);
         }
         drop(st);
         for peer in notify {
@@ -723,7 +848,9 @@ impl Server {
     /// Scary closes in the current attack-wave window, for tests and health
     /// checks.
     pub async fn scary_count(&self) -> usize {
-        self.state.lock().await.scary.len()
+        let mut st = self.state.lock().await;
+        st.prune_scary(Instant::now(), &self.config);
+        st.scary.len()
     }
 
     /// Number of live nameplates, for tests and health checks.
@@ -816,7 +943,7 @@ async fn close_and_drain(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::arithmetic_side_effects)]
+#[allow(clippy::unwrap_used, clippy::arithmetic_side_effects, clippy::panic)]
 mod tests {
     // The same cases as the Worker's `test/limit.test.ts`.
     use super::*;
@@ -938,5 +1065,415 @@ mod tests {
         );
         // An IPv4 client never shares a counter with an IPv6 /64.
         assert_ne!(client_of(ip("0.0.0.1")), client_of(ip("::1")));
+    }
+
+    #[test]
+    fn route_parsing_matches_worker_strict_ascii_rules() {
+        assert_eq!(parse_route("/v0/allocate"), Some(Route::Allocate));
+        assert_eq!(parse_route("/v0/mailbox/1"), Some(Route::Mailbox(1)));
+        assert_eq!(
+            parse_route("/v0/mailbox/4294967295"),
+            Some(Route::Mailbox(u32::MAX))
+        );
+        for bad in [
+            "/",
+            "/v0/allocate/",
+            "/v0/mailbox/",
+            "/v0/mailbox/0",
+            "/v0/mailbox/01",
+            "/v0/mailbox/+1",
+            "/v0/mailbox/-1",
+            "/v0/mailbox/4294967296",
+            "/v0/mailbox/1/extra",
+        ] {
+            assert_eq!(parse_route(bad), None, "{bad}");
+        }
+    }
+
+    fn dummy_nameplate(now: Instant) -> Nameplate {
+        Nameplate {
+            created: now,
+            token: [0; 16],
+            mailbox: [0; 16],
+            sides: Vec::new(),
+            pending: Vec::new(),
+            pending_bytes: 0,
+            scared: false,
+        }
+    }
+
+    #[test]
+    fn nameplate_cooldown_avoids_reuse_while_range_available_then_returns_lowest_first() {
+        let cfg = Config {
+            max_nameplates: 4, // range = 16
+            retire_for: Duration::from_secs(60 * 60),
+            ..Config::default()
+        };
+        let mut st = State::default();
+        let t0 = Instant::now();
+
+        // Allocate 1, 2, 3 and free 3 then 1.
+        for expected in [1, 2, 3] {
+            let n = st.free_nameplate(t0, &cfg).unwrap();
+            assert_eq!(n, expected);
+            st.nameplates.insert(n, dummy_nameplate(t0));
+        }
+        st.remove(3, t0);
+        st.remove(1, t0);
+
+        // Case 1: during COOLDOWN while high < 4 * max_nameplates, neither 1 nor 3 is reused.
+        let t_mid = t0 + COOLDOWN - Duration::from_secs(1);
+        let n4 = st.free_nameplate(t_mid, &cfg).unwrap();
+        assert_eq!(n4, 4);
+        st.nameplates.insert(n4, dummy_nameplate(t_mid));
+
+        // Case 2: once COOLDOWN ends, freed numbers return lowest-first from `pool` (1 before 3).
+        let t_after = t0 + COOLDOWN;
+        assert_eq!(st.free_nameplate(t_after, &cfg), Some(1));
+        assert_eq!(st.free_nameplate(t_after, &cfg), Some(3));
+        assert_eq!(st.free_nameplate(t_after, &cfg), Some(5));
+    }
+
+    #[test]
+    fn nameplate_retired_stays_out_even_under_cooling_fallback() {
+        let cfg = Config {
+            max_nameplates: 1, // range = 4
+            retire_for: Duration::from_secs(60 * 60),
+            ..Config::default()
+        };
+        let mut st = State::default();
+        let t0 = Instant::now();
+        for expected in [1, 2, 3, 4] {
+            let n = st.free_nameplate(t0, &cfg).unwrap();
+            assert_eq!(n, expected);
+            st.nameplates.insert(n, dummy_nameplate(t0));
+        }
+        assert_eq!(st.free_nameplate(t0, &cfg), None);
+
+        // Case 3: retire 1, cool 3 then 2; range is exhausted so fallback uses `cooling_order`.
+        st.retire(1, t0);
+        st.remove(1, t0);
+        st.remove(3, t0);
+        st.remove(2, t0);
+        // Fallback hands out lowest cooling numbers (2 then 3), never retired 1.
+        assert_eq!(
+            st.free_nameplate(t0 + Duration::from_secs(1), &cfg),
+            Some(2)
+        );
+        st.nameplates.insert(2, dummy_nameplate(t0));
+        assert_eq!(
+            st.free_nameplate(t0 + Duration::from_secs(1), &cfg),
+            Some(3)
+        );
+        st.nameplates.insert(3, dummy_nameplate(t0));
+        // Even with 1 free and range exhausted, 1 stays out for `retire_for`.
+        assert_eq!(st.free_nameplate(t0 + COOLDOWN, &cfg), None);
+        assert_eq!(
+            st.free_nameplate(t0 + cfg.retire_for - Duration::from_secs(1), &cfg),
+            None
+        );
+        // After `retire_for`, 1 returns via `pool`.
+        assert_eq!(st.free_nameplate(t0 + cfg.retire_for, &cfg), Some(1));
+    }
+
+    #[test]
+    fn nameplate_stale_retired_and_cooling_queue_entries_do_not_prematurely_release() {
+        let cfg = Config {
+            max_nameplates: 1, // range = 4
+            retire_for: Duration::from_secs(60 * 60),
+            ..Config::default()
+        };
+        let mut st = State::default();
+        let t0 = Instant::now();
+        for expected in [1, 2, 3, 4] {
+            let n = st.free_nameplate(t0, &cfg).unwrap();
+            assert_eq!(n, expected);
+            st.nameplates.insert(n, dummy_nameplate(t0));
+        }
+
+        // Case 4a (retired -> freed -> re-allocated -> re-retired, with a stale first queue entry):
+        // Retire 1 at t0, then simulate a second retirement after reuse while an older queue entry
+        // `(t0, 1)` still sits ahead of the newer `(t1, 1)` in `retired_queue`.
+        st.retire(1, t0);
+        st.remove(1, t0);
+        let t_first_end = t0 + cfg.retire_for;
+        assert_eq!(st.free_nameplate(t_first_end, &cfg), Some(1));
+        st.nameplates.insert(1, dummy_nameplate(t_first_end));
+        let t_second_retire = t_first_end + Duration::from_secs(10);
+        st.retire(1, t_second_retire);
+        st.remove(1, t_second_retire);
+        // Also place a stale earlier entry ahead in `retired_queue` (as happens when a number is
+        // re-retired before its previous queue slot was popped) and confirm `free_rested` skips it.
+        st.retired_queue.push_front((t0, 1));
+        let t_before_second_end = t_second_retire + cfg.retire_for - Duration::from_secs(1);
+        st.free_rested(t_before_second_end, &cfg);
+        assert!(
+            !st.pool.contains(&1),
+            "stale retired_queue entry must not put re-retired number into pool"
+        );
+        assert!(st.retired.contains_key(&1));
+        assert_eq!(st.free_nameplate(t_before_second_end, &cfg), None);
+        assert_eq!(
+            st.free_nameplate(t_second_retire + cfg.retire_for, &cfg),
+            Some(1)
+        );
+
+        // Case 4b (cooling_order fallback leaves a stale `(t0, 2)` in `cooling_queue`):
+        st.remove(2, t0);
+        let t_fallback = t0 + Duration::from_secs(1);
+        assert_eq!(st.free_nameplate(t_fallback, &cfg), Some(2));
+        st.nameplates.insert(2, dummy_nameplate(t_fallback));
+        let t_recooled = t0 + Duration::from_secs(30);
+        st.remove(2, t_recooled);
+        // At `t0 + COOLDOWN`, the stale `(t0, 2)` entry is popped and ignored because `cooling[2] == t_recooled`.
+        st.free_rested(t0 + COOLDOWN, &cfg);
+        assert!(
+            !st.pool.contains(&2),
+            "stale cooling_queue entry must not move re-cooled number into pool early"
+        );
+        assert!(st.cooling.contains_key(&2));
+        assert_eq!(st.free_nameplate(t_recooled + COOLDOWN, &cfg), Some(2));
+    }
+
+    #[tokio::test]
+    async fn allocate_returns_nameplate_to_pool_when_outbox_try_send_fails() {
+        // Case 5: when `outbox.try_send` fails during Allocate, the nameplate returns to `pool`.
+        let server = Server::new(Config::default());
+        let (closed_outbox, rx) = mpsc::channel::<ServerMessage>(1);
+        drop(rx);
+        let mut held: Held = None;
+        let err = server
+            .on_message(
+                1,
+                Route::Allocate,
+                &closed_outbox,
+                &mut held,
+                ClientMessage::Allocate,
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err, "closed");
+        {
+            let st = server.state.lock().await;
+            assert!(st.nameplates.is_empty());
+            assert!(
+                st.pool.contains(&1),
+                "failed try_send must return nameplate 1 to pool"
+            );
+        }
+        // The next successful Allocate receives nameplate 1 back rather than losing it.
+        let (ok_outbox, mut ok_rx) = mpsc::channel::<ServerMessage>(4);
+        let res = server
+            .on_message(
+                2,
+                Route::Allocate,
+                &ok_outbox,
+                &mut held,
+                ClientMessage::Allocate,
+            )
+            .await;
+        assert_eq!(res, Err("done"));
+        match ok_rx.recv().await.unwrap() {
+            ServerMessage::Allocated { nameplate, .. } => assert_eq!(nameplate, 1),
+            other => panic!("expected Allocated(1), got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn clean_close_text_frame_allocate_route_and_scary_pruning_match_worker() {
+        let cfg = Config {
+            scary_window: Duration::from_millis(50),
+            ..Config::default()
+        };
+        let (addr, server, task) = spawn(SocketAddr::from(([127, 0, 0, 1], 0)), cfg)
+            .await
+            .unwrap();
+
+        // Invalid mailbox paths are rejected at HTTP upgrade with 404 (not 101), matching Worker regex.
+        for bad_path in [
+            "/v0/mailbox/01",
+            "/v0/mailbox/+1",
+            "/v0/mailbox/0",
+            "/v0/mailbox/4294967296",
+        ] {
+            let stream = TcpStream::connect(addr).await.unwrap();
+            let err = tokio_tungstenite::client_async(format!("ws://{addr}{bad_path}"), stream)
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(err, tokio_tungstenite::tungstenite::Error::Http(ref r) if r.status() == 404),
+                "expected HTTP 404 for {bad_path}, got {err:?}"
+            );
+        }
+
+        // Non-allocate message on /v0/allocate returns "only allocate here".
+        let stream = TcpStream::connect(addr).await.unwrap();
+        let (mut ws, _) =
+            tokio_tungstenite::client_async(format!("ws://{addr}/v0/allocate"), stream)
+                .await
+                .unwrap();
+        ws.send(Message::Binary(
+            ClientMessage::Close { mood: Mood::Happy }.encode().into(),
+        ))
+        .await
+        .unwrap();
+        let reply = match ws.next().await.unwrap().unwrap() {
+            Message::Binary(b) => ServerMessage::decode(&b).unwrap(),
+            other => panic!("expected binary error, got {other:?}"),
+        };
+        assert_eq!(
+            reply,
+            ServerMessage::Error {
+                reason: "only allocate here".into()
+            }
+        );
+
+        // Allocate a real nameplate.
+        let stream = TcpStream::connect(addr).await.unwrap();
+        let (mut ws, _) =
+            tokio_tungstenite::client_async(format!("ws://{addr}/v0/allocate"), stream)
+                .await
+                .unwrap();
+        ws.send(Message::Binary(ClientMessage::Allocate.encode().into()))
+            .await
+            .unwrap();
+        let (nameplate, token) = match ws.next().await.unwrap().unwrap() {
+            Message::Binary(b) => match ServerMessage::decode(&b).unwrap() {
+                ServerMessage::Allocated { nameplate, token } => (nameplate, token),
+                other => panic!("expected Allocated, got {other:?}"),
+            },
+            other => panic!("expected binary Allocated, got {other:?}"),
+        };
+
+        // Unclaimed Close returns "claim first".
+        let stream = TcpStream::connect(addr).await.unwrap();
+        let (mut ws_unclaimed, _) =
+            tokio_tungstenite::client_async(format!("ws://{addr}/v0/mailbox/{nameplate}"), stream)
+                .await
+                .unwrap();
+        ws_unclaimed
+            .send(Message::Binary(
+                ClientMessage::Close { mood: Mood::Happy }.encode().into(),
+            ))
+            .await
+            .unwrap();
+        let reply = match ws_unclaimed.next().await.unwrap().unwrap() {
+            Message::Binary(b) => ServerMessage::decode(&b).unwrap(),
+            other => panic!("expected binary error, got {other:?}"),
+        };
+        assert_eq!(
+            reply,
+            ServerMessage::Error {
+                reason: "claim first".into()
+            }
+        );
+
+        // Text frame returns "malformed message".
+        let stream = TcpStream::connect(addr).await.unwrap();
+        let (mut ws_text, _) =
+            tokio_tungstenite::client_async(format!("ws://{addr}/v0/mailbox/{nameplate}"), stream)
+                .await
+                .unwrap();
+        ws_text.send(Message::Text("hi".into())).await.unwrap();
+        let reply = match ws_text.next().await.unwrap().unwrap() {
+            Message::Binary(b) => ServerMessage::decode(&b).unwrap(),
+            other => panic!("expected binary error, got {other:?}"),
+        };
+        assert_eq!(
+            reply,
+            ServerMessage::Error {
+                reason: "malformed message".into()
+            }
+        );
+
+        // Clean Close after claiming must NOT emit ServerMessage::Error { reason: "closed" }.
+        let stream = TcpStream::connect(addr).await.unwrap();
+        let (mut ws_clean, _) =
+            tokio_tungstenite::client_async(format!("ws://{addr}/v0/mailbox/{nameplate}"), stream)
+                .await
+                .unwrap();
+        ws_clean
+            .send(Message::Binary(
+                ClientMessage::Claim {
+                    nameplate,
+                    token: Some(token),
+                }
+                .encode()
+                .into(),
+            ))
+            .await
+            .unwrap();
+        let _claimed = ws_clean.next().await.unwrap().unwrap();
+        ws_clean
+            .send(Message::Binary(
+                ClientMessage::Close { mood: Mood::Happy }.encode().into(),
+            ))
+            .await
+            .unwrap();
+        let next = tokio::time::timeout(Duration::from_secs(2), ws_clean.next())
+            .await
+            .unwrap();
+        assert!(
+            matches!(next, None | Some(Ok(Message::Close(_)))),
+            "clean close must not send ServerMessage::Error, got {next:?}"
+        );
+
+        // scary_count() prunes expired entries on read.
+        {
+            let mut st = server.state.lock().await;
+            st.scary.push_back(Instant::now());
+        }
+        assert_eq!(server.scary_count().await, 1);
+        let deadline = Instant::now().checked_add(Duration::from_secs(2)).unwrap();
+        while server.scary_count().await > 0 && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(server.scary_count().await, 0);
+
+        task.abort();
+    }
+
+    #[test]
+    fn cooling_and_retired_queues_compact_stale_entries() {
+        let cfg = Config {
+            max_nameplates: 1,
+            ..Config::default()
+        };
+        let mut st = State::default();
+        let base = Instant::now();
+        // Repeatedly allocate and remove within COOLDOWN so range exhaustion
+        // reuses cooling numbers before their old queue entries expire (#768).
+        for i in 0u64..200 {
+            let now = base + Duration::from_millis(i);
+            let n = st.free_nameplate(now, &cfg).unwrap();
+            st.nameplates.insert(
+                n,
+                Nameplate {
+                    mailbox: [0u8; 16],
+                    created: now,
+                    token: [0u8; 16],
+                    sides: Vec::new(),
+                    pending: Vec::new(),
+                    pending_bytes: 0,
+                    scared: false,
+                },
+            );
+            st.remove(n, now);
+        }
+        assert!(
+            st.cooling_queue.len() <= st.cooling.len().saturating_mul(2).max(64),
+            "cooling_queue grew unboundedly: {}",
+            st.cooling_queue.len()
+        );
+
+        for i in 0u64..200 {
+            let now = base + Duration::from_millis(i);
+            st.retire(1, now);
+        }
+        assert!(
+            st.retired_queue.len() <= st.retired.len().saturating_mul(2).max(64),
+            "retired_queue grew unboundedly: {}",
+            st.retired_queue.len()
+        );
     }
 }

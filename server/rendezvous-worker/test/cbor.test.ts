@@ -73,3 +73,36 @@ test("CBOR nesting and map-key limits reject oversized shapes", () => {
     (err: unknown) => err instanceof CborError && err.message === "too many map keys",
   );
 });
+
+test("RFC 8949 reserved 1-byte simple values, u64 duplicate keys, and empty-leaf depth are rejected (#768)", () => {
+  // 0xf8 0x1f = 1-byte simple(31), forbidden by RFC 8949 §3.3; 0xf8 0x20 = simple(32) is valid.
+  assert.throws(
+    () => decodeMap(mapWithUnknown(new Uint8Array([0xf8, 0x1f]))),
+    (err: unknown) => err instanceof CborError && err.message === "reserved simple value",
+  );
+  assert.throws(
+    () => decodeMap(mapWithUnknown(new Uint8Array([0xf8, 0x00]))),
+    (err: unknown) => err instanceof CborError && err.message === "reserved simple value",
+  );
+  assert.doesNotThrow(() => decodeMap(mapWithUnknown(new Uint8Array([0xf8, 0x20]))));
+
+  // Duplicate u64 keys above Number.MAX_SAFE_INTEGER (2^53 + 1 = 0x0020000000000001).
+  const dupBigKey = new Uint8Array([
+    0xa2, // 2-entry map
+    0x1b, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00,
+    0x1b, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01,
+  ]);
+  assert.throws(
+    () => decodeMap(dupBigKey),
+    (err: unknown) => err instanceof CborError && err.message === "duplicate key",
+  );
+
+  // 16 nested empty arrays inside the outer map = 17 container levels (> MAX_DEPTH = 16).
+  const emptyNested = new Uint8Array(16);
+  emptyNested.fill(0x81, 0, 15);
+  emptyNested[15] = 0x80;
+  assert.throws(
+    () => decodeMap(mapWithUnknown(emptyNested)),
+    (err: unknown) => err instanceof CborError && err.message === "nested too deeply",
+  );
+});

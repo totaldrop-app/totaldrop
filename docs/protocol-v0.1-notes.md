@@ -95,6 +95,16 @@ pre-code human cryptography review package lives in
      back at a full burst. The Rust server counts every routed connection
      when it opens, the Worker every allocation and every mailbox opening;
      a client making ordinary transfers sees no difference.
+   - On the Cloudflare Worker, each `/v0/mailbox/<nameplate>` upgrade runs the
+     same per-client limiter (`Directory.lookup`) before forwarding to
+     `Mailbox.fetch`. Inside a mailbox, at most `MAX_UNCLAIMED = 2` open
+     unclaimed connections are held (newer ones push out the oldest, so idle
+     sockets cannot block a claim), and at most `MAX_LINGERING = 128` closed
+     or `CLOSING` sockets may linger while a side is still unclaimed
+     (`MAX_LINGERING_FULL = 8` once both sides have claimed). Keeping
+     `MAX_LINGERING` above a single client's 60-request burst prevents one
+     client from locking out a legitimate claim with lingering sockets, while
+     leaving a distributed flood bounded per mailbox.
    - An upgrade that carries an `Origin` header, which every browser
      sends, is refused with HTTP 403 before anything is counted (#450).
      A client must not send `Origin`.
