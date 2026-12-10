@@ -43,11 +43,16 @@ exceptions = [
     # file-level copyleft and compatible with the GPL; it never reaches the
     # MIT/Apache protocol crates.
     { allow = ["MPL-2.0"], crate = "option-ext" },
+    # Fuzz-only LLVM libFuzzer runtime (`(MIT OR Apache-2.0) AND NCSA`),
+    # permissive and never shipped in any production binary.
+    { allow = ["NCSA"], crate = "libfuzzer-sys" },
 ]
 
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+# Required by fuzz/ path dependencies (local workspace crates without version numbers).
+allow-wildcard-paths = true
 
 [sources]
 unknown-registry = "deny"

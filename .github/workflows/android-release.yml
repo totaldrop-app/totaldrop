@@ -67,22 +67,19 @@ jobs:
       - name: Version and build number
         working-directory: .
         run: node tools/version.mjs check --tag "$GITHUB_REF_NAME"
+      - name: The tagged commit is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - run: flutter pub get --enforce-lockfile
-      # The upload key lives only in this environment's secrets and reaches
-      # Gradle through environment variables, so the password never touches
-      # disk. Without the key the build fails instead of using the debug key.
-      - name: Build the signed bundle
+      # Build the release bundle unsigned with zero signing secrets in the
+      # environment or on disk so Gradle, Dart, and Cargokit never see the
+      # Google Play upload key (#772).
+      - name: Build the unsigned bundle
         env:
           TAG: ${{ github.ref_name }}
-          KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
-          ANDROID_UPLOAD_PASSWORD: ${{ secrets.ANDROID_UPLOAD_PASSWORD }}
-          TOTALDROP_REQUIRE_RELEASE_KEY: "1"
-        run: |
-          [ -n "$KEYSTORE" ] && [ -n "$ANDROID_UPLOAD_PASSWORD" ] || { echo "upload key secrets missing"; exit 1; }
-          umask 077
-          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
-          ANDROID_UPLOAD_STORE_FILE="$RUNNER_TEMP/upload.jks" flutter build appbundle --release --dart-define="TOTALDROP_VERSION=${TAG#android-v}"
-          rm -f "$RUNNER_TEMP/upload.jks"
+          TOTALDROP_UNSIGNED_RELEASE: "1"
+        run: >-
+          flutter build appbundle --release
+          --dart-define="TOTALDROP_VERSION=${TAG#android-v}"
       # Verify ELF PT_LOAD >= 16 KB alignment inside the release AAB across all
       # 64-bit ABIs (including librust_lib_totaldrop.so and any third-party
       # native libraries such as libzxingcpp_android.so). Uncompressed APK
@@ -96,17 +93,44 @@ jobs:
           python3 tool/check_16kb_elf.py
           --require-lib librust_lib_totaldrop.so
           build/app/outputs/bundle/release/app-release.aab
+      # Sign the already-built AAB in an isolated step that runs only jarsigner.
+      # The keystore file is written with 0600 permissions, deleted via EXIT
+      # trap, and the password reaches jarsigner via -storepass:env only (#772).
+      - name: Sign the release bundle
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
+          ANDROID_UPLOAD_PASSWORD: ${{ secrets.ANDROID_UPLOAD_PASSWORD }}
+          ANDROID_UPLOAD_ALIAS: upload
+        run: |
+          set -euo pipefail
+          [ -n "$KEYSTORE" ] && [ -n "$ANDROID_UPLOAD_PASSWORD" ] || { echo "upload key secrets missing"; exit 1; }
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/upload.jks"' EXIT
+          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          unset KEYSTORE
+          jarsigner -digestalg SHA-256 \
+            -keystore "$RUNNER_TEMP/upload.jks" \
+            -storepass:env ANDROID_UPLOAD_PASSWORD \
+            -keypass:env ANDROID_UPLOAD_PASSWORD \
+            build/app/outputs/bundle/release/app-release.aab \
+            "$ANDROID_UPLOAD_ALIAS"
+          jarsigner -verify -strict \
+            -keystore "$RUNNER_TEMP/upload.jks" \
+            -storepass:env ANDROID_UPLOAD_PASSWORD \
+            build/app/outputs/bundle/release/app-release.aab
       - name: Signed with the upload key
         env:
           # SHA-256 of the upload certificate registered with Google Play.
           EXPECTED: "2C:65:4C:5A:FB:D0:E9:DC:83:05:FA:A8:37:80:A7:C7:48:B7:E3:C7:F0:CE:3D:A6:5B:64:7D:00:F5:A1:22:29"
         run: |
+          set -euo pipefail
           got=$(keytool -printcert -jarfile build/app/outputs/bundle/release/app-release.aab | sed -n 's/^\s*SHA256: //p' | head -1)
           [ "$got" = "$EXPECTED" ] || { echo "signed with $got"; exit 1; }
       - name: Name the bundle
         env:
           TAG: ${{ github.ref_name }}
         run: |
+          set -euo pipefail
           mkdir -p ../dist
           cp build/app/outputs/bundle/release/app-release.aab "../dist/TotalDrop-${TAG#android-v}.aab"
           (cd ../dist && sha256sum -- *.aab > SHA256SUMS)

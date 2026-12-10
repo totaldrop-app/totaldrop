@@ -20,6 +20,7 @@ permissions: {}
 jobs:
   analysis:
     name: Scorecard analysis
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -53,6 +54,7 @@ jobs:
   # and Node steps never hold `id-token: write`.
   reconcile:
     name: Reconcile Scorecard alerts
+    if: github.ref == 'refs/heads/main'
     needs: analysis
     runs-on: ubuntu-latest
     timeout-minutes: 10
