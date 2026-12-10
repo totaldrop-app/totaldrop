@@ -29,7 +29,7 @@ import vm from "node:vm";
 const here = dirname(fileURLToPath(import.meta.url));
 const siteRoot = realpathSync(resolve(here, ".."));
 export const pub = join(siteRoot, "public");
-const PROTECTED = ["public", "tools", "functions", "privacy", "team", "README.md", "wrangler.toml", ".wrangler"].map((p) => {
+const PROTECTED = ["public", "tools", "functions", "privacy", "team", "news", "README.md", "wrangler.toml", ".wrangler"].map((p) => {
   const full = join(siteRoot, p);
   return existsSync(full) ? realpathSync(full) : full;
 });
@@ -74,7 +74,7 @@ function canonicalTarget(out) {
 // The pages that get an address per language. Not here: the privacy policy
 // (its own pages, site/tools/privacy.mjs), /r (the code after "#" must keep
 // working from every link ever shared) and the 404 page.
-export const PAGES = ["index.html", "download/index.html", "roadmap/index.html", "donate/index.html", "team/index.html", "brand/index.html"];
+export const PAGES = ["index.html", "download/index.html", "security/index.html", "news/index.html", "roadmap/index.html", "donate/index.html", "team/index.html", "brand/index.html"];
 
 // The language list and the address rules, loaded the way a browser would.
 const box = { Intl };

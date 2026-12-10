@@ -15,7 +15,7 @@ export const TAGS = [
   "pt-PT", "ro", "ru", "sv", "sw", "th", "tr", "uk", "ur", "vi",
   "zh-Hans", "zh-Hant",
 ];
-export const SUBPAGES = new Set(["download", "roadmap", "donate", "team", "brand"]);
+export const SUBPAGES = new Set(["download", "security", "news", "roadmap", "donate", "team", "brand"]);
 
 const CANONICAL_TAG = new Map(TAGS.map((t) => [t.toLowerCase(), t]));
 const DOWNLOAD_TAGGED = /^\/([^/]+)(?:\/(index\.html)?)?$/;

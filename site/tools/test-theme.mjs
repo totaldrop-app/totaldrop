@@ -8,7 +8,7 @@
 // font assets, and 35-language .theme-toggle accessibility across every page.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import vm from "node:vm";
 import { PAGES, TAGS, build } from "./build.mjs";
@@ -29,6 +29,13 @@ const appSource = read(pub, "app.js");
 const stylesSource = read(pub, "styles.css");
 const others = TAGS.filter((t) => t !== "en");
 const privacyPages = ["privacy.html", ...others.map((t) => `privacy/${t}.html`)];
+const newsDir = join(pub, "news");
+const newsPostPages = existsSync(newsDir)
+  ? readdirSync(newsDir, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => `news/${e.name}/index.html`)
+      .sort()
+  : [];
 
 function splitParts(html, label) {
   const head = /<head>([\s\S]*?)<\/head>/.exec(html);
@@ -48,6 +55,9 @@ function allBuiltPages() {
   }
   for (const priv of privacyPages) {
     list.push([`dist/${priv}`, read(out, priv)]);
+  }
+  for (const post of newsPostPages) {
+    list.push([`dist/${post}`, read(out, post)]);
   }
   return list;
 }
@@ -198,7 +208,8 @@ function createBrowserEnv({
 
 test('every HTML page declares <meta name="color-scheme" content="light dark"> before lang.js', () => {
   const pages = allBuiltPages();
-  assert.equal(pages.length, 6 + 34 * 6 + 2 + 35, "expected all 247 built HTML documents");
+  const expected = TAGS.length * PAGES.length + 2 + TAGS.length + newsPostPages.length;
+  assert.equal(pages.length, expected, `expected all ${expected} built HTML documents`);
   for (const [label, html] of pages) {
     const { head } = splitParts(html, label);
     const metaMatch = /<meta name="color-scheme" content="light dark">/.exec(head);
@@ -245,16 +256,16 @@ test("blocking lang.js runs in <head> across all pages with data-redirect only o
     assert.match(body, /<script src="\/app\.js\?v=[0-9a-f]{10}" defer><\/script>/, `${label}: deferred app.js in <body>`);
   }
 
-  for (const priv of privacyPages) {
-    const label = `dist/${priv}`;
-    const html = read(out, priv);
+  for (const staticPage of [...privacyPages, ...newsPostPages]) {
+    const label = `dist/${staticPage}`;
+    const html = read(out, staticPage);
     const { head, body } = splitParts(html, label);
     const cssMatch = /<link rel="stylesheet" href="\/styles\.css\?v=[0-9a-f]{10}">/.exec(head);
     const langMatch = /<script src="\/lang\.js\?v=[0-9a-f]{10}"><\/script>/.exec(head);
     assert.ok(cssMatch && langMatch && langMatch.index > cssMatch.index, `${label}: head blocking lang.js after styles.css`);
     assert.equal((head.match(/<script\b/gi) || []).length, 1, `${label}: single head script`);
-    assert.ok(!html.includes("data-redirect"), `${label}: no data-redirect on privacy page`);
-    assert.ok(!body.includes("<script"), `${label}: no body scripts (no app.js) on privacy page`);
+    assert.ok(!html.includes("data-redirect"), `${label}: no data-redirect on static page`);
+    assert.ok(!body.includes("<script"), `${label}: no body scripts (no app.js) on static page`);
   }
 });
 
@@ -268,6 +279,7 @@ test("strict CSP compliance: zero inline scripts, zero inline event handlers, ze
     ["public/r/index.html", read(pub, "r/index.html")],
     ["public/404.html", read(pub, "404.html")],
     ...privacyPages.map((p) => [`public/${p}`, read(pub, p)]),
+    ...newsPostPages.map((p) => [`public/${p}`, read(pub, p)]),
   ];
 
   for (const [label, html] of [...sourcePages, ...allBuiltPages()]) {
@@ -526,6 +538,9 @@ test("every page carries an accessible .theme-toggle button with 35-language lab
   for (const tag of TAGS) {
     const file = tag === "en" ? "privacy.html" : `privacy/${tag}.html`;
     checkToggle(read(pub, file), `public/${file}`, { expectDataI18n: false, tag });
+  }
+  for (const post of newsPostPages) {
+    checkToggle(read(pub, post), `public/${post}`, { expectDataI18n: false, tag: "en" });
   }
 });
 
