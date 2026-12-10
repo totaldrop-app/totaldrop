@@ -1,7 +1,7 @@
-# Linux desktop app: checks, and the packages (Arch, .deb, .rpm and the
-# Flatpak; all but Arch also for ARM64) built separately, each in its own
-# container. linux-release.yml turns them into a release from a `linux-v*`
-# tag.
+# Linux desktop app: checks, and the packages (Arch for x86_64, aarch64,
+# armv7h and riscv64; .deb, .rpm and the Flatpak for x86_64 and aarch64)
+# built separately, each in its own container. linux-release.yml turns them
+# into a release from a `linux-v*` tag.
 name: Linux
 
 # Runs from ci.yml when its files change (see the area filters there), from
@@ -84,10 +84,11 @@ jobs:
       - name: Portable desktop user installer
         run: dash packaging/appimage/test_install_user.sh
 
-  # Native x86_64 and ARM64 packages plus Universal .AppImage (x86_64,
-  # aarch64, armhf) and Portable Desktop .tar.gz bundles (6 arches; #86, #761).
-  # Arch has no official ARM64 Docker image; 32-bit x86 Qt 6 GUI is deferred
-  # due to upstream cxx-qt-lib 0.10.0 QVariant ABI mismatch on Linux x86-32.
+  # Native x86_64 and ARM64 packages plus zero-QEMU Arch Linux cross-builds
+  # for Arch Linux ARM (aarch64, armv7h) and Arch RISC-V (riscv64; #86, #782),
+  # Universal .AppImage (x86_64, aarch64, armhf), and Portable Desktop .tar.gz
+  # bundles (6 arches; #761). 32-bit x86 Qt 6 GUI is deferred due to upstream
+  # cxx-qt-lib 0.10.0 QVariant ABI mismatch on Linux x86-32.
   package:
     name: Package (${{ matrix.format }}, ${{ matrix.arch }})
     needs: check
@@ -96,7 +97,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { format: arch, arch: x86_64, runner: ubuntu-latest }
+          - { format: arch, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
+          - { format: arch, arch: aarch64, target_arch: aarch64, runner: ubuntu-latest }
+          - { format: arch, arch: armv7h, target_arch: armv7h, runner: ubuntu-latest }
+          - { format: arch, arch: riscv64, target_arch: riscv64, runner: ubuntu-latest }
           - { format: deb, arch: x86_64, runner: ubuntu-latest }
           - { format: rpm, arch: x86_64, runner: ubuntu-latest }
           - { format: deb, arch: aarch64, runner: ubuntu-24.04-arm }
@@ -128,10 +132,10 @@ jobs:
             appimage) packaging/check-package-contents.sh dist/packages/* ;;
             *) packaging/check-package-contents.sh dist/packages/*."$FORMAT" ;;
           esac
-      # Arch PKGBUILD, built package, and staged AUR recipes (totaldrop and
-      # totaldrop-bin) pass namcap and makepkg --printsrcinfo (#34).
+      # Arch PKGBUILD, built x86_64 package, and staged AUR recipes (totaldrop
+      # and totaldrop-bin) pass namcap and makepkg --printsrcinfo (#34).
       - name: Arch PKGBUILD, package, and AUR staging pass namcap
-        if: matrix.format == 'arch'
+        if: matrix.format == 'arch' && matrix.arch == 'x86_64'
         run: |
           set -- dist/packages/*.pkg.tar.zst
           [ $# -eq 1 ] && [ -f "$1" ] || { echo "expected one Arch package" >&2; exit 1; }
@@ -273,6 +277,18 @@ jobs:
           set -- dist/packages/totaldrop-desktop-*.tar.gz
           [ $# -eq 1 ] && [ -f "$1" ] || { echo "expected one portable desktop tarball" >&2; exit 1; }
           packaging/smoke-package.sh appimage "$TARGET_ARCH" "$1"
+      # Cross-built Arch packages skip cargo test in check(), so execute the
+      # packaged CLI (loopback encrypted transfer against a local rendezvous
+      # server) and totaldrop-desktop --version under qemu-user in a
+      # --network none container against the target sysroot (#782).
+      - name: Smoke test under QEMU (loopback transfer)
+        if: ${{ matrix.format == 'arch' && (matrix.arch == 'aarch64' || matrix.arch == 'armv7h' || matrix.arch == 'riscv64') }}
+        env:
+          TARGET_ARCH: ${{ matrix.target_arch }}
+        run: |
+          set -- dist/packages/*.pkg.tar.zst
+          [ $# -eq 1 ] && [ -f "$1" ] || { echo "expected one Arch package" >&2; exit 1; }
+          packaging/smoke-package.sh arch "$TARGET_ARCH" "$1"
       # Uploaded even when the check fails, to look inside the package.
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -154,6 +154,9 @@ test("extracts real repository targets cleanly without network calls", () => {
   );
   const exempt = targets.filter((t) => t.kind === "exempt");
   assert.ok(exempt.some((t) => t.source === "packaging/containers/arch.Dockerfile"));
+  assert.ok(
+    exempt.some((t) => t.source === "packaging/containers/arch-cross.Dockerfile"),
+  );
 });
 
 test("passes when all EOL dates are strictly more than 60 days ahead", async () => {

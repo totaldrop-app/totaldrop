@@ -9,7 +9,7 @@ _ver=0.3.0-beta.7
 pkgver=${_ver//-/_}
 pkgrel=1
 pkgdesc='Send files straight to another device, end-to-end encrypted'
-arch=('x86_64' 'aarch64')
+arch=('x86_64' 'aarch64' 'armv7h' 'riscv64')
 url='https://totaldrop.app'
 license=('GPL-3.0-or-later' 'MIT OR Apache-2.0')
 depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'qt6-svg'
@@ -32,7 +32,12 @@ _srcdir() { echo "$srcdir/totaldrop-linux-v$_ver"; }
 prepare() {
   cd "$(_srcdir)"
   export RUSTUP_TOOLCHAIN=${TOTALDROP_RUST:-${RUSTUP_TOOLCHAIN:-stable}}
-  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+  local host_target
+  host_target=$(rustc -vV | sed -n 's/host: //p')
+  cargo fetch --locked --target "$host_target"
+  if [ -n "${TOTALDROP_RUST_TARGET:-}" ] && [ "$TOTALDROP_RUST_TARGET" != "$host_target" ]; then
+    cargo fetch --locked --target "$TOTALDROP_RUST_TARGET"
+  fi
 }
 
 build() {
@@ -43,7 +48,11 @@ build() {
   # packaging/check-versions.sh). check() sets it too: cargo test may relink
   # the binaries in target/release that package() copies.
   export CXX_QT_AUTORCC_OPTIONS=--format-version:1:--no-zstd
-  cargo build --frozen --release -p totaldrop-linux -p totaldrop-cli
+  local target_args=()
+  if [ -n "${TOTALDROP_RUST_TARGET:-}" ]; then
+    target_args=(--target "$TOTALDROP_RUST_TARGET")
+  fi
+  cargo build --frozen --release "${target_args[@]}" -p totaldrop-linux -p totaldrop-cli
 }
 
 check() {
@@ -51,12 +60,21 @@ check() {
   export RUSTUP_TOOLCHAIN=${TOTALDROP_RUST:-${RUSTUP_TOOLCHAIN:-stable}}
   export CARGO_TARGET_DIR=target
   export CXX_QT_AUTORCC_OPTIONS=--format-version:1:--no-zstd
+  if [ -n "${TOTALDROP_RUST_TARGET:-}" ]; then
+    # Cross-compiled binaries cannot run natively; CI exercises them under
+    # qemu-user in packaging/smoke-package.sh after packaging.
+    return 0
+  fi
   cargo test --frozen --release -p totaldrop-linux -p totaldrop-proto
 }
 
 package() {
   cd "$(_srcdir)"
-  packaging/linux/install.sh "$pkgdir" /usr target/release
+  local out_dir="target/${TOTALDROP_RUST_TARGET:+$TOTALDROP_RUST_TARGET/}release"
+  if [ -n "${TOTALDROP_RUST_TARGET:-}" ] && command -v llvm-strip >/dev/null 2>&1; then
+    llvm-strip "$out_dir/totaldrop" "$out_dir/totaldrop-desktop"
+  fi
+  packaging/linux/install.sh "$pkgdir" /usr "$out_dir"
   install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" \
     LICENSES/GPL-3.0-or-later.txt LICENSES/MIT.txt LICENSES/Apache-2.0.txt
   install -Dm644 LICENSING.md "$pkgdir/usr/share/licenses/$pkgname/LICENSING.md"

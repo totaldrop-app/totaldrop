@@ -194,6 +194,7 @@ const PORTABLE_DESKTOP_ARCHES = [
   "riscv64",
   "s390x",
 ];
+const EXTRA_ARCH_ARCHES = ["aarch64", "armv7h", "riscv64"];
 
 export function resolvePackages(tag, names) {
   const version = parseTag(tag);
@@ -205,11 +206,16 @@ export function resolvePackages(tag, names) {
   const portableDesktopRe = new RegExp(
     `^totaldrop-desktop-${verEsc}-(${PORTABLE_DESKTOP_ARCHES.join("|")})\\.tar\\.gz$`,
   );
+  const archVer = escapeRegExp(version.replaceAll("-", "_"));
+  const extraArchRe = new RegExp(
+    `^totaldrop-${archVer}-([1-9]\\d*)-(${EXTRA_ARCH_ARCHES.join("|")})\\.pkg\\.tar\\.zst$`,
+  );
   const packages = {};
   const extras = [];
   const suffixes = {};
   const appImages = new Map();
   const portableDesktops = new Map();
+  const extraArchPkgs = new Map();
 
   for (const name of names) {
     let matchedSlot = null;
@@ -253,6 +259,18 @@ export function resolvePackages(tag, names) {
       continue;
     }
 
+    const arm = extraArchRe.exec(name);
+    if (arm) {
+      const [, rel, arch] = arm;
+      if (extraArchPkgs.has(arch)) {
+        throw new Error(
+          `multiple Arch packages match ${arch}: "${safeText(extraArchPkgs.get(arch).name)}" and "${safeText(name)}"`,
+        );
+      }
+      extraArchPkgs.set(arch, { name, rel });
+      continue;
+    }
+
     extras.push(safeText(name));
   }
 
@@ -262,6 +280,19 @@ export function resolvePackages(tag, names) {
     if (missing.length) parts.push(`missing package(s) for ${tag}: ${missing.join(", ")}`);
     if (extras.length) parts.push(`unexpected package(s) for ${tag}: ${extras.join(", ")}`);
     throw new Error(parts.join("; "));
+  }
+  if (extraArchPkgs.size > 0 && extraArchPkgs.size !== EXTRA_ARCH_ARCHES.length) {
+    const missingArch = EXTRA_ARCH_ARCHES.filter((a) => !extraArchPkgs.has(a));
+    throw new Error(
+      `incomplete multi-arch Arch packages for ${tag}: missing ${missingArch.join(", ")}`,
+    );
+  }
+  for (const [arch, entry] of extraArchPkgs) {
+    if (entry.rel !== suffixes.archX64) {
+      throw new Error(
+        `Arch pkgrel mismatch between x86_64 (${safeText(packages.archX64)}) and ${arch} (${safeText(entry.name)})`,
+      );
+    }
   }
   if (suffixes.debX64 !== suffixes.debArm64) {
     throw new Error(
