@@ -2,6 +2,9 @@
 /fuzz/target
 /fuzz/corpus
 /fuzz/artifacts
+/server/fuzz/target
+/server/fuzz/corpus
+/server/fuzz/artifacts
 *.swp
 .DS_Store
 

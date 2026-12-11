@@ -1,0 +1,21 @@
+[package]
+name = "totaldrop-server-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+http = "1"
+libfuzzer-sys = "0.4"
+totaldrop-rendezvous = { path = "../totaldrop-rendezvous" }
+
+[[bin]]
+name = "resolve_client_ip"
+path = "fuzz_targets/resolve_client_ip.rs"
+test = false
+doc = false
+bench = false

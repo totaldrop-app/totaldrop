@@ -152,8 +152,10 @@ Limits:
   `server/relay-worker/src/pair-core.ts`). Parity between the two
   implementations is guarded by the shared end-to-end test suite
   ([section 5](#5-tests-builds-and-coverage)).
-- `fuzz/` is outside the workspace (`Cargo.toml:4`) and is not checked; it
-  uses `proto`, `crypto`, `core`, and `l10n` (`fuzz/Cargo.toml:13-16`).
+- `fuzz/` (MIT OR Apache-2.0) and `server/fuzz/` (AGPL-3.0-or-later) are
+  outside the workspace (`Cargo.toml:4`) and are not checked; `fuzz/` uses
+  `proto`, `crypto`, `core`, and `l10n` (`fuzz/Cargo.toml:13-16`), while
+  `server/fuzz/` links only `totaldrop-rendezvous` under the server license.
 
 Licences do not align strictly with the layers: the core libraries and
 `totaldrop-core` are MIT OR Apache-2.0 (`crates/totaldrop-core/Cargo.toml:4`),
