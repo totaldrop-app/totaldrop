@@ -12,7 +12,7 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 totaldrop-proto = { path = "../crates/totaldrop-proto" }
 totaldrop-crypto = { path = "../crates/totaldrop-crypto" }
-totaldrop-core = { path = "../crates/totaldrop-core" }
+totaldrop-core = { path = "../crates/totaldrop-core", features = ["fuzzing"] }
 totaldrop-l10n = { path = "../crates/totaldrop-l10n" }
 
 [[bin]]
@@ -74,6 +74,13 @@ bench = false
 [[bin]]
 name = "crypto_inputs"
 path = "fuzz_targets/crypto_inputs.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "path_migration"
+path = "fuzz_targets/path_migration.rs"
 test = false
 doc = false
 bench = false

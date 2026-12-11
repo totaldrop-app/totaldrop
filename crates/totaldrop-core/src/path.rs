@@ -1745,6 +1745,122 @@ impl AsyncUdpSocket for PathSocket {
     }
 }
 
+/// Internal hooks for `fuzz/fuzz_targets/path_migration.rs` (#844).
+///
+/// Gated behind the non-default `fuzzing` feature so the production API and
+/// default coverage footprint stay unchanged.
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub mod fuzzing {
+    use super::*;
+
+    pub use quinn::udp::{EcnCodepoint, RecvMeta};
+
+    pub const QUIC_CID_LEN: usize = super::QUIC_CID_LEN;
+    pub const MIN_SHORT_PKT_LEN: usize = super::MIN_SHORT_PKT_LEN;
+    pub const MAX_RELAY_TX_DCIDS: usize = super::MAX_RELAY_TX_DCIDS;
+
+    /// Mirror of `PathState` for driving `Fallback::on_inner_recv` across all
+    /// routing states from an external fuzz harness.
+    #[derive(Debug, Clone)]
+    pub enum FuzzPathState {
+        Initial,
+        RelayOnly,
+        Direct(SocketAddr),
+        DirectOnRelay(SocketAddr),
+        Relay,
+        RelayAcceptingDirect {
+            peer: SocketAddr,
+            dcids: Vec<[u8; QUIC_CID_LEN]>,
+        },
+        UpgradedDirect {
+            peer: SocketAddr,
+            dcids: Vec<[u8; QUIC_CID_LEN]>,
+        },
+        UpgradedOnRelay {
+            peer: SocketAddr,
+            dcids: Vec<[u8; QUIC_CID_LEN]>,
+        },
+    }
+
+    pub fn short_header_dcid(segment: &[u8]) -> Option<[u8; QUIC_CID_LEN]> {
+        super::short_header_dcid(segment)
+    }
+
+    /// Build a bounded non-evicting `MainDcids` set from `slice` and return its
+    /// retained entries so the harness can assert exact DCID-matching invariants.
+    pub fn build_main_dcids(slice: &[[u8; QUIC_CID_LEN]]) -> Vec<[u8; QUIC_CID_LEN]> {
+        let mut set = MainDcids::empty();
+        for &id in slice {
+            let was_present = set.contains(&id);
+            let was_full = set.is_full();
+            let inserted = set.insert(id);
+            if was_present || was_full {
+                debug_assert!(!inserted);
+            } else {
+                debug_assert!(inserted);
+                debug_assert!(set.contains(&id));
+            }
+        }
+        set.as_slice().to_vec()
+    }
+
+    /// Run `Fallback::on_inner_recv` in `state` and return `(out_count, heard,
+    /// accepted_dcids)` so the fuzz target can assert all routing and privacy
+    /// invariants.
+    pub fn run_on_inner_recv(
+        state: FuzzPathState,
+        bufs: &mut [IoSliceMut<'_>],
+        meta: &mut [RecvMeta],
+        count: usize,
+        ipv6: bool,
+    ) -> (usize, bool, Vec<[u8; QUIC_CID_LEN]>) {
+        let (tx, _rx) = mpsc::channel(1);
+        let relay_only = matches!(state, FuzzPathState::RelayOnly);
+        let fb = Fallback::with_options(tx, None, relay_only);
+
+        let build_dcids = |ids: &[[u8; QUIC_CID_LEN]]| -> MainDcids {
+            let mut set = MainDcids::empty();
+            for &id in ids {
+                set.insert(id);
+            }
+            set
+        };
+
+        let mut accepted = Vec::new();
+        let target_state = match state {
+            FuzzPathState::Initial => PathState::Initial,
+            FuzzPathState::RelayOnly => PathState::RelayOnly,
+            FuzzPathState::Direct(peer) => PathState::Direct(peer),
+            FuzzPathState::DirectOnRelay(peer) => PathState::DirectOnRelay(peer),
+            FuzzPathState::Relay => PathState::Relay,
+            FuzzPathState::RelayAcceptingDirect { peer, dcids } => {
+                let set = build_dcids(&dcids);
+                accepted = set.as_slice().to_vec();
+                PathState::RelayAcceptingDirect { peer, dcids: set }
+            }
+            FuzzPathState::UpgradedDirect { peer, dcids } => {
+                let set = build_dcids(&dcids);
+                accepted = set.as_slice().to_vec();
+                PathState::UpgradedDirect { peer, dcids: set }
+            }
+            FuzzPathState::UpgradedOnRelay { peer, dcids } => {
+                let set = build_dcids(&dcids);
+                accepted = set.as_slice().to_vec();
+                PathState::UpgradedOnRelay { peer, dcids: set }
+            }
+        };
+
+        if let Ok(mut r) = fb.0.routing.write() {
+            r.state = target_state;
+        }
+        let out = fb.on_inner_recv(bufs, meta, count, ipv6);
+        let heard = fb.0.heard.load(Ordering::Acquire) != 0;
+        (out, heard, accepted)
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::panic, clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
