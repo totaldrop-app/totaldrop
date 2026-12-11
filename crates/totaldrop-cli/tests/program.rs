@@ -178,116 +178,6 @@ fn receiving_into_a_missing_folder_fails_before_connecting() {
     assert!(stderr(&out).contains("not-here"), "{}", stderr(&out));
 }
 
-#[test]
-fn a_failed_connection_says_why_and_exits_with_1() {
-    let dir = Scratch::new("noserver");
-    let file = dir.join("a.txt");
-    std::fs::write(&file, b"x").unwrap();
-    let out = totaldrop("ws://127.0.0.1:1")
-        .arg("send")
-        .arg(&file)
-        .stdin(Stdio::null())
-        .output()
-        .unwrap();
-    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
-    // One sentence on what failed, then the English detail for a bug report.
-    let err = stderr(&out);
-    assert!(
-        err.contains("totaldrop: Could not reach the TotalDrop server."),
-        "{err}"
-    );
-    assert!(err.trim_end().ends_with(')'), "{err}");
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_folder_sent_with_the_program_arrives() {
-    let server = server().await;
-    let src_dir = Scratch::new("send-src");
-    let src = src_dir.join("photos");
-    std::fs::create_dir_all(src.join("beach")).unwrap();
-    std::fs::write(src.join("beach/sea.txt"), b"blue").unwrap();
-    std::fs::write(src.join("list.txt"), vec![7u8; 300_000]).unwrap();
-    let dest = Scratch::new("send-dest");
-
-    let (sender, _stdout, code) = start_send(&server, &src);
-    let receiver = totaldrop(&server)
-        .args(["receive", &code, "--yes", "--out"])
-        .arg(&dest)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let (got, sent) = tokio::join!(finish(receiver), finish(sender));
-
-    assert!(got.status.success(), "receiver: {}", stderr(&got));
-    assert!(sent.status.success(), "sender: {}", stderr(&sent));
-    assert_eq!(
-        std::fs::read(dest.join("photos/beach/sea.txt")).unwrap(),
-        b"blue"
-    );
-    assert_eq!(
-        std::fs::read(dest.join("photos/list.txt")).unwrap(),
-        vec![7u8; 300_000]
-    );
-    // Both sides show the same verification words.
-    let words = |s: &str| {
-        s.lines()
-            .find(|l| l.starts_with("Verification words: "))
-            .map(str::to_owned)
-    };
-    assert!(words(&stderr(&got)).is_some(), "{}", stderr(&got));
-    assert_eq!(words(&stderr(&got)), words(&stderr(&sent)));
-}
-
-/// Answers the question on stdin with `answer` and returns both sides and
-/// the folder received into.
-async fn answer_with(answer: &'static [u8]) -> (Output, Output, Scratch) {
-    let server = server().await;
-    let src = Scratch::new("ask-src");
-    let file = src.join("note.txt");
-    std::fs::write(&file, b"hello").unwrap();
-    let dest = Scratch::new("ask-dest");
-
-    let (sender, _stdout, code) = start_send(&server, &file);
-    let mut receiver = totaldrop(&server)
-        .args(["receive", &code, "--out"])
-        .arg(&dest)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut stdin = receiver.stdin.take().unwrap();
-    stdin.write_all(answer).unwrap();
-    drop(stdin);
-    let (got, sent) = tokio::join!(finish(receiver), finish(sender));
-    (got, sent, dest)
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn yes_at_the_question_saves_the_file() {
-    let (got, sent, dest) = answer_with(b"yes\n").await;
-    assert!(got.status.success(), "receiver: {}", stderr(&got));
-    assert!(sent.status.success(), "sender: {}", stderr(&sent));
-    assert_eq!(std::fs::read(dest.join("note.txt")).unwrap(), b"hello");
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn no_answer_declines_and_the_sender_is_told() {
-    // The end of input without a line is no: the default answer.
-    let (got, sent, dest) = answer_with(b"").await;
-    assert!(got.status.success(), "receiver: {}", stderr(&got));
-    assert!(stderr(&got).contains("Declined"), "{}", stderr(&got));
-    assert_eq!(sent.status.code(), Some(1), "sender: {}", stderr(&sent));
-    assert!(
-        stderr(&sent).contains("The receiver declined the files."),
-        "sender: {}",
-        stderr(&sent)
-    );
-    assert!(!dest.join("note.txt").exists());
-}
-
 // Windows rejects ASCII C0 controls (`0x00..=0x1F`, including `\x1b`) when
 // creating real files or folders on NTFS, whereas C1 CSI (`\u{009b}`) and
 // Bidi overrides (`\u{202e}`) are valid NTFS names on every OS.
@@ -413,6 +303,116 @@ fn argument_and_code_errors_name_hidden_characters() {
             "{stdout}"
         );
     }
+}
+
+#[test]
+fn a_failed_connection_says_why_and_exits_with_1() {
+    let dir = Scratch::new("noserver");
+    let file = dir.join("a.txt");
+    std::fs::write(&file, b"x").unwrap();
+    let out = totaldrop("ws://127.0.0.1:1")
+        .arg("send")
+        .arg(&file)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    // One sentence on what failed, then the English detail for a bug report.
+    let err = stderr(&out);
+    assert!(
+        err.contains("totaldrop: Could not reach the TotalDrop server."),
+        "{err}"
+    );
+    assert!(err.trim_end().ends_with(')'), "{err}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_sent_with_the_program_arrives() {
+    let server = server().await;
+    let src_dir = Scratch::new("send-src");
+    let src = src_dir.join("photos");
+    std::fs::create_dir_all(src.join("beach")).unwrap();
+    std::fs::write(src.join("beach/sea.txt"), b"blue").unwrap();
+    std::fs::write(src.join("list.txt"), vec![7u8; 300_000]).unwrap();
+    let dest = Scratch::new("send-dest");
+
+    let (sender, _stdout, code) = start_send(&server, &src);
+    let receiver = totaldrop(&server)
+        .args(["receive", &code, "--yes", "--out"])
+        .arg(&dest)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let (got, sent) = tokio::join!(finish(receiver), finish(sender));
+
+    assert!(got.status.success(), "receiver: {}", stderr(&got));
+    assert!(sent.status.success(), "sender: {}", stderr(&sent));
+    assert_eq!(
+        std::fs::read(dest.join("photos/beach/sea.txt")).unwrap(),
+        b"blue"
+    );
+    assert_eq!(
+        std::fs::read(dest.join("photos/list.txt")).unwrap(),
+        vec![7u8; 300_000]
+    );
+    // Both sides show the same verification words.
+    let words = |s: &str| {
+        s.lines()
+            .find(|l| l.starts_with("Verification words: "))
+            .map(str::to_owned)
+    };
+    assert!(words(&stderr(&got)).is_some(), "{}", stderr(&got));
+    assert_eq!(words(&stderr(&got)), words(&stderr(&sent)));
+}
+
+/// Answers the question on stdin with `answer` and returns both sides and
+/// the folder received into.
+async fn answer_with(answer: &'static [u8]) -> (Output, Output, Scratch) {
+    let server = server().await;
+    let src = Scratch::new("ask-src");
+    let file = src.join("note.txt");
+    std::fs::write(&file, b"hello").unwrap();
+    let dest = Scratch::new("ask-dest");
+
+    let (sender, _stdout, code) = start_send(&server, &file);
+    let mut receiver = totaldrop(&server)
+        .args(["receive", &code, "--out"])
+        .arg(&dest)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = receiver.stdin.take().unwrap();
+    stdin.write_all(answer).unwrap();
+    drop(stdin);
+    let (got, sent) = tokio::join!(finish(receiver), finish(sender));
+    (got, sent, dest)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn yes_at_the_question_saves_the_file() {
+    let (got, sent, dest) = answer_with(b"yes\n").await;
+    assert!(got.status.success(), "receiver: {}", stderr(&got));
+    assert!(sent.status.success(), "sender: {}", stderr(&sent));
+    assert_eq!(std::fs::read(dest.join("note.txt")).unwrap(), b"hello");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_answer_declines_and_the_sender_is_told() {
+    // The end of input without a line is no: the default answer.
+    let (got, sent, dest) = answer_with(b"").await;
+    assert!(got.status.success(), "receiver: {}", stderr(&got));
+    assert!(stderr(&got).contains("Declined"), "{}", stderr(&got));
+    assert_eq!(sent.status.code(), Some(1), "sender: {}", stderr(&sent));
+    assert!(
+        stderr(&sent).contains("The receiver declined the files."),
+        "sender: {}",
+        stderr(&sent)
+    );
+    assert!(!dest.join("note.txt").exists());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
