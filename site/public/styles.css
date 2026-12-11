@@ -37,7 +37,7 @@
 /* Rams: one accent per view, no shadows or gradients, surfaces told apart by
    tonal steps and 1px hairlines. */
 :root {
-  --mark: #6D4AE0;        /* Köşe mark only */
+  --mark: #14161D;        /* Beam Drop mark: Obsidian Ink (16.8:1 on bg) */
   --bg: #F7F7F5;          /* page ground (Alabaster) */
   --surface: #FFFFFF;     /* card and panel ground (Paper) */
   --bg-raised: #EEEEEC;   /* recessed / quiet surface (Stone) */
@@ -63,7 +63,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --mark: #A68BFF;
+    --mark: #F2F4F8;
     --bg: #0F1116;
     --surface: #161922;
     --bg-raised: #1E222E;
@@ -81,7 +81,7 @@
 }
 :root:has(> head > meta[name="color-scheme"][content="dark"]) {
   color-scheme: dark;
-  --mark: #A68BFF;
+  --mark: #F2F4F8;
   --bg: #0F1116;
   --surface: #161922;
   --bg-raised: #1E222E;
@@ -98,7 +98,7 @@
 }
 :root:has(> head > meta[name="color-scheme"][content="light"]) {
   color-scheme: light;
-  --mark: #6D4AE0;
+  --mark: #14161D;
   --bg: #F7F7F5;
   --surface: #FFFFFF;
   --bg-raised: #EEEEEC;
@@ -314,36 +314,37 @@ select.lang {
 .hero-highlights li::before { content: ""; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--accent); flex: none; }
 
 .hero-figure { margin: 0; display: flex; flex-direction: column; gap: var(--s24); min-width: 0; }
-.hero-mark { width: min(100%, 20rem); height: auto; align-self: center; overflow: visible; }
-/* The mark turns a quarter at a time, its corner
-   pointing at each side in turn (docs/tasarim.md, "Motion"; the same timing
-   as the apps). With reduced motion it stays at rest. */
-@keyframes mk-turn {
-  0% { transform: rotate(0deg); }
-  18.75%, 25% { transform: rotate(90deg); }
-  43.75%, 50% { transform: rotate(180deg); }
-  68.75%, 75% { transform: rotate(270deg); }
-  93.75%, 100% { transform: rotate(360deg); }
+.hero-stage-btn {
+  display: flex; align-items: center; justify-content: center; align-self: center;
+  width: min(100%, 22rem); padding: 0; border: 0; border-radius: 24px; background: transparent;
+  cursor: pointer; color: var(--mark);
 }
-/* Around the mark, outside its clear space (21 units), sit four plain
-   devices, one where the corner points at the end of each quarter: desktop
-   (at rest, top right), phone, laptop, tablet. They are not part of the
-   mark and use no brand logos. The one the corner reaches lights up while
-   it is there; the delays put each icon's light on its own quarter. */
-.dv { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; color: var(--text-2); opacity: 0.55; }
-@keyframes dv-lit {
-  0%, 12% { color: var(--text-2); opacity: 0.55; }
-  18.75%, 25% { color: var(--accent); opacity: 1; }
-  31.25%, 100% { color: var(--text-2); opacity: 0.55; }
+.hero-stage-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+.hero-stage-btn:disabled { cursor: default; }
+@media (prefers-reduced-motion: reduce) { .hero-stage-btn { cursor: default; } }
+.hero-mark { width: 100%; height: auto; display: block; overflow: visible; }
+/* Direct Phone -> PC analytical fluid-physics hero (ADR 0030): crisp Mineral
+   monochrome hardware silhouettes, screen-clipped liquid ripples, and the
+   settled Beam Drop mark. No inline styles (strict CSP style-src 'self'). */
+.hw-body {
+  fill: var(--surface); stroke: var(--text-2); stroke-width: 1.75;
+  stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .mk-turn { transform-box: fill-box; transform-origin: 50% 50%; animation: mk-turn 3.2s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
-  .dv { animation: dv-lit 3.2s linear infinite; }
-  .dv-ne { animation-delay: -0.8s; }
-  .dv-se { animation-delay: 0s; }
-  .dv-sw { animation-delay: -2.4s; }
-  .dv-nw { animation-delay: -1.6s; }
+.hw-screen { fill: var(--bg-raised); stroke: var(--rule); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.hw-tint { fill: var(--mark); }
+.hw-detail {
+  fill: none; stroke: var(--outline); stroke-width: 1.45;
+  stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke;
 }
+.hw-dot { fill: var(--outline); opacity: 0.65; }
+.hw-stand {
+  fill: var(--surface); stroke: var(--text-2); stroke-width: 1.6;
+  stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+}
+.hw-body.is-lit, .hw-stand.is-lit { stroke: var(--mark); }
+.td-drop { fill: var(--mark); }
+.td-ripple { fill: none; stroke: var(--mark); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.td-halo { fill: none; stroke: var(--mark); stroke-width: 1.25; vector-effect: non-scaling-stroke; }
 
 .code-card {
   background: var(--surface); border: 1px solid var(--rule); border-radius: 28px; padding: var(--s24);
@@ -368,10 +369,9 @@ select.lang {
 .verify-words li { padding: 0.25rem 0.65rem; background: var(--bg-raised); border-radius: 999px; }
 .hero-figure figcaption { color: var(--text-2); font-size: 0.9375rem; }
 
-@media (max-width: 56rem) { .hero { grid-template-columns: minmax(0, 1fr); } .hero-mark { width: 15rem; } }
-/* On a phone the mark is smaller, so the code card follows the buttons on the
-   first screen; its motion and timing are unchanged (#477). */
-@media (max-width: 40rem) { .hero-figure { gap: var(--s16); } .hero-mark { width: 11.5rem; } .code-card { padding: var(--s16); } }
+@media (max-width: 56rem) { .hero { grid-template-columns: minmax(0, 1fr); } .hero-stage-btn { width: min(100%, 17.5rem); } }
+/* On a phone the mark stays compact, so the code card follows the buttons cleanly. */
+@media (max-width: 40rem) { .hero-figure { gap: var(--s16); } .hero-stage-btn { width: min(100%, 14rem); } .code-card { padding: var(--s16); } }
 
 /* Content blocks */
 .block { max-width: var(--wrap); margin: 0 auto; padding: clamp(3rem, 6.5vw, 5.25rem) var(--gutter); border-top: 1px solid var(--rule); display: flex; flex-direction: column; gap: var(--s40); }
@@ -820,6 +820,7 @@ pre.cmd {
 
 @media (scripting: none) {
   .theme-toggle { display: none; }
+  .hero-stage-btn { cursor: default; }
   .tech-tabs [role="tablist"] { display: none; }
   .tech-tabs [role="tabpanel"][hidden="until-found"] { display: block; content-visibility: visible; }
 }
@@ -849,9 +850,8 @@ pre.cmd {
 /* The two grounds the mark is shown on, the same in either theme. */
 .bk-on-light { background: #F7F7F5; border-color: #DFDFE2; }
 .bk-on-dark { background: #0F1116; border-color: #282E3D; }
-.bk-violet { fill: #6D4AE0; }
-.bk-glow { fill: #A68BFF; }
-.bk-paper { fill: #F4F2FB; }
+.bk-ink { fill: #14161D; }
+.bk-chalk { fill: #F2F4F8; }
 .bk-guide { fill: none; stroke: var(--text-2); stroke-width: 0.6; opacity: 0.6; }
 .bk-dash { stroke-dasharray: 3 3; }
 .bk-ghost { fill: var(--text-2); opacity: 0.18; }
@@ -861,9 +861,9 @@ pre.cmd {
 .bk-sizes > svg { flex: none; }
 .bk-s64 { width: 64px !important; } .bk-s32 { width: 32px !important; } .bk-s16 { width: 16px !important; }
 .bk-icon { width: min(100%, 8rem) !important; }
+.bk-icon rect { stroke: var(--rule); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .bk-check { fill: none; stroke: var(--bk-check); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
 .bk-symbolic path { fill: var(--text); }
-.bk-turning { width: min(100%, 15rem) !important; }
 /* What not to do: the mistakes, drawn. */
 .bk-donts .bk-stage { min-height: 9rem; }
 .bk-donts .bk-stage > svg { width: min(100%, 6rem); }
@@ -876,19 +876,19 @@ pre.cmd {
 @media (min-width: 48rem) { .bk-use-yes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .bk-ring { fill: none; stroke: var(--text-2); stroke-width: 4; }
 .bk-wrong { fill: #E8590C; }
-.bk-busy { background: repeating-linear-gradient(45deg, #6D4AE0 0 6px, #A68BFF 6px 12px); }
-/* Motion: the quarter, as a strip of turns and rests. */
+.bk-busy { background: repeating-linear-gradient(45deg, #14161D 0 6px, #8790A1 6px 12px); }
+/* Motion: 3.55s direct fluid drop phases -> permanent motionless rest. */
 .bk-spec { display: flex; flex-direction: column; gap: var(--s24); min-width: 0; }
 .bk-dl { display: grid; gap: var(--s16); margin: 0; }
 .bk-dl div { display: grid; gap: 0.25rem; padding-top: var(--s16); border-top: 1px solid var(--rule); }
 .bk-dl dt { font-weight: 700; }
 .bk-dl dd { margin: 0; color: var(--text-2); }
-.bk-timeline { display: grid; grid-template-columns: repeat(4, 3fr 1fr); gap: 3px; height: 0.75rem; direction: ltr; }
-.bk-turn { background: var(--accent); border-radius: 999px; }
+.bk-timeline { display: grid; grid-template-columns: 24fr 11fr 14fr 20fr 31fr; gap: 3px; height: 0.75rem; direction: ltr; }
+.bk-turn { background: var(--text); border-radius: 999px; }
 .bk-rest { background: var(--bg-raised); border-radius: 999px; }
 .bk-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s8); color: var(--text-2); font-size: 0.95rem; }
 .bk-key { width: 1.5rem; height: 0.5rem; border-radius: 999px; }
-.bk-key-turn { background: var(--accent); } .bk-key-rest { background: var(--bg-raised); margin-inline-start: var(--s16); }
+.bk-key-turn { background: var(--text); } .bk-key-rest { background: var(--bg-raised); margin-inline-start: var(--s16); }
 /* Colour */
 .bk-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr)); gap: var(--s24); }
 .bk-sw { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
@@ -900,7 +900,6 @@ pre.cmd {
 .bk-tokens td:not(:last-child) { white-space: nowrap; }
 .bk-mode { display: none; }
 .bk-dot-sw { display: inline-block; width: 1rem; height: 1rem; border-radius: 50%; vertical-align: -0.15rem; margin-inline-end: var(--s8); border: 1px solid var(--outline); }
-.bk-c-violet { background: #6D4AE0; } .bk-c-glow { background: #A68BFF; }
 .bk-c-alabaster { background: #F7F7F5; } .bk-c-surface { background: #FFFFFF; } .bk-c-stone { background: #EEEEEC; }
 .bk-c-obsidian { background: #0F1116; } .bk-c-graphite { background: #161922; } .bk-c-elevated { background: #1E222E; }
 .bk-c-rule-l { background: #DFDFE2; } .bk-c-rule-d { background: #282E3D; }
@@ -911,7 +910,8 @@ pre.cmd {
 .bk-c-white { background: #FFFFFF; } .bk-c-navy { background: #0B1220; }
 .bk-c-success { background: #0B6E4F; } .bk-c-success-d { background: #6EE7B7; }
 .bk-c-error { background: #B81D24; } .bk-c-error-d { background: #FCA5A5; }
-.bk-c-paper { background: #F4F2FB; } .bk-c-ink { background: #22184F; }
+.bk-social-prev { min-height: 9rem; padding: var(--s16); }
+.bk-social-prev img { max-height: 9rem; width: auto; height: auto; max-width: 100%; object-fit: contain; border-radius: 12px; border: 1px solid var(--rule); }
 /* Type */
 .bk-face { display: flex; flex-direction: column; gap: var(--s8); padding: var(--s24); background: var(--surface); border: 1px solid var(--rule); border-radius: 24px; min-width: 0; }
 .bk-face p:not(.bk-face-sample) { color: var(--text-2); font-size: 0.95rem; }
@@ -1057,4 +1057,8 @@ pre.cmd {
   .tech-tabs [role="tab"][aria-selected="true"]::after { border-block-end-color: Highlight; }
   .share { display: none; }
   .area-table tbody th::before { forced-color-adjust: none; }
+  .td-drop, .mk, .hw-tint, .hw-dot { fill: CanvasText; }
+  .td-ripple, .td-halo { stroke: Highlight; }
+  .hw-body, .hw-stand, .hw-detail, .hw-screen { stroke: CanvasText; }
+  .bk-check { stroke: Canvas; }
 }

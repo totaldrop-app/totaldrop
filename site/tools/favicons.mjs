@@ -1,41 +1,40 @@
 // SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The site's icons, drawn from the mark (docs/tasarim.md, "The mark: Köşe") (#227):
+// The site's icons, drawn from the Beam Drop mark (ADR 0030, docs/tasarim.md):
 //   node site/tools/favicons.mjs           check (CI): files in shape, every page declares them
-//   NODE_PATH=$(npm root -g) node site/tools/favicons.mjs --write
-//                                          render the PNG and ICO files (needs Playwright)
+//   node site/tools/favicons.mjs --write   render the PNG and ICO files (Playwright or Chrome CDP)
 //
 // Search engines and older browsers do not all read favicon.svg. Google
 // shows a site icon only for a square image whose side is a multiple of
 // 48 px (SVG has no size rule) that the home page declares with
 // rel="icon"; many crawlers and tools also ask for /favicon.ico without
 // reading the page. So the site serves, beside favicon.svg:
-//   favicon.ico           16, 32 and 48 px, the violet mark on transparent
-//   apple-touch-icon.png  180 px, the app icon: paper mark on violet, opaque
+//   favicon.ico           16, 32 and 48 px, the Obsidian Ink mark on transparent
+//   apple-touch-icon.png  180 px, the app icon: Chalk White mark on Obsidian Ink, opaque
 //                         (iOS paints transparency black and rounds the corners itself)
 // No large PNG is declared as rel="icon": browsers could pick it over the
 // SVG and lose the SVG's dark-theme colour (docs/tasarim.md, "Colours");
 // the ICO's 48 px entry already meets Google's rule.
-// The files are committed; the check fails when one is missing or has the
-// wrong size, when a page lacks the <link> lines below, or when the mark
-// here no longer matches favicon.svg and app/assets/logo.svg (change the
-// mark there and here, then --write).
-import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
+// Phase 2 (#840) will re-enable strict cross-checking against app/assets/logo.svg
+// once native Android and Linux icons migrate to ADR 0030.
+import { readFileSync, writeFileSync, readdirSync, statSync, mkdtempSync, rmSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
+import { spawn } from "node:child_process";
+import { buildChromeEnv, findChrome } from "./check-layout-320.mjs";
 
 const site = join(dirname(fileURLToPath(import.meta.url)), "..", "public");
-const logo = join(site, "..", "..", "app", "assets", "logo.svg");
-const MARK = "M55 15H97V57A42 42 0 1 1 55 15Z";
-const VIOLET = "#6D4AE0";
-const PAPER = "#F4F2FB";
+const MARK = "M56.00 13.00L77.39 34.39L28.12 83.66A35.00 35.00 0 0 1 31.25 37.75ZM83.88 41.34A35.00 35.00 0 0 1 34.84 90.38Z";
+const INK = "#14161D";
+const CHALK = "#F2F4F8";
 
-// The mark alone, as in favicon.svg's light colour.
-const markSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 112"><path fill="${VIOLET}" d="${MARK}"/></svg>`;
-// The app icon (render-icons.sh "legacy" layout, without its rounded corners).
-const tileSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 112"><rect width="112" height="112" fill="${VIOLET}"/><g transform="translate(17.92 17.92) scale(0.68)"><path fill="${PAPER}" d="${MARK}"/></g></svg>`;
+// The mark alone, in favicon.svg's light colour (Obsidian Ink).
+const markSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 112"><path fill="${INK}" d="${MARK}"/></svg>`;
+// The app tile: Chalk White Beam Drop mark centered at 0.68 scale on Obsidian Ink.
+const tileSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 112"><rect width="112" height="112" fill="${INK}"/><g transform="translate(17.92 17.92) scale(0.68)"><path fill="${CHALK}" d="${MARK}"/></g></svg>`;
 
 export const LINKS = [
   '<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">',
@@ -125,8 +124,7 @@ function check() {
     try { text = readFileSync(file, "utf8"); } catch { problems.push(`${relative(site, file)} missing`); return; }
     for (const n of needles) if (!text.includes(n)) problems.push(`${relative(site, file)} lacks ${n}; the mark changed, update favicons.mjs and run --write`);
   };
-  source(join(site, "favicon.svg"), [`d="${MARK}"`, VIOLET]);
-  source(logo, [`d="${MARK}"`, VIOLET]);
+  source(join(site, "favicon.svg"), [`d="${MARK}"`, INK, CHALK]);
   want("apple-touch-icon.png", 180);
   try {
     const sizes = icoSizes(readFileSync(join(site, "favicon.ico")));
@@ -148,24 +146,118 @@ function check() {
   console.log(`icons in shape; ${pages().length} pages declare them`);
 }
 
-async function write() {
-  // CommonJS resolution, so NODE_PATH finds a global install.
-  const { chromium } = createRequire(import.meta.url)("playwright");
-  const browser = await chromium.launch();
+function killChromeTree(proc) {
+  if (!proc || !proc.pid) return;
   try {
-    const page = await browser.newPage({ deviceScaleFactor: 1 });
-    const render = async (svg, side) => {
-      await page.setViewportSize({ width: side, height: side });
-      await page.setContent(`<!doctype html><style>html,body{margin:0;background:transparent}svg{display:block;width:${side}px;height:${side}px}</style>${svg}`);
-      return page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: side, height: side } });
-    };
-    const icoPngs = [];
-    for (const side of ICO_SIZES) icoPngs.push(await render(markSvg, side));
-    writeFileSync(join(site, "favicon.ico"), buildIco(icoPngs));
-    writeFileSync(join(site, "apple-touch-icon.png"), await render(tileSvg, 180));
-  } finally {
-    await browser.close();
+    if (process.platform !== "win32") process.kill(-proc.pid, "SIGKILL");
+    else proc.kill("SIGKILL");
+  } catch {
+    try { proc.kill("SIGKILL"); } catch { /* already exited */ }
   }
+}
+
+async function renderWithCdp(jobs) {
+  const chrome = findChrome();
+  if (!chrome) throw new Error("neither Playwright nor Chrome/Chromium is installed");
+  const userDataDir = mkdtempSync(join(tmpdir(), "td-favicons-cdp-"));
+  const proc = spawn(
+    chrome,
+    [
+      "--headless=new",
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--disable-gpu",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--remote-debugging-port=0",
+      `--user-data-dir=${userDataDir}`,
+      "about:blank",
+    ],
+    {
+      stdio: ["ignore", "pipe", "pipe"],
+      detached: process.platform !== "win32",
+      env: buildChromeEnv(),
+    },
+  );
+  proc.stdout.resume();
+  let ws = null;
+  const out = [];
+  try {
+    let debugPort = null;
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Chrome CDP startup timeout")), 15000);
+      proc.once("exit", (code) => {
+        clearTimeout(timer);
+        reject(new Error(`Chrome exited prematurely (${code})`));
+      });
+      proc.stderr.on("data", (d) => {
+        const m = d.toString().match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/);
+        if (m) { debugPort = m[1]; clearTimeout(timer); resolve(); }
+      });
+    });
+    const list = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json();
+    ws = new WebSocket(list.find((t) => t.type === "page").webSocketDebuggerUrl);
+    await new Promise((res, rej) => {
+      ws.addEventListener("open", res, { once: true });
+      ws.addEventListener("error", () => rej(new Error("CDP WebSocket open error")), { once: true });
+    });
+    let id = 0;
+    const send = (method, params = {}) => new Promise((res, rej) => {
+      const cid = ++id;
+      const h = (e) => {
+        const msg = JSON.parse(e.data);
+        if (msg.id === cid) { ws.removeEventListener("message", h); msg.error ? rej(msg.error) : res(msg.result); }
+      };
+      ws.addEventListener("message", h);
+      ws.send(JSON.stringify({ id: cid, method, params }));
+    });
+    await send("Page.enable");
+    await send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
+    for (const { svg, side } of jobs) {
+      await send("Emulation.setDeviceMetricsOverride", { width: side, height: side, deviceScaleFactor: 1, mobile: false });
+      const html = `<!doctype html><style>html,body{margin:0;background:transparent}svg{display:block;width:${side}px;height:${side}px}</style>${svg}`;
+      await send("Page.navigate", { url: "data:text/html;charset=utf-8," + encodeURIComponent(html) });
+      await new Promise((r) => setTimeout(r, 120));
+      const shot = await send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: side, height: side, scale: 1 } });
+      out.push(Buffer.from(shot.data, "base64"));
+    }
+  } finally {
+    if (ws) try { ws.close(); } catch { /* ignore */ }
+    killChromeTree(proc);
+    rmSync(userDataDir, { recursive: true, force: true });
+  }
+  return out;
+}
+
+async function write() {
+  const jobs = [...ICO_SIZES.map((side) => ({ svg: markSvg, side })), { svg: tileSvg, side: 180 }];
+  let rendered;
+  let playwright = null;
+  try {
+    playwright = createRequire(import.meta.url)("playwright");
+  } catch (err) {
+    if (err?.code !== "MODULE_NOT_FOUND" && err?.code !== "ERR_MODULE_NOT_FOUND") throw err;
+  }
+  if (playwright) {
+    const browser = await playwright.chromium.launch();
+    try {
+      const page = await browser.newPage({ deviceScaleFactor: 1 });
+      rendered = [];
+      for (const { svg, side } of jobs) {
+        await page.setViewportSize({ width: side, height: side });
+        await page.setContent(`<!doctype html><style>html,body{margin:0;background:transparent}svg{display:block;width:${side}px;height:${side}px}</style>${svg}`);
+        rendered.push(await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: side, height: side } }));
+      }
+    } finally {
+      await browser.close();
+    }
+  } else {
+    rendered = await renderWithCdp(jobs);
+  }
+  const icoPngs = rendered.slice(0, ICO_SIZES.length);
+  const applePng = rendered[ICO_SIZES.length];
+  writeFileSync(join(site, "favicon.ico"), buildIco(icoPngs));
+  writeFileSync(join(site, "apple-touch-icon.png"), applePng);
   console.log("wrote favicon.ico, apple-touch-icon.png");
 }
 

@@ -380,4 +380,357 @@
       samples[idx][1].forEach((w, i) => { sampleWords[i].textContent = w; });
     });
   }
+
+  // Direct Phone -> PC analytical fluid-physics drop settling into the
+  // motionless Monochrome Ink Beam Drop mark (ADR 0030). Uses SVG
+  // attributes and CSS classes only (zero inline styles for strict CSP),
+  // starts only when visible, pauses when hidden, stops requestAnimationFrame
+  // at 3.55s (0% idle CPU), and stays static under prefers-reduced-motion.
+  const dropSims = document.querySelectorAll("[data-drop-sim]");
+  if (dropSims.length && typeof requestAnimationFrame === "function") {
+    const TOTAL = 3.55;
+    const EJECTA = [
+      { vx: -42, vy: -58, r: 2.1, dx: -5 },
+      { vx: -25, vy: -76, r: 1.7, dx: -2 },
+      { vx: 27, vy: -72, r: 1.8, dx: 3 },
+      { vx: 45, vy: -54, r: 2.2, dx: 5 },
+      { vx: -56, vy: -34, r: 1.4, dx: -8 },
+      { vx: 58, vy: -32, r: 1.4, dx: 8 },
+    ];
+    const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+    const lerp = (a, b, u) => a + (b - a) * u;
+    const easeOutQuint = (u) => 1 - Math.pow(1 - clamp(u), 5);
+    const easeInOutCubic = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
+
+    const buildPendant = (x0, y0, wTop, wNeck, yNeck, rx, ry, yBulb) => {
+      const k = 0.55228;
+      const topL = x0 - wTop, topR = x0 + wTop;
+      const neckL = x0 - wNeck, neckR = x0 + wNeck;
+      const eqL = x0 - rx, eqR = x0 + rx, botY = yBulb + ry;
+      return `M${topL.toFixed(2)} ${y0.toFixed(2)}`
+        + `C${(x0 - wTop * 0.45).toFixed(2)} ${(y0 + (yNeck - y0) * 0.12).toFixed(2)} ${neckL.toFixed(2)} ${(yNeck - (yNeck - y0) * 0.36).toFixed(2)} ${neckL.toFixed(2)} ${yNeck.toFixed(2)}`
+        + `C${neckL.toFixed(2)} ${(yNeck + (yBulb - yNeck) * 0.42).toFixed(2)} ${eqL.toFixed(2)} ${(yBulb - ry * 0.62).toFixed(2)} ${eqL.toFixed(2)} ${yBulb.toFixed(2)}`
+        + `C${eqL.toFixed(2)} ${(yBulb + ry * k).toFixed(2)} ${(x0 - rx * k).toFixed(2)} ${botY.toFixed(2)} ${x0.toFixed(2)} ${botY.toFixed(2)}`
+        + `C${(x0 + rx * k).toFixed(2)} ${botY.toFixed(2)} ${eqR.toFixed(2)} ${(yBulb + ry * k).toFixed(2)} ${eqR.toFixed(2)} ${yBulb.toFixed(2)}`
+        + `C${eqR.toFixed(2)} ${(yBulb - ry * 0.62).toFixed(2)} ${neckR.toFixed(2)} ${(yNeck + (yBulb - yNeck) * 0.42).toFixed(2)} ${neckR.toFixed(2)} ${yNeck.toFixed(2)}`
+        + `C${neckR.toFixed(2)} ${(yNeck - (yNeck - y0) * 0.36).toFixed(2)} ${(x0 + wTop * 0.45).toFixed(2)} ${(y0 + (yNeck - y0) * 0.12).toFixed(2)} ${topR.toFixed(2)} ${y0.toFixed(2)}Z`;
+    };
+
+    const buildFalling = (rx, ry, tipPull, flatBot) => {
+      const k = 0.55228;
+      const topY = -ry * (1 + tipPull * 0.62);
+      const botY = ry * (1 - flatBot * 0.12);
+      const topCtrlX = rx * (1 - tipPull * 0.88);
+      const topCtrlY = -ry * (1 - tipPull * 0.28);
+      return `M0 ${topY.toFixed(2)}`
+        + `C${(topCtrlX * k).toFixed(2)} ${topCtrlY.toFixed(2)} ${rx.toFixed(2)} ${(-ry * (k - tipPull * 0.14)).toFixed(2)} ${rx.toFixed(2)} 0`
+        + `C${rx.toFixed(2)} ${(botY * k * (1 + flatBot * 0.25)).toFixed(2)} ${(rx * k * (1 + flatBot * 0.2)).toFixed(2)} ${botY.toFixed(2)} 0 ${botY.toFixed(2)}`
+        + `C${(-rx * k * (1 + flatBot * 0.2)).toFixed(2)} ${botY.toFixed(2)} ${(-rx).toFixed(2)} ${(botY * k * (1 + flatBot * 0.25)).toFixed(2)} ${(-rx).toFixed(2)} 0`
+        + `C${(-rx).toFixed(2)} ${(-ry * (k - tipPull * 0.14)).toFixed(2)} ${(-topCtrlX * k).toFixed(2)} ${topCtrlY.toFixed(2)} 0 ${topY.toFixed(2)}Z`;
+    };
+
+    const buildCrown = (ySurf, spread, crownH, centerDip) =>
+      `M${(-spread * 1.18).toFixed(2)} ${(ySurf + 2).toFixed(2)}`
+      + `Q${(-spread * 0.72).toFixed(2)} ${(ySurf + 1).toFixed(2)} ${(-spread * 0.62).toFixed(2)} ${(ySurf - crownH).toFixed(2)}`
+      + `Q${(-spread * 0.28).toFixed(2)} ${(ySurf + centerDip).toFixed(2)} 0 ${(ySurf + centerDip).toFixed(2)}`
+      + `Q${(spread * 0.28).toFixed(2)} ${(ySurf + centerDip).toFixed(2)} ${(spread * 0.62).toFixed(2)} ${(ySurf - crownH).toFixed(2)}`
+      + `Q${(spread * 0.72).toFixed(2)} ${(ySurf + 1).toFixed(2)} ${(spread * 1.18).toFixed(2)} ${(ySurf + 2).toFixed(2)}`
+      + `Q0 ${(ySurf + 5.5).toFixed(2)} ${(-spread * 1.18).toFixed(2)} ${(ySurf + 2).toFixed(2)}Z`;
+
+    const buildJet = (ySurf, baseW, jetH, headR) => {
+      const topY = ySurf - jetH;
+      const neckW = Math.max(1.2, headR * 0.34);
+      const neckY = topY + headR * 1.35;
+      return `M${(-baseW).toFixed(2)} ${(ySurf + 1).toFixed(2)}`
+        + `C${(-baseW * 0.45).toFixed(2)} ${(ySurf - 1).toFixed(2)} ${(-neckW).toFixed(2)} ${(neckY + (ySurf - neckY) * 0.45).toFixed(2)} ${(-neckW).toFixed(2)} ${neckY.toFixed(2)}`
+        + `C${(-headR).toFixed(2)} ${(topY + headR * 0.75).toFixed(2)} ${(-headR * 0.65).toFixed(2)} ${topY.toFixed(2)} 0 ${topY.toFixed(2)}`
+        + `C${(headR * 0.65).toFixed(2)} ${topY.toFixed(2)} ${headR.toFixed(2)} ${(topY + headR * 0.75).toFixed(2)} ${neckW.toFixed(2)} ${neckY.toFixed(2)}`
+        + `C${neckW.toFixed(2)} ${(neckY + (ySurf - neckY) * 0.45).toFixed(2)} ${(baseW * 0.45).toFixed(2)} ${(ySurf - 1).toFixed(2)} ${baseW.toFixed(2)} ${(ySurf + 1).toFixed(2)}Z`;
+    };
+
+    const prefersReducedMotion = () => !!(reducedMotion && reducedMotion.matches);
+
+    dropSims.forEach((svg) => {
+      const q = (part) => svg.querySelector(`[data-part="${part}"]`);
+      const phone = q("phone"), phoneBody = q("phone-body"), phoneLiq = q("phone-liquid");
+      const pcRig = q("pc-rig"), pcShell = q("pc-shell"), pcBody = q("pc-body"), pcNeck = q("pc-neck"), pcBase = q("pc-base"), pcTint = q("pc-tint");
+      const logoRig = q("logo-rig"), halo = q("halo");
+      const pendant = q("pendant"), stub = q("stub"), falling = q("falling"), sat = q("sat");
+      const crown = q("crown"), jet = q("jet");
+      const rips = [q("rip-0"), q("rip-1"), q("rip-2")];
+      const ejs = EJECTA.map((_, i) => q("ej-" + i));
+      const required = [
+        phone, phoneBody, phoneLiq,
+        pcRig, pcShell, pcBody, pcNeck, pcBase, pcTint,
+        logoRig, halo, pendant, stub, falling, sat, crown, jet,
+        ...rips, ...ejs,
+      ];
+      if (required.some((el) => !el)) return;
+
+      let raf = 0, simT = TOTAL, lastTs = null, pausedByHidden = false, hasPlayed = false;
+      let observer = null;
+
+      const render = (t) => {
+        const T_SNAP = 0.86, T_HIT = 1.24, T_JET = 1.56, T_ZOOM0 = 1.72, T_ZOOM1 = 2.44, T_DISS0 = 2.86;
+        const surfY = 17, orifX = 260, orifY = 63, pcY0 = 154;
+
+        pendant.setAttribute("opacity", "0");
+        stub.setAttribute("opacity", "0");
+        falling.setAttribute("opacity", "0");
+        sat.setAttribute("opacity", "0");
+        crown.setAttribute("opacity", "0");
+        jet.setAttribute("opacity", "0");
+        halo.setAttribute("opacity", "0");
+        rips.forEach((r) => r.setAttribute("opacity", "0"));
+        ejs.forEach((e) => e.setAttribute("opacity", "0"));
+
+        // 1. Phone sender kinematics & rim recoil
+        let phY = 36, phOp = 1, phLit = false;
+        if (t < T_SNAP) {
+          const u = t / T_SNAP;
+          phLit = u > 0.08;
+          const drain = clamp(1 - u * 1.05);
+          phoneLiq.setAttribute("opacity", (0.14 * drain).toFixed(3));
+          phoneLiq.setAttribute("y", (23 - 25 * drain).toFixed(2));
+          phoneLiq.setAttribute("height", (25 * drain).toFixed(2));
+        } else {
+          phoneLiq.setAttribute("opacity", "0");
+          const ts = t - T_SNAP;
+          phY = 36 - 2.8 * Math.exp(-10 * ts) * Math.sin(24 * ts);
+          phLit = ts < 0.24;
+          if (t > T_HIT + 0.16) {
+            const ef = easeInOutCubic(clamp((t - (T_HIT + 0.16)) / 0.58));
+            phOp = 1 - ef;
+            phY -= 22 * ef;
+          }
+        }
+        phone.setAttribute("transform", `translate(260 ${phY.toFixed(2)})`);
+        phone.setAttribute("opacity", phOp.toFixed(3));
+        phoneBody.classList.toggle("is-lit", phLit);
+
+        // 2. Pendant swelling & Plateau-Rayleigh necking
+        if (t < T_SNAP) {
+          const u = clamp(t / T_SNAP);
+          const swell = Math.pow(Math.min(1, u / 0.58), 0.72);
+          const pinch = clamp((u - 0.50) / 0.50);
+          const neckFactor = Math.pow(Math.max(0.002, 1 - pinch * 0.99), 0.67);
+          const rBase = 11.8 * swell;
+          const rx = rBase * (1 - 0.14 * pinch);
+          const ry = rBase * (1 + 0.26 * pinch);
+          const yBulb = orifY + 3.5 * swell + 27 * Math.pow(u, 2.15);
+          const yNeck = orifY + (yBulb - orifY) * lerp(0.46, 0.34, pinch);
+          const wTop = lerp(4, 12.2, swell) * (1 - 0.22 * pinch);
+          const wNeck = Math.max(0.55, rx * 0.82 * neckFactor);
+          pendant.setAttribute("d", buildPendant(orifX, orifY, wTop, wNeck, yNeck, rx, ry, yBulb));
+          pendant.setAttribute("opacity", clamp(u * 8).toFixed(3));
+        }
+
+        // 3. Upper rim recoil stub + quadratic gravity fall with Rayleigh n=2 oscillation + satellite drop
+        if (t >= T_SNAP && t < T_SNAP + 0.22) {
+          const tr = t - T_SNAP;
+          const hStub = Math.max(0, 10.5 * Math.exp(-15 * tr) * Math.cos(26 * tr));
+          const wStub = Math.max(0.5, 9.5 * Math.exp(-8 * tr));
+          if (hStub > 0.35) {
+            stub.setAttribute("d", `M${(orifX - wStub).toFixed(2)} ${orifY}Q${orifX} ${(orifY + hStub * 1.8).toFixed(2)} ${(orifX + wStub).toFixed(2)} ${orifY}Z`);
+            stub.setAttribute("opacity", clamp(1 - tr / 0.20).toFixed(3));
+          }
+        }
+        if (t >= T_SNAP && t <= T_HIT + 0.03) {
+          const tf = t - T_SNAP, durF = T_HIT - T_SNAP, uf = clamp(tf / durF);
+          const yStart = orifY + 30.5, yEnd = pcY0 + surfY - 4, v0 = 42;
+          const g = (2 * ((yEnd - yStart) - v0 * durF)) / (durF * durF);
+          const y = yStart + v0 * tf + 0.5 * g * tf * tf;
+          const R = 11.4, osc = 0.30 * Math.exp(-3.1 * tf) * Math.cos(25 * tf);
+          const rx = R * (1 - osc * 0.85), ry = (R * R) / rx;
+          falling.setAttribute("d", buildFalling(rx, ry, Math.exp(-9.5 * tf), clamp((uf - 0.55) / 0.45) * 0.35));
+          falling.setAttribute("transform", `translate(${orifX} ${y.toFixed(2)})`);
+          falling.setAttribute("opacity", t > T_HIT ? clamp(1 - (t - T_HIT) / 0.03).toFixed(3) : "1");
+
+          const satT = Math.max(0, tf - 0.035), satU = clamp(satT / durF);
+          if (satU < 0.94) {
+            const sy = (orifY + 13) + 22 * satT + 0.5 * 580 * satT * satT;
+            const sR = 2.65 * (1 - 0.25 * satU), sOsc = 0.22 * Math.sin(38 * satT);
+            sat.setAttribute("d", buildFalling(sR * (1 - sOsc), sR * (1 + sOsc), 0.15 * Math.exp(-12 * satT), 0));
+            sat.setAttribute("transform", `translate(${orifX} ${sy.toFixed(2)})`);
+            sat.setAttribute("opacity", clamp(1 - satU * 0.7).toFixed(3));
+          }
+        }
+
+        // 4. Pro Display kinetic recoil, camera focus, and mist dissolve
+        let pcY = pcY0, pcScale = 1.0, pcShellOp = 1.0, pcShellScale = 1.0, pcLit = false, tintOp = 0;
+        if (t >= T_HIT) {
+          const th = t - T_HIT;
+          pcY += 4.6 * Math.exp(-8.5 * th) * Math.sin(19 * th);
+          if (t < T_DISS0) {
+            pcLit = true;
+            tintOp = 0.065 * clamp(th / 0.14);
+          } else {
+            const du = clamp((t - T_DISS0) / (TOTAL - T_DISS0));
+            const ed = easeInOutCubic(du);
+            tintOp = 0.065 * (1 - clamp(du * 1.8));
+            pcShellOp = 1 - ed;
+            pcShellScale = 1 + 0.075 * ed;
+            pcLit = du < 0.35;
+          }
+        }
+        if (t >= T_ZOOM0) {
+          const ez = easeOutQuint(clamp((t - T_ZOOM0) / (T_ZOOM1 - T_ZOOM0)));
+          pcY = lerp(pcY, 113, ez);
+          pcScale = lerp(1.0, 1.54, ez);
+        }
+        pcRig.setAttribute("transform", `translate(260 ${pcY.toFixed(2)}) scale(${pcScale.toFixed(4)})`);
+        pcShell.setAttribute("opacity", pcShellOp.toFixed(3));
+        pcShell.setAttribute("transform", `scale(${pcShellScale.toFixed(4)})`);
+        pcTint.setAttribute("opacity", tintOp.toFixed(3));
+        [pcBody, pcNeck, pcBase].forEach((el) => el.classList.toggle("is-lit", pcLit));
+
+        // 5. Screen-clipped splash crown, ballistic ejecta, ripples, and Worthington rebound jet
+        if (t >= T_HIT) {
+          const th = t - T_HIT;
+          rips.forEach((rip, idx) => {
+            const rt = th - idx * 0.11;
+            if (rt > 0 && rt < 0.88) {
+              const ru = rt / 0.88, rad = 6 + 44 * Math.pow(ru, 0.72);
+              rip.setAttribute("rx", rad.toFixed(2));
+              rip.setAttribute("ry", (rad * 0.26).toFixed(2));
+              rip.setAttribute("opacity", ((1 - ru) * (1 - ru) * (0.78 - idx * 0.16)).toFixed(3));
+            }
+          });
+          if (th < 0.22) {
+            const cu = th / 0.22, flare = Math.sin(cu * Math.PI);
+            crown.setAttribute("d", buildCrown(surfY, 8 + 20 * Math.pow(cu, 0.6), 13.5 * flare, 3.5 * flare - 2 * cu));
+            crown.setAttribute("opacity", clamp(flare * 1.45).toFixed(3));
+          }
+          if (th < 0.42) {
+            EJECTA.forEach((ej, i) => {
+              const x = ej.dx + ej.vx * th;
+              const y = surfY - 2 + ej.vy * th + 180 * th * th;
+              if (y <= surfY + 4) {
+                const fade = clamp(1 - th / 0.36);
+                ejs[i].setAttribute("cx", x.toFixed(2));
+                ejs[i].setAttribute("cy", y.toFixed(2));
+                ejs[i].setAttribute("r", (ej.r * (0.55 + 0.45 * fade)).toFixed(2));
+                ejs[i].setAttribute("opacity", (fade * 0.9).toFixed(3));
+              }
+            });
+          }
+          if (th >= 0.11 && th < 0.34) {
+            const ju = (th - 0.11) / 0.23;
+            const rise = Math.sin(Math.min(1, ju * 1.2) * Math.PI * 0.5);
+            jet.setAttribute("d", buildJet(surfY, lerp(16, 4.0, ju), 29 * rise, lerp(3.5, 13.0, Math.pow(ju, 0.72))));
+            jet.setAttribute("opacity", (ju < 0.86 ? clamp(ju * 6) : clamp(1 - (ju - 0.86) / 0.14)).toFixed(3));
+          }
+        }
+
+        // 6. Sculpted Beam Drop mark bloom -> completely motionless solo logo
+        if (t < T_JET - 0.02) {
+          logoRig.setAttribute("opacity", "0");
+        } else {
+          const tl = Math.max(0, t - (T_JET - 0.02));
+          const damp = Math.exp(-6.5 * tl), wobble = 0.24 * damp * Math.cos(19 * tl);
+          const ed = easeInOutCubic(clamp((t - T_DISS0) / (TOTAL - T_DISS0)));
+          const baseScale = lerp(0.51, 0.68, ed);
+          const yOff = lerp(-3.0, 0.0, ed) + 5 * Math.exp(-12 * tl);
+          logoRig.setAttribute("transform", `translate(0 ${yOff.toFixed(2)}) scale(${(baseScale * (1 - wobble)).toFixed(4)} ${(baseScale * (1 + wobble)).toFixed(4)})`);
+          logoRig.setAttribute("opacity", clamp(tl / 0.055).toFixed(3));
+        }
+
+        if (t >= T_DISS0 + 0.12 && t < TOTAL) {
+          const hu = (t - (T_DISS0 + 0.12)) / (TOTAL - (T_DISS0 + 0.12));
+          halo.setAttribute("r", (32 + 19 * easeOutQuint(hu)).toFixed(2));
+          halo.setAttribute("opacity", (Math.sin(hu * Math.PI) * 0.3).toFixed(3));
+        }
+      };
+
+      const stop = () => {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      };
+
+      const settle = () => {
+        stop();
+        pausedByHidden = false;
+        simT = TOTAL;
+        lastTs = null;
+        render(TOTAL);
+      };
+
+      const step = (ts) => {
+        if (lastTs === null) lastTs = ts;
+        simT = Math.min(TOTAL, simT + Math.min(0.05, Math.max(0, (ts - lastTs) / 1000)));
+        lastTs = ts;
+        render(simT);
+        if (simT < TOTAL) raf = requestAnimationFrame(step);
+        else raf = 0;
+      };
+
+      const play = () => {
+        stop();
+        if (observer) { observer.disconnect(); observer = null; }
+        pausedByHidden = false;
+        if (prefersReducedMotion()) { settle(); return; }
+        hasPlayed = true;
+        simT = 0;
+        lastTs = null;
+        render(0);
+        if (document.hidden) {
+          pausedByHidden = true;
+          return;
+        }
+        raf = requestAnimationFrame(step);
+      };
+
+      const trigger = svg.closest("[data-drop-replay]");
+      const syncTrigger = () => {
+        if (trigger) trigger.disabled = prefersReducedMotion();
+      };
+      syncTrigger();
+      if (trigger) trigger.addEventListener("click", play);
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+          if (raf) {
+            stop();
+            pausedByHidden = true;
+          }
+        } else if (pausedByHidden && simT < TOTAL && !prefersReducedMotion()) {
+          pausedByHidden = false;
+          lastTs = null;
+          raf = requestAnimationFrame(step);
+        }
+      });
+
+      if (reducedMotion && typeof reducedMotion.addEventListener === "function") {
+        reducedMotion.addEventListener("change", () => {
+          syncTrigger();
+          if (prefersReducedMotion()) {
+            if (observer) { observer.disconnect(); observer = null; }
+            settle();
+          }
+        });
+      }
+
+      if (prefersReducedMotion()) {
+        settle();
+      } else if (typeof IntersectionObserver === "function") {
+        // Wait until the stage enters the viewport before running the one-shot drop
+        // so off-screen stages (such as /brand/#motion) do not finish before scroll.
+        observer = new IntersectionObserver((entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting && !hasPlayed) {
+              if (observer) { observer.disconnect(); observer = null; }
+              play();
+              break;
+            }
+          }
+        }, { threshold: 0.25 });
+        observer.observe(svg);
+      } else {
+        play();
+      }
+    });
+  }
 })();
+
