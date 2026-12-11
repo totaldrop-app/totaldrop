@@ -47,7 +47,7 @@ fn spki(public: &[u8; 32]) -> Vec<u8> {
 }
 
 fn provider() -> Arc<CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+    crate::tls::quic_provider(crate::tls::TlsPolicy::HybridPreferred)
 }
 
 /// A single-use Ed25519 key identifying this side's QUIC endpoint.
@@ -459,8 +459,19 @@ fn endpoint_on(
     crate::path::RelayPipes,
     crate::path::Fallback,
 )> {
-    let provider = provider();
+    endpoint_with_provider(inner, own, peer, provider())
+}
 
+fn endpoint_with_provider(
+    inner: Arc<dyn quinn::AsyncUdpSocket>,
+    own: &EndpointKey,
+    peer: &[u8; 32],
+    provider: Arc<CryptoProvider>,
+) -> Result<(
+    quinn::Endpoint,
+    crate::path::RelayPipes,
+    crate::path::Fallback,
+)> {
     let mut server_tls = rustls::ServerConfig::builder_with_provider(provider.clone())
         .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(|e| Error::Connect(e.to_string()))?
@@ -469,8 +480,11 @@ fn endpoint_on(
             rustls::server::AlwaysResolvesServerRawPublicKeys::new(own.certified(&provider)?),
         ));
     server_tls.alpn_protocols = vec![ALPN.to_vec()];
-    let server_crypto =
-        QuicServerConfig::try_from(server_tls).map_err(|e| Error::Connect(e.to_string()))?;
+    server_tls.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
+    server_tls.send_tls13_tickets = 0;
+    let initial = crate::tls::quic_initial_suite()?;
+    let server_crypto = QuicServerConfig::with_initial(Arc::new(server_tls), initial)
+        .map_err(|e| Error::Connect(e.to_string()))?;
     let mut server = quinn::ServerConfig::with_crypto(Arc::new(server_crypto));
     server.transport_config(transport_config());
 
@@ -485,8 +499,8 @@ fn endpoint_on(
     client_tls.alpn_protocols = vec![ALPN.to_vec()];
     // No session tickets or 0-RTT: every connection is fresh and unlinkable.
     client_tls.resumption = rustls::client::Resumption::disabled();
-    let client_crypto =
-        QuicClientConfig::try_from(client_tls).map_err(|e| Error::Connect(e.to_string()))?;
+    let client_crypto = QuicClientConfig::with_initial(Arc::new(client_tls), initial)
+        .map_err(|e| Error::Connect(e.to_string()))?;
     let mut client = quinn::ClientConfig::new(Arc::new(client_crypto));
     client.transport_config(transport_config());
 
@@ -2152,6 +2166,75 @@ mod tests {
             "cut {gone:?}: the transfer took {took:?} after the sender came back \
              ({rerouted} through the relay, {replayed} sent again; sender: {:?})",
             d.sender.stats().path
+        );
+    }
+
+    async fn quic_handshake_between(
+        provider_a: Arc<CryptoProvider>,
+        provider_b: Arc<CryptoProvider>,
+    ) -> std::result::Result<(), quinn::ConnectionError> {
+        let (ka, kb) = (
+            EndpointKey::generate().unwrap(),
+            EndpointKey::generate().unwrap(),
+        );
+        let sa = UdpSocket::bind(SocketAddr::from(([127, 0, 0, 1], 0))).unwrap();
+        let sb = UdpSocket::bind(SocketAddr::from(([127, 0, 0, 1], 0))).unwrap();
+        let addr_b = sb.local_addr().unwrap();
+        let rt = quinn::default_runtime().unwrap();
+        let (ea, _, _) = endpoint_with_provider(
+            rt.wrap_udp_socket(sa).unwrap(),
+            &ka,
+            &kb.public(),
+            provider_a,
+        )
+        .unwrap();
+        let (eb, _, _) = endpoint_with_provider(
+            rt.wrap_udp_socket(sb).unwrap(),
+            &kb,
+            &ka.public(),
+            provider_b,
+        )
+        .unwrap();
+        let dial = ea.connect(addr_b, SERVER_NAME).unwrap();
+        let accept = async {
+            if let Some(inc) = eb.accept().await {
+                let _ = inc.await;
+            }
+        };
+        let (res, _) = tokio::join!(dial, accept);
+        res.map(|_| ())
+    }
+
+    #[tokio::test]
+    async fn quic_negotiates_pq_hybrid_with_updated_peer_and_interoperates_with_legacy() {
+        // Default HybridPreferred peer connects to a PostQuantumOnly peer,
+        // proving QUIC negotiates RFC 10024 PQ hybrid key exchange over UDP.
+        quic_handshake_between(
+            crate::tls::quic_provider(crate::tls::TlsPolicy::HybridPreferred),
+            crate::tls::quic_provider(crate::tls::TlsPolicy::PostQuantumOnly),
+        )
+        .await
+        .expect("default QUIC endpoint must negotiate PQ hybrid with PostQuantumOnly peer");
+
+        // Backwards compatibility: updated HybridPreferred peer still connects
+        // cleanly to a legacy TD0 peer running stock ring::default_provider().
+        let legacy = Arc::new(crate::tls::classical_ring_provider());
+        quic_handshake_between(
+            crate::tls::quic_provider(crate::tls::TlsPolicy::HybridPreferred),
+            legacy.clone(),
+        )
+        .await
+        .expect("updated QUIC endpoint must stay compatible with classical TD0 peers");
+
+        // Strict mode: PostQuantumOnly refuses a legacy classical-only peer.
+        assert!(
+            quic_handshake_between(
+                crate::tls::quic_provider(crate::tls::TlsPolicy::PostQuantumOnly),
+                legacy,
+            )
+            .await
+            .is_err(),
+            "PostQuantumOnly QUIC endpoint must fail closed against classical-only peer"
         );
     }
 }
