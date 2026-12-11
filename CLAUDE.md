@@ -10,7 +10,7 @@ This file guides Claude Code sessions working in this repository.
 - The repository is written in English: documents, decision records, issues, pull requests, commits and changelog entries ([decision 0019](docs/kararlar/0019-english-by-default.md)); the Turkish documents that remain stay binding until they are translated (#490). Text that users read stays in every supported language ([0008](docs/kararlar/0008-diller-ve-bolgeler.md)). Replies to the maintainers stay in their language (Turkish).
 - Design rules: `docs/tasarim.md`. These rules are binding, especially these two:
   - The interface matches the system theme 100 percent on every platform. On Linux, KDE, Hyprland, and Omarchy are supported. All three are checked at every step.
-  - During a transfer, the mark plays the exact same animation as on the website.
+  - The Monochrome Ink **Beam Drop** mark ([decision 0030](docs/kararlar/0030-monochrome-beam-drop-mark.md)) is shared across web, Android, and Linux; during an active in-app transfer, Android and Linux play the identical upright `2.4 s` **Beam Pulse** animation (`docs/tasarim.md`, "Motion"), while the website hero plays the `3.55 s` one-shot fluid drop that settles on the motionless mark.
 - Secrets (`key.properties`, signing key passphrase) are never read and never added to the repository.
 - Packages are built only in CI; CI outputs (e.g. `.aab` for Play Console) are downloaded locally under `~/Projects/totaldrop/dist`.
   The only exception is Flathub: Flathub builds the Flatpak on its own infrastructure from the `packaging/flatpak` recipe and the tagged source, and signs it with its own key; the same recipe is also built on every PR in our CI ([decision 0014](docs/kararlar/0014-steam-deck.md)).

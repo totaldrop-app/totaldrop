@@ -621,7 +621,7 @@ class SameNetworkNote extends StatelessWidget {
   }
 }
 
-/// The resting mark with a check inside its circle: the file has arrived.
+/// The unified droplet with an inverse check inside: the file has arrived.
 class DoneBadge extends StatelessWidget {
   const DoneBadge({super.key});
 
