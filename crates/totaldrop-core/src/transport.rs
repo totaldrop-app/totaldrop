@@ -1501,6 +1501,28 @@ use migration::{
 };
 pub(crate) use migration::{MIGRATE_SCHEDULE, MigrateRole, Migration, spawn_migration};
 
+/// Internal hook for fuzzing constant-time exporter binding verification on
+/// `#32` Part 2/3 migration headers (`fuzz/fuzz_targets/path_migration.rs`,
+/// #844); wire framing itself lives in `totaldrop-proto::quic`.
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+#[allow(
+    missing_docs,
+    reason = "Feature-gated fuzz hooks, not public API (#844)."
+)]
+pub mod fuzzing {
+    use super::migration;
+    use totaldrop_proto::quic::{MIGRATE_BINDING_LEN, MIGRATE_HEADER_LEN};
+
+    pub fn verify_migrate_dcids_header(
+        hdr: &[u8; MIGRATE_HEADER_LEN],
+        expected_tag: [u8; 4],
+        expected_binding: &[u8; MIGRATE_BINDING_LEN],
+    ) -> Option<usize> {
+        migration::decode_migrate_dcids_header(hdr, expected_tag, expected_binding)
+    }
+}
+
 /// Connections for tests in other modules.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
