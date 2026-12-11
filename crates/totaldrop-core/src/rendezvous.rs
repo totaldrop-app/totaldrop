@@ -475,15 +475,16 @@ mod tests {
     /// write time limit when a keep-alive ping finds the send buffer full,
     /// instead of hanging until the kernel drops the TCP connection.
     ///
-    /// Uses real time rather than `start_paused = true`: while the server
-    /// floods pings and the client reads them to fill the kernel TCP send
-    /// buffer with pongs, tasks stay continuously runnable, so paused time
-    /// would never auto-advance to the keep-alive tick.
+    /// Saturates the client's TCP send buffer deterministically before calling
+    /// `expect_within`, so the first keep-alive ping is guaranteed to hit a
+    /// full send buffer on every OS regardless of loopback buffer size (rather
+    /// than racing `keepalive` against filling the buffer and hitting the
+    /// unanswered-pong branch on Windows).
     #[tokio::test]
     async fn expect_gives_up_when_a_ping_finds_the_server_stuck() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let server = format!("ws://{}", listener.local_addr().unwrap());
-        let pinging = tokio::spawn(async move {
+        let stuck = tokio::spawn(async move {
             let (stream, _) = listener.accept().await.unwrap();
             let mut ws = tokio_tungstenite::accept_async(MaybeTlsStream::Plain(stream))
                 .await
@@ -496,17 +497,37 @@ mod tests {
             ws.send(Message::Binary(claimed.encode().into()))
                 .await
                 .unwrap();
-            // Keep pinging without reading so the client's Pong replies fill
-            // its TCP send buffer while it waits for `pake`.
-            while ws.send(Message::Ping(vec![0; 125].into())).await.is_ok() {}
+            // Stop reading while keeping the TCP connection open.
+            std::future::pending::<()>().await;
         });
         let mut mailbox = Mailbox::claim(&server, 5, None).await.unwrap();
+        let ws = mailbox.ws.as_mut().unwrap();
+        let chunk = vec![0u8; 64 * 1024];
+        let mut saturated = false;
+        for _ in 0..1024 {
+            match write_within(
+                ws,
+                Message::Binary(chunk.clone().into()),
+                std::time::Duration::from_millis(50),
+            )
+            .await
+            {
+                Ok(()) => {}
+                Err(Error::RendezvousTimeout) => {
+                    saturated = true;
+                    break;
+                }
+                Err(e) => panic!("unexpected error while filling send buffer: {e}"),
+            }
+        }
+        assert!(saturated, "could not saturate loopback TCP send buffer");
+
         let outcome = tokio::time::timeout(
             std::time::Duration::from_secs(5),
             mailbox.expect_within(
                 "pake",
+                std::time::Duration::from_millis(50),
                 std::time::Duration::from_millis(200),
-                std::time::Duration::from_secs(1),
             ),
         )
         .await;
@@ -523,7 +544,7 @@ mod tests {
             mailbox.close(Mood::Lonely),
         )
         .await;
-        pinging.abort();
+        stuck.abort();
         assert!(closed.is_ok(), "close waited on an already dropped socket");
     }
 
