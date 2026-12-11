@@ -1511,6 +1511,51 @@ use migration::{
 };
 pub(crate) use migration::{MIGRATE_SCHEDULE, MigrateRole, Migration, spawn_migration};
 
+/// Internal hooks for fuzzing `#32` Part 2/3 direct-probe message parsing
+/// (`fuzz/fuzz_targets/path_migration.rs`, #844).
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub mod fuzzing {
+    use super::migration;
+    use crate::path::{MainDcids, QUIC_CID_LEN};
+
+    pub const MIGRATE_REQ: [u8; 4] = migration::MIGRATE_REQ;
+    pub const MIGRATE_ACK: [u8; 4] = migration::MIGRATE_ACK;
+    pub const MIGRATE_GO: [u8; 4] = migration::MIGRATE_GO;
+    pub const MIGRATE_OK: [u8; 4] = migration::MIGRATE_OK;
+    pub const MIGRATE_BINDING_LEN: usize = migration::MIGRATE_BINDING_LEN;
+    pub const MIGRATE_HEADER_LEN: usize = migration::MIGRATE_HEADER_LEN;
+
+    pub fn decode_migrate_dcids_header(
+        hdr: &[u8; MIGRATE_HEADER_LEN],
+        expected_tag: [u8; 4],
+        expected_binding: &[u8; MIGRATE_BINDING_LEN],
+    ) -> Option<usize> {
+        migration::decode_migrate_dcids_header(hdr, expected_tag, expected_binding)
+    }
+
+    pub fn decode_migrate_dcids_body(
+        body: &[u8],
+        expected_count: usize,
+    ) -> Option<Vec<[u8; QUIC_CID_LEN]>> {
+        migration::decode_migrate_dcids_body(body, expected_count)
+            .map(|dcids| dcids.as_slice().to_vec())
+    }
+
+    pub fn encode_migrate_dcids(
+        tag: [u8; 4],
+        binding: &[u8; MIGRATE_BINDING_LEN],
+        dcids: &[[u8; QUIC_CID_LEN]],
+    ) -> Vec<u8> {
+        let mut set = MainDcids::empty();
+        for &id in dcids {
+            set.insert(id);
+        }
+        migration::encode_migrate_dcids(tag, binding, &set)
+    }
+}
+
 /// Connections for tests in other modules.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
