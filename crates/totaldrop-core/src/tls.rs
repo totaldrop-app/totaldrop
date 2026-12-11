@@ -246,8 +246,30 @@ pub fn quic_provider(policy: TlsPolicy) -> Arc<CryptoProvider> {
     build_provider(kx_groups)
 }
 
+/// Seed a `CryptoProvider` from `rustls::crypto::ring`.
+///
+/// `rustls` 0.23.48 deprecated `ring::default_provider()` because `ring` lacks
+/// built-in post-quantum key-exchange groups. `build_provider` immediately
+/// replaces `cipher_suites` and `kx_groups` with our RFC 10024 PQ hybrid
+/// profile (`X25519MLKEM768` / `SecP384r1MLKEM1024` via `totaldrop-crypto`),
+/// using `ring` only for its private `SecureRandom`, `KeyProvider`, and
+/// signature-verification tables so every cross-compilation target stays free
+/// of `aws-lc-sys` build dependencies.
+#[allow(deprecated)]
+fn ring_base_provider() -> CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
+/// Classical stock `*ring*` provider, exposed only to crate unit tests that
+/// verify backwards compatibility and fail-closed rejection against legacy
+/// non-PQC peers.
+#[cfg(test)]
+pub(crate) fn classical_ring_provider() -> CryptoProvider {
+    ring_base_provider()
+}
+
 fn build_provider(kx_groups: Vec<&'static dyn SupportedKxGroup>) -> Arc<CryptoProvider> {
-    let mut provider = rustls::crypto::ring::default_provider();
+    let mut provider = ring_base_provider();
     provider.cipher_suites = APPROVED_TLS13_CIPHER_SUITES.to_vec();
     provider.kx_groups = kx_groups;
     Arc::new(provider)
@@ -985,7 +1007,7 @@ mod tests {
 
     #[test]
     fn tls13_hybrid_preferred_falls_back_to_classical_while_pq_only_fails_closed() {
-        let classical_server = Arc::new(rustls::crypto::ring::default_provider());
+        let classical_server = Arc::new(classical_ring_provider());
 
         // HybridPreferred still interoperates with legacy classical TLS 1.3 servers
         // (and detects the residual classical-only key exchange).
@@ -1014,7 +1036,7 @@ mod tests {
 
     #[test]
     fn tls13_rejects_p256_only_and_aes128_only_servers() {
-        let mut p256_only = rustls::crypto::ring::default_provider();
+        let mut p256_only = classical_ring_provider();
         p256_only.kx_groups = vec![rustls::crypto::ring::kx_group::SECP256R1];
         assert!(
             run_raw_tls_handshake(
@@ -1025,7 +1047,7 @@ mod tests {
             .is_err()
         );
 
-        let mut aes128_only = rustls::crypto::ring::default_provider();
+        let mut aes128_only = classical_ring_provider();
         aes128_only.cipher_suites =
             vec![rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256];
         assert!(
