@@ -4,7 +4,7 @@ The full brand book lives in the TotalDrop design system. This file holds the bi
 
 ## 1. Match the system one hundred percent
 
-On every platform, TotalDrop looks like part of that system. Colour, the light or dark theme, the accent colour, the text scale, icons and window behaviour come from the system. The Aurora fallback palette is used in an app only when the operating environment exposes no theme colours at all; on the website, the Mineral surface and colour system is used ([decision 0022](kararlar/0022-mineral-web-design-system.md)). The one thing that never changes across apps or web is the mark (Köşe) and its colours (with the single hardware-camera exception of the always-dark Android QR viewfinder, [decision 0023](kararlar/0023-android-qr-camera-scanner.md)).
+On every platform, TotalDrop looks like part of that system. Colour, the light or dark theme, the accent colour, the text scale, icons and window behaviour come from the system. The Aurora fallback palette is used in an app only when the operating environment exposes no theme colours at all; on the website, the Mineral surface and colour system is used ([decision 0022](kararlar/0022-mineral-web-design-system.md)) with the Monochrome Ink **Beam Drop** mark ([decision 0030](kararlar/0030-monochrome-beam-drop-mark.md), with the single hardware-camera exception of the always-dark Android QR viewfinder, [decision 0023](kararlar/0023-android-qr-camera-scanner.md)).
 
 When you change the system theme, the app switches to the new theme without a restart.
 
@@ -26,44 +26,45 @@ The language, the regional formats and the text direction also come from the sys
 
 - The interface opens in the system's preferred language; if there is no translation, it falls back to the closest variant, and if there is none, to English.
 - Numbers and sizes are formatted by the regional setting, plurals by the rules of the language shown. The code does not use `toStringAsFixed`, a hand-written decimal separator, or hand-written plurals such as "1 file / 2 files".
-- In right-to-left languages (Arabic, Persian, Hebrew, Urdu) the layout is mirrored. Icons that show a direction (the back arrow) are mirrored; the mark (Köşe) and logos are not.
+- In right-to-left languages (Arabic, Persian, Hebrew, Urdu) the layout is mirrored. Icons that show a direction (the back arrow) are mirrored; the mark and logos are not.
 - Text boxes grow with long translations: in German and Finnish, text can be 30–40% longer than in English; no fixed width is given.
 - The transfer code and the verification words are shown in English in every language and isolated left to right (in Flutter `Directionality(textDirection: ltr)` and FSI…PDI inside a sentence; in Qt kept out of `LayoutMirroring`). Automatic capitalisation and correction are off in the code field.
 - File names from the other side enter a sentence with direction isolation; the directional control characters in them are made visible. Byte sizes and `done / total` progress labels stay direction-isolated so right-to-left locales never reorder numbers and units, and file-name rows align to the layout's start edge while keeping each name's own reading direction ([#493](https://github.com/totaldrop-app/totaldrop/issues/493)).
 
 Besides the light and the dark theme, interface changes are tried in at least one right-to-left language (Arabic) and one CJK language (Japanese).
 
-## 2. The mark: Köşe
+## 2. The mark: Beam Drop
 
-A circle with one square corner. The circle is wholeness (*Total*); the square corner turns it into a drop (*Drop*) and shows the direction the file goes. The corner is also the corner of a file and of a device's screen. While a transfer runs, the mark turns quarter by quarter, and the corner points in each direction in turn: from every device to every device. The master file is `app/assets/logo.svg`; the Android icons are generated from it by `packaging/render-icons.sh`, the site's `favicon.ico` and `apple-touch-icon.png` by `site/tools/favicons.mjs`.
+Under [decision 0030](kararlar/0030-monochrome-beam-drop-mark.md), TotalDrop's web, Android, Linux, brand, social, and press identity uses the **Beam Drop** mark in **Monochrome Ink** (replacing the initial violet **Köşe** mark in [#839](https://github.com/totaldrop-app/totaldrop/issues/839) and [#840](https://github.com/totaldrop-app/totaldrop/issues/840)).
 
-- **Construction (a 112-unit canvas):** a circle centred at (55, 57) with radius 42; its top-right quarter is filled with a square corner (corner at 97, 15). Path: `M55 15H97V57A42 42 0 1 1 55 15Z`. The circle is shifted one unit left and down from the centre of the canvas: because the corner side is heavier, the shape looks centred this way.
-- **Colours:** purple (#6D4AE0) on a light background, bright purple (#A68BFF) on a dark background. A single colour; no shadow, gradient or outline.
-- **App icon:** the mark in paper colour (#F4F2FB) on a purple background; the mark is half the width of the tile (0.68 scale: the Linux 128-unit icon, the legacy Android icon, the Play icon). In the Android adaptive icon, the mark sits in the centre at 0.44 scale: the corner (the point farthest from the centre) is 25.5 dp from the centre, staying 7.5 dp inside the 66 dp safe circle and 10.5 dp inside the 72 dp circle the launcher shows; in no mask does the tip look as if it touches the edge ([#261](https://github.com/totaldrop-app/totaldrop/issues/261)). White in the monochrome layer. The symbolic icon is the mark alone.
-- **Done badge:** a paper-coloured check mark on the circle of the resting mark (in the light theme; ink in the dark theme), stroke width 9.
-- **Clear space and minimum size:** at least half the radius (21) of clear space on every side; the minimum size is 16 px. No separate drawing is needed for small sizes.
-- **Never:** round the corner, turn the circle into an ellipse, put the mark inside a frame or ring, paint it another colour, or spin it while resting.
-- **Direction:** not mirrored in right-to-left languages; at rest the corner is always at the top right.
+- **Construction (a 112-unit canvas):** an upright geometric droplet (`70 × 84.5` units) formed from a base circle centred at `(56, 62.5)` with radius `35` and 90° tangents rising from `(31.25, 37.75)` and `(80.75, 37.75)` to apex `(56, 13.00)`, cleanly bisected by a 45° negative-space transfer beam (`x + y = 118.5`, `9.5` units perpendicular width) separating the upper-left sender half from the lower-right receiver half. Canonical path: `M56.00 13.00L77.39 34.39L28.12 83.66A35.00 35.00 0 0 1 31.25 37.75ZM83.88 41.34A35.00 35.00 0 0 1 34.84 90.38Z`.
+- **Done state:** when the files have arrived, the two halves unite into the intact droplet (`M56.00 13.00L80.75 37.75A35.00 35.00 0 1 1 31.25 37.75Z`) with a centred inverse check (`M41 63L52 74L72 52`).
+- **Colours (Monochrome Ink):** Obsidian Ink (`#14161D`) on light grounds (`16.8:1` on `#F7F7F5`), Chalk White (`#F2F4F8`) on dark grounds (`17.2:1` on `#0F1116`). One flat solid colour; no shadow, gradient, blur, or outline.
+- **App icon & press tile:** the Chalk White mark (`#F2F4F8`) centred on an Obsidian Ink (`#14161D`) rounded squircle (`0.68` scale, `rx="28"` on the `128 × 128` desktop squircle; `0.59` scale on Android's `108 dp` adaptive launcher canvas so the apex stays `25.37 dp` from centre, `> 10 dp` inside the `72 dp` circle mask; square opaque tile for `apple-touch-icon.png`).
+- **Clear space and minimum size:** keep at least `21` units of clear space on every side (`112`-unit grid, landing exactly on `[0, 112]` horizontally); minimum size is `16 px` (browser tab favicon). The same vector path works at every scale.
+- **Never:** fill in or delete the 45° diagonal beam, stretch or squash the droplet out of proportion, put it in an unapproved frame or ring, apply gradients/shadows/outlines, rotate it at rest, or place it on low-contrast or busy imagery.
+- **Direction:** upright in every script; never mirrored in right-to-left languages (the diagonal beam always slopes from bottom-left to top-right).
 
 ### Motion
 
-While a transfer runs, the mark turns a quarter turn clockwise around the circle's centre (55, 57) and pauses; after four quarters it is back where it started. The website (`site/public/styles.css`, `mk-turn`), Android (`mark.dart`, `MarkMotion`) and Linux (`Mark.qml`) use the same values:
+On the website hero (`site/public/index.html`, `site/public/app.js`, [decision 0030](kararlar/0030-monochrome-beam-drop-mark.md)), the mark is born from a direct device-to-device (`Phone ↓ PC`) transfer with zero middleman and zero text labels, and then settles into complete stillness:
 
-- **Cycle:** 3.2 seconds, endless.
-- **Quarters:** 0.8 seconds each: a 90° turn of 0.6 seconds on the `cubic-bezier(0.65, 0, 0.35, 1)` curve, then a 0.2 second pause.
-- **Reduce motion:** if this setting is on in the system, the mark stays at rest.
+- **One-shot duration:** `3.55 seconds`, running once on page load and stopping `requestAnimationFrame` completely at rest (`0%` idle CPU, under the WCAG 2.2.2 five-second persistent-motion threshold). Clicking or activating the hero visual replays the transfer drop on demand.
+- **Physical stages:** (1) hydrostatic pendant swelling & Plateau–Rayleigh concave necking (`(1 − u)^0.67`) off the phone's bottom rim with subtle recoil stub; (2) quadratic gravity free-fall (`y = y0 + v0·t + 0.5·g·t²`) with Rayleigh `n=2` capillary oscillation and a trailing satellite micro-droplet; (3) screen-clipped splash crown, six parabolic ballistic micro-ejecta droplets, three dispersive capillary ripples (`r ∝ t^0.72`), monitor kinetic recoil, and Worthington rebound jet sculpting cleanly into the Beam Drop mark inside the display glass; (4) the phone fades away, the display glides smoothly to full-frame center, and the display frame dissolves to leave **only the centered, motionless Beam Drop mark**.
+- **Reduce motion & no-JS:** when `prefers-reduced-motion: reduce` is active or scripts are disabled, the static centered Beam Drop mark is rendered immediately with zero animation and zero layout shift.
+- **No brand logos:** the minimalist phone and desktop silhouettes use neutral geometric hardware outlines with no vendor or platform trademarks.
 
-In the hero section of the website, around the mark and outside its clear space, a generic device line icon stands in each direction the corner points to at the end of each quarter: a desktop at the top right (the resting direction), a phone at the bottom right, a laptop at the bottom left, a tablet at the top left. When the corner reaches a direction, that icon turns to the accent colour (`dv-lit`, the same 3.2 second cycle). The icons are not part of the mark: the mark's path, colour and motion do not change, and the apps have no icons. No platform or manufacturer logos (Apple, Android, Windows) are used. With reduce motion on, the icons stay equal and still. They are decoration and are hidden from screen readers. The icons do not count as a frame or a ring: they do not surround the mark, are not connected to one another, stand separately in the directions the corner points to, and stay outside the mark's clear space.
+In the native Android (`app/lib/ui/core/mark.dart`) and Linux (`linux/qml/Mark.qml`) apps, the upright droplet never rotates while a transfer is running. Instead, it plays the **Beam Pulse** animation (`2.4 s` loop): the two halves breathe apart diagonally across the 45° transfer beam to `2.0` units per axis over `0.8 s`, close back to `0` over `0.8 s` on `cubic-bezier(0.65, 0, 0.35, 1)`, and rest at `0` for `0.8 s`. The mark stays motionless when idle, when `done` (unified droplet with inverse check), or when reduced motion is enabled.
 
 ## 3. Colour and surfaces: Mineral on the web, system in the apps
 
 Following Dieter Rams, every surface and colour token has one job. No drop shadows, gradients, glass blur or glow are used: surfaces are separated by tonal contrast (`bg`, `surface`, `bg-raised`) and 1 px hairlines (`rule`).
 
-On the website (`site/public/styles.css`, [decision 0022](kararlar/0022-mineral-web-design-system.md)), neutral **Mineral** grounds and cobalt interactive accents keep reading calm, high-contrast, and distinct from the violet **Köşe** mark, matching how the native apps look on neutral Material You and desktop themes:
+On the website (`site/public/styles.css`, [decision 0022](kararlar/0022-mineral-web-design-system.md), [decision 0030](kararlar/0030-monochrome-beam-drop-mark.md)), neutral **Mineral** grounds, **Monochrome Ink** mark tokens (`#14161D` / `#F2F4F8`), and Cobalt interactive accents keep reading calm and high-contrast:
 
 | Token | Light | Dark | Role |
 |---|---|---|---|
-| `--mark` | `#6D4AE0` (Violet) | `#A68BFF` (Glow) | The **Köşe** mark only (never buttons or running text) |
+| `--mark` | `#14161D` (Obsidian Ink) | `#F2F4F8` (Chalk White) | The **Beam Drop** mark (`16.8:1` light, `17.2:1` dark on `bg`) |
 | `--bg` | `#F7F7F5` (Alabaster) | `#0F1116` (Obsidian) | Page ground and `<meta name="theme-color">` |
 | `--surface` | `#FFFFFF` (Paper) | `#161922` (Graphite) | Cards, code specimens, app frames and comparison tables |
 | `--bg-raised` | `#EEEEEC` (Stone) | `#1E222E` (Slate) | Recessed code blocks, quiet chips and secondary blocks |
@@ -77,7 +78,7 @@ On the website (`site/public/styles.css`, [decision 0022](kararlar/0022-mineral-
 | `--success` | `#0B6E4F` | `#6EE7B7` | Verified or completed state, always paired with a word or icon |
 | `--error` | `#B81D24` | `#FCA5A5` | Error state, always paired with a word or icon |
 
-In the native apps, when an environment provides no system palette at all, the built-in `Aurora` fallback (`linux/qml/Theme.qml`, `app/`) remains available; downloadable logo lockups (`site/tools/brand-files.mjs`) and app icons (`packaging/linux/app.totaldrop.TotalDrop.svg`) retain the canonical `#6D4AE0` / `#A68BFF` mark with `#22184F` / `#F4F2FB` wordmark lockups.
+In the native apps, when an environment provides no system palette at all, the built-in `Aurora` fallback (`linux/qml/Theme.qml`, `app/`) remains available; downloadable web/social/press logo lockups (`site/tools/brand-files.mjs`) use the Monochrome Ink `#14161D` / `#F2F4F8` **Beam Drop** mark with matching Bricolage Grotesque wordmarks.
 
 ## 4. Web typography, controls and responsive grid
 

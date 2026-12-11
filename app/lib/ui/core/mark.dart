@@ -1,19 +1,18 @@
 // SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import 'theme.dart';
 
-/// The TotalDrop mark, "Köşe" (corner): a circle with one square corner.
-/// The circle is the whole file, the corner makes it a drop and points the
-/// way it goes. While a transfer runs it turns a quarter at a time, so the
-/// corner points at every side in turn: any device to any device.
+/// The TotalDrop mark, "Beam Drop" (ADR 0030): an upright geometric droplet
+/// cleanly split by a 45-degree negative-space transfer beam into upper-left
+/// sender and lower-right receiver halves. While a transfer runs, the two
+/// halves breathe diagonally across the beam; the droplet never rotates.
 ///
-/// At rest it matches `assets/logo.svg` exactly. It keeps its own colour in
-/// every theme: violet on light backgrounds, glow on dark ones.
+/// At rest it matches `assets/logo.svg` exactly. It keeps its Monochrome Ink
+/// colours in every theme: Obsidian Ink on light backgrounds, Chalk White on
+/// dark ones.
 class TotalDropMark extends StatefulWidget {
   const TotalDropMark({
     super.key,
@@ -24,11 +23,12 @@ class TotalDropMark extends StatefulWidget {
 
   final double size;
 
-  /// Whether the transfer animation runs, exactly as on totaldrop.app (see
+  /// Whether the in-app Beam Pulse transfer animation runs (see
   /// docs/tasarim.md, "Motion").
   final bool sending;
 
-  /// The file arrived: a check inside the circle.
+  /// The file arrived: the two halves unite into one droplet carrying an
+  /// inverse check.
   final bool done;
 
   @override
@@ -44,6 +44,7 @@ class _TotalDropMarkState extends State<TotalDropMark>
 
   bool _shouldMove(BuildContext context) =>
       widget.sending &&
+      !widget.done &&
       !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
 
   void _sync() {
@@ -88,7 +89,7 @@ class _TotalDropMarkState extends State<TotalDropMark>
           builder: (context, _) => CustomPaint(
             size: Size.square(widget.size),
             painter: _MarkPainter(
-              turn: _shouldMove(context) ? MarkMotion.turn(_c.value) : 0,
+              offset: _shouldMove(context) ? MarkMotion.offset(_c.value) : 0,
               dark: dark,
               done: widget.done,
             ),
@@ -99,93 +100,123 @@ class _TotalDropMarkState extends State<TotalDropMark>
   }
 }
 
-/// The transfer animation's timing, shared with the website (the hero in
-/// styles.css) and the Linux app (Mark.qml): four quarter turns, each eased
-/// over 0.6 s and followed by a 0.2 s rest.
+/// The in-app transfer animation's timing, shared with the Linux app
+/// (Mark.qml): the two halves open diagonally across the 45-degree transfer
+/// beam over 0.8 s, close back over 0.8 s, and rest for 0.8 s (2.4 s loop).
 abstract final class MarkMotion {
-  static const loop = Duration(milliseconds: 3200);
+  static const loop = Duration(milliseconds: 2400);
 
-  /// The share of each quarter (0.8 s of 3.2 s) spent turning: 0.6 s.
-  static const turning = 0.75;
+  /// Peak per-half diagonal translation in the 112-unit box.
+  static const maxOffset = 2.0;
   static const _ease = Cubic(0.65, 0, 0.35, 1);
 
-  /// How far the mark has turned at [t] (0..1 through the loop), in whole
-  /// turns: 0.25 is a quarter turn clockwise, 1 is back at rest.
-  static double turn(double t) {
-    final quarter = (t.clamp(0.0, 1.0) * 4).floor().clamp(0, 3);
-    final within = (t * 4 - quarter) / turning;
-    final eased = within >= 1 ? 1.0 : _ease.transform(within.clamp(0.0, 1.0));
-    return (quarter + eased) / 4;
+  /// Per-half diagonal translation at [t] (0..1 through the loop), in
+  /// 112-unit coordinates: 0 at rest, [maxOffset] at peak beam separation.
+  static double offset(double t) {
+    final phase = t.clamp(0.0, 1.0) * 3;
+    if (phase < 1) return _ease.transform(phase) * maxOffset;
+    if (phase < 2) return (1 - _ease.transform(phase - 1)) * maxOffset;
+    return 0;
   }
 }
 
-/// The mark's geometry in the SVG's units (viewBox 0 0 112 112). The circle
-/// sits one unit down and left of the box's centre, so the shape, heavier
-/// at its corner, looks centred.
+/// The Beam Drop mark's geometry in the SVG's units (viewBox 0 0 112 112):
+/// a base circle of radius 35 around (56, 62.5) with 90-degree tangents rising
+/// to the apex at (56, 13), cleanly bisected by a 9.5-unit 45-degree beam.
 abstract final class MarkGeometry {
-  static const centre = Offset(55, 57);
-  static const radius = 42.0;
+  static const centre = Offset(56, 62.5);
+  static const radius = 35.0;
+  static const apex = Offset(56, 13);
 
-  /// The resting shape: corner at top right.
-  static Path shape() => Path()
-    ..moveTo(55, 15)
-    ..lineTo(97, 15)
-    ..lineTo(97, 57)
+  /// The upper-left sender half.
+  static Path upperHalf() => Path()
+    ..moveTo(56, 13)
+    ..lineTo(77.39, 34.39)
+    ..lineTo(28.12, 83.66)
     ..arcToPoint(
-      const Offset(55, 15),
+      const Offset(31.25, 37.75),
+      radius: const Radius.circular(radius),
+    )
+    ..close();
+
+  /// The lower-right receiver half.
+  static Path lowerHalf() => Path()
+    ..moveTo(83.88, 41.34)
+    ..arcToPoint(
+      const Offset(34.84, 90.38),
+      radius: const Radius.circular(radius),
+    )
+    ..close();
+
+  /// The resting Beam Drop mark: both halves combined.
+  static Path shape() => Path()
+    ..addPath(upperHalf(), Offset.zero)
+    ..addPath(lowerHalf(), Offset.zero);
+
+  /// The unified intact droplet shown when a file has arrived.
+  static Path solidDroplet() => Path()
+    ..moveTo(56, 13)
+    ..lineTo(80.75, 37.75)
+    ..arcToPoint(
+      const Offset(31.25, 37.75),
       radius: const Radius.circular(radius),
       largeArc: true,
     )
     ..close();
 
-  /// The check drawn inside the circle when a file has arrived.
+  /// The check drawn inside the unified droplet when a file has arrived.
   static Path check() => Path()
-    ..moveTo(37, 58)
-    ..lineTo(50, 71)
-    ..lineTo(74, 45);
+    ..moveTo(41, 63)
+    ..lineTo(52, 74)
+    ..lineTo(72, 52);
 }
 
 class _MarkPainter extends CustomPainter {
-  _MarkPainter({required this.turn, required this.dark, required this.done});
+  _MarkPainter({required this.offset, required this.dark, required this.done});
 
-  /// Whole turns from rest, clockwise.
-  final double turn;
+  /// Per-half diagonal translation in 112-unit coordinates.
+  final double offset;
   final bool dark;
   final bool done;
 
-  static final Path _shape = MarkGeometry.shape();
+  static final Path _upperHalf = MarkGeometry.upperHalf();
+  static final Path _lowerHalf = MarkGeometry.lowerHalf();
+  static final Path _solidDroplet = MarkGeometry.solidDroplet();
   static final Path _check = MarkGeometry.check();
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas
-      ..scale(size.width / 112)
-      ..save()
-      ..translate(MarkGeometry.centre.dx, MarkGeometry.centre.dy)
-      ..rotate(turn * 2 * math.pi)
-      ..translate(-MarkGeometry.centre.dx, -MarkGeometry.centre.dy)
-      ..drawPath(
-        _shape,
-        Paint()
-          ..color = dark ? Brand.glow : Brand.accent
-          ..isAntiAlias = true,
-      )
-      ..restore();
+    final fill = Paint()
+      ..color = dark ? Brand.markDark : Brand.markLight
+      ..isAntiAlias = true;
+    canvas.scale(size.width / 112);
     if (done) {
-      canvas.drawPath(
-        _check,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 9
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round
-          ..color = dark ? Brand.ink : Brand.paper
-          ..isAntiAlias = true,
-      );
+      canvas
+        ..drawPath(_solidDroplet, fill)
+        ..drawPath(
+          _check,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 9
+            ..strokeCap = StrokeCap.round
+            ..strokeJoin = StrokeJoin.round
+            ..color = dark ? Brand.markOnDark : Brand.markOnLight
+            ..isAntiAlias = true,
+        );
+      return;
     }
+    canvas
+      ..save()
+      ..translate(-offset, -offset)
+      ..drawPath(_upperHalf, fill)
+      ..restore()
+      ..save()
+      ..translate(offset, offset)
+      ..drawPath(_lowerHalf, fill)
+      ..restore();
   }
 
   @override
   bool shouldRepaint(_MarkPainter old) =>
-      old.turn != turn || old.dark != dark || old.done != done;
+      old.offset != offset || old.dark != dark || old.done != done;
 }

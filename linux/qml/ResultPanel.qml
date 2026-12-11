@@ -58,7 +58,7 @@ ColumnLayout {
         Layout.preferredWidth: 140
         Layout.preferredHeight: 140
         Layout.bottomMargin: Theme.s16
-        // The done badge: the resting mark with a check inside its circle.
+        // The done badge: the unified droplet with an inverse check inside.
         Mark { size: 140; done: true; visible: r.success }
         IconImage {
             visible: !r.success
