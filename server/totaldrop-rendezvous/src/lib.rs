@@ -40,6 +40,7 @@ use tokio::sync::{Mutex, Semaphore, mpsc};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
+use totaldrop_proto::limits::RENDEZVOUS_IO_TIMEOUT;
 use totaldrop_proto::wire::{ClientMessage, MAX_MAILBOX_BODY, Mood, ServerMessage};
 
 /// Limits and timings. The defaults are the protocol's; tests shorten them.
@@ -113,8 +114,6 @@ const MAX_PENDING_BYTES: usize = 32 * 1024;
 /// How long a freed nameplate rests before it is handed out again, so a
 /// late receiver with an old code does not walk into a stranger's mailbox.
 const COOLDOWN: Duration = Duration::from_secs(10 * 60);
-/// How long the WebSocket handshake and each write may take.
-const IO_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long a server-closed connection stays open for the client to close it.
 /// Closing the socket while client frames sit unread resets TCP, and Windows
 /// then drops the error frame before the client reads it (#442, #447). Both
@@ -388,7 +387,7 @@ impl Server {
             refuse_browsers(req, resp)
         };
         let accepted = tokio::time::timeout(
-            IO_TIMEOUT,
+            RENDEZVOUS_IO_TIMEOUT,
             tokio_tungstenite::accept_hdr_async_with_config(stream, callback, Some(ws_config)),
         )
         .await;
@@ -529,7 +528,7 @@ impl Server {
                 close_and_drain(ws, None).await;
             }
             Exit::ClientClosedWs => {
-                let _ = tokio::time::timeout(IO_TIMEOUT, ws.flush()).await;
+                let _ = tokio::time::timeout(RENDEZVOUS_IO_TIMEOUT, ws.flush()).await;
             }
             Exit::Aborted => {}
         }
@@ -775,7 +774,11 @@ async fn send_server_msg(
     msg: ServerMessage,
 ) -> bool {
     matches!(
-        tokio::time::timeout(IO_TIMEOUT, ws.send(Message::Binary(msg.encode().into()))).await,
+        tokio::time::timeout(
+            RENDEZVOUS_IO_TIMEOUT,
+            ws.send(Message::Binary(msg.encode().into()))
+        )
+        .await,
         Ok(Ok(()))
     )
 }
@@ -789,7 +792,7 @@ async fn close_and_drain(
     mut ws: tokio_tungstenite::WebSocketStream<TcpStream>,
     final_msg: Option<ServerMessage>,
 ) {
-    let sent = tokio::time::timeout(IO_TIMEOUT, async {
+    let sent = tokio::time::timeout(RENDEZVOUS_IO_TIMEOUT, async {
         match final_msg {
             Some(msg) => {
                 if ws.send(Message::Binary(msg.encode().into())).await.is_err() {
