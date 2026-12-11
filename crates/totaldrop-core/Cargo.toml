@@ -32,3 +32,8 @@ tokio = { version = "1.54.1", features = ["test-util"] }
 
 [lints]
 workspace = true
+
+[features]
+# Exposes internal UDP/GRO receive and #32 direct-probe parser hooks for
+# `fuzz/` without widening the default public API surface (#844).
+fuzzing = []
