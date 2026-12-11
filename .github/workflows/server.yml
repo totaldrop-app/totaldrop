@@ -45,6 +45,12 @@ jobs:
       # Deploy triggers stay aligned with deployable Worker files (#706).
       - if: matrix.worker == 'rendezvous-worker'
         run: node --test ../tools/test-deploy-triggers.mjs
+      # The documented relay edge rate-limit rule (#526) parses and its drift
+      # check passes its unit tests.
+      - if: matrix.worker == 'relay-worker'
+        run: |
+          node --test ../tools/test-relay-ratelimit.mjs
+          node ../tools/check-relay-ratelimit.mjs
 
   end-to-end:
     name: End to end against both Workers
