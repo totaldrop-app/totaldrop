@@ -7,32 +7,28 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 
-// The adaptive launcher icon's layers (docs/tasarim.md, "App icon";
+// The adaptive launcher icon's layers (ADR 0030; docs/tasarim.md, "App icon";
 // packaging/render-icons.sh). A layer is 108 dp; launchers show the middle
 // 72 dp through a mask, and the tightest common one is the 72 dp circle
-// (36 dp radius). The mark's corner, its point furthest from the centre,
+// (36 dp radius). The Beam Drop apex, its point furthest from the centre,
 // keeps clear of that circle so it never looks as if it touches the mask's
-// edge (#261).
+// edge (#261, #840).
 void main() {
   const densities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'];
 
   for (final density in densities) {
     for (final layer in ['foreground', 'monochrome']) {
-      test('$density $layer: the corner stays 10 dp inside the mask', () async {
+      test('$density $layer: the apex stays 10 dp inside the mask', () async {
         final reach = await _reach(
           'android/app/src/main/res/mipmap-$density/ic_launcher_$layer.png',
         );
-        // 0.44 of the mark's 58-unit reach is 25.5 dp; antialiasing and
+        // 0.59 of the mark's 43-unit apex reach is 25.37 dp; antialiasing and
         // pixel rounding move the measured edge by under a pixel.
-        expect(
-          reach,
-          lessThanOrEqualTo(26),
-          reason: 'corner too near the mask',
-        );
+        expect(reach, lessThanOrEqualTo(26), reason: 'apex too near the mask');
         expect(
           reach,
           greaterThanOrEqualTo(24),
-          reason: 'mark smaller than 0.44',
+          reason: 'mark smaller than 0.59',
         );
       });
     }
