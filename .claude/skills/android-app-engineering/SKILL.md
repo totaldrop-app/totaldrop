@@ -20,8 +20,9 @@ transfers), 0011 (Material 3 Expressive) and 0023 (QR camera scanner) in
 - Errors from the core arrive with a `cause` name that Dart translates and
   an English `detail` shown only under "more information"
   (`app/rust/src/api/transfer.rs`); no other raw error text reaches the UI.
-- The mark's motion during a transfer is the site's, with the same values
-  (`mark.dart`, `MarkMotion`; `docs/tasarim.md`, "Motion").
+- The mark's transfer motion (`Beam Pulse`) matches the Linux desktop app
+  with the same values (`mark.dart`, `MarkMotion`; `linux/qml/Mark.qml`;
+  `docs/tasarim.md`, "Motion"; decision 0030).
 - Transfer stages are an enum. After every `await`, check that generation and
   stage are unchanged before acting; an action runs only in the stage where
   it is valid (`docs/surec.md`, "Örtük durum makinesi").

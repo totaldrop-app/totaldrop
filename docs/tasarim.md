@@ -35,12 +35,12 @@ Besides the light and the dark theme, interface changes are tried in at least on
 
 ## 2. The mark: Beam Drop
 
-Under [decision 0030](kararlar/0030-monochrome-beam-drop-mark.md), the TotalDrop web, brand, social, and press identity uses the **Beam Drop** mark in **Monochrome Ink**. Native Android and Linux app icons and in-app transfer motion migrate from the initial violet **Köşe** mark in Phase 2 ([#840](https://github.com/totaldrop-app/totaldrop/issues/840)).
+Under [decision 0030](kararlar/0030-monochrome-beam-drop-mark.md), TotalDrop's web, Android, Linux, brand, social, and press identity uses the **Beam Drop** mark in **Monochrome Ink** (replacing the initial violet **Köşe** mark in [#839](https://github.com/totaldrop-app/totaldrop/issues/839) and [#840](https://github.com/totaldrop-app/totaldrop/issues/840)).
 
 - **Construction (a 112-unit canvas):** an upright geometric droplet (`70 × 84.5` units) formed from a base circle centred at `(56, 62.5)` with radius `35` and 90° tangents rising from `(31.25, 37.75)` and `(80.75, 37.75)` to apex `(56, 13.00)`, cleanly bisected by a 45° negative-space transfer beam (`x + y = 118.5`, `9.5` units perpendicular width) separating the upper-left sender half from the lower-right receiver half. Canonical path: `M56.00 13.00L77.39 34.39L28.12 83.66A35.00 35.00 0 0 1 31.25 37.75ZM83.88 41.34A35.00 35.00 0 0 1 34.84 90.38Z`.
 - **Done state:** when the files have arrived, the two halves unite into the intact droplet (`M56.00 13.00L80.75 37.75A35.00 35.00 0 1 1 31.25 37.75Z`) with a centred inverse check (`M41 63L52 74L72 52`).
 - **Colours (Monochrome Ink):** Obsidian Ink (`#14161D`) on light grounds (`16.8:1` on `#F7F7F5`), Chalk White (`#F2F4F8`) on dark grounds (`17.2:1` on `#0F1116`). One flat solid colour; no shadow, gradient, blur, or outline.
-- **App icon & press tile:** the Chalk White mark (`#F2F4F8`) centred at `0.68` scale on an Obsidian Ink (`#14161D`) rounded squircle (`rx="28"` on a `128 × 128` canvas; square opaque tile for `apple-touch-icon.png`).
+- **App icon & press tile:** the Chalk White mark (`#F2F4F8`) centred on an Obsidian Ink (`#14161D`) rounded squircle (`0.68` scale, `rx="28"` on the `128 × 128` desktop squircle; `0.59` scale on Android's `108 dp` adaptive launcher canvas so the apex stays `25.37 dp` from centre, `> 10 dp` inside the `72 dp` circle mask; square opaque tile for `apple-touch-icon.png`).
 - **Clear space and minimum size:** keep at least `21` units of clear space on every side (`112`-unit grid, landing exactly on `[0, 112]` horizontally); minimum size is `16 px` (browser tab favicon). The same vector path works at every scale.
 - **Never:** fill in or delete the 45° diagonal beam, stretch or squash the droplet out of proportion, put it in an unapproved frame or ring, apply gradients/shadows/outlines, rotate it at rest, or place it on low-contrast or busy imagery.
 - **Direction:** upright in every script; never mirrored in right-to-left languages (the diagonal beam always slopes from bottom-left to top-right).
@@ -54,7 +54,7 @@ On the website hero (`site/public/index.html`, `site/public/app.js`, [decision 0
 - **Reduce motion & no-JS:** when `prefers-reduced-motion: reduce` is active or scripts are disabled, the static centered Beam Drop mark is rendered immediately with zero animation and zero layout shift.
 - **No brand logos:** the minimalist phone and desktop silhouettes use neutral geometric hardware outlines with no vendor or platform trademarks.
 
-*(Phase 2 [#840](https://github.com/totaldrop-app/totaldrop/issues/840) tracks synchronizing native Android `MarkGeometry` / `MarkMotion` and Linux `Mark.qml` to Beam Drop and the upright 2.4 s Beam Pulse transfer motion.)*
+In the native Android (`app/lib/ui/core/mark.dart`) and Linux (`linux/qml/Mark.qml`) apps, the upright droplet never rotates while a transfer is running. Instead, it plays the **Beam Pulse** animation (`2.4 s` loop): the two halves breathe apart diagonally across the 45° transfer beam to `2.0` units per axis over `0.8 s`, close back to `0` over `0.8 s` on `cubic-bezier(0.65, 0, 0.35, 1)`, and rest at `0` for `0.8 s`. The mark stays motionless when idle, when `done` (unified droplet with inverse check), or when reduced motion is enabled.
 
 ## 3. Colour and surfaces: Mineral on the web, system in the apps
 

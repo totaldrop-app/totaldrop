@@ -16,8 +16,6 @@
 // No large PNG is declared as rel="icon": browsers could pick it over the
 // SVG and lose the SVG's dark-theme colour (docs/tasarim.md, "Colours");
 // the ICO's 48 px entry already meets Google's rule.
-// Phase 2 (#840) will re-enable strict cross-checking against app/assets/logo.svg
-// once native Android and Linux icons migrate to ADR 0030.
 import { readFileSync, writeFileSync, readdirSync, statSync, mkdtempSync, rmSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { tmpdir } from "node:os";
@@ -125,6 +123,7 @@ function check() {
     for (const n of needles) if (!text.includes(n)) problems.push(`${relative(site, file)} lacks ${n}; the mark changed, update favicons.mjs and run --write`);
   };
   source(join(site, "favicon.svg"), [`d="${MARK}"`, INK, CHALK]);
+  source(join(site, "..", "..", "app", "assets", "logo.svg"), [`d="${MARK}"`, INK]);
   want("apple-touch-icon.png", 180);
   try {
     const sizes = icoSizes(readFileSync(join(site, "favicon.ico")));

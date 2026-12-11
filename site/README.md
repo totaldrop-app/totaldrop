@@ -125,15 +125,13 @@ App Links file. Setup and rollback: [docs/surec.md](../docs/surec.md),
   Linux paths, and every number in English) and that the generated pages are
   up to date.
 - Site icons are generated from the mark. The mark's path and colours match
-  across `favicon.svg` and the constants at the top of `tools/favicons.mjs`
-  (Phase 2, `#840`, re-enables strict cross-checking against
-  `app/assets/logo.svg` once native app icons migrate). If the mark changes,
-  update those copies together, then regenerate `favicon.ico` and
-  `apple-touch-icon.png` with `node tools/favicons.mjs --write` (uses
-  Playwright if installed, otherwise headless Chrome over CDP) and commit
-  them. Every page's `<head>` carries the three icon lines;
-  `node tools/favicons.mjs` (CI) checks the file dimensions, the `<link>`
-  lines, and that the mark matches. Google shows a
+  across `app/assets/logo.svg`, `favicon.svg` and the constants at the top of
+  `tools/favicons.mjs`. If the mark changes, update all three together, then
+  regenerate `favicon.ico` and `apple-touch-icon.png` with
+  `node tools/favicons.mjs --write` (uses Playwright if installed, otherwise
+  headless Chrome over CDP) and commit them. Every page's `<head>` carries the
+  three icon lines; `node tools/favicons.mjs` (CI) checks the file dimensions,
+  the `<link>` lines, and that the mark matches across all three places. Google shows a
   site icon only for a square image whose side is a multiple of 48 pixels (or
   an SVG) declared with `rel="icon"` on the home page. Never add a large PNG
   as `rel="icon"`: browsers may prefer it over the SVG and lose the dark-theme

@@ -22,7 +22,7 @@ QtObject {
     readonly property bool dark: false
     readonly property int radius: 8
     readonly property int controlRadius: 6
-    readonly property bool reducedMotion: true
+    property bool reducedMotion: true
     readonly property bool breeze: true
     function icon(name, kdeName) { return kdeName || name }
     readonly property int s8: 8
@@ -33,6 +33,6 @@ QtObject {
     function columnWidth(w) { return Math.min(w - 2 * s24, contentWidth) }
     readonly property bool fusion: false
     readonly property Component dim: Component { Rectangle { color: "#4d000000" } }
-    readonly property color mark: "#6D4AE0"
-    readonly property color markOn: "#F4F2FB"
+    readonly property color mark: "#14161D"
+    readonly property color markOn: "#FFFFFF"
 }

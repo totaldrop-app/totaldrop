@@ -9,8 +9,8 @@
 //   node site/tools/brand-files.mjs --write   write the SVG files
 //   node site/tools/brand-files.mjs --png     write SVGs and render every PNG
 // Each PNG's source hash is recorded in png-sources.json beside this script so
-// stale PNGs fail CI. Phase 2 (#840) will re-enable strict matching against
-// packaging/linux/app.totaldrop.TotalDrop.svg once native app icons migrate.
+// stale PNGs fail CI. The desktop icon is cross-checked against
+// packaging/linux/app.totaldrop.TotalDrop.svg and its symbolic variant.
 import { readFileSync, writeFileSync, existsSync, statSync, mkdtempSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -351,6 +351,14 @@ for (const [name, text] of Object.entries(FILES)) {
 for (const [path, text] of DOC_SVGS) {
   if (doWrite) writeFileSync(path, text);
   else if (!existsSync(path) || readFileSync(path, "utf8") !== text) errors.push(`${path} is out of date: run node site/tools/brand-files.mjs --write`);
+}
+const linuxIcon = join(root, "packaging", "linux", "app.totaldrop.TotalDrop.svg");
+if (!existsSync(linuxIcon) || readFileSync(linuxIcon, "utf8") !== FILES["totaldrop-icon.svg"]) {
+  errors.push("packaging/linux/app.totaldrop.TotalDrop.svg differs from totaldrop-icon.svg");
+}
+const linuxSymbolic = join(root, "packaging", "linux", "app.totaldrop.TotalDrop-symbolic.svg");
+if (!existsSync(linuxSymbolic) || !readFileSync(linuxSymbolic, "utf8").includes(`d="${MARK}"`)) {
+  errors.push("packaging/linux/app.totaldrop.TotalDrop-symbolic.svg does not match the canonical Beam Drop mark");
 }
 
 function killChromeTree(proc) {
