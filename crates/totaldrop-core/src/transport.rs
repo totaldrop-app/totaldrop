@@ -2218,7 +2218,7 @@ mod tests {
 
         // Backwards compatibility: updated HybridPreferred peer still connects
         // cleanly to a legacy TD0 peer running stock ring::default_provider().
-        let legacy = Arc::new(rustls::crypto::ring::default_provider());
+        let legacy = Arc::new(crate::tls::classical_ring_provider());
         quic_handshake_between(
             crate::tls::quic_provider(crate::tls::TlsPolicy::HybridPreferred),
             legacy.clone(),
