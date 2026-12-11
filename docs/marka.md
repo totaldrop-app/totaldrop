@@ -1,7 +1,7 @@
 # Using the TotalDrop name and mark
 
 This document explains how others may use the "TotalDrop" name and the
-TotalDrop mark (Köşe). The reasoning behind the decision is in
+TotalDrop mark (Beam Drop). The reasoning behind the decision is in
 [decision record 0012](kararlar/0012-ad-ve-isaret.md); the visual rules
 are on the [/brand](https://totaldrop.app/brand) page and in the
 [design rules](tasarim.md). The "Using the name and mark" section on that
@@ -56,9 +56,9 @@ security promises is part of how users protect themselves.
 You may change and distribute the code; the licences allow it. Publish the
 modified version under your own name:
 
-- Use your own name and mark. The "TotalDrop" name and the Köşe mark do
-  not appear as your product's name, icon or identity in the app, on the
-  store page or on the website. The origin statement below is the
+- Use your own name and mark. The "TotalDrop" name and the Beam Drop
+  mark do not appear as your product's name, icon or identity in the app,
+  on the store page or on the website. The origin statement below is the
   exception.
 - We recommend using your own application ID (something other than
   `app.totaldrop` on Android and `app.totaldrop.TotalDrop` on Linux). This
