@@ -27,6 +27,7 @@ fn totaldrop(server: &str) -> Command {
         "TOTALDROP_RELAY",
         "TOTALDROP_STUN",
         "TOTALDROP_TEST_GATEWAY",
+        "TOTALDROP_TEST_CATCH_HUP",
         "LANGUAGE",
         "LC_MESSAGES",
         "LC_NUMERIC",
@@ -95,6 +96,7 @@ fn start_send_with_gateway(
 ) -> (Child, BufReader<ChildStdout>, String) {
     let mut child = totaldrop(server)
         .env("TOTALDROP_TEST_GATEWAY", gateway)
+        .env("TOTALDROP_TEST_CATCH_HUP", "1")
         .arg("send")
         .arg(what)
         .stdin(Stdio::null())
@@ -790,6 +792,7 @@ mod unix_signals {
         let (router_addr, mut lifetimes) = pcp_router().await;
         let mut receiver = totaldrop(&server)
             .env("TOTALDROP_TEST_GATEWAY", router_addr.to_string())
+            .env("TOTALDROP_TEST_CATCH_HUP", "1")
             .args(["receive", &code, "--out"])
             .arg(&dest)
             .stdin(Stdio::piped())

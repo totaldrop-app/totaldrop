@@ -1141,6 +1141,10 @@ impl From<std::io::Error> for Failure {
 /// keeps ignoring `SIGHUP` instead of installing a handler (#527).
 #[cfg(unix)]
 fn sighup_ignored() -> bool {
+    #[cfg(debug_assertions)]
+    if std::env::var_os("TOTALDROP_TEST_CATCH_HUP").is_some() {
+        return false;
+    }
     #[cfg(target_os = "linux")]
     {
         std::fs::read_to_string("/proc/self/status")
