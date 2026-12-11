@@ -112,7 +112,7 @@ flowchart LR
 
 يبقى TotalDrop مجانيًا لأن الناس يساهمون. تغطي التبرعات تكاليف خادم الترحيل، واشتراك Apple Developer Program اللازم لتوقيع الشيفرة على macOS وiOS، وتدقيقًا أمنيًا مستقلًا قبل الإصدار 1.0. كل تكلفة، بندًا بندًا، وما جُمع حتى الآن: [totaldrop.app/donate](https://totaldrop.app/donate/).
 
-<a href="https://github.com/sponsors/ozdil"><img src="https://img.shields.io/badge/Sponsor%20on%20GitHub-EA4AAA?logo=githubsponsors&logoColor=white&style=flat-square" alt="ادعم عبر GitHub"></a>
+<a href="https://opencollective.com/totaldrop"><img src="https://img.shields.io/badge/Donate%20on%20Open%20Collective-1F87FF?logo=opencollective&logoColor=white&style=flat-square" alt="تبرّع عبر Open Collective"></a>
 
 يمكنك أيضًا المساعدة [بالإبلاغ عن الأخطاء](https://github.com/totaldrop-app/totaldrop/issues/new/choose)، أو بالترجمة، أو بالاختبار على حاسوبك المكتبي.
 

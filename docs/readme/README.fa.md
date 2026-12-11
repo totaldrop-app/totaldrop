@@ -112,7 +112,7 @@ TotalDrop به 35 زبان صحبت می‌کند و از قالب اعداد م
 
 TotalDrop رایگان می‌ماند چون مردم کمک می‌کنند. کمک‌های مالی هزینه سرور رله، عضویت Apple Developer Program برای امضای کد در macOS و iOS، و یک ممیزی امنیتی مستقل پیش از نسخه 1.0 را می‌پردازند. همه هزینه‌ها، قلم به قلم، و آنچه تاکنون جمع شده است: [totaldrop.app/donate](https://totaldrop.app/donate/).
 
-<a href="https://github.com/sponsors/ozdil"><img src="https://img.shields.io/badge/Sponsor%20on%20GitHub-EA4AAA?logo=githubsponsors&logoColor=white&style=flat-square" alt="حمایت در GitHub"></a>
+<a href="https://opencollective.com/totaldrop"><img src="https://img.shields.io/badge/Donate%20on%20Open%20Collective-1F87FF?logo=opencollective&logoColor=white&style=flat-square" alt="کمک مالی در Open Collective"></a>
 
 همچنین می‌توانید با [گزارش اشکال‌ها](https://github.com/totaldrop-app/totaldrop/issues/new/choose)، ترجمه یا آزمایش روی رایانه رومیزی خود کمک کنید.
 
