@@ -183,7 +183,7 @@ fn client_of(ip: IpAddr) -> ClientKey {
 
 /// Maximum `X-Forwarded-For` entries scanned from right to left before
 /// failing closed to the direct peer IP.
-const MAX_FORWARDED_HOPS: usize = 32;
+pub const MAX_FORWARDED_HOPS: usize = 32;
 
 /// Normalize IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`) to plain IPv4 so
 /// dual-stack sockets compare consistently with configured trusted proxies.

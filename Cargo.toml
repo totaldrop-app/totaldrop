@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "server/totaldrop-rendezvous", "server/totaldrop-relay", "app/rust", "linux"]
-exclude = ["fuzz"]
+exclude = ["fuzz", "server/fuzz"]
 
 [workspace.package]
 version = "0.2.0-beta.6"
