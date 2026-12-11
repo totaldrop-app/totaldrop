@@ -183,11 +183,11 @@
   "crates/totaldrop-core/Cargo.toml:4": [
     "license = \"MIT OR Apache-2.0\""
   ],
-  "crates/totaldrop-core/src/error.rs:10-36": [
+  "crates/totaldrop-core/src/error.rs:10-38": [
     "pub enum Error {",
     "}"
   ],
-  "crates/totaldrop-core/src/error.rs:65-89": [
+  "crates/totaldrop-core/src/error.rs:68-92": [
     "pub enum Cause {",
     "}"
   ],
@@ -301,10 +301,10 @@
   "crates/totaldrop-core/src/relay.rs:612": [
     "async fn ping_within(ws: &mut crate::rendezvous::Ws, wait: Duration) -> Result<bool> {"
   ],
-  "crates/totaldrop-core/src/rendezvous.rs:216": [
+  "crates/totaldrop-core/src/rendezvous.rs:242": [
     "pub async fn allocate(server: &str) -> Result<Allocation> {"
   ],
-  "crates/totaldrop-core/src/rendezvous.rs:245": [
+  "crates/totaldrop-core/src/rendezvous.rs:279": [
     "pub async fn claim(server: &str, nameplate: u32, token: Option<&Allocation>) -> Result<Self> {"
   ],
   "crates/totaldrop-core/src/secure.rs:108": [
@@ -424,17 +424,17 @@
     "/// Reads `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LC_NUMERIC` and `LANG`.",
     "if !c_locale && let Some(list) = get(\"LANGUAGE\") {"
   ],
-  "crates/totaldrop-proto/src/lib.rs:103": [
+  "crates/totaldrop-proto/src/lib.rs:106": [
     "pub fn validate_path<S: AsRef<str>>(segments: &[S]) -> Result<SafePath, PathError> {"
   ],
-  "crates/totaldrop-proto/src/lib.rs:15-31": [
+  "crates/totaldrop-proto/src/lib.rs:15-35": [
     "pub mod limits {",
-    "pub const MAX_CHUNKS: u64 = 1 << 32;"
+    "}"
   ],
-  "crates/totaldrop-proto/src/lib.rs:185": [
+  "crates/totaldrop-proto/src/lib.rs:188": [
     "pub struct TransferCode {"
   ],
-  "crates/totaldrop-proto/src/lib.rs:68": [
+  "crates/totaldrop-proto/src/lib.rs:71": [
     "pub struct SafePath(Vec<String>);"
   ],
   "crates/totaldrop-proto/src/relay.rs:157": [
@@ -720,17 +720,17 @@
   "server/totaldrop-rendezvous/Cargo.toml:20": [
     "totaldrop-proto = { version = \"0.2.0-beta.6\", path = \"../../crates/totaldrop-proto\" }"
   ],
-  "server/totaldrop-rendezvous/src/lib.rs:159": [
+  "server/totaldrop-rendezvous/src/lib.rs:158": [
     "fn token_matches(given: Option<[u8; 16]>, ours: &[u8; 16]) -> bool {"
   ],
-  "server/totaldrop-rendezvous/src/lib.rs:350-353": [
+  "server/totaldrop-rendezvous/src/lib.rs:349-352": [
     "nameplates: HashMap<u32, Nameplate>,",
     "/// Freed numbers ready for immediate reuse, lowest first (`O(log N)`; #768)."
   ],
-  "server/totaldrop-rendezvous/src/lib.rs:541": [
+  "server/totaldrop-rendezvous/src/lib.rs:540": [
     "pub async fn serve(self, listener: TcpListener) {"
   ],
-  "server/totaldrop-rendezvous/src/lib.rs:57": [
+  "server/totaldrop-rendezvous/src/lib.rs:58": [
     "pub struct Config {"
   ],
   "server/totaldrop-rendezvous/src/main.rs:206-210": [
