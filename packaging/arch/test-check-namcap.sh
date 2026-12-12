@@ -67,6 +67,12 @@ expect pass "allowlisted totaldrop-bin package output" pkg "$clean_bin"
 expect pass "reordered glib2 GI module list" pkg \
   "totaldrop W: Dependency glib2 detected and implicitly satisfied (python modules ['gi.repository.Gio', 'gi.repository.GObject', 'gi.repository.GLib'] needed in files ['usr/share/nautilus-python/extensions/totaldrop_nautilus.py'])
 "
+expect pass "combined Nautilus and Caja extension allowlist" pkg \
+  "totaldrop W: Referenced python module 'gi.repository.Caja' is an uninstalled dependency (needed in files ['usr/share/caja-python/extensions/totaldrop_caja.py'])
+totaldrop W: Referenced python module 'gi' is an uninstalled dependency (needed in files ['usr/share/caja-python/extensions/totaldrop_caja.py', 'usr/share/nautilus-python/extensions/totaldrop_nautilus.py'])
+totaldrop E: Dependency python detected and not included (python modules ['sys'] needed in files ['usr/share/caja-python/extensions/totaldrop_caja.py', 'usr/share/nautilus-python/extensions/totaldrop_nautilus.py'])
+totaldrop W: Dependency glib2 detected and implicitly satisfied (python modules ['gi.repository.GLib', 'gi.repository.GObject', 'gi.repository.Gio'] needed in files ['usr/share/caja-python/extensions/totaldrop_caja.py', 'usr/share/nautilus-python/extensions/totaldrop_nautilus.py'])
+"
 
 # Real issues MUST fail.
 expect fail "unused legacy gcc-libs warning" pkg \

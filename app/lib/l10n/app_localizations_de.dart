@@ -587,6 +587,10 @@ class AppLocalizationsDe extends AppLocalizations {
       'TotalDrop ist bereits aus dem .pkg-, .deb- oder .rpm-Paket geöffnet, daher wurde das geöffnete Fenster nach vorn geholt. Verwenden Sie jeweils nur ein Paket: Beenden Sie das geöffnete Fenster, um dieses Paket zu öffnen.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Einige Elemente können aus dem Flatpak nicht gelesen werden. Wählen Sie sie über Dateien hinzufügen aus, oder schließen Sie dieses Fenster und versuchen Sie es erneut.';
+
+  @override
   String get sendText => 'Text senden';
 
   @override
@@ -713,4 +717,44 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get receiveWith => 'Mit TotalDrop empfangen';
+
+  @override
+  String get shareText => 'Text teilen';
+
+  @override
+  String get openLink => 'Link öffnen';
+
+  @override
+  String get openLinkTitle => 'Diesen Link öffnen?';
+
+  @override
+  String get openLinkBody =>
+      'Die Adresse unten wird in Ihrem Browser geöffnet.';
+
+  @override
+  String get openLinkConfirm => 'Öffnen';
+
+  @override
+  String get openLinkFailed =>
+      'Keine App auf diesem Gerät konnte den Link öffnen.';
+
+  @override
+  String get settingsShortcut => 'Tastenkürzel';
+
+  @override
+  String get settingsShortcutBody =>
+      'TotalDrop von überall mit dem Text aus der Zwischenablage versandbereit öffnen. Nichts wird gesendet, bevor Sie einen Code erstellen.';
+
+  @override
+  String get settingsShortcutUnset => 'Nicht festgelegt';
+
+  @override
+  String get settingsShortcutSet => 'Tastenkürzel festlegen';
+
+  @override
+  String get settingsShortcutChange => 'Tastenkürzel ändern';
+
+  @override
+  String get settingsShortcutManual =>
+      'Diese Arbeitsumgebung richtet App-Tastenkürzel nicht von hier aus ein. Weisen Sie in den Einstellungen Ihrer Arbeitsumgebung oder Ihres Fenstermanagers diesem Befehl eine Taste zu:';
 }

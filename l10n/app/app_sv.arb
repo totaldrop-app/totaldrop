@@ -155,6 +155,7 @@
   "metainfoOnePackage": "Använd ett Linux-paket i taget. Flatpak-paketet och .pkg-, .deb- eller .rpm-paketet delar ett namn, så medan det ena är öppet tar en start av det andra fram det öppna fönstret i stället för att öppna ett nytt.",
   "otherPackageFlatpak": "TotalDrop är redan öppet från Flatpak, så det fönstret togs fram. Använd ett paket i taget: avsluta det fönstret för att öppna det här.",
   "otherPackageSystem": "TotalDrop är redan öppet från .pkg-, .deb- eller .rpm-paketet, så det fönstret togs fram. Använd ett paket i taget: avsluta det fönstret för att öppna det här.",
+  "sendFlatpakUnreadable": "Vissa objekt kan inte läsas från Flatpak. Välj dem med Lägg till filer, eller stäng det här fönstret och försök igen.",
   "sendText": "Skicka text",
   "sendTextHint": "Skriv eller klistra in texten som ska skickas",
   "sendTextTooLong": "En text får vara högst {size}. Skicka en längre text som fil.",
@@ -190,5 +191,17 @@
   "receiveScanQrHint": "Rikta kameran mot QR-koden på avsändarens skärm.",
   "receiveCameraDenied": "Kameraåtkomst tilläts inte. Du kan fortfarande skriva eller klistra in koden.",
   "receiveCameraUnavailable": "Ingen kamera är tillgänglig på den här enheten. Skriv eller klistra in koden i stället.",
-  "receiveWith": "Ta emot med TotalDrop"
+  "receiveWith": "Ta emot med TotalDrop",
+  "shareText": "Dela text",
+  "openLink": "Öppna länk",
+  "openLinkTitle": "Öppna den här länken?",
+  "openLinkBody": "Adressen nedan öppnas i din webbläsare.",
+  "openLinkConfirm": "Öppna",
+  "openLinkFailed": "Ingen app på den här enheten kunde öppna länken.",
+  "settingsShortcut": "Kortkommando",
+  "settingsShortcutBody": "Öppna TotalDrop var som helst med texten från urklipp redo att skickas. Ingenting skickas förrän du skapar en kod.",
+  "settingsShortcutUnset": "Inte inställt",
+  "settingsShortcutSet": "Ange kortkommando",
+  "settingsShortcutChange": "Ändra kortkommando",
+  "settingsShortcutManual": "Det här skrivbordet ställer inte in programgenvägar härifrån. Knyt en tangent i inställningarna för ditt skrivbord eller din fönsterhanterare till:"
 }

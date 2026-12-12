@@ -155,6 +155,7 @@
   "metainfoOnePackage": "Używaj jednocześnie tylko jednego pakietu dla Linuksa. Flatpak i pakiet .pkg, .deb lub .rpm mają wspólną nazwę, więc gdy jeden jest otwarty, uruchomienie drugiego przywołuje otwarte okno zamiast otwierać drugie.",
   "otherPackageFlatpak": "TotalDrop jest już otwarty z Flatpaka, więc przywołano to okno. Używaj jednocześnie tylko jednego pakietu: zamknij tamto okno, aby otworzyć ten.",
   "otherPackageSystem": "TotalDrop jest już otwarty z pakietu .pkg, .deb lub .rpm, więc przywołano to okno. Używaj jednocześnie tylko jednego pakietu: zamknij tamto okno, aby otworzyć ten.",
+  "sendFlatpakUnreadable": "Nie można odczytać niektórych elementów z Flatpaka. Wybierz je przyciskiem Dodaj pliki albo zamknij to okno i spróbuj ponownie.",
   "sendText": "Wyślij tekst",
   "sendTextHint": "Wpisz lub wklej tekst do wysłania",
   "sendTextTooLong": "Tekst może mieć najwyżej {size}. Dłuższy wyślij jako plik.",
@@ -190,5 +191,17 @@
   "receiveScanQrHint": "Skieruj aparat na kod QR na ekranie nadawcy.",
   "receiveCameraDenied": "Nie przyznano dostępu do aparatu. Nadal możesz wpisać lub wkleić kod.",
   "receiveCameraUnavailable": "Na tym urządzeniu nie ma dostępnego aparatu. Zamiast tego wpisz lub wklej kod.",
-  "receiveWith": "Odbierz przez TotalDrop"
+  "receiveWith": "Odbierz przez TotalDrop",
+  "shareText": "Udostępnij tekst",
+  "openLink": "Otwórz link",
+  "openLinkTitle": "Otworzyć ten link?",
+  "openLinkBody": "Poniższy adres zostanie otwarty w przeglądarce.",
+  "openLinkConfirm": "Otwórz",
+  "openLinkFailed": "Żadna aplikacja na tym urządzeniu nie mogła otworzyć linku.",
+  "settingsShortcut": "Skrót klawiszowy",
+  "settingsShortcutBody": "Otwórz TotalDrop z dowolnego miejsca z tekstem ze schowka gotowym do wysłania. Nic nie zostanie wysłane, dopóki nie utworzysz kodu.",
+  "settingsShortcutUnset": "Nie ustawiono",
+  "settingsShortcutSet": "Ustaw skrót",
+  "settingsShortcutChange": "Zmień skrót",
+  "settingsShortcutManual": "To środowisko nie ustawia tutaj skrótów aplikacji. Przypisz klawisz w ustawieniach środowiska lub menedżera okien do polecenia:"
 }

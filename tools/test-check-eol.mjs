@@ -68,6 +68,8 @@ test("extracts Debian codename/numeric/slim/digest, Fedora, Arch rolling, Flatpa
       "packaging/containers/debian.Dockerfile": `FROM debian:trixie-slim@sha256:${DIGEST_B}\n`,
       "packaging/containers/debian-num.Dockerfile": `FROM --platform=linux/amd64 docker.io/library/debian:12.15-slim@sha256:${DIGEST_C} AS build\nFROM build AS final\n`,
       "packaging/containers/fedora.Dockerfile": `FROM fedora:44@sha256:${DIGEST_D}\n`,
+      "packaging/containers/opensuse.Dockerfile": `FROM opensuse/tumbleweed:latest@sha256:${DIGEST_A}\n`,
+      "packaging/containers/opensuse-cross.Dockerfile": `FROM registry.opensuse.org/opensuse/tumbleweed:latest@sha256:${DIGEST_B}\n`,
       "packaging/containers/flatpak.Dockerfile": `FROM ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11@sha256:${DIGEST_A}\n`,
       ".github/workflows/ci.yml": `jobs:\n  changelog:\n    steps:\n      - uses: actions/setup-node@0\n        with:\n          node-version: "24"\n`,
       ".github/workflows/site.yml": `jobs:\n  site:\n    steps:\n      - uses: actions/setup-node@0\n        with:\n          node-version: "24.11.1"\n`,
@@ -125,6 +127,22 @@ test("extracts Debian codename/numeric/slim/digest, Fedora, Arch rolling, Flatpa
             codename: null,
           },
           {
+            kind: "exempt",
+            source: "packaging/containers/opensuse-cross.Dockerfile",
+            product: null,
+            matchBy: null,
+            cycle: null,
+            codename: null,
+          },
+          {
+            kind: "exempt",
+            source: "packaging/containers/opensuse.Dockerfile",
+            product: null,
+            matchBy: null,
+            cycle: null,
+            codename: null,
+          },
+          {
             kind: "eol",
             source: ".github/workflows/",
             product: "nodejs",
@@ -144,7 +162,7 @@ test("extracts real repository targets cleanly without network calls", () => {
   const products = [
     ...new Set(targets.filter((t) => t.kind === "eol").map((t) => t.product)),
   ].sort();
-  assert.deepEqual(products, ["debian", "fedora", "nodejs"]);
+  assert.deepEqual(products, ["alpine-linux", "debian", "fedora", "nodejs"]);
   assert.ok(
     targets.some(
       (t) =>
@@ -152,8 +170,81 @@ test("extracts real repository targets cleanly without network calls", () => {
         t.source === "packaging/containers/appimage.Dockerfile",
     ),
   );
+  assert.ok(
+    targets.some(
+      (t) =>
+        t.kind === "eol" &&
+        t.source === "packaging/containers/debian-cross.Dockerfile",
+    ),
+  );
+  assert.ok(
+    targets.some(
+      (t) =>
+        t.kind === "eol" &&
+        t.source === "packaging/containers/cli-linux.Dockerfile",
+    ),
+  );
+  assert.ok(
+    targets.some(
+      (t) =>
+        t.kind === "eol" &&
+        t.source === "packaging/containers/fedora-cross.Dockerfile",
+    ),
+  );
   const exempt = targets.filter((t) => t.kind === "exempt");
   assert.ok(exempt.some((t) => t.source === "packaging/containers/arch.Dockerfile"));
+  assert.ok(
+    exempt.some((t) => t.source === "packaging/containers/arch-cross.Dockerfile"),
+  );
+  assert.ok(
+    exempt.some((t) => t.source === "packaging/containers/opensuse.Dockerfile"),
+  );
+  assert.ok(
+    exempt.some(
+      (t) => t.source === "packaging/containers/opensuse-cross.Dockerfile",
+    ),
+  );
+  const alpineTargets = targets.filter((t) => t.product === "alpine-linux");
+  assert.equal(alpineTargets.length, 2);
+  assert.deepEqual(
+    alpineTargets.map((t) => t.source).sort(),
+    [
+      "packaging/containers/alpine-cross.Dockerfile",
+      "packaging/containers/alpine.Dockerfile",
+    ],
+  );
+  assert.ok(alpineTargets.every((t) => t.cycle === "3.23" && t.matchBy === "cycle"));
+});
+
+test("parses Alpine minor/patch tags and rejects moving or malformed Alpine tags", () => {
+  const minor = parseContainerImage(
+    `FROM alpine:3.23@sha256:${DIGEST_A}`,
+    "packaging/containers/alpine.Dockerfile",
+    1,
+  );
+  assert.deepEqual(
+    { kind: minor.kind, product: minor.product, matchBy: minor.matchBy, cycle: minor.cycle },
+    { kind: "eol", product: "alpine-linux", matchBy: "cycle", cycle: "3.23" },
+  );
+
+  const patch = parseContainerImage(
+    `FROM docker.io/library/alpine:3.23.8@sha256:${DIGEST_B}`,
+    "packaging/containers/alpine.Dockerfile",
+    1,
+  );
+  assert.equal(patch.product, "alpine-linux");
+  assert.equal(patch.cycle, "3.23");
+
+  for (const moving of ["alpine:latest", "alpine:edge", "alpine:3"]) {
+    assert.throws(
+      () => parseContainerImage(`FROM ${moving}@sha256:${DIGEST_A}`),
+      (err) => err instanceof EolCheckError && err.code === "MOVING_IMAGE_TAG",
+    );
+  }
+  assert.throws(
+    () => parseContainerImage(`FROM alpine:3.23-slim@sha256:${DIGEST_A}`),
+    (err) => err instanceof EolCheckError && err.code === "INVALID_IMAGE_TAG",
+  );
 });
 
 test("passes when all EOL dates are strictly more than 60 days ahead", async () => {
@@ -317,12 +408,12 @@ test("handles boolean eol: true (expired) and eol: false (supported without sche
 
 test("rejects unrecognized, moving, untagged, and malformed-digest base images", () => {
   assert.throws(
-    () => parseContainerImage("FROM alpine:3.20", "packaging/containers/alpine.Dockerfile", 2),
+    () => parseContainerImage("FROM rockylinux:9", "packaging/containers/rocky.Dockerfile", 2),
     (err) =>
       err instanceof EolCheckError &&
       err.code === "UNRECOGNIZED_IMAGE" &&
-      err.message.includes("alpine.Dockerfile:2") &&
-      err.message.includes("alpine:3.20"),
+      err.message.includes("rocky.Dockerfile:2") &&
+      err.message.includes("rockylinux:9"),
   );
 
   for (const moving of ["FROM debian:stable", "FROM debian:sid-slim", "FROM fedora:rawhide", "FROM fedora:latest"]) {

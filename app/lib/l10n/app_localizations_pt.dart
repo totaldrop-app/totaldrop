@@ -594,6 +594,10 @@ class AppLocalizationsPt extends AppLocalizations {
       'O TotalDrop já está aberto pelo pacote .pkg, .deb ou .rpm, então essa janela foi trazida para a frente. Use um pacote por vez: feche essa janela para abrir este.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Alguns itens não podem ser lidos pelo Flatpak. Escolha-os em Adicionar arquivos ou feche esta janela e tente novamente.';
+
+  @override
   String get sendText => 'Enviar texto';
 
   @override
@@ -720,6 +724,45 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get receiveWith => 'Receber com o TotalDrop';
+
+  @override
+  String get shareText => 'Compartilhar texto';
+
+  @override
+  String get openLink => 'Abrir link';
+
+  @override
+  String get openLinkTitle => 'Abrir este link?';
+
+  @override
+  String get openLinkBody => 'O endereço abaixo será aberto no navegador.';
+
+  @override
+  String get openLinkConfirm => 'Abrir';
+
+  @override
+  String get openLinkFailed =>
+      'Nenhum aplicativo neste dispositivo pôde abrir o link.';
+
+  @override
+  String get settingsShortcut => 'Atalho de teclado';
+
+  @override
+  String get settingsShortcutBody =>
+      'Abra o TotalDrop de qualquer lugar com o texto da área de transferência pronto para enviar. Nada é enviado até você criar um código.';
+
+  @override
+  String get settingsShortcutUnset => 'Não definido';
+
+  @override
+  String get settingsShortcutSet => 'Definir atalho';
+
+  @override
+  String get settingsShortcutChange => 'Alterar atalho';
+
+  @override
+  String get settingsShortcutManual =>
+      'Este ambiente não define atalhos de aplicativos por aqui. Associe uma tecla nas configurações do seu ambiente ou gerenciador de janelas a:';
 }
 
 /// The translations for Portuguese, as used in Brazil (`pt_BR`).
@@ -1311,6 +1354,10 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
       'O TotalDrop já está aberto pelo pacote .pkg, .deb ou .rpm, então essa janela foi trazida para a frente. Use um pacote por vez: feche essa janela para abrir este.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Alguns itens não podem ser lidos pelo Flatpak. Escolha-os em Adicionar arquivos ou feche esta janela e tente novamente.';
+
+  @override
   String get sendText => 'Enviar texto';
 
   @override
@@ -1437,6 +1484,45 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get receiveWith => 'Receber com o TotalDrop';
+
+  @override
+  String get shareText => 'Compartilhar texto';
+
+  @override
+  String get openLink => 'Abrir link';
+
+  @override
+  String get openLinkTitle => 'Abrir este link?';
+
+  @override
+  String get openLinkBody => 'O endereço abaixo será aberto no navegador.';
+
+  @override
+  String get openLinkConfirm => 'Abrir';
+
+  @override
+  String get openLinkFailed =>
+      'Nenhum aplicativo neste dispositivo pôde abrir o link.';
+
+  @override
+  String get settingsShortcut => 'Atalho de teclado';
+
+  @override
+  String get settingsShortcutBody =>
+      'Abra o TotalDrop de qualquer lugar com o texto da área de transferência pronto para enviar. Nada é enviado até você criar um código.';
+
+  @override
+  String get settingsShortcutUnset => 'Não definido';
+
+  @override
+  String get settingsShortcutSet => 'Definir atalho';
+
+  @override
+  String get settingsShortcutChange => 'Alterar atalho';
+
+  @override
+  String get settingsShortcutManual =>
+      'Este ambiente não define atalhos de aplicativos por aqui. Associe uma tecla nas configurações do seu ambiente ou gerenciador de janelas a:';
 }
 
 /// The translations for Portuguese, as used in Portugal (`pt_PT`).
@@ -2030,6 +2116,10 @@ class AppLocalizationsPtPt extends AppLocalizationsPt {
       'O TotalDrop já está aberto a partir do pacote .pkg, .deb ou .rpm, por isso essa janela foi trazida para a frente. Use um pacote de cada vez: feche essa janela para abrir este.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Alguns itens não podem ser lidos a partir do Flatpak. Escolha-os em Adicionar ficheiros ou feche esta janela e tente novamente.';
+
+  @override
   String get sendText => 'Enviar texto';
 
   @override
@@ -2156,4 +2246,43 @@ class AppLocalizationsPtPt extends AppLocalizationsPt {
 
   @override
   String get receiveWith => 'Receber com o TotalDrop';
+
+  @override
+  String get shareText => 'Partilhar texto';
+
+  @override
+  String get openLink => 'Abrir ligação';
+
+  @override
+  String get openLinkTitle => 'Abrir esta ligação?';
+
+  @override
+  String get openLinkBody => 'O endereço abaixo será aberto no navegador.';
+
+  @override
+  String get openLinkConfirm => 'Abrir';
+
+  @override
+  String get openLinkFailed =>
+      'Nenhuma aplicação neste dispositivo conseguiu abrir a ligação.';
+
+  @override
+  String get settingsShortcut => 'Atalho de teclado';
+
+  @override
+  String get settingsShortcutBody =>
+      'Abra o TotalDrop a partir de qualquer lugar com o texto da área de transferência pronto a enviar. Nada é enviado até criar um código.';
+
+  @override
+  String get settingsShortcutUnset => 'Não definido';
+
+  @override
+  String get settingsShortcutSet => 'Definir atalho';
+
+  @override
+  String get settingsShortcutChange => 'Alterar atalho';
+
+  @override
+  String get settingsShortcutManual =>
+      'Este ambiente não define atalhos de aplicações a partir daqui. Associe uma tecla nas definições do ambiente de trabalho ou do gestor de janelas a:';
 }

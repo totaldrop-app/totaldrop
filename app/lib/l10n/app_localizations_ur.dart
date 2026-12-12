@@ -579,6 +579,10 @@ class AppLocalizationsUr extends AppLocalizations {
       'TotalDrop پہلے ہی .pkg، .deb یا .rpm پیکیج سے کھلا ہے، اس لیے وہی ونڈو سامنے لائی گئی۔ ایک وقت میں ایک ہی پیکیج استعمال کریں: اسے کھولنے کے لیے اس ونڈو کو بند کریں۔';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'کچھ آئٹمز Flatpak سے پڑھے نہیں جا سکتے۔ انہیں فائلیں شامل کریں کے ذریعے منتخب کریں، یا یہ ونڈو بند کر کے دوبارہ کوشش کریں۔';
+
+  @override
   String get sendText => 'متن بھیجیں';
 
   @override
@@ -704,4 +708,42 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get receiveWith => 'TotalDrop سے وصول کریں';
+
+  @override
+  String get shareText => 'متن شیئر کریں';
+
+  @override
+  String get openLink => 'لنک کھولیں';
+
+  @override
+  String get openLinkTitle => 'یہ لنک کھولیں؟';
+
+  @override
+  String get openLinkBody => 'نیچے دیا گیا پتہ آپ کے براؤزر میں کھلے گا۔';
+
+  @override
+  String get openLinkConfirm => 'کھولیں';
+
+  @override
+  String get openLinkFailed => 'اس آلے پر کوئی ایپ لنک نہیں کھول سکی۔';
+
+  @override
+  String get settingsShortcut => 'کی بورڈ شارٹ کٹ';
+
+  @override
+  String get settingsShortcutBody =>
+      'کلپ بورڈ کے متن کو بھیجنے کے لیے تیار رکھتے ہوئے کہیں سے بھی TotalDrop کھولیں۔ جب تک آپ کوڈ نہیں بناتے، کچھ بھی نہیں بھیجا جاتا۔';
+
+  @override
+  String get settingsShortcutUnset => 'مقرر نہیں';
+
+  @override
+  String get settingsShortcutSet => 'شارٹ کٹ مقرر کریں';
+
+  @override
+  String get settingsShortcutChange => 'شارٹ کٹ بدلیں';
+
+  @override
+  String get settingsShortcutManual =>
+      'یہ ڈیسک ٹاپ یہاں سے ایپ شارٹ کٹ مقرر نہیں کرتا۔ اپنے ڈیسک ٹاپ یا ونڈو مینیجر کی ترتیبات میں کوئی کلید اس کمانڈ سے جوڑیں:';
 }

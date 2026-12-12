@@ -61,7 +61,7 @@ The repository is written in English (decision 0019, #490).
 - **UI** (`docs/tasarim.md`): follows the system theme (light and dark);
   on Linux, KDE Plasma, Hyprland and Omarchy. A fixed colour or size that
   ignores the system theme or text scale, or a layout that breaks in
-  right-to-left languages, is a finding. Exceptions: the mark's (Köşe)
+  right-to-left languages, is a finding. Exceptions: the mark's (Beam Drop)
   colours and the Aurora palette used when the system gives no colour.
 - **CI** (`.github/workflows/`): third-party actions pinned to a commit
   SHA, least permissions; packages are built only in CI.

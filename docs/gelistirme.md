@@ -44,7 +44,9 @@ same time. Each platform is released at its own pace.
 
 At the root, `deny.toml` (cargo-deny) and `osv-scanner.toml` (OSV-Scanner,
 used by OpenSSF Scorecard) ignore the same advisories for the same
-reasons. `SECURITY-INSIGHTS.yml` summarises the security information in a
+reasons. `flake.nix` and `flake.lock` define the official Nix Flake for
+`totaldrop` and `totaldrop-cli` (triggered by `linux.yml`).
+`SECURITY-INSIGHTS.yml` summarises the security information in a
 machine-readable form. Any PR that changes something it describes updates
 it too.
 
@@ -147,19 +149,23 @@ Each format is built from a separate recipe and in a separate container:
 
 | Format | Recipe | Build container | Target |
 | --- | --- | --- | --- |
-| Arch | `packaging/arch/PKGBUILD` | `archlinux:latest` | Arch, Omarchy, EndeavourOS, Manjaro; AUR |
-| Debian | `packaging/debian/` | `debian:trixie` (Qt 6.8) | Debian 13+, Ubuntu 25.04+ and derivatives |
-| RPM | `packaging/rpm/totaldrop.spec` | `fedora:44` (Qt 6.11) | Fedora 44+ (openSUSE needs a separate recipe) |
+| Arch | `packaging/arch/PKGBUILD` | `archlinux:latest` | Arch, Omarchy, EndeavourOS, Manjaro (`x86_64`, `aarch64`, `armv7h`, `riscv64`); AUR |
+| Debian | `packaging/debian/` | `debian:trixie` (Qt 6.8) | Debian 13+, Ubuntu 25.04+ and derivatives (`amd64`, `arm64`, `armhf`, `ppc64el`, `riscv64`, `s390x`) |
+| RPM (Fedora) | `packaging/rpm/totaldrop.spec` | `fedora:44` (Qt 6.11) + `fedora-cross` | Fedora 44+ (`x86_64`, `aarch64`, `ppc64le`, `s390x`) |
+| RPM (openSUSE) | `packaging/rpm/totaldrop-opensuse.spec` | `opensuse/tumbleweed` (Qt 6.12) + `opensuse-cross` | openSUSE Tumbleweed (`x86_64`, `aarch64`, `armv7hl`, `ppc64le`, `riscv64`, `s390x`) |
 | AppImage / Portable | `packaging/appimage/` | `debian:trixie` (bundled Qt 6.8) | Universal `.AppImage` (`x86_64`, `aarch64`, `armhf`) and portable `.tar.gz` (`x86_64`, `aarch64`, `armhf`, `ppc64le`, `riscv64`, `s390x`) for Ubuntu 22.04/24.04 LTS, Debian 12+, Mint, openSUSE Leap, Rocky/Alma, and other distros |
+| Standalone CLI | `packaging/cli/` | `debian:trixie` (musl / s390x glibc) | Standalone `.tar.gz` CLI archives across 8 architectures (`x86_64`, `aarch64`, `i686`, `armv7`, `riscv64gc`, `powerpc64le`, `loongarch64` static musl; `s390x` glibc) |
+| Alpine | `packaging/alpine/APKBUILD` | `alpine:3.23` (Qt 6.10, musl) | Alpine Linux 3.23+ (`x86_64`, `aarch64`, `armv7`, `ppc64le`, `riscv64`, `loongarch64`) |
 
 Shared files (`.desktop`, AppStream, icons, install script) live under
-`packaging/linux/`. All packages install the same files to the same
+`packaging/linux/`. Every native package installs the same files to the same
 locations.
 
 To build a package locally (requires Docker):
 
 ```bash
-packaging/build.sh arch   # or deb, rpm, appimage [arch]
+packaging/build.sh arch [arch]   # or deb [arch], rpm [arch], opensuse [arch], alpine [arch], appimage [arch], cli <rust-target>
+packaging/build.sh alpine riscv64   # cross-build Alpine .apk (armv7, ppc64le, riscv64, loongarch64)
 ls dist/packages/
 ```
 
@@ -188,6 +194,32 @@ locally, you need `flatpak-builder` and the Flathub remote:
 node tools/flatpak-cargo-sources.mjs write
 flatpak-builder --user --force-clean --install-deps-from=flathub \
   flatpak-build packaging/flatpak/app.totaldrop.TotalDrop.yml
+```
+
+The official Nix Flake lives at the repository root (`flake.nix` +
+`flake.lock`) and reads its versions and Rust toolchain directly from
+`Cargo.toml`, `linux/Cargo.toml`, `Cargo.lock`, and `rust-toolchain.toml`
+for `x86_64-linux` and `aarch64-linux`:
+
+```bash
+nix flake check --no-build --all-systems
+nix build .#totaldrop-cli
+nix build .#totaldrop
+nix develop
+```
+
+The strictly confined Snap recipe lives at `packaging/snap/snapcraft.yaml`
+(`core24` + `kde-neon-6`, `amd64` while `kde-qt6-core24-sdk` is
+`amd64`-only upstream; [decision 0015](kararlar/0015-paket-yoneticileri.md)).
+Snapcraft expects the recipe at `snap/snapcraft.yaml` relative to the
+repository root, so stage it from a clean working tree before packing and
+remove `snap/` afterwards:
+
+```bash
+mkdir -p snap && cp packaging/snap/snapcraft.yaml snap/snapcraft.yaml
+snapcraft pack
+packaging/check-package-contents.sh --snap totaldrop_*.snap
+rm -rf snap
 ```
 
 Packages must be reproducible: a second build from the same source must

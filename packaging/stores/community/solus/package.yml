@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name       : totaldrop
+version    : 0.3.0_beta7
+release    : 1
+source     :
+    - https://github.com/totaldrop-app/totaldrop/archive/refs/tags/linux-v0.3.0-beta.7.tar.gz : 0000000000000000000000000000000000000000000000000000000000000000
+license    :
+    - GPL-3.0-or-later
+    - MIT
+    - Apache-2.0
+component  : network.clients
+summary    : Send files straight to another device, end-to-end encrypted
+description: |
+    TotalDrop is a modern file transfer utility featuring a Qt 6 / QML user
+    interface, end-to-end encryption, and full Linux desktop integration.
+builddeps  :
+    - pkgconfig(Qt6Core)
+    - pkgconfig(Qt6Gui)
+    - pkgconfig(Qt6Quick)
+    - pkgconfig(Qt6Svg)
+    - pkgconfig(Qt6WaylandClient)
+    - pkgconfig(wayland-client)
+    - pkgconfig(wayland-protocols)
+    - pkgconfig(wayland-scanner)
+    - pkgconfig(xcb)
+    - rust
+rundeps    :
+    - qt6-declarative
+    - qt6-svg
+    - qt6-wayland
+setup      : |
+    %cargo_fetch
+build      : |
+    export CXX_QT_AUTORCC_OPTIONS="--format-version:1:--no-zstd"
+    %cargo_build -p totaldrop-linux -p totaldrop-cli
+install    : |
+    sh packaging/linux/install.sh "$installdir" /usr target/release

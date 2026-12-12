@@ -238,9 +238,34 @@ mod tests {
             let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let dir = Path::new("/tmp").join(format!("td-sleep-{}-{n}", std::process::id()));
             std::fs::create_dir(&dir).ok()?;
-            let Ok(daemon) = Command::new("dbus-daemon")
-                .args(["--session", "--nofork", "--print-address=1"])
-                .arg(format!("--address=unix:dir={}", dir.display()))
+            let conf_path = dir.join("bus.conf");
+            let conf = format!(
+                r#"<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <listen>unix:dir={}</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+"#,
+                dir.display()
+            );
+            if std::fs::write(&conf_path, conf).is_err() {
+                let _ = std::fs::remove_dir_all(&dir);
+                return None;
+            }
+            let Ok(mut daemon) = Command::new("dbus-daemon")
+                .args([
+                    "--config-file",
+                    conf_path.to_str()?,
+                    "--nofork",
+                    "--print-address=1",
+                ])
                 .stdout(Stdio::piped())
                 .stderr(Stdio::inherit())
                 .spawn()
@@ -248,17 +273,21 @@ mod tests {
                 let _ = std::fs::remove_dir_all(&dir);
                 return None;
             };
-            let mut bus = Self {
+            let out = daemon.stdout.take()?;
+            let mut address = String::new();
+            std::io::BufReader::new(out).read_line(&mut address).ok()?;
+            let address = address.trim().to_owned();
+            if address.is_empty() {
+                let _ = daemon.kill();
+                let _ = daemon.wait();
+                let _ = std::fs::remove_dir_all(&dir);
+                return None;
+            }
+            Some(Self {
                 daemon,
-                address: String::new(),
+                address,
                 dir,
-            };
-            let out = bus.daemon.stdout.take()?;
-            std::io::BufReader::new(out)
-                .read_line(&mut bus.address)
-                .ok()?;
-            bus.address = bus.address.trim().to_owned();
-            (!bus.address.is_empty()).then_some(bus)
+            })
         }
 
         async fn connect(&self) -> zbus::Connection {

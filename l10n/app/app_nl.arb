@@ -155,6 +155,7 @@
   "metainfoOnePackage": "Gebruik één Linux-pakket tegelijk. Het Flatpak-pakket en het .pkg-, .deb- of .rpm-pakket delen één naam, dus terwijl het ene open is, haalt het starten van het andere het open venster naar voren in plaats van een tweede te openen.",
   "otherPackageFlatpak": "TotalDrop is al geopend vanuit de Flatpak, dus dat venster is naar voren gehaald. Gebruik één pakket tegelijk: sluit dat venster om dit te openen.",
   "otherPackageSystem": "TotalDrop is al geopend vanuit het .pkg-, .deb- of .rpm-pakket, dus dat venster is naar voren gehaald. Gebruik één pakket tegelijk: sluit dat venster om dit te openen.",
+  "sendFlatpakUnreadable": "Sommige items kunnen niet vanuit de Flatpak worden gelezen. Kies ze met Bestanden toevoegen, of sluit dit venster en probeer het opnieuw.",
   "sendText": "Tekst versturen",
   "sendTextHint": "Typ of plak de tekst die je wilt versturen",
   "sendTextTooLong": "Een tekst mag hoogstens {size} zijn. Verstuur een langere tekst als bestand.",
@@ -190,5 +191,17 @@
   "receiveScanQrHint": "Richt de camera op de QR-code op het scherm van de verzender.",
   "receiveCameraDenied": "Cameratoegang is niet toegestaan. U kunt de code nog steeds typen of plakken.",
   "receiveCameraUnavailable": "Er is geen camera beschikbaar op dit apparaat. Typ of plak in plaats daarvan de code.",
-  "receiveWith": "Ontvangen met TotalDrop"
+  "receiveWith": "Ontvangen met TotalDrop",
+  "shareText": "Tekst delen",
+  "openLink": "Link openen",
+  "openLinkTitle": "Deze link openen?",
+  "openLinkBody": "Het onderstaande adres wordt geopend in uw browser.",
+  "openLinkConfirm": "Openen",
+  "openLinkFailed": "Geen enkele app op dit apparaat kon de link openen.",
+  "settingsShortcut": "Sneltoets",
+  "settingsShortcutBody": "Open TotalDrop overal met de tekst van het klembord klaar om te versturen. Er wordt niets verstuurd totdat je een code aanmaakt.",
+  "settingsShortcutUnset": "Niet ingesteld",
+  "settingsShortcutSet": "Sneltoets instellen",
+  "settingsShortcutChange": "Sneltoets wijzigen",
+  "settingsShortcutManual": "Deze werkomgeving stelt hier geen programmasneltoetsen in. Koppel in de instellingen van je werkomgeving of vensterbeheerder een toets aan:"
 }

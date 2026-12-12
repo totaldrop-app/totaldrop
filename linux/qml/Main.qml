@@ -56,7 +56,7 @@ ApplicationWindow {
         p.disabled.highlightedText = Theme.muted
     }
     readonly property string paletteKey: [Theme.system, Theme.background, Theme.raised, Theme.ink,
-        Theme.muted, Theme.rule, Theme.accent, Theme.accentText].join()
+        Theme.muted, Theme.rule, Theme.accent, Theme.accentText, Theme.highContrast].join()
     onPaletteKeyChanged: applyPalette()
     Component.onCompleted: applyPalette()
 
@@ -68,7 +68,7 @@ ApplicationWindow {
     // TotalDrop") open Send with them listed; otherwise --screen=… opens
     // that screen. Launcher has already made paths absolute.
     Launcher {
-        id: launcher
+        id: launcherObj
         onOpened: (args) => {
             win.raiseWindow()
             win.openArgs(args)
@@ -103,16 +103,23 @@ ApplicationWindow {
         }
         let code = ""
         for (const a of args) {
-            if (a.startsWith("--screen=")) continue
+            if (a.startsWith("--")) continue
             code = xfer.codeFromLink(a)
             if (code !== "") break
         }
         const files = args.filter(a => a.startsWith("/"))
-        const screens = { "--screen=send": sendPage, "--screen=receive": receivePage, "--screen=settings": settingsPage }
+        const unreadable = args.indexOf("--flatpak-unreadable") >= 0
+        const screens = new Map([
+            ["--screen=send", sendPage],
+            ["--screen=receive", receivePage],
+            ["--screen=settings", settingsPage],
+        ])
         let page = null
-        for (const a of args) if (screens[a]) page = screens[a]
+        for (const a of args) if (screens.has(a)) page = screens.get(a)
+        // A TotalDrop link opens Receive; an unreadable path in the same mixed
+        // launch is not shown there because Receive has no file-drop notice.
         if (code !== "") show(receivePage, { initialCode: code })
-        else if (files.length > 0) show(sendPage, { initialFiles: files })
+        else if (files.length > 0 || unreadable) show(sendPage, { initialFiles: files, flatpakUnreadable: unreadable })
         // "Send clipboard": Send with the clipboard's text filled in (#326).
         else if (args.indexOf("--screen=clipboard") >= 0) show(sendPage, { pasteOnOpen: true })
         else if (page) show(page, {})
@@ -132,7 +139,8 @@ ApplicationWindow {
         for (let i = Math.max(at, 0) + 1; i < stack.depth; i++) if (stack.get(i).hasInput) inputAbove = true
         if (at >= 0) {
             const open = stack.get(at)
-            if (props.initialFiles) open.add(props.initialFiles)
+            if (props.initialFiles && props.initialFiles.length > 0) open.add(props.initialFiles)
+            if (props.flatpakUnreadable) open.showFlatpakUnreadable()
             if (props.initialCode) open.useCode(props.initialCode)
             if (props.pasteOnOpen) open.pasteClipboard()
             // Brought up unless that would close a screen with input; then
@@ -155,7 +163,7 @@ ApplicationWindow {
             onReceive: stack.push(receivePage)
             onSettings: stack.push(settingsPage)
         }
-        Component.onCompleted: Qt.callLater(() => win.openArgs(launcher.startArgs()))
+        Component.onCompleted: Qt.callLater(() => win.openArgs(launcherObj.startArgs()))
     }
 
     Component {
@@ -164,11 +172,11 @@ ApplicationWindow {
     }
     Component {
         id: receivePage
-        ReceivePage { transfer: xfer; onClose: stack.pop(); onAskCancel: stopDialog.open() }
+        ReceivePage { transfer: xfer; launcher: launcherObj; onClose: stack.pop(); onAskCancel: stopDialog.open() }
     }
     Component {
         id: settingsPage
-        SettingsPage { transfer: xfer; onClose: stack.pop() }
+        SettingsPage { transfer: xfer; launcher: launcherObj; onClose: stack.pop() }
     }
 
     Dialog {

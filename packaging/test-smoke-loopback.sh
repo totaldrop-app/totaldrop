@@ -237,4 +237,53 @@ if [ -n "$(ls -A "$sig_tmp")" ]; then
 fi
 echo "ok   SIGTERM exits 143 and cleans temp dir"
 
+# 11. Transient first-attempt receiver failure retries once under --qemu and succeeds.
+cat > "$tmp/cli-flaky" <<EOF
+#!/bin/sh
+set -eu
+case "\${1:-}" in
+  --version)
+    echo "totaldrop 0.2.0-beta.6"
+    exit 0 ;;
+  send)
+    cp -- "\$3" "$tmp/mbox/payload"
+    rm -f "$tmp/mbox/done"
+    echo "totaldrop receive 7-smoke-harbor"
+    i=0
+    while [ ! -f "$tmp/mbox/done" ] && [ "\$i" -lt 20 ]; do
+      sleep 1
+      i=\$((i + 1))
+    done
+    [ -f "$tmp/mbox/done" ] || exit 8
+    exit 0 ;;
+  receive)
+    if [ ! -f "$tmp/mbox/failed-once" ]; then
+      : > "$tmp/mbox/failed-once"
+      echo "simulated transient QEMU connect failure" >&2
+      exit 1
+    fi
+    cp "$tmp/mbox/payload" "\$4/smoke-payload.bin"
+    : > "$tmp/mbox/done"
+    exit 0 ;;
+  *) exit 20 ;;
+esac
+EOF
+chmod +x "$tmp/cli-flaky"
+
+rm -f "$tmp/mbox/payload" "$tmp/mbox/done" "$tmp/mbox/failed-once"
+sh "$smoke" --cli "$tmp/cli-flaky" --expected-cli-ver "0.2.0-beta.6" \
+  --rendezvous "$tmp/rv" --qemu "$tmp/fake-qemu" --sysroot "$tmp/sysroot" \
+  --timeout 15 >"$tmp/out" 2>"$tmp/err"
+grep -qF "QEMU transfer attempt 1/2 failed; retrying once" "$tmp/err"
+echo "ok   transient failure retries once under --qemu"
+
+# 12. Native runs (without --qemu) do not retry a failing transfer.
+rm -f "$tmp/mbox/payload" "$tmp/mbox/done" "$tmp/mbox/failed-once"
+if sh "$smoke" --cli "$tmp/cli-flaky" --expected-cli-ver "0.2.0-beta.6" \
+  --rendezvous "$tmp/rv" --timeout 15 >"$tmp/out" 2>"$tmp/err"; then
+  echo "FAIL native run retried a failing transfer" >&2; exit 1
+fi
+grep -qF "receiver failed (exit 1)" "$tmp/err"
+echo "ok   native run does not retry failing transfer"
+
 echo "smoke-loopback.sh tests ok"

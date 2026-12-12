@@ -533,6 +533,10 @@ class AppLocalizationsZh extends AppLocalizations {
       'TotalDrop 已从 .pkg、.deb 或 .rpm 软件包打开，因此已将该窗口带到前台。请一次只使用一个软件包：要打开这个，请先退出那个窗口。';
 
   @override
+  String get sendFlatpakUnreadable =>
+      '无法从 Flatpak 读取某些项目。请通过“添加文件”选择它们，或关闭此窗口后重试。';
+
+  @override
   String get sendText => '发送文本';
 
   @override
@@ -647,6 +651,43 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get receiveWith => '用 TotalDrop 接收';
+
+  @override
+  String get shareText => '分享文本';
+
+  @override
+  String get openLink => '打开链接';
+
+  @override
+  String get openLinkTitle => '打开此链接？';
+
+  @override
+  String get openLinkBody => '下方地址将在浏览器中打开。';
+
+  @override
+  String get openLinkConfirm => '打开';
+
+  @override
+  String get openLinkFailed => '此设备上没有应用可以打开该链接。';
+
+  @override
+  String get settingsShortcut => '键盘快捷键';
+
+  @override
+  String get settingsShortcutBody =>
+      '在任何位置打开 TotalDrop，剪贴板中的文字已准备好发送。在你创建代码前不会发送任何内容。';
+
+  @override
+  String get settingsShortcutUnset => '未设置';
+
+  @override
+  String get settingsShortcutSet => '设置快捷键';
+
+  @override
+  String get settingsShortcutChange => '更改快捷键';
+
+  @override
+  String get settingsShortcutManual => '当前桌面不支持在此处设置应用快捷键。请在桌面或窗口管理器设置中将按键绑定到：';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -1177,6 +1218,10 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
       'TotalDrop 已从 .pkg、.deb 或 .rpm 软件包打开，因此已将该窗口带到前台。请一次只使用一个软件包：要打开这个，请先退出那个窗口。';
 
   @override
+  String get sendFlatpakUnreadable =>
+      '无法从 Flatpak 读取某些项目。请通过“添加文件”选择它们，或关闭此窗口后重试。';
+
+  @override
   String get sendText => '发送文本';
 
   @override
@@ -1291,6 +1336,43 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get receiveWith => '用 TotalDrop 接收';
+
+  @override
+  String get shareText => '分享文本';
+
+  @override
+  String get openLink => '打开链接';
+
+  @override
+  String get openLinkTitle => '打开此链接？';
+
+  @override
+  String get openLinkBody => '下方地址将在浏览器中打开。';
+
+  @override
+  String get openLinkConfirm => '打开';
+
+  @override
+  String get openLinkFailed => '此设备上没有应用可以打开该链接。';
+
+  @override
+  String get settingsShortcut => '键盘快捷键';
+
+  @override
+  String get settingsShortcutBody =>
+      '在任何位置打开 TotalDrop，剪贴板中的文字已准备好发送。在你创建代码前不会发送任何内容。';
+
+  @override
+  String get settingsShortcutUnset => '未设置';
+
+  @override
+  String get settingsShortcutSet => '设置快捷键';
+
+  @override
+  String get settingsShortcutChange => '更改快捷键';
+
+  @override
+  String get settingsShortcutManual => '当前桌面不支持在此处设置应用快捷键。请在桌面或窗口管理器设置中将按键绑定到：';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -1820,6 +1902,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       'TotalDrop 已從 .pkg、.deb 或 .rpm 套件開啟，因此已將該視窗帶到前景。請一次只使用一個套件：要開啟這個，請先結束那個視窗。';
 
   @override
+  String get sendFlatpakUnreadable =>
+      '無法從 Flatpak 讀取某些項目。請透過「新增檔案」選擇它們，或關閉此視窗後再試一次。';
+
+  @override
   String get sendText => '傳送文字';
 
   @override
@@ -1934,4 +2020,42 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get receiveWith => '以 TotalDrop 接收';
+
+  @override
+  String get shareText => '分享文字';
+
+  @override
+  String get openLink => '開啟連結';
+
+  @override
+  String get openLinkTitle => '要開啟此連結嗎？';
+
+  @override
+  String get openLinkBody => '下方網址將在瀏覽器中開啟。';
+
+  @override
+  String get openLinkConfirm => '開啟';
+
+  @override
+  String get openLinkFailed => '此裝置上沒有應用程式可開啟該連結。';
+
+  @override
+  String get settingsShortcut => '鍵盤快捷鍵';
+
+  @override
+  String get settingsShortcutBody =>
+      '在任何位置開啟 TotalDrop，剪貼簿中的文字已準備好傳送。在你建立代碼前不會傳送任何內容。';
+
+  @override
+  String get settingsShortcutUnset => '未設定';
+
+  @override
+  String get settingsShortcutSet => '設定快捷鍵';
+
+  @override
+  String get settingsShortcutChange => '變更快捷鍵';
+
+  @override
+  String get settingsShortcutManual =>
+      '目前桌面不支援在此處設定應用程式快捷鍵。請在桌面或視窗管理員設定中將按鍵綁定到：';
 }

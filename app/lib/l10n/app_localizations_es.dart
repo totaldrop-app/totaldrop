@@ -592,6 +592,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'TotalDrop ya está abierto desde el paquete .pkg, .deb o .rpm, así que esa ventana se trajo al frente. Use un solo paquete a la vez: cierre esa ventana para abrir este.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Algunos elementos no se pueden leer desde el Flatpak. Elíjalos con Añadir archivos o cierre esta ventana y vuelva a intentarlo.';
+
+  @override
   String get sendText => 'Enviar texto';
 
   @override
@@ -718,4 +722,43 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get receiveWith => 'Recibir con TotalDrop';
+
+  @override
+  String get shareText => 'Compartir texto';
+
+  @override
+  String get openLink => 'Abrir enlace';
+
+  @override
+  String get openLinkTitle => '¿Abrir este enlace?';
+
+  @override
+  String get openLinkBody => 'La dirección de abajo se abrirá en el navegador.';
+
+  @override
+  String get openLinkConfirm => 'Abrir';
+
+  @override
+  String get openLinkFailed =>
+      'Ninguna aplicación de este dispositivo pudo abrir el enlace.';
+
+  @override
+  String get settingsShortcut => 'Atajo de teclado';
+
+  @override
+  String get settingsShortcutBody =>
+      'Abre TotalDrop desde cualquier lugar con el texto del portapapeles listo para enviar. No se envía nada hasta que crees un código.';
+
+  @override
+  String get settingsShortcutUnset => 'Sin asignar';
+
+  @override
+  String get settingsShortcutSet => 'Asignar atajo';
+
+  @override
+  String get settingsShortcutChange => 'Cambiar atajo';
+
+  @override
+  String get settingsShortcutManual =>
+      'Este escritorio no configura atajos de aplicaciones desde aquí. Asigna una tecla en los ajustes de tu escritorio o gestor de ventanas a:';
 }

@@ -570,6 +570,10 @@ class AppLocalizationsMs extends AppLocalizations {
       'TotalDrop sudah dibuka daripada pakej .pkg, .deb atau .rpm, jadi tetingkap itu dibawa ke hadapan. Gunakan satu pakej pada satu masa: tutup tetingkap itu untuk membuka yang ini.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Sesetengah item tidak dapat dibaca daripada Flatpak. Pilihnya melalui Tambah fail, atau tutup tetingkap ini dan cuba lagi.';
+
+  @override
   String get sendText => 'Hantar teks';
 
   @override
@@ -694,4 +698,43 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get receiveWith => 'Terima dengan TotalDrop';
+
+  @override
+  String get shareText => 'Kongsi teks';
+
+  @override
+  String get openLink => 'Buka pautan';
+
+  @override
+  String get openLinkTitle => 'Buka pautan ini?';
+
+  @override
+  String get openLinkBody => 'Alamat di bawah akan dibuka dalam pelayar anda.';
+
+  @override
+  String get openLinkConfirm => 'Buka';
+
+  @override
+  String get openLinkFailed =>
+      'Tiada aplikasi pada peranti ini dapat membuka pautan tersebut.';
+
+  @override
+  String get settingsShortcut => 'Pintasan papan kekunci';
+
+  @override
+  String get settingsShortcutBody =>
+      'Buka TotalDrop dari mana-mana sahaja dengan teks papan keratan sedia untuk dihantar. Tiada apa-apa dihantar sehingga anda mencipta kod.';
+
+  @override
+  String get settingsShortcutUnset => 'Belum ditetapkan';
+
+  @override
+  String get settingsShortcutSet => 'Tetapkan pintasan';
+
+  @override
+  String get settingsShortcutChange => 'Tukar pintasan';
+
+  @override
+  String get settingsShortcutManual =>
+      'Desktop ini tidak menetapkan pintasan aplikasi dari sini. Ikat kekunci dalam tetapan desktop atau pengurus tetingkap anda kepada:';
 }

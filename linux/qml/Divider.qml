@@ -17,8 +17,8 @@ MenuSeparator {
     Component {
         id: line
         Rectangle {
-            implicitHeight: 1
-            color: Theme.rule
+            implicitHeight: Theme.highContrast ? 2 : 1
+            color: Theme.highContrast ? Theme.ink : Theme.rule
         }
     }
 }

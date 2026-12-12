@@ -628,6 +628,7 @@ test("resolvePackages accepts Universal AppImage and Portable Desktop tar.gz bun
       ]),
     /unexpected package/,
   );
+
   assert.throws(
     () =>
       resolvePackages(SAMPLE_TAG, [
@@ -636,6 +637,7 @@ test("resolvePackages accepts Universal AppImage and Portable Desktop tar.gz bun
       ]),
     /unexpected package/,
   );
+
   assert.throws(
     () =>
       resolvePackages(SAMPLE_TAG, [
@@ -644,5 +646,265 @@ test("resolvePackages accepts Universal AppImage and Portable Desktop tar.gz bun
         "totaldrop-99.88.77-beta.1-x86_64.AppImage",
       ]),
     /multiple AppImage packages match x86_64/,
+  );
+});
+
+test("resolvePackages accepts Snap packages and rejects bad or duplicate Snap entries", () => {
+  const spec = resolvePackages(SAMPLE_TAG, [
+    ...SAMPLE_PACKAGES,
+    "totaldrop_99.88.77-beta.1_amd64.snap",
+    "totaldrop_99.88.77-beta.1_arm64.snap",
+  ]);
+  assert.equal(spec.version, "99.88.77-beta.1");
+  assert.equal(spec.nameSet.size, 7);
+
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop_99.88.77-beta.1_riscv64.snap",
+      ]),
+    /unexpected package/,
+  );
+
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop_0.0.1_amd64.snap",
+      ]),
+    /unexpected package/,
+  );
+
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop_99.88.77-beta.1_amd64.snap",
+        "totaldrop_99.88.77-beta.1_amd64.snap",
+      ]),
+    /multiple Snap packages match amd64/,
+  );
+});
+
+test("accepts 6-arch Alpine .apk assets in SHA256SUMS and catches Alpine pkgrel/duplicate/arch errors", () => {
+  const alpineAssets = [
+    "totaldrop-99.88.77_beta1-r0-x86_64.apk",
+    "totaldrop-99.88.77_beta1-r0-aarch64.apk",
+    "totaldrop-99.88.77_beta1-r0-armv7.apk",
+    "totaldrop-99.88.77_beta1-r0-ppc64le.apk",
+    "totaldrop-99.88.77_beta1-r0-riscv64.apk",
+    "totaldrop-99.88.77_beta1-r0-loongarch64.apk",
+  ];
+  const spec = resolvePackages(SAMPLE_TAG, [...SAMPLE_PACKAGES, ...alpineAssets]);
+  assert.equal(spec.version, "99.88.77-beta.1");
+  assert.equal(spec.nameSet.size, 7);
+
+  // Stable tag without pre-release suffix.
+  const stableTag = "linux-v99.88.78";
+  const stableBase = [
+    "totaldrop-99.88.78-1-x86_64.pkg.tar.zst",
+    "totaldrop_99.88.78-1_amd64.deb",
+    "totaldrop-99.88.78-1.fc99.x86_64.rpm",
+    "totaldrop-99.88.78-x86_64.flatpak",
+    "totaldrop_99.88.78-1_arm64.deb",
+    "totaldrop-99.88.78-1.fc99.aarch64.rpm",
+    "totaldrop-99.88.78-aarch64.flatpak",
+    "totaldrop-99.88.78-r0-x86_64.apk",
+    "totaldrop-99.88.78-r0-aarch64.apk",
+    "totaldrop-99.88.78-r0-armv7.apk",
+    "totaldrop-99.88.78-r0-ppc64le.apk",
+    "totaldrop-99.88.78-r0-riscv64.apk",
+    "totaldrop-99.88.78-r0-loongarch64.apk",
+  ];
+  assert.equal(resolvePackages(stableTag, stableBase).version, "99.88.78");
+
+  // Incomplete Alpine architecture subset.
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop-99.88.77_beta1-r0-x86_64.apk",
+      ]),
+    /incomplete multi-arch Alpine packages.*missing aarch64, armv7, ppc64le, riscv64, loongarch64/,
+  );
+
+  // Duplicate Alpine architecture.
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        ...alpineAssets,
+        "totaldrop-99.88.77_beta1-r1-armv7.apk",
+      ]),
+    /multiple Alpine packages match armv7/,
+  );
+
+  // Mismatched Alpine pkgrel between architectures.
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        ...alpineAssets.slice(0, -2),
+        "totaldrop-99.88.77_beta1-r1-riscv64.apk",
+        "totaldrop-99.88.77_beta1-r0-loongarch64.apk",
+      ]),
+    /Alpine pkgrel mismatch between x86_64 .* and riscv64/,
+  );
+
+  // Unsupported Alpine architecture (s390x has no Rust musl target).
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop-99.88.77_beta1-r0-s390x.apk",
+      ]),
+    /unexpected package\(s\).*s390x\.apk/,
+  );
+});
+
+test("resolvePackages accepts additional Debian arches and Linux CLI tarballs", () => {
+  const expanded = [
+    ...SAMPLE_PACKAGES,
+    "totaldrop_99.88.77.beta.1-1_armhf.deb",
+    "totaldrop_99.88.77.beta.1-1_ppc64el.deb",
+    "totaldrop_99.88.77.beta.1-1_riscv64.deb",
+    "totaldrop_99.88.77.beta.1-1_s390x.deb",
+    "totaldrop-cli-0.2.0-beta.6-x86_64-unknown-linux-musl.tar.gz",
+    "totaldrop-cli-0.2.0-beta.6-aarch64-unknown-linux-musl.tar.gz",
+    "totaldrop-cli-0.2.0-beta.6-i686-unknown-linux-musl.tar.gz",
+    "totaldrop-cli-0.2.0-beta.6-armv7-unknown-linux-musleabihf.tar.gz",
+    "totaldrop-cli-0.2.0-beta.6-riscv64gc-unknown-linux-musl.tar.gz",
+    "totaldrop-cli-0.2.0-beta.6-powerpc64le-unknown-linux-musl.tar.gz",
+    "totaldrop-cli-0.2.0-beta.6-loongarch64-unknown-linux-musl.tar.gz",
+    "totaldrop-cli-0.2.0-beta.6-s390x-unknown-linux-gnu.tar.gz",
+  ];
+  const resolved = resolvePackages(SAMPLE_TAG, expanded);
+  assert.equal(resolved.nameSet.size, 7);
+  assert.equal(resolved.packages.debX64, "totaldrop_99.88.77.beta.1-1_amd64.deb");
+
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop_99.88.77.beta.1-2_armhf.deb",
+      ]),
+    /Debian revision mismatch between amd64.*and armhf/,
+  );
+
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop-cli-0.2.0-beta.6-x86_64-unknown-linux-musl.tar.gz",
+        "totaldrop-cli-0.2.0-beta.7-aarch64-unknown-linux-musl.tar.gz",
+      ]),
+    /CLI version mismatch in SHA256SUMS/,
+  );
+
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop-cli-0.2.0-beta.6-mips-unknown-linux-musl.tar.gz",
+      ]),
+    /unexpected package/,
+  );
+});
+
+test("resolvePackages accepts additional Fedora and openSUSE RPM packages", () => {
+  const expanded = [
+    ...SAMPLE_PACKAGES,
+    "totaldrop-99.88.77.beta.1-1.fc99.ppc64le.rpm",
+    "totaldrop-99.88.77.beta.1-1.fc99.s390x.rpm",
+    "totaldrop-99.88.77.beta.1-1.opensuse.x86_64.rpm",
+    "totaldrop-99.88.77.beta.1-1.opensuse.aarch64.rpm",
+    "totaldrop-99.88.77.beta.1-1.opensuse.armv7hl.rpm",
+    "totaldrop-99.88.77.beta.1-1.opensuse.ppc64le.rpm",
+    "totaldrop-99.88.77.beta.1-1.opensuse.riscv64.rpm",
+    "totaldrop-99.88.77.beta.1-1.opensuse.s390x.rpm",
+  ];
+  const resolved = resolvePackages(SAMPLE_TAG, expanded);
+  assert.equal(resolved.nameSet.size, 7);
+  assert.equal(resolved.packages.rpmX64, "totaldrop-99.88.77.beta.1-1.fc99.x86_64.rpm");
+
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop-99.88.77.beta.1-1.fc98.ppc64le.rpm",
+      ]),
+    /RPM release\/distro mismatch between x86_64.*and ppc64le/,
+  );
+
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop-99.88.77.beta.1-1.opensuse.x86_64.rpm",
+        "totaldrop-99.88.77.beta.1-2.opensuse.aarch64.rpm",
+      ]),
+    /openSUSE RPM release mismatch in SHA256SUMS/,
+  );
+
+  assert.throws(
+    () =>
+      resolvePackages(SAMPLE_TAG, [
+        ...SAMPLE_PACKAGES,
+        "totaldrop-99.88.77.beta.1-1.opensuse.mips64.rpm",
+      ]),
+    /unexpected package/,
+  );
+});
+
+test("resolvePackages accepts multi-arch Arch packages and enforces pkgrel parity", () => {
+  const baseNames = [
+    "totaldrop-0.3.0_beta.7-1-x86_64.pkg.tar.zst",
+    "totaldrop_0.3.0.beta.7-1_amd64.deb",
+    "totaldrop-0.3.0.beta.7-1.fc44.x86_64.rpm",
+    "totaldrop-0.3.0-beta.7-x86_64.flatpak",
+    "totaldrop_0.3.0.beta.7-1_arm64.deb",
+    "totaldrop-0.3.0.beta.7-1.fc44.aarch64.rpm",
+    "totaldrop-0.3.0-beta.7-aarch64.flatpak",
+  ];
+  const extraArch = [
+    "totaldrop-0.3.0_beta.7-1-aarch64.pkg.tar.zst",
+    "totaldrop-0.3.0_beta.7-1-armv7h.pkg.tar.zst",
+    "totaldrop-0.3.0_beta.7-1-riscv64.pkg.tar.zst",
+  ];
+  const resolved = resolvePackages("linux-v0.3.0-beta.7", [
+    ...baseNames,
+    ...extraArch,
+  ]);
+  assert.equal(
+    resolved.packages.archX64,
+    "totaldrop-0.3.0_beta.7-1-x86_64.pkg.tar.zst",
+  );
+  assert.throws(
+    () =>
+      resolvePackages("linux-v0.3.0-beta.7", [
+        ...baseNames,
+        "totaldrop-0.3.0_beta.7-1-aarch64.pkg.tar.zst",
+      ]),
+    /incomplete multi-arch Arch packages.*missing armv7h, riscv64/,
+  );
+  assert.throws(
+    () =>
+      resolvePackages("linux-v0.3.0-beta.7", [
+        ...baseNames,
+        "totaldrop-0.3.0_beta.7-2-aarch64.pkg.tar.zst",
+        "totaldrop-0.3.0_beta.7-1-armv7h.pkg.tar.zst",
+        "totaldrop-0.3.0_beta.7-1-riscv64.pkg.tar.zst",
+      ]),
+    /Arch pkgrel mismatch between x86_64/,
+  );
+  assert.throws(
+    () =>
+      resolvePackages("linux-v0.3.0-beta.7", [
+        ...baseNames,
+        "totaldrop-0.3.0_beta.7-1-aarch64.pkg.tar.zst",
+        "totaldrop-0.3.0_beta.7-2-aarch64.pkg.tar.zst",
+      ]),
+    /multiple Arch packages match aarch64/,
   );
 });

@@ -11,7 +11,27 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+gpg_tmp=$tmp
+if [ "${#tmp}" -gt 65 ]; then
+  gpg_tmp=$(TMPDIR=/tmp mktemp -d)
+fi
+cleanup() {
+  if command -v gpgconf >/dev/null 2>&1; then
+    for gh in "$gpg_tmp/gnupg" "$gpg_tmp/arch-gnupg" "$gpg_tmp/arch-verify"; do
+      if [ -d "$gh" ]; then
+        GNUPGHOME="$gh" gpgconf --kill gpg-agent >/dev/null 2>&1 || true
+      fi
+    done
+  fi
+  rm -rf -- "$tmp"
+  if [ "$gpg_tmp" != "$tmp" ]; then
+    rm -rf -- "$gpg_tmp"
+  fi
+}
+trap 'cleanup' EXIT
+trap 'cleanup; trap - INT; kill -INT $$' INT
+trap 'cleanup; trap - TERM; kill -TERM $$' TERM
+trap 'cleanup; trap - HUP; kill -HUP $$' HUP
 failed=0
 
 ver=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/linux/Cargo.toml" | head -n 1)
@@ -141,7 +161,7 @@ EOF
 
   # Real GPG signing + signature verification with an isolated ephemeral keyring.
   if command -v gpg >/dev/null 2>&1; then
-    gnupg_home="$tmp/gnupg"
+    gnupg_home="$gpg_tmp/gnupg"
     mkdir -p "$gnupg_home"
     chmod 700 "$gnupg_home"
     GNUPGHOME="$gnupg_home" gpg --batch --passphrase '' --quick-generate-key \
@@ -237,6 +257,352 @@ expect_fail "build-rpm-repo rejects unknown distro" "$here/build-rpm-repo.sh" "u
 expect_fail "build-rpm-repo rejects http:// base-url" "$here/build-rpm-repo.sh" "must use https://" \
   --rpms "$tmp/rpms" --distro fedora --out "$tmp/rpm-bad2" --base-url "http://example.com" --unsigned --no-createrepo
 
+# --- 4b. Self-hosted multi-arch Arch Linux pacman repository ---
+mkdir -p "$tmp/archpkgs"
+printf 'pkgname = totaldrop\npkgver = 0.3.0_beta.7-1\narch = x86_64\n' > "$tmp/archpkgs/totaldrop-0.3.0_beta.7-1-x86_64.pkg.tar.zst"
+printf 'pkgname = totaldrop\npkgver = 0.3.0_beta.7-1\narch = aarch64\n' > "$tmp/archpkgs/totaldrop-0.3.0_beta.7-1-aarch64.pkg.tar.zst"
+arch_out="$tmp/arch-repo"
+mkdir -p "$arch_out/armv7h"
+printf 'stale-key\n' > "$arch_out/totaldrop-arch.asc"
+: > "$arch_out/armv7h/totaldrop-0.1.0-1-armv7h.pkg.tar.zst"
+printf 'keep-me\n' > "$tmp/pacman-sentinel"
+ln -s "$tmp/pacman-sentinel" "$arch_out/totaldrop-pacman.conf"
+if SOURCE_DATE_EPOCH=1700000000 sh "$here/build-arch-repo.sh" \
+  --pkgs "$tmp/archpkgs" --out "$arch_out" --unsigned --no-repo-add > "$tmp/out" 2>&1; then
+  if [ -f "$arch_out/x86_64/totaldrop-0.3.0_beta.7-1-x86_64.pkg.tar.zst" ] &&
+     [ -f "$arch_out/aarch64/totaldrop-0.3.0_beta.7-1-aarch64.pkg.tar.zst" ] &&
+     [ ! -e "$arch_out/armv7h" ] &&
+     [ ! -e "$arch_out/totaldrop-arch.asc" ] &&
+     [ ! -L "$arch_out/totaldrop-pacman.conf" ] &&
+     [ "$(cat "$tmp/pacman-sentinel")" = "keep-me" ] &&
+     grep -qF "# NOTE: staged with --unsigned" "$arch_out/totaldrop-pacman.conf" &&
+     grep -qxF "[totaldrop]" "$arch_out/totaldrop-pacman.conf" &&
+     grep -qxF "SigLevel = Required DatabaseRequired TrustedOnly" "$arch_out/totaldrop-pacman.conf" &&
+     grep -qxF 'Server = https://pkg.totaldrop.app/arch/$arch' "$arch_out/totaldrop-pacman.conf"; then
+    pass_msg "build-arch-repo.sh stages multi-arch Arch pacman repo, wipes stale arch/key, avoids symlink clobber"
+  else
+    fail_msg "build-arch-repo.sh" "missing expected files, stale data remained, or symlink clobbered"
+  fi
+else
+  fail_msg "build-arch-repo.sh" "command failed"
+  sed 's/^/     /' "$tmp/out"
+fi
+
+# Stub Arch helpers (bsdtar -xOqf and unsigned repo-add -p producing real
+# .tar.gz sync databases with non-deterministic mtimes to prove repacking).
+# Defined outside `if command -v gpg` so GPG-independent security tests always run.
+arch_stub="$tmp/arch-stub-bin"
+mkdir -p "$arch_stub"
+cat > "$arch_stub/bsdtar" <<'EOF'
+#!/bin/sh
+set -eu
+[ "$1" = "-xOqf" ] || exit 2
+[ "$3" = ".PKGINFO" ] || exit 2
+grep -q '^MISSING_PKGINFO$' "$2" && exit 1
+cat -- "$2"
+EOF
+cat > "$arch_stub/repo-add" <<'EOF'
+#!/bin/sh
+set -eu
+prevent_downgrade=0
+while [ $# -gt 0 ]; do
+  case $1 in
+  -p|--prevent-downgrade) prevent_downgrade=1; shift ;;
+  --sign|--key) echo "stub repo-add: build-arch-repo.sh must sign directly with gpg, not via repo-add --sign" >&2; exit 2 ;;
+  *) break ;;
+  esac
+done
+[ "$prevent_downgrade" -eq 1 ] || { echo "stub repo-add: expected -p/--prevent-downgrade" >&2; exit 2; }
+db_tar=$1
+shift
+dir=$(dirname -- "$db_tar")
+base=$(basename -- "$db_tar" .db.tar.gz)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+for pkg in "$@"; do
+  if [ -f "${pkg}.sig" ]; then
+    if grep -qF "BEGIN PGP" "${pkg}.sig" 2>/dev/null; then
+      echo "stub repo-add: ${pkg}.sig must be binary (unarmored)" >&2
+      exit 1
+    fi
+  fi
+  pbase=$(basename -- "$pkg" .pkg.tar.zst)
+  mkdir -p "$work/$pbase"
+  printf '%%FILENAME%%\n%s\n' "$(basename -- "$pkg")" > "$work/$pbase/desc"
+  printf '%%FILES%%\nusr/bin/totaldrop\n' > "$work/$pbase/files"
+done
+# Intentionally vary inner mtimes via STUB_MTIME (if set) so test-stores.sh
+# proves build-arch-repo.sh deterministically repacks .db/.files archives.
+if [ -n "${STUB_MTIME:-}" ]; then
+  find "$work" -exec touch -d "@$STUB_MTIME" -- {} +
+fi
+(cd "$work" && tar -cf - * | gzip -6) > "$db_tar"
+(cd "$work" && tar -cf - * | gzip -6) > "$dir/${base}.files.tar.gz"
+: > "$dir/${base}.db.tar.gz.old"
+: > "$dir/${base}.db.tar.gz.old.sig"
+ln -sf "${base}.db.tar.gz" "$dir/${base}.db"
+ln -sf "${base}.files.tar.gz" "$dir/${base}.files"
+EOF
+chmod +x "$arch_stub/bsdtar" "$arch_stub/repo-add"
+
+# Determinism check: two runs with differing inner tar mtimes under the same
+# SOURCE_DATE_EPOCH must yield byte-identical .db/.db.tar.gz/.files/.files.tar.gz
+# archives with no leading './' prefixes (libalpm compatibility).
+arch_det1="$tmp/arch-det1"
+arch_det2="$tmp/arch-det2"
+if PATH="$arch_stub:$PATH" SOURCE_DATE_EPOCH=1700000000 STUB_MTIME=1700000101 \
+     sh "$here/build-arch-repo.sh" --pkgs "$tmp/archpkgs" --out "$arch_det1" --unsigned > "$tmp/out" 2>&1 &&
+   PATH="$arch_stub:$PATH" SOURCE_DATE_EPOCH=1700000000 STUB_MTIME=1700009999 \
+     sh "$here/build-arch-repo.sh" --pkgs "$tmp/archpkgs" --out "$arch_det2" --unsigned > "$tmp/out" 2>&1; then
+  h1_db=$(sha256sum "$arch_det1/x86_64/totaldrop.db.tar.gz" | awk '{print $1}')
+  h2_db=$(sha256sum "$arch_det2/x86_64/totaldrop.db.tar.gz" | awk '{print $1}')
+  h1_dbm=$(sha256sum "$arch_det1/x86_64/totaldrop.db" | awk '{print $1}')
+  h1_fl=$(sha256sum "$arch_det1/x86_64/totaldrop.files.tar.gz" | awk '{print $1}')
+  h2_fl=$(sha256sum "$arch_det2/x86_64/totaldrop.files.tar.gz" | awk '{print $1}')
+  if [ "$h1_db" = "$h2_db" ] && [ "$h1_db" = "$h1_dbm" ] && [ "$h1_fl" = "$h2_fl" ] &&
+     ! tar -tzf "$arch_det1/x86_64/totaldrop.db.tar.gz" | grep -q '^\./'; then
+    pass_msg "build-arch-repo.sh deterministically repacks .db/.files under SOURCE_DATE_EPOCH without ./ prefixes"
+  else
+    fail_msg "build-arch-repo.sh determinism" "archive hashes differed ($h1_db vs $h2_db / $h1_fl vs $h2_fl) or ./ prefix present"
+  fi
+else
+  fail_msg "build-arch-repo.sh determinism" "command failed"
+  sed 's/^/     /' "$tmp/out"
+fi
+
+# .PKGINFO mismatch, duplicate arch=, spoofed pkgname/pkgver, and missing .PKGINFO negative tests
+mkdir -p "$tmp/archpkgs-mismatch" "$tmp/archpkgs-duparch" "$tmp/archpkgs-nopkginfo" "$tmp/archpkgs-badmeta"
+printf 'pkgname = totaldrop\npkgver = 1.0-1\narch = aarch64\n' > "$tmp/archpkgs-mismatch/totaldrop-1.0-1-x86_64.pkg.tar.zst"
+printf 'pkgname = totaldrop\npkgver = 1.0-1\narch = x86_64\narch = aarch64\n' > "$tmp/archpkgs-duparch/totaldrop-1.0-1-x86_64.pkg.tar.zst"
+printf 'MISSING_PKGINFO\n' > "$tmp/archpkgs-nopkginfo/totaldrop-1.0-1-x86_64.pkg.tar.zst"
+printf 'pkgname = ../../evil\npkgver = 0.0.1-1\narch = x86_64\n' > "$tmp/archpkgs-badmeta/totaldrop-1.0-1-x86_64.pkg.tar.zst"
+if PATH="$arch_stub:$PATH" SOURCE_DATE_EPOCH=1700000000 sh "$here/build-arch-repo.sh" \
+     --pkgs "$tmp/archpkgs-mismatch" --out "$tmp/arch-bad-mis" --unsigned > "$tmp/out" 2>&1; then
+  fail_msg "build-arch-repo rejects .PKGINFO arch mismatch" "unexpectedly succeeded"
+elif grep -qF ".PKGINFO architecture" "$tmp/out"; then
+  pass_msg "build-arch-repo rejects .PKGINFO arch mismatch"
+else
+  fail_msg "build-arch-repo rejects .PKGINFO arch mismatch" "wrong error: $(cat "$tmp/out")"
+fi
+if PATH="$arch_stub:$PATH" SOURCE_DATE_EPOCH=1700000000 sh "$here/build-arch-repo.sh" \
+     --pkgs "$tmp/archpkgs-duparch" --out "$tmp/arch-bad-dup" --unsigned > "$tmp/out" 2>&1; then
+  fail_msg "build-arch-repo rejects duplicate arch= in .PKGINFO" "unexpectedly succeeded"
+elif grep -qF ".PKGINFO architecture" "$tmp/out"; then
+  pass_msg "build-arch-repo rejects duplicate arch= in .PKGINFO"
+else
+  fail_msg "build-arch-repo rejects duplicate arch= in .PKGINFO" "wrong error: $(cat "$tmp/out")"
+fi
+if PATH="$arch_stub:$PATH" SOURCE_DATE_EPOCH=1700000000 sh "$here/build-arch-repo.sh" \
+     --pkgs "$tmp/archpkgs-nopkginfo" --out "$tmp/arch-bad-nopi" --unsigned > "$tmp/out" 2>&1; then
+  fail_msg "build-arch-repo rejects missing .PKGINFO" "unexpectedly succeeded"
+elif grep -qF "failed to extract .PKGINFO" "$tmp/out"; then
+  pass_msg "build-arch-repo rejects missing .PKGINFO"
+else
+  fail_msg "build-arch-repo rejects missing .PKGINFO" "wrong error: $(cat "$tmp/out")"
+fi
+if PATH="$arch_stub:$PATH" SOURCE_DATE_EPOCH=1700000000 sh "$here/build-arch-repo.sh" \
+     --pkgs "$tmp/archpkgs-badmeta" --out "$tmp/arch-bad-meta" --unsigned > "$tmp/out" 2>&1; then
+  fail_msg "build-arch-repo rejects spoofed .PKGINFO pkgname/pkgver" "unexpectedly succeeded"
+elif grep -qF ".PKGINFO pkgname/pkgver" "$tmp/out"; then
+  pass_msg "build-arch-repo rejects spoofed .PKGINFO pkgname/pkgver"
+else
+  fail_msg "build-arch-repo rejects spoofed .PKGINFO pkgname/pkgver" "wrong error: $(cat "$tmp/out")"
+fi
+
+# Chained symlink rejection in materialize_symlink (always runs even without gpg)
+arch_chain="$tmp/arch-chain-bin"
+mkdir -p "$arch_chain"
+cp "$arch_stub/bsdtar" "$arch_chain/bsdtar"
+cat > "$arch_chain/repo-add" <<'EOF'
+#!/bin/sh
+set -eu
+[ "${1:-}" = "-p" ] && shift
+db_tar=$1
+dir=$(dirname -- "$db_tar")
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/totaldrop-0.3.0_beta.7-1"
+printf 'x\n' > "$work/totaldrop-0.3.0_beta.7-1/desc"
+(cd "$work" && tar -cf - * | gzip -6) > "$db_tar"
+(cd "$work" && tar -cf - * | gzip -6) > "$dir/totaldrop.files.tar.gz"
+ln -sf /etc/hosts "$dir/hop"
+ln -sf hop "$dir/totaldrop.db"
+ln -sf totaldrop.files.tar.gz "$dir/totaldrop.files"
+EOF
+chmod +x "$arch_chain/repo-add"
+if PATH="$arch_chain:$PATH" SOURCE_DATE_EPOCH=1700000000 sh "$here/build-arch-repo.sh" \
+     --pkgs "$tmp/archpkgs" --out "$tmp/arch-bad-chain" --unsigned > "$tmp/out" 2>&1; then
+  fail_msg "build-arch-repo rejects chained symlink in materialize_symlink" "unexpectedly succeeded"
+elif grep -qF "symlink target is not a regular file" "$tmp/out"; then
+  pass_msg "build-arch-repo rejects chained symlink in materialize_symlink"
+else
+  fail_msg "build-arch-repo rejects chained symlink in materialize_symlink" "wrong error: $(cat "$tmp/out")"
+fi
+
+# Full signed repo-add / bsdtar / deterministic repack / direct gpg signing
+# integration test using real gpg (with `armor` forced in gpg.conf and WITHOUT
+# `batch` in gpg.conf to prove build-arch-repo.sh itself enforces `--batch --yes
+# --no-armor --digest-algo SHA256`), verifying both x86_64 and aarch64.
+if command -v gpg >/dev/null 2>&1; then
+  arch_gnupg="$gpg_tmp/arch-gnupg"
+  arch_verify="$gpg_tmp/arch-verify"
+  mkdir -p "$arch_gnupg" "$arch_verify"
+  chmod 700 "$arch_gnupg" "$arch_verify"
+  printf 'pinentry-mode loopback\narmor\n' > "$arch_gnupg/gpg.conf"
+  if GNUPGHOME="$arch_gnupg" gpg --batch --passphrase '' \
+       --quick-generate-key "Arch Test <arch@example.invalid>" rsa2048 sign 1d >/dev/null 2>&1; then
+    arch_fpr=$(GNUPGHOME="$arch_gnupg" gpg --with-colons --list-secret-keys | awk -F: '$1=="fpr"{print $10; exit}')
+    arch_signed="$tmp/arch-signed"
+    if PATH="$arch_stub:$PATH" GNUPGHOME="$arch_gnupg" SOURCE_DATE_EPOCH=1700000000 \
+       sh "$here/build-arch-repo.sh" --pkgs "$tmp/archpkgs" --out "$arch_signed" \
+         --gpg-key "${arch_fpr}!" > "$tmp/out" 2>&1; then
+      if [ -f "$arch_signed/x86_64/totaldrop.db" ] && [ ! -L "$arch_signed/x86_64/totaldrop.db" ] &&
+         [ -f "$arch_signed/x86_64/totaldrop.db.sig" ] && [ ! -L "$arch_signed/x86_64/totaldrop.db.sig" ] &&
+         [ -f "$arch_signed/x86_64/totaldrop.files" ] && [ ! -L "$arch_signed/x86_64/totaldrop.files" ] &&
+         [ -f "$arch_signed/x86_64/totaldrop.files.sig" ] && [ ! -L "$arch_signed/x86_64/totaldrop.files.sig" ] &&
+         [ -f "$arch_signed/aarch64/totaldrop.db" ] && [ ! -L "$arch_signed/aarch64/totaldrop.db" ] &&
+         [ -f "$arch_signed/aarch64/totaldrop.db.sig" ] && [ ! -L "$arch_signed/aarch64/totaldrop.db.sig" ] &&
+         [ -f "$arch_signed/aarch64/totaldrop.files" ] && [ ! -L "$arch_signed/aarch64/totaldrop.files" ] &&
+         [ -f "$arch_signed/aarch64/totaldrop.files.sig" ] && [ ! -L "$arch_signed/aarch64/totaldrop.files.sig" ] &&
+         [ ! -e "$arch_signed/x86_64/totaldrop.db.tar.gz.old" ] &&
+         [ ! -e "$arch_signed/x86_64/totaldrop.db.tar.gz.old.sig" ] &&
+         [ "$(stat -c %Y "$arch_signed/x86_64/totaldrop.db")" = "1700000000" ] &&
+         [ "$(stat -c %Y "$arch_signed/aarch64/totaldrop.db")" = "1700000000" ] &&
+         [ -s "$arch_signed/totaldrop-arch.asc" ] &&
+         ! grep -qF "# NOTE: staged with --unsigned" "$arch_signed/totaldrop-pacman.conf" &&
+         GNUPGHOME="$arch_verify" gpg --batch --import "$arch_signed/totaldrop-arch.asc" >/dev/null 2>&1 &&
+         GNUPGHOME="$arch_verify" gpg --batch --verify "$arch_signed/x86_64/totaldrop.db.sig" "$arch_signed/x86_64/totaldrop.db" >/dev/null 2>&1 &&
+         GNUPGHOME="$arch_verify" gpg --batch --verify "$arch_signed/x86_64/totaldrop.files.sig" "$arch_signed/x86_64/totaldrop.files" >/dev/null 2>&1 &&
+         GNUPGHOME="$arch_verify" gpg --batch --verify "$arch_signed/x86_64/totaldrop-0.3.0_beta.7-1-x86_64.pkg.tar.zst.sig" "$arch_signed/x86_64/totaldrop-0.3.0_beta.7-1-x86_64.pkg.tar.zst" >/dev/null 2>&1 &&
+         GNUPGHOME="$arch_verify" gpg --batch --verify "$arch_signed/aarch64/totaldrop.db.sig" "$arch_signed/aarch64/totaldrop.db" >/dev/null 2>&1 &&
+         GNUPGHOME="$arch_verify" gpg --batch --verify "$arch_signed/aarch64/totaldrop.files.sig" "$arch_signed/aarch64/totaldrop.files" >/dev/null 2>&1 &&
+         GNUPGHOME="$arch_verify" gpg --batch --verify "$arch_signed/aarch64/totaldrop-0.3.0_beta.7-1-aarch64.pkg.tar.zst.sig" "$arch_signed/aarch64/totaldrop-0.3.0_beta.7-1-aarch64.pkg.tar.zst" >/dev/null 2>&1; then
+        pass_msg "build-arch-repo.sh signs binary .sig + repacked .db/.files across x86_64 and aarch64 and verifies against exported key"
+      else
+        fail_msg "build-arch-repo.sh signed integration" "missing materialized files, mtime mismatch, or gpg --verify failed"
+      fi
+    else
+      fail_msg "build-arch-repo.sh signed integration" "command failed"
+      sed 's/^/     /' "$tmp/out"
+    fi
+
+    # Atomic staging regression: failed GPG signing must leave existing $out_dir intact.
+    if PATH="$arch_stub:$PATH" GNUPGHOME="$arch_gnupg" SOURCE_DATE_EPOCH=1700000000 \
+       sh "$here/build-arch-repo.sh" --pkgs "$tmp/archpkgs" --out "$arch_signed" \
+         --gpg-key "DEADBEEFDEADBEEFDEADBEEFDEADBEEFDEADBEEF" > "$tmp/out" 2>&1; then
+      fail_msg "build-arch-repo preserves existing repo on signing failure" "unexpectedly succeeded"
+    elif [ -f "$arch_signed/x86_64/totaldrop.db" ] &&
+         [ -f "$arch_signed/aarch64/totaldrop.db" ] &&
+         [ -s "$arch_signed/totaldrop-arch.asc" ]; then
+      pass_msg "build-arch-repo preserves existing repo intact when GPG signing fails"
+    else
+      fail_msg "build-arch-repo preserves existing repo on signing failure" "existing repo was partially wiped"
+    fi
+  else
+    fail_msg "build-arch-repo.sh gpg keygen" "failed to generate ephemeral test key"
+  fi
+fi
+
+# Path overlap, root --out, and duplicate pkgname (downgrade) regression tests
+expect_fail "build-arch-repo rejects --out /" "$here/build-arch-repo.sh" "refusing unsafe --out path" \
+  --pkgs "$tmp/archpkgs" --out "/" --unsigned --no-repo-add
+expect_fail "build-arch-repo rejects --out ///" "$here/build-arch-repo.sh" "refusing unsafe --out path" \
+  --pkgs "$tmp/archpkgs" --out "///" --unsigned --no-repo-add
+arch_overlap="$tmp/arch-overlap"
+mkdir -p "$arch_overlap/x86_64"
+printf 'keep-input\n' > "$arch_overlap/x86_64/totaldrop-0.3.0_beta.7-1-x86_64.pkg.tar.zst"
+ln -s "$arch_overlap/x86_64" "$tmp/arch-overlap-link"
+if SOURCE_DATE_EPOCH=1700000000 sh "$here/build-arch-repo.sh" \
+     --pkgs "$arch_overlap/x86_64" --out "$arch_overlap" --unsigned --no-repo-add > "$tmp/out" 2>&1; then
+  fail_msg "build-arch-repo rejects overlapping --pkgs/--out/<arch>" "unexpectedly succeeded"
+elif grep -qF "overlaps --out/x86_64" "$tmp/out" &&
+     [ "$(cat "$arch_overlap/x86_64/totaldrop-0.3.0_beta.7-1-x86_64.pkg.tar.zst")" = "keep-input" ]; then
+  pass_msg "build-arch-repo rejects overlapping --pkgs/--out/<arch> without deleting inputs"
+else
+  fail_msg "build-arch-repo rejects overlapping --pkgs/--out/<arch>" "input deleted or wrong error: $(cat "$tmp/out")"
+fi
+if SOURCE_DATE_EPOCH=1700000000 sh "$here/build-arch-repo.sh" \
+     --pkgs "$tmp/arch-overlap-link" --out "$arch_overlap" --unsigned --no-repo-add > "$tmp/out" 2>&1; then
+  fail_msg "build-arch-repo rejects symlinked overlapping --pkgs" "unexpectedly succeeded"
+elif grep -qF "overlaps --out/x86_64" "$tmp/out" &&
+     [ "$(cat "$arch_overlap/x86_64/totaldrop-0.3.0_beta.7-1-x86_64.pkg.tar.zst")" = "keep-input" ]; then
+  pass_msg "build-arch-repo rejects symlinked overlapping --pkgs without deleting inputs"
+else
+  fail_msg "build-arch-repo rejects symlinked overlapping --pkgs" "input deleted or wrong error: $(cat "$tmp/out")"
+fi
+mkdir -p "$tmp/archpkgs-dupver"
+printf 'pkgname = totaldrop\npkgver = 1.0.0-1\narch = x86_64\n' > "$tmp/archpkgs-dupver/totaldrop-1.0.0-1-x86_64.pkg.tar.zst"
+printf 'pkgname = totaldrop\npkgver = 1.0.0_beta.1-1\narch = x86_64\n' > "$tmp/archpkgs-dupver/totaldrop-1.0.0_beta.1-1-x86_64.pkg.tar.zst"
+expect_fail "build-arch-repo rejects duplicate pkgname in same arch (silent downgrade guard)" "$here/build-arch-repo.sh" "duplicate package" \
+  --pkgs "$tmp/archpkgs-dupver" --out "$tmp/arch-bad-dupver" --unsigned --no-repo-add
+
+expect_fail "build-arch-repo rejects --gpg-key with --no-repo-add" "$here/build-arch-repo.sh" "cannot be combined" \
+  --pkgs "$tmp/archpkgs" --out "$tmp/arch-bad-combo" \
+  --gpg-key "0123456789ABCDEF0123456789ABCDEF01234567" --no-repo-add
+expect_fail "build-arch-repo rejects --gpg-key with --unsigned" "$here/build-arch-repo.sh" "mutually exclusive" \
+  --pkgs "$tmp/archpkgs" --out "$tmp/arch-bad-excl" \
+  --gpg-key "0123456789ABCDEF0123456789ABCDEF01234567" --unsigned
+expect_fail "build-arch-repo requires --gpg-key or --unsigned" "$here/build-arch-repo.sh" "specify either" \
+  --pkgs "$tmp/archpkgs" --out "$tmp/arch-bad-neither" --no-repo-add
+expect_fail "build-arch-repo rejects invalid --gpg-key" "$here/build-arch-repo.sh" "40-hex OpenPGP fingerprint" \
+  --pkgs "$tmp/archpkgs" --out "$tmp/arch-bad-gpg" --gpg-key "-bad"
+expect_fail "build-arch-repo rejects flag-like --repo-name" "$here/build-arch-repo.sh" "invalid --repo-name" \
+  --pkgs "$tmp/archpkgs" --out "$tmp/arch-bad-name" --repo-name "-delete" --unsigned --no-repo-add
+expect_fail "build-arch-repo rejects .. in --repo-name" "$here/build-arch-repo.sh" "invalid --repo-name" \
+  --pkgs "$tmp/archpkgs" --out "$tmp/arch-bad-trav" --repo-name ".." --unsigned --no-repo-add
+expect_fail "build-arch-repo rejects reserved --repo-name options" "$here/build-arch-repo.sh" "reserved pacman section" \
+  --pkgs "$tmp/archpkgs" --out "$tmp/arch-bad-opt" --repo-name "options" --unsigned --no-repo-add
+expect_fail "build-arch-repo rejects reserved --repo-name local" "$here/build-arch-repo.sh" "reserved pacman section" \
+  --pkgs "$tmp/archpkgs" --out "$tmp/arch-bad-loc" --repo-name "local" --unsigned --no-repo-add
+nl=$(printf '\nx')
+nl=${nl%x}
+expect_fail "build-arch-repo rejects newline in --repo-name" "$here/build-arch-repo.sh" "invalid --repo-name" \
+  --pkgs "$tmp/archpkgs" --out "$tmp/arch-bad-nlname" --repo-name "totaldrop${nl}injected" --unsigned --no-repo-add
+expect_fail "build-arch-repo rejects http:// base-url" "$here/build-arch-repo.sh" "must use https://" \
+  --pkgs "$tmp/archpkgs" --out "$tmp/arch-bad-http" --base-url "http://example.com/arch" --unsigned --no-repo-add
+expect_fail "build-arch-repo rejects newline in --base-url" "$here/build-arch-repo.sh" "unsafe or control character" \
+  --pkgs "$tmp/archpkgs" --out "$tmp/arch-bad-nlurl" --base-url "https://example.com/arch${nl}SigLevel = Never" --unsigned --no-repo-add
+if SOURCE_DATE_EPOCH="not-a-number" sh "$here/build-arch-repo.sh" \
+     --pkgs "$tmp/archpkgs" --out "$tmp/arch-bad-epoch" --unsigned --no-repo-add > "$tmp/out" 2>&1; then
+  fail_msg "build-arch-repo rejects invalid SOURCE_DATE_EPOCH" "unexpectedly succeeded"
+elif grep -qF "invalid SOURCE_DATE_EPOCH" "$tmp/out"; then
+  pass_msg "build-arch-repo rejects invalid SOURCE_DATE_EPOCH"
+else
+  fail_msg "build-arch-repo rejects invalid SOURCE_DATE_EPOCH" "wrong error: $(cat "$tmp/out")"
+fi
+mkdir -p "$tmp/archpkgs-dash"
+: > "$tmp/archpkgs-dash/-evil-1.0-1-x86_64.pkg.tar.zst"
+expect_fail "build-arch-repo rejects leading-dash package filename" "$here/build-arch-repo.sh" "unsafe .pkg.tar.zst filename" \
+  --pkgs "$tmp/archpkgs-dash" --out "$tmp/arch-bad-dash" --unsigned --no-repo-add
+mkdir -p "$tmp/archpkgs-dot"
+: > "$tmp/archpkgs-dot/.hidden-1.0-1-x86_64.pkg.tar.zst"
+expect_fail "build-arch-repo rejects dotfile package filename" "$here/build-arch-repo.sh" "unsafe .pkg.tar.zst filename" \
+  --pkgs "$tmp/archpkgs-dot" --out "$tmp/arch-bad-dot" --unsigned --no-repo-add
+mkdir -p "$tmp/archpkgs-short"
+: > "$tmp/archpkgs-short/totaldrop-1.0.pkg.tar.zst"
+expect_fail "build-arch-repo rejects malformed Arch package filename" "$here/build-arch-repo.sh" "malformed Arch package filename" \
+  --pkgs "$tmp/archpkgs-short" --out "$tmp/arch-bad-short" --unsigned --no-repo-add
+mkdir -p "$tmp/archpkgs-emptycomp"
+: > "$tmp/archpkgs-emptycomp/a-----x86_64.pkg.tar.zst"
+expect_fail "build-arch-repo rejects empty-component Arch package filename" "$here/build-arch-repo.sh" "malformed Arch package filename" \
+  --pkgs "$tmp/archpkgs-emptycomp" --out "$tmp/arch-bad-emptycomp" --unsigned --no-repo-add
+mkdir -p "$tmp/archpkgs-badarch"
+: > "$tmp/archpkgs-badarch/totaldrop-1.0-1-mips64.pkg.tar.zst"
+expect_fail "build-arch-repo rejects unsupported architecture" "$here/build-arch-repo.sh" "unsupported Arch architecture" \
+  --pkgs "$tmp/archpkgs-badarch" --out "$tmp/arch-bad-arch" --unsigned --no-repo-add
+mkdir -p "$tmp/archpkgs-any"
+: > "$tmp/archpkgs-any/totaldrop-1.0-1-any.pkg.tar.zst"
+expect_fail "build-arch-repo rejects unreachable any architecture" "$here/build-arch-repo.sh" "unsupported Arch architecture" \
+  --pkgs "$tmp/archpkgs-any" --out "$tmp/arch-bad-any" --unsigned --no-repo-add
+mkdir -p "$tmp/archpkgs-sym"
+ln -s "$tmp/archpkgs/totaldrop-0.3.0_beta.7-1-x86_64.pkg.tar.zst" "$tmp/archpkgs-sym/totaldrop-1.0-1-x86_64.pkg.tar.zst"
+expect_fail "build-arch-repo rejects symlinked .pkg.tar.zst" "$here/build-arch-repo.sh" "refusing symlinked or non-regular" \
+  --pkgs "$tmp/archpkgs-sym" --out "$tmp/arch-bad-sym" --unsigned --no-repo-add
+mkdir -p "$tmp/archpkgs-nl"
+: > "$tmp/archpkgs-nl/totaldrop-1.0-1-x86_64.pkg.tar.zst${nl}totaldrop-9.9-1-x86_64.pkg.tar.zst"
+expect_fail "build-arch-repo rejects newline-in-filename PoC" "$here/build-arch-repo.sh" "unsafe .pkg.tar.zst filename" \
+  --pkgs "$tmp/archpkgs-nl" --out "$tmp/arch-bad-nl" --unsigned --no-repo-add
+
 # --- 5. Fedora COPR & openSUSE OBS ---
 co_out="$tmp/copr-obs"
 if sh "$here/prepare-copr-obs.sh" --tag "linux-v$ver" --source-sha256 "$src_sha256" --out "$co_out" > "$tmp/out" 2>&1; then
@@ -244,9 +610,10 @@ if sh "$here/prepare-copr-obs.sh" --tag "linux-v$ver" --source-sha256 "$src_sha2
      grep -qF "sha256sum -c -" "$co_out/copr/.copr/Makefile" &&
      grep -qF "<param name=\"checksum\">$src_sha256</param>" "$co_out/obs/_service" &&
      [ -s "$co_out/copr/totaldrop.spec" ] &&
-     [ ! -e "$co_out/obs/totaldrop.spec" ] &&
-     [ -s "$co_out/obs/README.md" ]; then
-    pass_msg "prepare-copr-obs.sh stages SHA-256 verified COPR Makefile and guards missing openSUSE spec"
+     [ -s "$co_out/obs/totaldrop.spec" ] &&
+     cmp -s "$root/packaging/rpm/totaldrop-opensuse.spec" "$co_out/obs/totaldrop.spec" &&
+     [ ! -e "$co_out/obs/README.md" ]; then
+    pass_msg "prepare-copr-obs.sh stages SHA-256 verified COPR Makefile and openSUSE OBS spec"
   else
     fail_msg "prepare-copr-obs.sh" "unexpected output"
   fi

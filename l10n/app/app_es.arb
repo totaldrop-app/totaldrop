@@ -155,6 +155,7 @@
   "metainfoOnePackage": "Use un solo paquete de Linux a la vez. El Flatpak y el paquete .pkg, .deb o .rpm comparten un nombre, así que mientras uno está abierto, iniciar el otro trae al frente la ventana abierta en lugar de abrir una segunda.",
   "otherPackageFlatpak": "TotalDrop ya está abierto desde el Flatpak, así que esa ventana se trajo al frente. Use un solo paquete a la vez: cierre esa ventana para abrir este.",
   "otherPackageSystem": "TotalDrop ya está abierto desde el paquete .pkg, .deb o .rpm, así que esa ventana se trajo al frente. Use un solo paquete a la vez: cierre esa ventana para abrir este.",
+  "sendFlatpakUnreadable": "Algunos elementos no se pueden leer desde el Flatpak. Elíjalos con Añadir archivos o cierre esta ventana y vuelva a intentarlo.",
   "sendText": "Enviar texto",
   "sendTextHint": "Escribe o pega el texto que quieres enviar",
   "sendTextTooLong": "Un texto puede ocupar como máximo {size}. Envía uno más largo como archivo.",
@@ -190,5 +191,17 @@
   "receiveScanQrHint": "Apunta la cámara al código QR en la pantalla del emisor.",
   "receiveCameraDenied": "No se permitió el acceso a la cámara. Aún puedes escribir o pegar el código.",
   "receiveCameraUnavailable": "No hay cámara disponible en este dispositivo. Escribe o pega el código.",
-  "receiveWith": "Recibir con TotalDrop"
+  "receiveWith": "Recibir con TotalDrop",
+  "shareText": "Compartir texto",
+  "openLink": "Abrir enlace",
+  "openLinkTitle": "¿Abrir este enlace?",
+  "openLinkBody": "La dirección de abajo se abrirá en el navegador.",
+  "openLinkConfirm": "Abrir",
+  "openLinkFailed": "Ninguna aplicación de este dispositivo pudo abrir el enlace.",
+  "settingsShortcut": "Atajo de teclado",
+  "settingsShortcutBody": "Abre TotalDrop desde cualquier lugar con el texto del portapapeles listo para enviar. No se envía nada hasta que crees un código.",
+  "settingsShortcutUnset": "Sin asignar",
+  "settingsShortcutSet": "Asignar atajo",
+  "settingsShortcutChange": "Cambiar atajo",
+  "settingsShortcutManual": "Este escritorio no configura atajos de aplicaciones desde aquí. Asigna una tecla en los ajustes de tu escritorio o gestor de ventanas a:"
 }

@@ -155,6 +155,7 @@
   "metainfoOnePackage": "Folosiți un singur pachet Linux odată. Flatpak-ul și pachetul .pkg, .deb sau .rpm au același nume, așa că, dacă unul este deschis, pornirea celuilalt aduce în față fereastra deschisă în loc să deschidă una nouă.",
   "otherPackageFlatpak": "TotalDrop este deja deschis din Flatpak, așa că acea fereastră a fost adusă în față. Folosiți un singur pachet odată: închideți acea fereastră pentru a-l deschide pe acesta.",
   "otherPackageSystem": "TotalDrop este deja deschis din pachetul .pkg, .deb sau .rpm, așa că acea fereastră a fost adusă în față. Folosiți un singur pachet odată: închideți acea fereastră pentru a-l deschide pe acesta.",
+  "sendFlatpakUnreadable": "Unele elemente nu pot fi citite din Flatpak. Alegeți-le cu Adaugă fișiere sau închideți această fereastră și încercați din nou.",
   "sendText": "Trimite text",
   "sendTextHint": "Scrieți sau lipiți textul de trimis",
   "sendTextTooLong": "Un text poate avea cel mult {size}. Trimiteți un text mai lung ca fișier.",
@@ -190,5 +191,17 @@
   "receiveScanQrHint": "Îndreptați camera spre codul QR de pe ecranul expeditorului.",
   "receiveCameraDenied": "Accesul la cameră nu a fost permis. Puteți în continuare să tastați sau să lipiți codul.",
   "receiveCameraUnavailable": "Nu este disponibilă nicio cameră pe acest dispozitiv. Tastați sau lipiți codul în schimb.",
-  "receiveWith": "Primește cu TotalDrop"
+  "receiveWith": "Primește cu TotalDrop",
+  "shareText": "Partajează textul",
+  "openLink": "Deschide linkul",
+  "openLinkTitle": "Deschideți acest link?",
+  "openLinkBody": "Adresa de mai jos se va deschide în browser.",
+  "openLinkConfirm": "Deschide",
+  "openLinkFailed": "Nicio aplicație de pe acest dispozitiv nu a putut deschide linkul.",
+  "settingsShortcut": "Scurtătură de tastatură",
+  "settingsShortcutBody": "Deschideți TotalDrop de oriunde cu textul din clipboard pregătit pentru trimitere. Nimic nu se trimite până nu creați un cod.",
+  "settingsShortcutUnset": "Nesetată",
+  "settingsShortcutSet": "Setează scurtătura",
+  "settingsShortcutChange": "Schimbă scurtătura",
+  "settingsShortcutManual": "Acest mediu desktop nu setează scurtături de aplicații de aici. Asociați o tastă în setările mediului desktop sau ale gestionarului de ferestre cu:"
 }

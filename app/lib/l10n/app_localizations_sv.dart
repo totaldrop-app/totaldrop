@@ -582,6 +582,10 @@ class AppLocalizationsSv extends AppLocalizations {
       'TotalDrop är redan öppet från .pkg-, .deb- eller .rpm-paketet, så det fönstret togs fram. Använd ett paket i taget: avsluta det fönstret för att öppna det här.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Vissa objekt kan inte läsas från Flatpak. Välj dem med Lägg till filer, eller stäng det här fönstret och försök igen.';
+
+  @override
   String get sendText => 'Skicka text';
 
   @override
@@ -706,4 +710,43 @@ class AppLocalizationsSv extends AppLocalizations {
 
   @override
   String get receiveWith => 'Ta emot med TotalDrop';
+
+  @override
+  String get shareText => 'Dela text';
+
+  @override
+  String get openLink => 'Öppna länk';
+
+  @override
+  String get openLinkTitle => 'Öppna den här länken?';
+
+  @override
+  String get openLinkBody => 'Adressen nedan öppnas i din webbläsare.';
+
+  @override
+  String get openLinkConfirm => 'Öppna';
+
+  @override
+  String get openLinkFailed =>
+      'Ingen app på den här enheten kunde öppna länken.';
+
+  @override
+  String get settingsShortcut => 'Kortkommando';
+
+  @override
+  String get settingsShortcutBody =>
+      'Öppna TotalDrop var som helst med texten från urklipp redo att skickas. Ingenting skickas förrän du skapar en kod.';
+
+  @override
+  String get settingsShortcutUnset => 'Inte inställt';
+
+  @override
+  String get settingsShortcutSet => 'Ange kortkommando';
+
+  @override
+  String get settingsShortcutChange => 'Ändra kortkommando';
+
+  @override
+  String get settingsShortcutManual =>
+      'Det här skrivbordet ställer inte in programgenvägar härifrån. Knyt en tangent i inställningarna för ditt skrivbord eller din fönsterhanterare till:';
 }

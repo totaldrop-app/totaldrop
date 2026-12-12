@@ -593,6 +593,10 @@ class AppLocalizationsIt extends AppLocalizations {
       'TotalDrop è già aperto dal pacchetto .pkg, .deb o .rpm, quindi quella finestra è stata portata in primo piano. Usa un solo pacchetto alla volta: chiudi quella finestra per aprire questo.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Alcuni elementi non possono essere letti dal Flatpak. Sceglili con Aggiungi file, oppure chiudi questa finestra e riprova.';
+
+  @override
   String get sendText => 'Invia testo';
 
   @override
@@ -719,4 +723,43 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get receiveWith => 'Ricevi con TotalDrop';
+
+  @override
+  String get shareText => 'Condividi testo';
+
+  @override
+  String get openLink => 'Apri link';
+
+  @override
+  String get openLinkTitle => 'Aprire questo link?';
+
+  @override
+  String get openLinkBody => 'L\'indirizzo qui sotto si aprirà nel browser.';
+
+  @override
+  String get openLinkConfirm => 'Apri';
+
+  @override
+  String get openLinkFailed =>
+      'Nessuna app su questo dispositivo ha potuto aprire il link.';
+
+  @override
+  String get settingsShortcut => 'Scorciatoia da tastiera';
+
+  @override
+  String get settingsShortcutBody =>
+      'Apri TotalDrop da qualsiasi punto con il testo degli appunti pronto da inviare. Non viene inviato nulla finché non crei un codice.';
+
+  @override
+  String get settingsShortcutUnset => 'Non impostata';
+
+  @override
+  String get settingsShortcutSet => 'Imposta scorciatoia';
+
+  @override
+  String get settingsShortcutChange => 'Cambia scorciatoia';
+
+  @override
+  String get settingsShortcutManual =>
+      'Questo desktop non imposta da qui le scorciatoie delle applicazioni. Associa un tasto nelle impostazioni del desktop o del gestore di finestre a:';
 }

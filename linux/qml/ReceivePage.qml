@@ -11,6 +11,7 @@ Page {
     id: page
 
     required property Transfer transfer
+    property Launcher launcher: null
     property string initialCode: ""
     // A code typed in: another launch does not replace it.
     readonly property bool hasInput: field.text.trim() !== ""
@@ -271,6 +272,7 @@ Page {
             VerificationWords { words: page.transfer.words; Layout.fillWidth: true; Layout.topMargin: Theme.s8 }
             Label {
                 text: page.transfer.isText ? Strings.s.receiveOfferTextNote : page.transfer.destination
+                textFormat: Text.PlainText
                 color: Theme.muted
                 elide: Text.ElideMiddle
                 Layout.fillWidth: true
@@ -320,6 +322,8 @@ Page {
             shownText: page.phase === "done" ? page.transfer.shownText : ""
             shortened: page.phase === "done" && page.transfer.shownShort
             hidden: page.phase === "done" && page.transfer.shownHidden
+            webUrl: page.phase === "done" ? page.transfer.webUrl : ""
+            launcher: page.launcher
             onCopyText: page.transfer.copyText(page.transfer.receivedText)
             detail: page.phase === "failed" ? page.transfer.errorDetail : ""
             cause: page.phase === "failed" ? page.transfer.errorCause : ""

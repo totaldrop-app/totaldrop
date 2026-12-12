@@ -137,6 +137,10 @@ cat > "$out_dir/nixpkgs/pkgs/by-name/to/totaldrop/package.nix" <<EOF
   pkg-config,
   qt6,
   clang,
+  wayland,
+  wayland-protocols,
+  wayland-scanner,
+  libxcb,
 }:
 
 let
@@ -158,11 +162,15 @@ rustPlatform.buildRustPackage (finalAttrs: {
   nativeBuildInputs = [
     pkg-config
     clang
+    wayland-scanner
+    wayland-protocols
     qt6.wrapQtAppsHook
     qt6.qttools
   ];
 
   buildInputs = [
+    wayland
+    libxcb
     qt6.qtbase
     qt6.qtdeclarative
     qt6.qtsvg
@@ -246,12 +254,16 @@ makedepends="
 	cargo
 	cargo-auditable
 	clang
+	libxcb-dev
 	lld
 	pkgconf
 	qt6-qtbase-dev
+	qt6-qtbase-private-dev
 	qt6-qtdeclarative-dev
 	qt6-qtsvg-dev
 	qt6-qtwayland-dev
+	wayland-dev
+	wayland-protocols
 	"
 checkdepends="dbus"
 options="net"

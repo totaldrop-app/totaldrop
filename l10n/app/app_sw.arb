@@ -155,6 +155,7 @@
   "metainfoOnePackage": "Tumia kifurushi kimoja cha Linux kwa wakati mmoja. Flatpak na kifurushi cha .pkg, .deb au .rpm vinashiriki jina moja, kwa hivyo kimoja kikiwa wazi, kuanzisha kingine huleta dirisha lililo wazi mbele badala ya kufungua dirisha la pili.",
   "otherPackageFlatpak": "TotalDrop tayari iko wazi kutoka Flatpak, kwa hivyo dirisha hilo limeletwa mbele. Tumia kifurushi kimoja kwa wakati mmoja: funga dirisha hilo ili kufungua hiki.",
   "otherPackageSystem": "TotalDrop tayari iko wazi kutoka kifurushi cha .pkg, .deb au .rpm, kwa hivyo dirisha hilo limeletwa mbele. Tumia kifurushi kimoja kwa wakati mmoja: funga dirisha hilo ili kufungua hiki.",
+  "sendFlatpakUnreadable": "Baadhi ya vipengee haviwezi kusomwa kutoka Flatpak. Vichague kupitia Ongeza faili, au funga dirisha hili kisha ujaribu tena.",
   "sendText": "Tuma maandishi",
   "sendTextHint": "Andika au bandika maandishi ya kutuma",
   "sendTextTooLong": "Maandishi yanaweza kuwa hadi {size} tu. Tuma maandishi marefu zaidi kama faili.",
@@ -190,5 +191,17 @@
   "receiveScanQrHint": "Elekeza kamera kwenye msimbo wa QR kwenye skrini ya mtumaji.",
   "receiveCameraDenied": "Ruhusa ya kamera haikutolewa. Bado unaweza kuandika au kubandika msimbo.",
   "receiveCameraUnavailable": "Hakuna kamera inayopatikana kwenye kifaa hiki. Andika au bandika msimbo badala yake.",
-  "receiveWith": "Pokea kwa TotalDrop"
+  "receiveWith": "Pokea kwa TotalDrop",
+  "shareText": "Shiriki maandishi",
+  "openLink": "Fungua kiungo",
+  "openLinkTitle": "Fungua kiungo hiki?",
+  "openLinkBody": "Anwani iliyo hapa chini itafunguliwa kwenye kivinjari chako.",
+  "openLinkConfirm": "Fungua",
+  "openLinkFailed": "Hakuna programu kwenye kifaa hiki iliyoweza kufungua kiungo.",
+  "settingsShortcut": "Njia ya mkato ya kibodi",
+  "settingsShortcutBody": "Fungua TotalDrop popote ukiwa na maandishi ya ubao wa kunakili tayari kutumwa. Hakuna kinachotumwa hadi uunde msimbo.",
+  "settingsShortcutUnset": "Haijawekwa",
+  "settingsShortcutSet": "Weka njia ya mkato",
+  "settingsShortcutChange": "Badilisha njia ya mkato",
+  "settingsShortcutManual": "Eneo-kazi hili haliweki njia za mkato za programu kutokea hapa. Unganisha kitufe katika mipangilio ya eneo-kazi au kidhibiti madirisha na amri:"
 }

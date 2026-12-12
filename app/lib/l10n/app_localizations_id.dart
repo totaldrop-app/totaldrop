@@ -566,6 +566,10 @@ class AppLocalizationsId extends AppLocalizations {
       'TotalDrop sudah terbuka dari paket .pkg, .deb, atau .rpm, jadi jendela itu dimunculkan. Gunakan satu paket dalam satu waktu: tutup jendela itu untuk membuka yang ini.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Beberapa item tidak dapat dibaca dari Flatpak. Pilih lewat Tambahkan file, atau tutup jendela ini lalu coba lagi.';
+
+  @override
   String get sendText => 'Kirim teks';
 
   @override
@@ -692,4 +696,44 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get receiveWith => 'Terima dengan TotalDrop';
+
+  @override
+  String get shareText => 'Bagikan teks';
+
+  @override
+  String get openLink => 'Buka tautan';
+
+  @override
+  String get openLinkTitle => 'Buka tautan ini?';
+
+  @override
+  String get openLinkBody =>
+      'Alamat di bawah ini akan dibuka di peramban Anda.';
+
+  @override
+  String get openLinkConfirm => 'Buka';
+
+  @override
+  String get openLinkFailed =>
+      'Tidak ada aplikasi di perangkat ini yang dapat membuka tautan.';
+
+  @override
+  String get settingsShortcut => 'Pintasan papan ketik';
+
+  @override
+  String get settingsShortcutBody =>
+      'Buka TotalDrop dari mana saja dengan teks papan klip siap dikirim. Tidak ada yang dikirim sampai Anda membuat kode.';
+
+  @override
+  String get settingsShortcutUnset => 'Belum diatur';
+
+  @override
+  String get settingsShortcutSet => 'Atur pintasan';
+
+  @override
+  String get settingsShortcutChange => 'Ubah pintasan';
+
+  @override
+  String get settingsShortcutManual =>
+      'Desktop ini tidak mengatur pintasan aplikasi dari sini. Tetapkan tombol di pengaturan desktop atau pengelola jendela Anda ke:';
 }

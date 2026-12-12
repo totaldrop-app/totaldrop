@@ -595,6 +595,10 @@ class AppLocalizationsPl extends AppLocalizations {
       'TotalDrop jest już otwarty z pakietu .pkg, .deb lub .rpm, więc przywołano to okno. Używaj jednocześnie tylko jednego pakietu: zamknij tamto okno, aby otworzyć ten.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Nie można odczytać niektórych elementów z Flatpaka. Wybierz je przyciskiem Dodaj pliki albo zamknij to okno i spróbuj ponownie.';
+
+  @override
   String get sendText => 'Wyślij tekst';
 
   @override
@@ -721,4 +725,43 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get receiveWith => 'Odbierz przez TotalDrop';
+
+  @override
+  String get shareText => 'Udostępnij tekst';
+
+  @override
+  String get openLink => 'Otwórz link';
+
+  @override
+  String get openLinkTitle => 'Otworzyć ten link?';
+
+  @override
+  String get openLinkBody => 'Poniższy adres zostanie otwarty w przeglądarce.';
+
+  @override
+  String get openLinkConfirm => 'Otwórz';
+
+  @override
+  String get openLinkFailed =>
+      'Żadna aplikacja na tym urządzeniu nie mogła otworzyć linku.';
+
+  @override
+  String get settingsShortcut => 'Skrót klawiszowy';
+
+  @override
+  String get settingsShortcutBody =>
+      'Otwórz TotalDrop z dowolnego miejsca z tekstem ze schowka gotowym do wysłania. Nic nie zostanie wysłane, dopóki nie utworzysz kodu.';
+
+  @override
+  String get settingsShortcutUnset => 'Nie ustawiono';
+
+  @override
+  String get settingsShortcutSet => 'Ustaw skrót';
+
+  @override
+  String get settingsShortcutChange => 'Zmień skrót';
+
+  @override
+  String get settingsShortcutManual =>
+      'To środowisko nie ustawia tutaj skrótów aplikacji. Przypisz klawisz w ustawieniach środowiska lub menedżera okien do polecenia:';
 }

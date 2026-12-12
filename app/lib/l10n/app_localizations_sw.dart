@@ -576,6 +576,10 @@ class AppLocalizationsSw extends AppLocalizations {
       'TotalDrop tayari iko wazi kutoka kifurushi cha .pkg, .deb au .rpm, kwa hivyo dirisha hilo limeletwa mbele. Tumia kifurushi kimoja kwa wakati mmoja: funga dirisha hilo ili kufungua hiki.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Baadhi ya vipengee haviwezi kusomwa kutoka Flatpak. Vichague kupitia Ongeza faili, au funga dirisha hili kisha ujaribu tena.';
+
+  @override
   String get sendText => 'Tuma maandishi';
 
   @override
@@ -701,4 +705,44 @@ class AppLocalizationsSw extends AppLocalizations {
 
   @override
   String get receiveWith => 'Pokea kwa TotalDrop';
+
+  @override
+  String get shareText => 'Shiriki maandishi';
+
+  @override
+  String get openLink => 'Fungua kiungo';
+
+  @override
+  String get openLinkTitle => 'Fungua kiungo hiki?';
+
+  @override
+  String get openLinkBody =>
+      'Anwani iliyo hapa chini itafunguliwa kwenye kivinjari chako.';
+
+  @override
+  String get openLinkConfirm => 'Fungua';
+
+  @override
+  String get openLinkFailed =>
+      'Hakuna programu kwenye kifaa hiki iliyoweza kufungua kiungo.';
+
+  @override
+  String get settingsShortcut => 'Njia ya mkato ya kibodi';
+
+  @override
+  String get settingsShortcutBody =>
+      'Fungua TotalDrop popote ukiwa na maandishi ya ubao wa kunakili tayari kutumwa. Hakuna kinachotumwa hadi uunde msimbo.';
+
+  @override
+  String get settingsShortcutUnset => 'Haijawekwa';
+
+  @override
+  String get settingsShortcutSet => 'Weka njia ya mkato';
+
+  @override
+  String get settingsShortcutChange => 'Badilisha njia ya mkato';
+
+  @override
+  String get settingsShortcutManual =>
+      'Eneo-kazi hili haliweki njia za mkato za programu kutokea hapa. Unganisha kitufe katika mipangilio ya eneo-kazi au kidhibiti madirisha na amri:';
 }

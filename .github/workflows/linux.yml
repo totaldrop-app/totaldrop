@@ -1,6 +1,6 @@
-# Linux desktop app: checks, and the packages (Arch, .deb, .rpm and the
-# Flatpak; all but Arch also for ARM64) built separately, each in its own
-# container. linux-release.yml turns them into a release from a `linux-v*`
+# Linux desktop app: checks, and the packages (Arch, .deb, .rpm, Alpine .apk,
+# openSUSE, and the Flatpak across multi-architectures) built separately, each in
+# its own container. linux-release.yml turns them into a release from a `linux-v*`
 # tag.
 name: Linux
 
@@ -25,7 +25,7 @@ jobs:
     steps:
       # dbus: the single-window test runs its own session bus.
       - name: Qt 6 and the toolchain
-        run: pacman -Syu --noconfirm --needed base-devel git rustup dbus qt6-base qt6-declarative qt6-wayland qt6-svg
+        run: pacman -Syu --noconfirm --needed base-devel git rustup dbus libxcb qt6-base qt6-declarative qt6-wayland qt6-svg wayland wayland-protocols
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -63,6 +63,8 @@ jobs:
         run: dash packaging/test-check-package-contents.sh
       - name: Loopback smoke test script works
         run: dash packaging/test-smoke-loopback.sh
+      - name: Packaging hardening checks work
+        run: dash packaging/test-packaging-hardening.sh
       - name: Arch namcap and AUR staging scripts work
         run: |
           dash packaging/arch/test-check-namcap.sh
@@ -77,17 +79,25 @@ jobs:
       # l10n/app; this also fails when they are out of date (#303).
       - name: Desktop entry and file-manager menus
         run: node --test tools/test-desktop-entries.mjs
-      - name: Nautilus extension
-        run: python3 -I packaging/linux/file-managers/test_totaldrop_nautilus.py
+      - name: Nautilus and Caja extensions
+        run: |
+          python3 -I packaging/linux/file-managers/test_totaldrop_nautilus.py
+          python3 -I packaging/linux/file-managers/test_totaldrop_caja.py
       - name: AppImage runtime bundler
         run: python3 -I packaging/appimage/test_bundle_runtime.py
       - name: Portable desktop user installer
         run: dash packaging/appimage/test_install_user.sh
 
-  # Native x86_64 and ARM64 packages plus Universal .AppImage (x86_64,
-  # aarch64, armhf) and Portable Desktop .tar.gz bundles (6 arches; #86, #761).
-  # Arch has no official ARM64 Docker image; 32-bit x86 Qt 6 GUI is deferred
-  # due to upstream cxx-qt-lib 0.10.0 QVariant ABI mismatch on Linux x86-32.
+  # Native x86_64 and ARM64 packages plus zero-QEMU Arch Linux cross-builds
+  # for Arch Linux ARM (aarch64, armv7h) and Arch RISC-V (riscv64; #86, #782),
+  # Debian 13 multiarch cross-builds (armhf, riscv64, ppc64el, s390x; #86, #727),
+  # Fedora 44 cross-builds (ppc64le, s390x), openSUSE Tumbleweed builds (x86_64,
+  # aarch64, armv7hl, ppc64le, riscv64, s390x; #86, #758), Alpine 3.23
+  # (musl + Qt 6.10, #783) builds natively on x86_64/aarch64 and cross-compiled on
+  # armv7, ppc64le, riscv64, and loongarch64 with offline qemu-user loopback
+  # verification, Universal .AppImage (x86_64, aarch64, armhf), and Portable
+  # Desktop .tar.gz bundles (6 arches; #761).
+  # 32-bit x86 Linux GUI is deferred due to upstream cxx-qt-lib 0.10.0 QVariant ABI mismatch.
   package:
     name: Package (${{ matrix.format }}, ${{ matrix.arch }})
     needs: check
@@ -96,11 +106,32 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { format: arch, arch: x86_64, runner: ubuntu-latest }
-          - { format: deb, arch: x86_64, runner: ubuntu-latest }
-          - { format: rpm, arch: x86_64, runner: ubuntu-latest }
-          - { format: deb, arch: aarch64, runner: ubuntu-24.04-arm }
-          - { format: rpm, arch: aarch64, runner: ubuntu-24.04-arm }
+          - { format: arch, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
+          - { format: arch, arch: aarch64, target_arch: aarch64, runner: ubuntu-latest }
+          - { format: arch, arch: armv7h, target_arch: armv7h, runner: ubuntu-latest }
+          - { format: arch, arch: riscv64, target_arch: riscv64, runner: ubuntu-latest }
+          - { format: deb, arch: x86_64, deb_arch: amd64, runner: ubuntu-latest }
+          - { format: rpm, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
+          - { format: deb, arch: aarch64, deb_arch: arm64, runner: ubuntu-24.04-arm }
+          - { format: rpm, arch: aarch64, target_arch: aarch64, runner: ubuntu-24.04-arm }
+          - { format: deb, arch: armhf, deb_arch: armhf, runner: ubuntu-latest }
+          - { format: deb, arch: riscv64, deb_arch: riscv64, runner: ubuntu-latest }
+          - { format: deb, arch: ppc64el, deb_arch: ppc64el, runner: ubuntu-latest }
+          - { format: deb, arch: s390x, deb_arch: s390x, runner: ubuntu-latest }
+          - { format: rpm, arch: ppc64le, target_arch: ppc64le, runner: ubuntu-latest }
+          - { format: rpm, arch: s390x, target_arch: s390x, runner: ubuntu-latest }
+          - { format: opensuse, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
+          - { format: opensuse, arch: aarch64, target_arch: aarch64, runner: ubuntu-24.04-arm }
+          - { format: opensuse, arch: armv7hl, target_arch: armv7hl, runner: ubuntu-latest }
+          - { format: opensuse, arch: ppc64le, target_arch: ppc64le, runner: ubuntu-latest }
+          - { format: opensuse, arch: riscv64, target_arch: riscv64, runner: ubuntu-latest }
+          - { format: opensuse, arch: s390x, target_arch: s390x, runner: ubuntu-latest }
+          - { format: alpine, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
+          - { format: alpine, arch: aarch64, target_arch: aarch64, runner: ubuntu-24.04-arm }
+          - { format: alpine, arch: armv7, target_arch: armv7, runner: ubuntu-latest }
+          - { format: alpine, arch: ppc64le, target_arch: ppc64le, runner: ubuntu-latest }
+          - { format: alpine, arch: riscv64, target_arch: riscv64, runner: ubuntu-latest }
+          - { format: alpine, arch: loongarch64, target_arch: loongarch64, runner: ubuntu-latest }
           - { format: appimage, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
           - { format: appimage, arch: aarch64, target_arch: aarch64, runner: ubuntu-24.04-arm }
           - { format: appimage, arch: armhf, target_arch: armhf, runner: ubuntu-latest }
@@ -114,8 +145,14 @@ jobs:
       - name: Build package
         env:
           FORMAT: ${{ matrix.format }}
-          TARGET_ARCH: ${{ matrix.target_arch }}
-        run: packaging/build.sh "$FORMAT" ${TARGET_ARCH:+"$TARGET_ARCH"}
+          TARGET_ARCH: ${{ matrix.target_arch || matrix.deb_arch }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          if [ "$FORMAT" = alpine ]; then
+            packaging/build.sh "$FORMAT" "$ARCH"
+          else
+            packaging/build.sh "$FORMAT" ${TARGET_ARCH:+"$TARGET_ARCH"}
+          fi
       # The file-manager menus are in the package and Nautilus's Python
       # bindings only suggested (#319), read with the distribution's own
       # tools in the image build.sh just used.
@@ -125,13 +162,26 @@ jobs:
         run: |
           case $FORMAT in
             arch) packaging/check-package-contents.sh dist/packages/*.pkg.tar.zst ;;
+            opensuse) packaging/check-package-contents.sh dist/packages/*.rpm ;;
+            alpine) packaging/check-package-contents.sh dist/packages/*.apk ;;
             appimage) packaging/check-package-contents.sh dist/packages/* ;;
             *) packaging/check-package-contents.sh dist/packages/*."$FORMAT" ;;
           esac
-      # Arch PKGBUILD, built package, and staged AUR recipes (totaldrop and
-      # totaldrop-bin) pass namcap and makepkg --printsrcinfo (#34).
+      # Offline (--network none) end-to-end encrypted loopback transfer and
+      # offscreen Qt 6 version check (native on x86_64/aarch64; qemu-user on
+      # cross architectures, #783, #726).
+      - name: Offline loopback smoke test (Alpine)
+        if: matrix.format == 'alpine'
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -- dist/packages/*-"$ARCH".apk
+          [ $# -eq 1 ] && [ -f "$1" ] || { echo "expected one Alpine package for $ARCH" >&2; exit 1; }
+          packaging/smoke-package.sh alpine "$ARCH" "$1"
+      # Arch PKGBUILD, built x86_64 package, and staged AUR recipes (totaldrop
+      # and totaldrop-bin) pass namcap and makepkg --printsrcinfo (#34).
       - name: Arch PKGBUILD, package, and AUR staging pass namcap
-        if: matrix.format == 'arch'
+        if: matrix.format == 'arch' && matrix.arch == 'x86_64'
         run: |
           set -- dist/packages/*.pkg.tar.zst
           [ $# -eq 1 ] && [ -f "$1" ] || { echo "expected one Arch package" >&2; exit 1; }
@@ -273,12 +323,95 @@ jobs:
           set -- dist/packages/totaldrop-desktop-*.tar.gz
           [ $# -eq 1 ] && [ -f "$1" ] || { echo "expected one portable desktop tarball" >&2; exit 1; }
           packaging/smoke-package.sh appimage "$TARGET_ARCH" "$1"
+      # Cross-built .deb packages skip dh_auto_test during dpkg-buildpackage, so
+      # execute the packaged CLI (loopback encrypted transfer against a local
+      # rendezvous server) and totaldrop-desktop --version under qemu-user in a
+      # --network none container (#727).
+      - name: Smoke test under QEMU (loopback transfer, deb)
+        if: ${{ matrix.format == 'deb' && (matrix.arch == 'armhf' || matrix.arch == 'riscv64' || matrix.arch == 'ppc64el' || matrix.arch == 's390x') }}
+        env:
+          DEB_ARCH: ${{ matrix.deb_arch }}
+        run: |
+          set -- dist/packages/*.deb
+          [ $# -eq 1 ] && [ -f "$1" ] || { echo "expected one .deb package" >&2; exit 1; }
+          packaging/smoke-package.sh deb "$DEB_ARCH" "$1"
+      # Cross-built RPMs cannot run cargo test in %check, so execute the
+      # packaged CLI (loopback encrypted transfer against a local rendezvous
+      # server) and totaldrop-desktop --version under qemu-user in a
+      # --network none container against the target sysroot (#758).
+      - name: Smoke test under QEMU (loopback transfer, rpm/opensuse)
+        if: ${{ (matrix.format == 'rpm' && (matrix.arch == 'ppc64le' || matrix.arch == 's390x')) || (matrix.format == 'opensuse' && (matrix.arch == 'armv7hl' || matrix.arch == 'ppc64le' || matrix.arch == 'riscv64' || matrix.arch == 's390x')) }}
+        env:
+          FORMAT: ${{ matrix.format }}
+          TARGET_ARCH: ${{ matrix.target_arch }}
+        run: |
+          set -- dist/packages/*.rpm
+          [ $# -eq 1 ] && [ -f "$1" ] || { echo "expected one .rpm package" >&2; exit 1; }
+          packaging/smoke-package.sh "$FORMAT" "$TARGET_ARCH" "$1"
+      # Cross-built Arch packages skip cargo test in check(), so execute the
+      # packaged CLI (loopback encrypted transfer against a local rendezvous
+      # server) and totaldrop-desktop --version under qemu-user in a
+      # --network none container against the target sysroot (#782).
+      - name: Smoke test under QEMU (loopback transfer, arch)
+        if: ${{ matrix.format == 'arch' && (matrix.arch == 'aarch64' || matrix.arch == 'armv7h' || matrix.arch == 'riscv64') }}
+        env:
+          TARGET_ARCH: ${{ matrix.target_arch }}
+        run: |
+          set -- dist/packages/*.pkg.tar.zst
+          [ $# -eq 1 ] && [ -f "$1" ] || { echo "expected one Arch package" >&2; exit 1; }
+          packaging/smoke-package.sh arch "$TARGET_ARCH" "$1"
       # Uploaded even when the check fails, to look inside the package.
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: totaldrop-linux-${{ matrix.format }}-${{ matrix.arch }}
           path: dist/packages/*
+          if-no-files-found: error
+
+  # Standalone Linux CLI archives across all 8 Linux CPU architectures
+  # (ADR 0015, #727): 7 targets are statically linked with musl;
+  # s390x-unknown-linux-gnu links glibc because Rust has no
+  # s390x-unknown-linux-musl target (note: s390x is big-endian, ppc64le is
+  # little-endian). Every target runs an offline loopback encrypted transfer
+  # smoke test (natively on x86_64, under qemu-user on the 7 other targets).
+  cli:
+    name: CLI (${{ matrix.target }})
+    needs: check
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-unknown-linux-musl
+          - aarch64-unknown-linux-musl
+          - i686-unknown-linux-musl
+          - armv7-unknown-linux-musleabihf
+          - riscv64gc-unknown-linux-musl
+          - powerpc64le-unknown-linux-musl
+          - loongarch64-unknown-linux-musl
+          - s390x-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build CLI archive
+        env:
+          TARGET: ${{ matrix.target }}
+        run: packaging/build.sh cli "$TARGET"
+      - name: CLI archive contents
+        run: packaging/check-package-contents.sh dist/packages/totaldrop-cli-*.tar.gz
+      - name: Smoke test (loopback transfer)
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -- dist/packages/totaldrop-cli-*.tar.gz
+          [ $# -eq 1 ] && [ -f "$1" ] || { echo "expected one CLI archive" >&2; exit 1; }
+          packaging/smoke-package.sh cli "$TARGET" "$1"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: totaldrop-cli-${{ matrix.target }}
+          path: dist/packages/totaldrop-cli-*.tar.gz
           if-no-files-found: error
 
   # The Flatpak (docs/kararlar/0014-steam-deck.md): the supported install on
@@ -352,4 +485,123 @@ jobs:
         with:
           name: totaldrop-linux-flatpak-${{ matrix.arch }}
           path: dist/packages/*
+          if-no-files-found: error
+
+  # Official Nix Flake (flake.nix + flake.lock): evaluates outputs across all
+  # supported systems, then builds and tests both totaldrop-cli and totaldrop
+  # (doCheck + doInstallCheck run inside nix build). Uploads no artifacts so
+  # linux-release.yml never publishes non-release files.
+  nix:
+    name: Nix (${{ matrix.target_arch }})
+    needs: check
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target_arch: x86_64, runner: ubuntu-latest }
+          - { target_arch: aarch64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          github_access_token: ${{ github.token }}
+      - name: Evaluate flake outputs
+        run: nix flake check --no-build --all-systems
+      - name: Build and test CLI package
+        run: nix build --no-link .#totaldrop-cli
+      - name: Build and test desktop package
+        run: nix build --no-link .#totaldrop
+
+  # Strictly confined core24 + kde-neon-6 Snap (packaging/snap/snapcraft.yaml).
+  # Required for linux-release.yml so packages/*.snap is always present for
+  # SHA256SUMS and Sigstore build provenance (#762).
+  snap:
+    name: Snap (x86_64)
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Versions agree
+        run: packaging/check-versions.sh
+      # LXD, core24, kde-qt6-core24-sdk, kf6-core24-sdk, Rust 1.99.1, and
+      # target/release share the runner's root disk; drop unused toolchains.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /opt/hostedtoolcache /usr/local/lib/android \
+            /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          df -h /
+      # Snapcraft resolves snap/snapcraft.yaml at the repository root so LXD
+      # mounts the checkout at /root/project for `$CRAFT_PROJECT_DIR`.
+      - name: Stage Snapcraft recipe
+        run: |
+          mkdir -p snap
+          cp packaging/snap/snapcraft.yaml snap/snapcraft.yaml
+      - name: Build snap
+        id: snap
+        uses: canonical/craft-actions/snapcraft/pack@5d072661cd0e3a60ad1b79d6ba93db88344e2b5b # v1.1.0
+        with:
+          path: .
+          verbosity: verbose
+      - name: Collect snap artifact and reclaim LXD build disk
+        run: |
+          mkdir -p dist/packages
+          mapfile -t snaps < <(find . -maxdepth 1 -type f -name '*.snap' | sort)
+          if [ "${#snaps[@]}" -ne 1 ]; then
+            echo "expected exactly 1 .snap package, found ${#snaps[@]}" >&2
+            exit 1
+          fi
+          mv -- "${snaps[0]}" dist/packages/
+          ls -lh dist/packages/*.snap
+          if command -v lxc >/dev/null 2>&1; then
+            for proj in snapcraft default; do
+              sudo lxc list --project "$proj" --format csv -c n 2>/dev/null |
+                xargs -r -n1 sudo lxc delete --project "$proj" --force -- || true
+            done
+          fi
+          df -h /
+      - name: Verify snap contents
+        run: |
+          if ! command -v unsquashfs >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq squashfs-tools
+          fi
+          snap_file=$(find dist/packages -maxdepth 1 -type f -name '*.snap' | head -1)
+          packaging/check-package-contents.sh --snap "$snap_file"
+      - name: Installs, binds eagerly, and runs loopback transfer under strict confinement
+        run: |
+          export PATH="/snap/bin:$PATH"
+          desktop_ver=$(sed -n 's/^version = "\(.*\)"/\1/p' linux/Cargo.toml | head -1)
+          cli_ver=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ -n "$desktop_ver" ] && [ -n "$cli_ver" ]
+          snap_file=$(find dist/packages -maxdepth 1 -type f -name '*.snap' | head -1)
+          sudo snap install --dangerous "$snap_file"
+          snap connections totaldrop
+          cli_out=$(totaldrop.cli --version)
+          printf '%s\n' "$cli_out"
+          printf '%s\n' "$cli_out" | grep -qxF "totaldrop $cli_ver"
+          gui_out=$(LD_BIND_NOW=1 QT_QPA_PLATFORM=offscreen totaldrop --version)
+          printf '%s\n' "$gui_out"
+          printf '%s\n' "$gui_out" | grep -qxF "totaldrop-desktop $desktop_ver"
+          # End-to-end encrypted loopback transfer through the strictly confined
+          # totaldrop.cli snap using a non-hidden directory under $HOME so the
+          # snap's `home` plug can read the input and write the received file.
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          cargo build --release --locked -p totaldrop-rendezvous
+          smoke_tmp=$(mktemp -d "$HOME/snap-smoke-XXXXXX")
+          trap 'rm -rf "$smoke_tmp"' EXIT
+          TMPDIR="$smoke_tmp" packaging/smoke-loopback.sh \
+            --cli /snap/bin/totaldrop.cli \
+            --rendezvous target/release/totaldrop-rendezvous \
+            --expected-cli-ver "$cli_ver"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: totaldrop-linux-snap-x86_64
+          path: dist/packages/*.snap
           if-no-files-found: error

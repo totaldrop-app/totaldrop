@@ -566,6 +566,10 @@ class AppLocalizationsTr extends AppLocalizations {
       'TotalDrop zaten .pkg, .deb ya da .rpm paketinden açık, o pencere öne getirildi. Aynı anda tek paket kullanın: bunu açmak için o pencereden çıkın.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Bazı öğeler Flatpak\'ten okunamıyor. Dosya ekle ile seçin ya da bu pencereyi kapatıp yeniden deneyin.';
+
+  @override
   String get sendText => 'Metin gönder';
 
   @override
@@ -690,4 +694,43 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get receiveWith => 'TotalDrop ile al';
+
+  @override
+  String get shareText => 'Metni paylaş';
+
+  @override
+  String get openLink => 'Bağlantıyı aç';
+
+  @override
+  String get openLinkTitle => 'Bu bağlantı açılsın mı?';
+
+  @override
+  String get openLinkBody => 'Aşağıdaki adres tarayıcınızda açılır.';
+
+  @override
+  String get openLinkConfirm => 'Aç';
+
+  @override
+  String get openLinkFailed =>
+      'Bu cihazda bağlantıyı açabilecek bir uygulama bulunamadı.';
+
+  @override
+  String get settingsShortcut => 'Klavye kısayolu';
+
+  @override
+  String get settingsShortcutBody =>
+      'Panodaki metin göndermeye hazır biçimde TotalDrop\'u her yerden açın. Siz kod oluşturana kadar hiçbir şey gönderilmez.';
+
+  @override
+  String get settingsShortcutUnset => 'Ayarlanmadı';
+
+  @override
+  String get settingsShortcutSet => 'Kısayol ayarla';
+
+  @override
+  String get settingsShortcutChange => 'Kısayolu değiştir';
+
+  @override
+  String get settingsShortcutManual =>
+      'Bu masaüstü uygulama kısayollarını buradan ayarlamaz. Masaüstü veya pencere yöneticisi ayarlarınızda bir tuşu şu komuta bağlayın:';
 }

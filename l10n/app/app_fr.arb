@@ -155,6 +155,7 @@
   "metainfoOnePackage": "Utilisez un seul paquet Linux à la fois. Le Flatpak et le paquet .pkg, .deb ou .rpm partagent un même nom : quand l'un est ouvert, lancer l'autre ramène la fenêtre ouverte au premier plan au lieu d'en ouvrir une seconde.",
   "otherPackageFlatpak": "TotalDrop est déjà ouvert depuis le Flatpak : cette fenêtre a été ramenée au premier plan. Utilisez un seul paquet à la fois : quittez cette fenêtre pour ouvrir celui-ci.",
   "otherPackageSystem": "TotalDrop est déjà ouvert depuis le paquet .pkg, .deb ou .rpm : cette fenêtre a été ramenée au premier plan. Utilisez un seul paquet à la fois : quittez cette fenêtre pour ouvrir celui-ci.",
+  "sendFlatpakUnreadable": "Impossible de lire certains éléments depuis le Flatpak. Choisissez-les avec Ajouter des fichiers, ou fermez cette fenêtre et réessayez.",
   "sendText": "Envoyer du texte",
   "sendTextHint": "Saisissez ou collez le texte à envoyer",
   "sendTextTooLong": "Un texte peut faire au plus {size}. Envoyez un texte plus long sous forme de fichier.",
@@ -190,5 +191,17 @@
   "receiveScanQrHint": "Pointez l'appareil photo vers le code QR sur l'écran de l'expéditeur.",
   "receiveCameraDenied": "L'accès à l'appareil photo n'a pas été autorisé. Vous pouvez toujours saisir ou coller le code.",
   "receiveCameraUnavailable": "Aucun appareil photo n'est disponible sur cet appareil. Saisissez ou collez le code.",
-  "receiveWith": "Recevoir avec TotalDrop"
+  "receiveWith": "Recevoir avec TotalDrop",
+  "shareText": "Partager le texte",
+  "openLink": "Ouvrir le lien",
+  "openLinkTitle": "Ouvrir ce lien ?",
+  "openLinkBody": "L'adresse ci-dessous s'ouvrira dans votre navigateur.",
+  "openLinkConfirm": "Ouvrir",
+  "openLinkFailed": "Aucune application sur cet appareil n'a pu ouvrir le lien.",
+  "settingsShortcut": "Raccourci clavier",
+  "settingsShortcutBody": "Ouvrez TotalDrop de n'importe où avec le texte du presse-papiers prêt à être envoyé. Rien n'est envoyé tant que vous ne créez pas de code.",
+  "settingsShortcutUnset": "Non défini",
+  "settingsShortcutSet": "Définir un raccourci",
+  "settingsShortcutChange": "Modifier le raccourci",
+  "settingsShortcutManual": "Ce bureau ne configure pas les raccourcis d'application d'ici. Associez une touche dans les paramètres de votre bureau ou gestionnaire de fenêtres à :"
 }

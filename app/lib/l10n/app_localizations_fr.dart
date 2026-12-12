@@ -598,6 +598,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'TotalDrop est déjà ouvert depuis le paquet .pkg, .deb ou .rpm : cette fenêtre a été ramenée au premier plan. Utilisez un seul paquet à la fois : quittez cette fenêtre pour ouvrir celui-ci.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Impossible de lire certains éléments depuis le Flatpak. Choisissez-les avec Ajouter des fichiers, ou fermez cette fenêtre et réessayez.';
+
+  @override
   String get sendText => 'Envoyer du texte';
 
   @override
@@ -725,4 +729,44 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get receiveWith => 'Recevoir avec TotalDrop';
+
+  @override
+  String get shareText => 'Partager le texte';
+
+  @override
+  String get openLink => 'Ouvrir le lien';
+
+  @override
+  String get openLinkTitle => 'Ouvrir ce lien ?';
+
+  @override
+  String get openLinkBody =>
+      'L\'adresse ci-dessous s\'ouvrira dans votre navigateur.';
+
+  @override
+  String get openLinkConfirm => 'Ouvrir';
+
+  @override
+  String get openLinkFailed =>
+      'Aucune application sur cet appareil n\'a pu ouvrir le lien.';
+
+  @override
+  String get settingsShortcut => 'Raccourci clavier';
+
+  @override
+  String get settingsShortcutBody =>
+      'Ouvrez TotalDrop de n\'importe où avec le texte du presse-papiers prêt à être envoyé. Rien n\'est envoyé tant que vous ne créez pas de code.';
+
+  @override
+  String get settingsShortcutUnset => 'Non défini';
+
+  @override
+  String get settingsShortcutSet => 'Définir un raccourci';
+
+  @override
+  String get settingsShortcutChange => 'Modifier le raccourci';
+
+  @override
+  String get settingsShortcutManual =>
+      'Ce bureau ne configure pas les raccourcis d\'application d\'ici. Associez une touche dans les paramètres de votre bureau ou gestionnaire de fenêtres à :';
 }

@@ -18,7 +18,7 @@ failed=0
 
 base="$tmp/base copy"
 mkdir -p "$base"
-(cd "$root" && tar -cf - linux/Cargo.toml rust-toolchain.toml packaging .github \
+(cd "$root" && tar -cf - linux/Cargo.toml rust-toolchain.toml flake.nix flake.lock packaging .github \
   server/rendezvous-worker/package.json server/rendezvous-worker/package-lock.json \
   server/relay-worker/package.json server/relay-worker/package-lock.json \
   server/mail-worker/package.json server/mail-worker/package-lock.json) |
@@ -147,6 +147,7 @@ expect pass "every node-version and @types/node upgraded together" \
 # The recipes' Qt resource options (#266).
 deb=packaging/debian/rules
 spec=packaging/rpm/totaldrop.spec
+suse_spec=packaging/rpm/totaldrop-opensuse.spec
 arch=packaging/arch/PKGBUILD
 fp=packaging/flatpak/app.totaldrop.TotalDrop.yml
 meta=packaging/linux/app.totaldrop.TotalDrop.metainfo.xml
@@ -222,14 +223,189 @@ expect fail "the Flatpak key in a module nested in totaldrop" "$fp: CXX_QT_AUTOR
 &|'"
 
 # One license.
+flake=flake.nix
+snap=packaging/snap/snapcraft.yaml
+alpine_pkg=packaging/alpine/APKBUILD
 expect fail "the metainfo with only the GPL" "$meta (project_license)" \
   "edit $meta 's|<project_license>.*</project_license>|<project_license>GPL-3.0-or-later</project_license>|'"
 expect fail "the PKGBUILD with another license" "$arch (license)" \
   "edit $arch \"s|'MIT OR Apache-2.0'|'MIT'|\""
+expect fail "the Snap with only the GPL" "$snap (license)" \
+  "edit $snap 's|^license:.*|license: GPL-3.0-or-later|'"
+expect fail "the APKBUILD with another license" "$alpine_pkg (license)" \
+  "edit $alpine_pkg 's|MIT OR Apache-2.0|MIT|'"
 expect pass "a license added everywhere" \
   "edit $spec 's|^License:.*|& AND OFL-1.1|'
+   edit packaging/rpm/totaldrop-opensuse.spec 's|^License:.*|& AND OFL-1.1|'
    edit $meta 's|</project_license>| AND OFL-1.1&|'
-   edit $arch \"s|'MIT OR Apache-2.0')|'MIT OR Apache-2.0' 'OFL-1.1')|\""
+   edit $arch \"s|'MIT OR Apache-2.0')|'MIT OR Apache-2.0' 'OFL-1.1')|\"
+   edit $snap 's|^license:.*|& AND OFL-1.1|'
+   edit $alpine_pkg 's|^license=\"\\(.*\\)\"\$|license=\"\\1 AND OFL-1.1\"|'"
+
+# Snap recipe checks (#762).
+expect fail "Snap version ahead of linux/Cargo.toml" "$snap (version)" \
+  "edit $snap 's|^version:.*|version: \"9.9.9\"|'"
+expect fail "Snap version with # inside quotes" "$snap (version)" \
+  "edit $snap 's|^version:.*|version: \"0.3.0-beta.7#evil\"|'"
+expect fail "Snap version with mismatched quotes" "$snap (version): malformed quoted value" \
+  "edit $snap \"s|^version:.*|version: \\\"0.3.0-beta.7'|\""
+expect fail "Snap duplicate top-level version key" "$snap (version): duplicate key" \
+  "printf 'version: \"9.9.9\"\\n' >> $snap"
+expect fail "Snap grade stable on pre-1.0 version" "$snap (grade)" \
+  "edit $snap 's|^grade:.*|grade: stable|'"
+expect fail "Snap grade devel on 1.0.0 stable release" "$snap (grade)" \
+  "edit linux/Cargo.toml 's|^version = \".*\"|version = \"1.0.0\"|'
+   edit $arch 's|^_ver=.*|_ver=1.0.0|'
+   edit $alpine_pkg 's|^_ver=.*|_ver=1.0.0|'
+   edit $alpine_pkg 's|^pkgver=.*|pkgver=1.0.0|'
+   edit $spec 's|^%global upstream_version .*|%global upstream_version 1.0.0|'
+   edit $spec 's|^Version:.*|Version:        1.0.0|'
+   edit $suse_spec 's|^%global upstream_version .*|%global upstream_version 1.0.0|'
+   edit $suse_spec 's|^Version:.*|Version:        1.0.0|'
+   edit packaging/debian/changelog '1s|([^)]*)|(1.0.0-1)|'
+   edit $meta 's|<release version=\"[^\"]*\"|<release version=\"1.0.0\"|'
+   edit $snap 's|^version:.*|version: \"1.0.0\"|'"
+expect pass "Snap grade stable on 1.0.0 stable release" \
+  "edit linux/Cargo.toml 's|^version = \".*\"|version = \"1.0.0\"|'
+   edit $arch 's|^_ver=.*|_ver=1.0.0|'
+   edit $alpine_pkg 's|^_ver=.*|_ver=1.0.0|'
+   edit $alpine_pkg 's|^pkgver=.*|pkgver=1.0.0|'
+   edit $spec 's|^%global upstream_version .*|%global upstream_version 1.0.0|'
+   edit $spec 's|^Version:.*|Version:        1.0.0|'
+   edit $suse_spec 's|^%global upstream_version .*|%global upstream_version 1.0.0|'
+   edit $suse_spec 's|^Version:.*|Version:        1.0.0|'
+   edit packaging/debian/changelog '1s|([^)]*)|(1.0.0-1)|'
+   edit $meta 's|<release version=\"[^\"]*\"|<release version=\"1.0.0\"|'
+   edit $snap 's|^version:.*|version: \"1.0.0\"|'
+   edit $snap 's|^grade:.*|grade: stable|'"
+expect fail "Snap license with # inside quotes" "$snap (license)" \
+  "edit $snap 's|^license:.*|license: \"GPL-3.0-or-later AND (MIT OR Apache-2.0)#evil\"|'"
+expect fail "Snap Rust version ahead of rust-toolchain.toml" "$snap (Rust)" \
+  "edit $snap 's|rust_ver=\"[^\"]*\"|rust_ver=\"1.0.0\"|'"
+expect fail "Snap second non-semver rust_ver override" "$snap (Rust)" \
+  "edit $snap 's|rust_ver=\"[^\"]*\"|&\\
+      rust_ver=nightly|'"
+expect fail "Snap without a Rust pin" "$snap: no Rust pin found" \
+  "edit $snap '/rust_ver=/d'"
+expect fail "Snap x86_64 Rust sha256 mismatch with Flatpak" "$snap (Rust x86_64 sha256)" \
+  "edit $snap '/x86_64)/,/;;/s|sum=\"[^\"]*\"|sum=\"0000000000000000000000000000000000000000000000000000000000000000\"|'"
+expect fail "Snap aarch64 Rust sha256 mismatch with Flatpak" "$snap (Rust aarch64 sha256)" \
+  "edit $snap '/aarch64)/,/;;/s|sum=\"[^\"]*\"|sum=\"0000000000000000000000000000000000000000000000000000000000000000\"|'"
+expect fail "Snap duplicate sum= inside x86_64 arm" "$snap (Rust x86_64 sha256)" \
+  "edit $snap '/x86_64)/,/;;/s|sum=\"[^\"]*\"|&\\
+          sum=\"0000000000000000000000000000000000000000000000000000000000000000\"|'"
+expect fail "Snap sum= override after esac" "$snap (Rust sha256): unexpected sum=" \
+  "edit $snap 's|^      esac\$|&\\
+      sum=\"0000000000000000000000000000000000000000000000000000000000000000\"|'"
+expect pass "Flatpak quoted Rust sha256 matches Snap" \
+  "edit $fp '/static\\.rust-lang\\.org\\/dist\\/rust-/,/sha256:/s|sha256:[[:space:]]*\\([0-9a-f]\\{64\\}\\)|sha256: \"\\1\"|'"
+expect fail "Snap without CXX_QT_AUTORCC_OPTIONS" "$snap: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $snap '/CXX_QT_AUTORCC_OPTIONS/d'"
+expect fail "Snap with another CXX_QT_AUTORCC_OPTIONS value" "$snap (CXX_QT_AUTORCC_OPTIONS)" \
+  "edit $snap 's|CXX_QT_AUTORCC_OPTIONS: .*|CXX_QT_AUTORCC_OPTIONS: --no-zstd|'"
+expect fail "Snap CXX_QT_AUTORCC_OPTIONS in rust part only" "$snap: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $snap '/CXX_QT_AUTORCC_OPTIONS/d'
+   edit $snap 's|^  rust:\$|&\\
+    build-environment:\\
+      - CXX_QT_AUTORCC_OPTIONS: --format-version:1:--no-zstd|'"
+expect fail "Snap CXX_QT_AUTORCC_OPTIONS misaligned outside build-environment" "$snap: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $snap '/CXX_QT_AUTORCC_OPTIONS/d'
+   edit $snap 's|^    override-build: |    - CXX_QT_AUTORCC_OPTIONS: --format-version:1:--no-zstd\\
+&|'"
+expect fail "Snap CXX_QT_AUTORCC_OPTIONS under another key outside build-environment" "$snap: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $snap '/CXX_QT_AUTORCC_OPTIONS/d'
+   edit $snap 's|^    prime:\$|    env:\\
+      - CXX_QT_AUTORCC_OPTIONS: --format-version:1:--no-zstd\\
+&|'"
+expect fail "Snap CXX_QT_AUTORCC_OPTIONS over-indented inside multiline scalar" "$snap: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $snap 's#^      - CXX_QT_AUTORCC_OPTIONS:.*#      - DUMMY_TEXT: |\\
+          - CXX_QT_AUTORCC_OPTIONS: --format-version:1:--no-zstd#'"
+expect fail "Snap CXX_QT_AUTORCC_OPTIONS with tab after dash" "$snap: CXX_QT_AUTORCC_OPTIONS not set" \
+  "tab=\$(printf '\\t'); edit $snap \"s|^      - CXX_QT_AUTORCC_OPTIONS:|      -\${tab}CXX_QT_AUTORCC_OPTIONS:|\""
+expect fail "Snap override-build setting another CXX_QT_AUTORCC_OPTIONS value" "$snap (CXX_QT_AUTORCC_OPTIONS)" \
+  "edit $snap 's|^      cargo build|      export CXX_QT_AUTORCC_OPTIONS=--no-zstd\\
+&|'"
+
+# Nix Flake checks (#762).
+expect fail "flake.nix without build env CXX_QT_AUTORCC_OPTIONS (devShell alone does not count)" \
+  "$flake: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $flake '/^[[:space:]]*CXX_QT_AUTORCC_OPTIONS =/d'"
+expect fail "flake.nix CXX_QT_AUTORCC_OPTIONS moved from totaldrop to totaldrop-cli" \
+  "$flake: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $flake '/^[[:space:]]*CXX_QT_AUTORCC_OPTIONS =/d'
+   edit $flake 's|^          totaldrop-cli = rustPlatform\\.buildRustPackage {|&\\
+            env = {\\
+              CXX_QT_AUTORCC_OPTIONS = \"--format-version:1:--no-zstd\";\\
+            };|'"
+expect fail "flake.nix CXX_QT_AUTORCC_OPTIONS moved to devShells.default attr" \
+  "$flake: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $flake '/^[[:space:]]*CXX_QT_AUTORCC_OPTIONS =/d'
+   edit $flake 's|^          default = pkgs\\.mkShell {|&\\
+            CXX_QT_AUTORCC_OPTIONS = \"--format-version:1:--no-zstd\";|'"
+expect fail "flake.nix unexported CXX_QT_AUTORCC_OPTIONS in shellHook alone" \
+  "$flake: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $flake '/^[[:space:]]*CXX_QT_AUTORCC_OPTIONS =/d'
+   edit $flake 's|export CXX_QT_AUTORCC_OPTIONS=|CXX_QT_AUTORCC_OPTIONS=|'"
+expect fail "flake.nix CXX_QT_AUTORCC_OPTIONS wrapped in single-line block comment" \
+  "$flake: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $flake 's|CXX_QT_AUTORCC_OPTIONS = \"[^\"]*\";|/* & */|'"
+expect fail "flake.nix CXX_QT_AUTORCC_OPTIONS wrapped in multi-line block comment" \
+  "$flake: CXX_QT_AUTORCC_OPTIONS not set" \
+  "edit $flake 's|CXX_QT_AUTORCC_OPTIONS = \"[^\"]*\";|/*\\
+              &\\
+              */|'"
+expect fail "flake.nix build env with another CXX_QT_AUTORCC_OPTIONS value" \
+  "$flake (CXX_QT_AUTORCC_OPTIONS)" \
+  "edit $flake 's|CXX_QT_AUTORCC_OPTIONS = \"[^\"]*\";|CXX_QT_AUTORCC_OPTIONS = \"--no-zstd\";|'"
+expect fail "flake.nix devShell export with another CXX_QT_AUTORCC_OPTIONS value" \
+  "$flake (CXX_QT_AUTORCC_OPTIONS)" \
+  "edit $flake 's|export CXX_QT_AUTORCC_OPTIONS=\"[^\"]*\"|export CXX_QT_AUTORCC_OPTIONS=\"--no-zstd\"|'"
+expect fail "flake.nix not reading linux/Cargo.toml" \
+  "$flake: must read version and toolchain from ./linux/Cargo.toml" \
+  "edit $flake 's|builtins\\.readFile \\./linux/Cargo\\.toml|builtins.readFile ./other.toml|'"
+expect fail "flake.nix commented-out readFile linux/Cargo.toml with hardcoded desktopVersion" \
+  "$flake: must read version and toolchain from ./linux/Cargo.toml" \
+  "edit $flake 's|^      linuxCargo =|# &|'
+   edit $flake 's|^      desktopVersion =.*|      desktopVersion = \"9.9.9\";|'"
+expect fail "flake.nix hardcoded desktopVersion" \
+  "$flake: version must be read from Cargo.toml, not hardcoded" \
+  "edit $flake 's|^      desktopVersion =.*|      desktopVersion = \"9.9.9\";|'"
+expect fail "flake.nix not reading rust-toolchain.toml" \
+  "$flake: must read version and toolchain from ./rust-toolchain.toml" \
+  "edit $flake 's|builtins\\.readFile \\./rust-toolchain\\.toml|builtins.readFile ./other.toml|'"
+expect fail "flake.nix with a hardcoded version" \
+  "$flake: version must be read from Cargo.toml, not hardcoded" \
+  "edit $flake 's|version = desktopVersion;|version = \"0.3.0-beta.7\";|'"
+expect fail "flake.nix with a hardcoded multiline string version" \
+  "$flake: version must be read from Cargo.toml, not hardcoded" \
+  "edit $flake \"s|version = desktopVersion;|version = ''9.9.9'';|\""
+expect fail "flake.nix with an inline hardcoded version" \
+  "$flake: version must be read from Cargo.toml, not hardcoded" \
+  "edit $flake 's|pname = \"totaldrop\";|pname = \"totaldrop\"; version = \"9.9.9\";|'"
+
+# Alpine APKBUILD version, CXX_QT_AUTORCC_OPTIONS, base digest and rustup pins (#783).
+expect fail "APKBUILD _ver mismatch" "$alpine_pkg (_ver)" \
+  "edit $alpine_pkg 's|^_ver=.*|_ver=9.9.9|'"
+expect fail "APKBUILD pkgver mismatch" "$alpine_pkg (pkgver)" \
+  "edit $alpine_pkg 's|^pkgver=.*|pkgver=9.9.9|'"
+expect fail "APKBUILD build() without CXX_QT_AUTORCC_OPTIONS" "$alpine_pkg (CXX_QT_AUTORCC_OPTIONS set in)" \
+  "edit $alpine_pkg '/^build()/,/^}/{/CXX_QT_AUTORCC_OPTIONS/d;}'"
+expect fail "APKBUILD check() without CXX_QT_AUTORCC_OPTIONS" "$alpine_pkg (CXX_QT_AUTORCC_OPTIONS set in)" \
+  "edit $alpine_pkg '/^check()/,/^}/{/CXX_QT_AUTORCC_OPTIONS/d;}'"
+expect fail "alpine-cross.Dockerfile digest drift" "packaging/containers/alpine-cross.Dockerfile (base)" \
+  "edit packaging/containers/alpine-cross.Dockerfile 's|@sha256:[0-9a-f]*|@sha256:0000000000000000000000000000000000000000000000000000000000000000|'"
+expect fail "alpine.Dockerfile without @sha256 digest" "must pin a @sha256 digest" \
+  "edit packaging/containers/alpine.Dockerfile 's|@sha256:[0-9a-f]*||'
+   edit packaging/containers/alpine-cross.Dockerfile 's|@sha256:[0-9a-f]*||'"
+expect fail "alpine.Dockerfile Rust pin mismatch" "packaging/containers/alpine.Dockerfile (Rust)" \
+  "edit packaging/containers/alpine.Dockerfile 's|--default-toolchain [0-9.]*|--default-toolchain 1.0.0|'"
+expect fail "alpine-cross.Dockerfile Rust pin mismatch" "packaging/containers/alpine-cross.Dockerfile (Rust)" \
+  "edit packaging/containers/alpine-cross.Dockerfile 's|--default-toolchain [0-9.]*|--default-toolchain 1.0.0|'"
+expect fail "alpine.Dockerfile RUSTUP_VERSION drift" "packaging/containers/alpine.Dockerfile (RUSTUP_VERSION)" \
+  "edit packaging/containers/alpine.Dockerfile 's|^ARG RUSTUP_VERSION=.*|ARG RUSTUP_VERSION=1.0.0|'
+   edit packaging/containers/alpine-cross.Dockerfile 's|^ARG RUSTUP_VERSION=.*|ARG RUSTUP_VERSION=1.0.0|'"
+expect fail "alpine-cross.Dockerfile RUSTUP_SHA256 drift" "packaging/containers/alpine-cross.Dockerfile (RUSTUP_* ARGs)" \
+  "edit packaging/containers/alpine-cross.Dockerfile 's|^ARG RUSTUP_SHA256_X86_64=.*|ARG RUSTUP_SHA256_X86_64=0000|'"
 
 # #450: package install scripts never run in CI. Each case names the line
 # it breaks, so the check must find that very line.
@@ -308,6 +484,16 @@ expect fail "an extra @ in the Flatpak container tag before @sha256:" \
   "$fp_df (tag) says 'kde-$fp_rt@extra', expected 'kde-$fp_rt'" \
   "edit $fp_df 's|:kde-$fp_rt@sha256:|:kde-$fp_rt@extra@sha256:|'
    edit $wf/linux.yml 's|:kde-$fp_rt@sha256:|:kde-$fp_rt@extra@sha256:|'"
+expect fail "arch.Dockerfile without a @sha256 digest" \
+  "must pin a @sha256 digest" \
+  "edit packaging/containers/arch.Dockerfile 's|@sha256:[0-9a-f]*||'
+   edit packaging/containers/arch-cross.Dockerfile 's|@sha256:[0-9a-f]*||'"
+expect fail "arch-cross.Dockerfile base digest drift" \
+  "packaging/containers/arch-cross.Dockerfile (base)" \
+  "edit packaging/containers/arch-cross.Dockerfile 's|@sha256:[0-9a-f]*|@sha256:$other_sum|'"
+expect fail "arch-cross.Dockerfile Rust pin drift" \
+  "packaging/containers/arch-cross.Dockerfile (Rust)" \
+  "edit packaging/containers/arch-cross.Dockerfile 's|toolchain install [0-9.]*|toolchain install 1.0.0|'"
 
 # #761: AppImage container base digest, Rust/RUSTUP pins, runtime tag/sha256, and rcc options.
 ai_df=packaging/containers/appimage.Dockerfile
@@ -444,4 +630,51 @@ expect fail "linux.yml smoke step: comment continuation cannot hide docker run" 
   "edit $wf/linux.yml 's|for img in \\\\|true \\\\\\
           # docker run --rm ubuntu:22.04 true\\
           for img in \\\\|'"
+
+# #727: Debian cross and Linux CLI containers share debian.Dockerfile's pinned
+# base digest, RUSTUP_* ARGs, and pinned Rust version.
+for df in debian-cross cli-linux; do
+  expect fail "$df.Dockerfile Debian base digest drift" \
+    "packaging/containers/$df.Dockerfile (base)" \
+    "edit packaging/containers/$df.Dockerfile 's|@sha256:[0-9a-f]*|@sha256:$other_sum|'"
+done
+
+# #758: openSUSE spec version/license/rcc and Fedora-cross/openSUSE container pins.
+suse_spec=packaging/rpm/totaldrop-opensuse.spec
+expect fail "openSUSE spec Version drift" "$suse_spec (Version)" \
+  "edit $suse_spec 's|^Version:.*|Version:        0.0.1|'"
+expect fail "openSUSE spec upstream_version drift" "$suse_spec (upstream_version)" \
+  "edit $suse_spec 's|^%global upstream_version.*|%global upstream_version 0.0.1|'"
+expect fail "openSUSE spec License drift" "$suse_spec (License)" \
+  "edit $suse_spec 's|^License:.*|License:        GPL-3.0-or-later|'"
+expect fail "openSUSE spec %check without CXX_QT_AUTORCC_OPTIONS" \
+  "$suse_spec (CXX_QT_AUTORCC_OPTIONS set in)" \
+  "edit $suse_spec '/^%check/,/^%files/{/CXX_QT_AUTORCC_OPTIONS/d;}'"
+expect fail "fedora.Dockerfile without a @sha256 digest" \
+  "must pin a @sha256 digest" \
+  "edit packaging/containers/fedora.Dockerfile 's|@sha256:[0-9a-f]*||'
+   edit packaging/containers/fedora-cross.Dockerfile 's|@sha256:[0-9a-f]*||'"
+expect fail "fedora-cross.Dockerfile base digest drift" \
+  "packaging/containers/fedora-cross.Dockerfile (base)" \
+  "edit packaging/containers/fedora-cross.Dockerfile 's|@sha256:[0-9a-f]*|@sha256:$other_sum|'"
+expect fail "opensuse.Dockerfile without a @sha256 digest" \
+  "must pin a @sha256 digest" \
+  "edit packaging/containers/opensuse.Dockerfile 's|@sha256:[0-9a-f]*||'"
+expect fail "opensuse-cross.Dockerfile base digest drift" \
+  "packaging/containers/opensuse-cross.Dockerfile (base)" \
+  "edit packaging/containers/opensuse-cross.Dockerfile 's|@sha256:[0-9a-f]*|@sha256:$other_sum|'"
+for df in debian-cross cli-linux fedora-cross opensuse opensuse-cross; do
+  expect fail "$df.Dockerfile RUSTUP_VERSION drift" \
+    "packaging/containers/$df.Dockerfile (RUSTUP_* ARGs)" \
+    "edit packaging/containers/$df.Dockerfile 's|^ARG RUSTUP_VERSION=.*|ARG RUSTUP_VERSION=0.0.0|'"
+  expect fail "$df.Dockerfile Rust pin drift" \
+    "packaging/containers/$df.Dockerfile (Rust)" \
+    "edit packaging/containers/$df.Dockerfile 's|--default-toolchain [0-9.]*|--default-toolchain 1.0.0|'"
+done
+expect fail "build-linux-cli.sh Rust pin drift" \
+  "packaging/cli/build-linux-cli.sh (Rust)" \
+  "edit packaging/cli/build-linux-cli.sh 's|RUSTUP_TOOLCHAIN=[0-9.]*|RUSTUP_TOOLCHAIN=1.0.0|'"
+expect fail "openSUSE spec %files drift from Fedora spec" \
+  "$suse_spec (%files)" \
+  "edit $suse_spec '/totaldrop_nautilus\.py/d'"
 exit $failed

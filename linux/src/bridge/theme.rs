@@ -18,7 +18,8 @@ use cxx_qt_lib::{QColor, QString};
 use crate::runtime::RUNTIME;
 use crate::theme::color::Rgb;
 use crate::theme::{
-    Inputs, Look, Session, Source, gtk, gtk_palettes, hyprland, kde, omarchy, portal,
+    Inputs, Look, Session, Source, cosmic, gtk, gtk_palettes, host, hyprland, kde, niri, omarchy,
+    portal,
 };
 
 #[cxx_qt::bridge]
@@ -49,6 +50,8 @@ pub mod qobject {
         #[qproperty(QColor, success)]
         #[qproperty(QColor, error)]
         #[qproperty(i32, radius)]
+        #[qproperty(i32, control_radius, cxx_name = "controlRadius")]
+        #[qproperty(bool, high_contrast, cxx_name = "highContrast")]
         #[qproperty(bool, reduced_motion, cxx_name = "reducedMotion")]
         #[qproperty(QString, icon_suffix, cxx_name = "iconSuffix")]
         #[qproperty(QString, control_style, cxx_name = "controlStyle")]
@@ -74,6 +77,8 @@ pub struct SystemThemeRust {
     success: QColor,
     error: QColor,
     radius: i32,
+    control_radius: i32,
+    high_contrast: bool,
     reduced_motion: bool,
     icon_suffix: QString,
     control_style: QString,
@@ -103,6 +108,8 @@ impl qobject::SystemTheme {
         self.as_mut().set_success(q(p.success));
         self.as_mut().set_error(q(p.error));
         self.as_mut().set_radius(look.radius);
+        self.as_mut().set_control_radius(look.control_radius);
+        self.as_mut().set_high_contrast(look.high_contrast);
         self.as_mut().set_reduced_motion(look.reduced_motion);
         self.as_mut()
             .set_icon_suffix(QString::from(if look.symbolic_icons {
@@ -145,6 +152,12 @@ impl cxx_qt::Initialize for qobject::SystemTheme {
         if let Some(a) = first(portal::current()) {
             inputs.portal = a;
         }
+        if inputs.source == Source::System
+            && session.is_kde()
+            && let Some(g) = first(portal::kde_globals())
+        {
+            inputs.kde_globals = g;
+        }
         let gtk_theme = if inputs.source == Source::Portal {
             first(portal::gtk_theme())
         } else {
@@ -170,6 +183,16 @@ impl cxx_qt::Initialize for qobject::SystemTheme {
             RUNTIME.spawn(portal::watch(move |a| push(&s, &t, |i| i.portal = a)));
         }
 
+        // KDE: live positive/negative colours and animation setting through
+        // the Settings portal (works inside Flatpak without kdeglobals mount,
+        // #299).
+        if source == Source::System && session.is_kde() {
+            let (s, t) = (shared.clone(), thread.clone());
+            RUNTIME.spawn(portal::watch_kde_globals(move |g| {
+                push(&s, &t, |i| i.kde_globals = g);
+            }));
+        }
+
         // GTK: the theme's name, when GNOME Tweaks or nwg-look switch it.
         if source == Source::Portal {
             let (s, t, session) = (shared.clone(), thread.clone(), session.clone());
@@ -182,13 +205,14 @@ impl cxx_qt::Initialize for qobject::SystemTheme {
             }));
         }
 
-        // Hyprland: rounding, after every configuration reload.
-        if hypr {
+        // Hyprland: rounding, after every configuration reload (native installs
+        // only; inside Flatpak the IPC socket is never mounted, #770).
+        if hypr && !crate::theme::host::sandboxed() {
             let (s, t) = (shared.clone(), thread.clone());
             RUNTIME.spawn(async move {
-                let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+                let (tx, mut rx) = tokio::sync::mpsc::channel(1);
                 tokio::spawn(hyprland::on_config_reload(move || {
-                    let _ = tx.send(());
+                    let _ = tx.try_send(());
                 }));
                 while rx.recv().await.is_some() {
                     let r = hyprland::rounding().await;
@@ -197,14 +221,54 @@ impl cxx_qt::Initialize for qobject::SystemTheme {
             });
         }
 
-        // Omarchy: the theme folder; KDE: kdeglobals; GTK: the person's
-        // gtk.css and settings.ini.
+        // Niri: geometry-corner-radius live watching.
+        if niri::running()
+            && !crate::theme::host::sandboxed()
+            && let Some(cfg) = niri::config_path()
+        {
+            let (s, t) = (shared.clone(), thread.clone());
+            RUNTIME.spawn(async move {
+                use notify::{RecursiveMode, Watcher};
+                let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
+                let watcher =
+                    notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+                        if let Ok(event) = res
+                            && event
+                                .paths
+                                .iter()
+                                .any(|p| p.file_name().is_some_and(|n| n == "config.kdl"))
+                        {
+                            let _ = tx.try_send(());
+                        }
+                    });
+                if let Ok(mut watcher) = watcher {
+                    if let Some(parent) = cfg.parent()
+                        && parent.exists()
+                    {
+                        let _ = watcher.watch(parent, RecursiveMode::NonRecursive);
+                    }
+                    while rx.recv().await.is_some() {
+                        tokio::time::sleep(Duration::from_millis(150)).await;
+                        while rx.try_recv().is_ok() {}
+                        let r = niri::read_rounding();
+                        push(&s, &t, |i| i.niri_rounding = r);
+                    }
+                }
+            });
+        }
+
+        // Omarchy: the theme folder; COSMIC: cosmic theme configs;
+        // KDE (outside Flatpak): kdeglobals fallback; GTK: the person's gtk.css and settings.ini.
         let watched = match source {
+            Source::Cosmic => cosmic::cosmic_dir()
+                .filter(|d| d.exists())
+                .map(|d| vec![d])
+                .unwrap_or_default(),
             Source::Omarchy => omarchy::roots()
                 .into_iter()
                 .filter(|r| r.exists())
                 .collect(),
-            Source::System if session.is_kde() => kde::kdeglobals()
+            Source::System if session.is_kde() && !host::sandboxed() => kde::kdeglobals()
                 .and_then(|p| p.parent().map(|d| vec![d.to_path_buf()]))
                 .unwrap_or_default(),
             Source::Portal => gtk_dirs()
@@ -250,10 +314,14 @@ fn watch_files(
 ) {
     use notify::{RecursiveMode, Watcher};
 
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<()>();
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
     let watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         if let Ok(event) = res {
             let relevant = match source {
+                Source::Cosmic => event.paths.iter().any(|p| {
+                    p.to_string_lossy().contains("cosmic")
+                        || p.to_string_lossy().contains("CosmicTheme")
+                }),
                 Source::Omarchy => true,
                 Source::Portal => event.paths.iter().any(|p| {
                     p.file_name().is_some_and(|n| {
@@ -266,13 +334,13 @@ fn watch_files(
                     .any(|p| p.file_name().is_some_and(|n| n == "kdeglobals")),
             };
             if relevant {
-                let _ = tx.send(());
+                let _ = tx.try_send(());
             }
         }
     });
     let Ok(mut watcher) = watcher else { return };
     let mode = match source {
-        Source::Omarchy => RecursiveMode::Recursive,
+        Source::Cosmic | Source::Omarchy => RecursiveMode::Recursive,
         _ => RecursiveMode::NonRecursive,
     };
     for d in &dirs {
@@ -286,6 +354,10 @@ fn watch_files(
             tokio::time::sleep(Duration::from_millis(150)).await;
             while rx.try_recv().is_ok() {}
             match source {
+                Source::Cosmic => {
+                    let c = cosmic::read();
+                    push(&shared, &thread, |i| i.cosmic = c);
+                }
                 Source::Omarchy => {
                     let p = omarchy::theme_dir().and_then(|d| omarchy::read(&d));
                     if p.is_some() {

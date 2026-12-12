@@ -581,6 +581,10 @@ class AppLocalizationsFi extends AppLocalizations {
       'TotalDrop on jo auki .pkg-, .deb- tai .rpm-paketista, joten sen ikkuna tuotiin eteen. Käytä vain yhtä pakettia kerrallaan: sulje se ikkuna avataksesi tämän.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Joitakin kohteita ei voi lukea Flatpakista. Valitse ne kohdasta Lisää tiedostoja tai sulje tämä ikkuna ja yritä uudelleen.';
+
+  @override
   String get sendText => 'Lähetä tekstiä';
 
   @override
@@ -706,4 +710,43 @@ class AppLocalizationsFi extends AppLocalizations {
 
   @override
   String get receiveWith => 'Vastaanota TotalDropilla';
+
+  @override
+  String get shareText => 'Jaa teksti';
+
+  @override
+  String get openLink => 'Avaa linkki';
+
+  @override
+  String get openLinkTitle => 'Avataanko tämä linkki?';
+
+  @override
+  String get openLinkBody => 'Alla oleva osoite avautuu selaimessasi.';
+
+  @override
+  String get openLinkConfirm => 'Avaa';
+
+  @override
+  String get openLinkFailed =>
+      'Mikään tämän laitteen sovellus ei voinut avata linkkiä.';
+
+  @override
+  String get settingsShortcut => 'Pikanäppäin';
+
+  @override
+  String get settingsShortcutBody =>
+      'Avaa TotalDrop mistä tahansa leikepöydän teksti valmiina lähetettäväksi. Mitään ei lähetetä ennen kuin luot koodin.';
+
+  @override
+  String get settingsShortcutUnset => 'Ei asetettu';
+
+  @override
+  String get settingsShortcutSet => 'Aseta pikanäppäin';
+
+  @override
+  String get settingsShortcutChange => 'Vaihda pikanäppäin';
+
+  @override
+  String get settingsShortcutManual =>
+      'Tämä työpöytä ei aseta sovellusten pikanäppäimiä täältä. Sido näppäin työpöydän tai ikkunointiohjelman asetuksissa komentoon:';
 }

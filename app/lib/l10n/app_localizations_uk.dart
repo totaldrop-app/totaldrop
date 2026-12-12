@@ -590,6 +590,10 @@ class AppLocalizationsUk extends AppLocalizations {
       'TotalDrop уже відкрито з пакета .pkg, .deb чи .rpm, тож те вікно виведено на передній план. Використовуйте одночасно лише один пакет: закрийте те вікно, щоб відкрити цей.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Деякі елементи не вдається прочитати з Flatpak. Виберіть їх через «Додати файли» або закрийте це вікно й спробуйте ще раз.';
+
+  @override
   String get sendText => 'Надіслати текст';
 
   @override
@@ -714,4 +718,43 @@ class AppLocalizationsUk extends AppLocalizations {
 
   @override
   String get receiveWith => 'Отримати через TotalDrop';
+
+  @override
+  String get shareText => 'Поділитися текстом';
+
+  @override
+  String get openLink => 'Відкрити посилання';
+
+  @override
+  String get openLinkTitle => 'Відкрити це посилання?';
+
+  @override
+  String get openLinkBody => 'Адреса нижче відкриється у вашому браузері.';
+
+  @override
+  String get openLinkConfirm => 'Відкрити';
+
+  @override
+  String get openLinkFailed =>
+      'Жодна програма на цьому пристрої не змогла відкрити посилання.';
+
+  @override
+  String get settingsShortcut => 'Комбінація клавіш';
+
+  @override
+  String get settingsShortcutBody =>
+      'Відкривайте TotalDrop звідки завгодно з текстом із буфера обміну, готовим до надсилання. Нічого не надсилається, доки ви не створите код.';
+
+  @override
+  String get settingsShortcutUnset => 'Не задано';
+
+  @override
+  String get settingsShortcutSet => 'Задати комбінацію';
+
+  @override
+  String get settingsShortcutChange => 'Змінити комбінацію';
+
+  @override
+  String get settingsShortcutManual =>
+      'Це середовище не налаштовує комбінації клавіш програм звідси. Призначте клавішу в налаштуваннях стільниці або віконного менеджера для команди:';
 }

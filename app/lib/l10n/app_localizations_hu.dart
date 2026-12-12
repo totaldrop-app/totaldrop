@@ -570,6 +570,10 @@ class AppLocalizationsHu extends AppLocalizations {
       'A TotalDrop már nyitva van a .pkg, .deb vagy .rpm csomagból, ezért az az ablak került előtérbe. Egyszerre csak egy csomagot használjon: ennek megnyitásához lépjen ki abból az ablakból.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Néhány elem nem olvasható be a Flatpakból. Válassza ki őket a Fájlok hozzáadása gombbal, vagy zárja be ezt az ablakot, és próbálja újra.';
+
+  @override
   String get sendText => 'Szöveg küldése';
 
   @override
@@ -696,4 +700,43 @@ class AppLocalizationsHu extends AppLocalizations {
 
   @override
   String get receiveWith => 'Fogadás a TotalDroppal';
+
+  @override
+  String get shareText => 'Szöveg megosztása';
+
+  @override
+  String get openLink => 'Hivatkozás megnyitása';
+
+  @override
+  String get openLinkTitle => 'Megnyitja ezt a hivatkozást?';
+
+  @override
+  String get openLinkBody => 'Az alábbi cím a böngészőben nyílik meg.';
+
+  @override
+  String get openLinkConfirm => 'Megnyitás';
+
+  @override
+  String get openLinkFailed =>
+      'Egyetlen alkalmazás sem tudta megnyitni a hivatkozást ezen az eszközön.';
+
+  @override
+  String get settingsShortcut => 'Gyorsbillentyű';
+
+  @override
+  String get settingsShortcutBody =>
+      'Nyissa meg bárhonnan a TotalDropot a vágólap küldésre kész szövegével. Semmi sem indul el, amíg kódot nem hoz létre.';
+
+  @override
+  String get settingsShortcutUnset => 'Nincs megadva';
+
+  @override
+  String get settingsShortcutSet => 'Gyorsbillentyű megadása';
+
+  @override
+  String get settingsShortcutChange => 'Gyorsbillentyű módosítása';
+
+  @override
+  String get settingsShortcutManual =>
+      'Ez az asztali környezet nem állít be innen alkalmazás-gyorsbillentyűket. Rendeljen billentyűt az asztali környezet vagy az ablakkezelő beállításaiban ehhez:';
 }

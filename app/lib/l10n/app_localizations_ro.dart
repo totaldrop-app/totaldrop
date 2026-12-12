@@ -591,6 +591,10 @@ class AppLocalizationsRo extends AppLocalizations {
       'TotalDrop este deja deschis din pachetul .pkg, .deb sau .rpm, așa că acea fereastră a fost adusă în față. Folosiți un singur pachet odată: închideți acea fereastră pentru a-l deschide pe acesta.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Unele elemente nu pot fi citite din Flatpak. Alegeți-le cu Adaugă fișiere sau închideți această fereastră și încercați din nou.';
+
+  @override
   String get sendText => 'Trimite text';
 
   @override
@@ -716,4 +720,43 @@ class AppLocalizationsRo extends AppLocalizations {
 
   @override
   String get receiveWith => 'Primește cu TotalDrop';
+
+  @override
+  String get shareText => 'Partajează textul';
+
+  @override
+  String get openLink => 'Deschide linkul';
+
+  @override
+  String get openLinkTitle => 'Deschideți acest link?';
+
+  @override
+  String get openLinkBody => 'Adresa de mai jos se va deschide în browser.';
+
+  @override
+  String get openLinkConfirm => 'Deschide';
+
+  @override
+  String get openLinkFailed =>
+      'Nicio aplicație de pe acest dispozitiv nu a putut deschide linkul.';
+
+  @override
+  String get settingsShortcut => 'Scurtătură de tastatură';
+
+  @override
+  String get settingsShortcutBody =>
+      'Deschideți TotalDrop de oriunde cu textul din clipboard pregătit pentru trimitere. Nimic nu se trimite până nu creați un cod.';
+
+  @override
+  String get settingsShortcutUnset => 'Nesetată';
+
+  @override
+  String get settingsShortcutSet => 'Setează scurtătura';
+
+  @override
+  String get settingsShortcutChange => 'Schimbă scurtătura';
+
+  @override
+  String get settingsShortcutManual =>
+      'Acest mediu desktop nu setează scurtături de aplicații de aici. Asociați o tastă în setările mediului desktop sau ale gestionarului de ferestre cu:';
 }

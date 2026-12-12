@@ -35,7 +35,9 @@ RUN set -eu; \
       build-essential $cross_pkg lld ca-certificates curl git file binutils \
       patchelf squashfs-tools desktop-file-utils appstream python3 \
       qt6-base-dev-tools qt6-declarative-dev-tools \
-      "pkgconf$suf" "qt6-base-dev$suf" "qt6-declarative-dev$suf" \
+      libwayland-bin wayland-protocols \
+      "pkgconf$suf" "libxcb1-dev$suf" "qt6-base-dev$suf" "qt6-base-private-dev$suf" \
+      "qt6-declarative-dev$suf" "libwayland-dev$suf" \
       "qml6-module-qtqml-workerscript$suf" "qml6-module-qtquick$suf" \
       "qml6-module-qtquick-controls$suf" "qml6-module-qtquick-layouts$suf" \
       "qml6-module-qtquick-shapes$suf" "qml6-module-qtquick-templates$suf" \
@@ -72,7 +74,8 @@ RUN set -eu; arch=$(uname -m); \
       /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.99.1; \
     fi; \
     rm /tmp/rustup-init; \
-    chmod -R a+rwX /opt/rustup /opt/cargo
+    chmod -R a+rX,go-w /opt/rustup /opt/cargo
+ENV CARGO_HOME=/tmp/cargo
 # AppImage type2-runtime (statically linked musl + libfuse3, no libfuse2
 # dependency) from a fixed immutable release tag, checked against its sha256.
 ARG APPIMAGE_RUNTIME_VERSION=20251108

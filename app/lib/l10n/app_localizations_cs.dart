@@ -590,6 +590,10 @@ class AppLocalizationsCs extends AppLocalizations {
       'TotalDrop je už otevřený z balíčku .pkg, .deb nebo .rpm, takže se jeho okno přeneslo do popředí. Používejte vždy jen jeden balíček: pro otevření tohoto ukončete to okno.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Některé položky nelze z Flatpaku přečíst. Vyberte je pomocí Přidat soubory, nebo toto okno zavřete a zkuste to znovu.';
+
+  @override
   String get sendText => 'Odeslat text';
 
   @override
@@ -714,4 +718,43 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get receiveWith => 'Přijmout přes TotalDrop';
+
+  @override
+  String get shareText => 'Sdílet text';
+
+  @override
+  String get openLink => 'Otevřít odkaz';
+
+  @override
+  String get openLinkTitle => 'Otevřít tento odkaz?';
+
+  @override
+  String get openLinkBody => 'Adresa níže se otevře v prohlížeči.';
+
+  @override
+  String get openLinkConfirm => 'Otevřít';
+
+  @override
+  String get openLinkFailed =>
+      'Žádná aplikace v tomto zařízení nedokázala odkaz otevřít.';
+
+  @override
+  String get settingsShortcut => 'Klávesová zkratka';
+
+  @override
+  String get settingsShortcutBody =>
+      'Otevřete TotalDrop odkudkoli s textem ze schránky připraveným k odeslání. Nic se neodešle, dokud nevytvoříte kód.';
+
+  @override
+  String get settingsShortcutUnset => 'Nenastaveno';
+
+  @override
+  String get settingsShortcutSet => 'Nastavit zkratku';
+
+  @override
+  String get settingsShortcutChange => 'Změnit zkratku';
+
+  @override
+  String get settingsShortcutManual =>
+      'Toto prostředí nenastavuje zkratky aplikací odtud. Přiřaďte klávesu v nastavení prostředí nebo správce oken příkazu:';
 }
