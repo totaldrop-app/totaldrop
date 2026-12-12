@@ -25,7 +25,7 @@
   <link rel="alternate" type="application/atom+xml" title="TotalDrop releases" href="https://github.com/totaldrop-app/totaldrop/releases.atom">
   <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" fetchpriority="low" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=9888cadfad">
+  <link rel="stylesheet" href="/styles.css?v=527a6a01c0">
   <script src="/lang.js?v=f3b3dd05e7" data-redirect></script>
 </head>
 <body>
@@ -33,7 +33,7 @@
 
   <header class="top">
     <a class="brand" href="/" aria-label="TotalDrop home" data-i18n-label="nav.home">
-      <svg class="mark" viewBox="0 0 112 112" aria-hidden="true"><path class="mk" d="M55 15H97V57A42 42 0 1 1 55 15Z"/></svg>
+      <svg class="mark" viewBox="0 0 112 112" aria-hidden="true"><path class="mk" d="M56.00 13.00L77.39 34.39L28.12 83.66A35.00 35.00 0 0 1 31.25 37.75ZM83.88 41.34A35.00 35.00 0 0 1 34.84 90.38Z"/></svg>
       <span>TotalDrop</span>
     </a>
     <nav class="top-nav" aria-label="Main" data-i18n-label="nav.label">
@@ -66,13 +66,59 @@
       </div>
 
       <figure class="hero-figure" aria-labelledby="hero-caption">
-        <svg class="hero-mark" viewBox="-34 -32 178 178" aria-hidden="true">
-          <path class="mk mk-turn" d="M55 15H97V57A42 42 0 1 1 55 15Z"/>
-          <g class="dv dv-ne" transform="translate(118 -30)"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></g>
-          <g class="dv dv-se" transform="translate(118 120)"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></g>
-          <g class="dv dv-sw" transform="translate(-32 120)"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></g>
-          <g class="dv dv-nw" transform="translate(-32 -30)"><rect x="3.5" y="2" width="17" height="20" rx="2.5"/><path d="M11 18h2"/></g>
-        </svg>
+        <button class="hero-stage-btn" type="button" data-drop-replay disabled aria-label="Replay the transfer animation" data-i18n-label="hero.replay">
+          <svg class="hero-mark" data-drop-sim viewBox="120 0 280 226" aria-hidden="true">
+            <defs>
+              <clipPath id="td-clip-glass">
+                <rect x="-48" y="-31" width="96" height="58" rx="4"/>
+              </clipPath>
+            </defs>
+            <g data-part="phone" transform="translate(260 36)" opacity="0">
+              <rect data-part="phone-body" class="hw-body" x="-17" y="-27" width="34" height="54" rx="8"/>
+              <rect class="hw-screen" x="-13.5" y="-23" width="27" height="46" rx="5"/>
+              <rect data-part="phone-liquid" class="hw-tint" x="-13.5" y="-2" width="27" height="25" rx="4" opacity="0"/>
+              <line class="hw-detail" x1="-3.5" y1="-19.5" x2="3.5" y2="-19.5"/>
+              <line class="hw-detail" x1="-4.5" y1="19.5" x2="4.5" y2="19.5"/>
+            </g>
+            <g data-part="pc-rig" transform="translate(260 113) scale(1.54)">
+              <g data-part="pc-shell" opacity="0">
+                <path data-part="pc-neck" class="hw-stand" d="M-8 32L-12 43H12L8 32Z"/>
+                <line data-part="pc-base" class="hw-body" x1="-22" y1="43.5" x2="22" y2="43.5"/>
+                <rect data-part="pc-body" class="hw-body" x="-52" y="-36" width="104" height="68" rx="8"/>
+                <rect class="hw-screen" x="-48" y="-31" width="96" height="58" rx="4"/>
+                <rect data-part="pc-tint" class="hw-tint" x="-48" y="-31" width="96" height="58" rx="4" opacity="0"/>
+                <circle class="hw-dot" cx="-41" cy="-25.5" r="1.4"/>
+                <circle class="hw-dot" cx="-36" cy="-25.5" r="1.4"/>
+                <circle class="hw-dot" cx="-31" cy="-25.5" r="1.4"/>
+              </g>
+              <g clip-path="url(#td-clip-glass)">
+                <ellipse data-part="rip-0" class="td-ripple" cx="0" cy="17" rx="0" ry="0" opacity="0"/>
+                <ellipse data-part="rip-1" class="td-ripple" cx="0" cy="17" rx="0" ry="0" opacity="0"/>
+                <ellipse data-part="rip-2" class="td-ripple" cx="0" cy="17" rx="0" ry="0" opacity="0"/>
+                <path data-part="crown" class="td-drop" d="" opacity="0"/>
+                <path data-part="jet" class="td-drop" d="" opacity="0"/>
+                <circle data-part="ej-0" class="td-drop" cx="0" cy="17" r="0" opacity="0"/>
+                <circle data-part="ej-1" class="td-drop" cx="0" cy="17" r="0" opacity="0"/>
+                <circle data-part="ej-2" class="td-drop" cx="0" cy="17" r="0" opacity="0"/>
+                <circle data-part="ej-3" class="td-drop" cx="0" cy="17" r="0" opacity="0"/>
+                <circle data-part="ej-4" class="td-drop" cx="0" cy="17" r="0" opacity="0"/>
+                <circle data-part="ej-5" class="td-drop" cx="0" cy="17" r="0" opacity="0"/>
+              </g>
+              <circle data-part="halo" class="td-halo" cx="0" cy="2" r="34" opacity="0"/>
+              <g data-part="logo-rig" transform="translate(0 0) scale(0.68)">
+                <g transform="translate(-56 -56)">
+                  <path class="td-drop" d="M56.00 13.00L77.39 34.39L28.12 83.66A35.00 35.00 0 0 1 31.25 37.75ZM83.88 41.34A35.00 35.00 0 0 1 34.84 90.38Z"/>
+                </g>
+              </g>
+            </g>
+            <g>
+              <path data-part="pendant" class="td-drop" d="" opacity="0"/>
+              <path data-part="stub" class="td-drop" d="" opacity="0"/>
+              <path data-part="falling" class="td-drop" d="" opacity="0"/>
+              <path data-part="sat" class="td-drop" d="" opacity="0"/>
+            </g>
+          </svg>
+        </button>
         <div class="code-card">
           <div class="code-row">
             <p class="code-label" data-i18n="code.label">Transfer code</p>
@@ -293,6 +339,6 @@
     </p>
   </footer>
 
-  <script src="/app.js?v=0d1d89098c" defer></script>
+  <script src="/app.js?v=e3a64af4d4" defer></script>
 </body>
 </html>

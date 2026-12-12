@@ -5,11 +5,14 @@ import QtQuick
 import QtQuick.Shapes
 import app.totaldrop
 
-// The Köşe mark: a circle with one square corner, at top right when at rest.
-// It matches the SVG. While `sending`, it plays the website's animation
-// exactly (docs/tasarim.md, "Motion"): four quarter turns clockwise around
-// the circle's centre, each 0.6 s on cubic-bezier(0.65, 0, 0.35, 1) and
-// followed by a 0.2 s rest, 3.2 s in all. `done` draws a check inside.
+// The Beam Drop mark (ADR 0030): an upright geometric droplet cleanly split
+// by a 45-degree negative-space transfer beam into upper-left sender and
+// lower-right receiver halves. While `sending`, it plays the in-app Beam
+// Pulse animation matching mark.dart's MarkMotion (docs/tasarim.md,
+// "Motion"): the two halves open diagonally by 2.0 units over 0.8 s, close
+// back over 0.8 s on cubic-bezier(0.65, 0, 0.35, 1), and rest for 0.8 s
+// (2.4 s loop). The droplet never rotates. When `done`, the two halves unite
+// into one intact droplet carrying an inverse check.
 Item {
     id: root
 
@@ -26,69 +29,112 @@ Item {
     Accessible.name: "TotalDrop"
 
     readonly property real unit: size / 112
-    readonly property bool moving: sending && !Theme.reducedMotion && visible
+    readonly property bool moving: sending && !done && !Theme.reducedMotion && visible
 
-    // Degrees turned from rest, clockwise.
-    property real angle: 0
+    // Per-half diagonal translation in 112-unit coordinates (0 at rest, 2.0 at peak).
+    property real offset: 0
 
+    // Upper-left sender half.
     Shape {
+        id: upperHalf
+        objectName: "upperHalf"
         anchors.fill: parent
+        visible: !root.done
         preferredRendererType: Shape.CurveRenderer
         antialiasing: true
-        transform: Rotation { origin.x: 55 * root.unit; origin.y: 57 * root.unit; angle: root.angle }
+        transform: Translate {
+            x: -root.offset * root.unit
+            y: -root.offset * root.unit
+        }
 
         ShapePath {
             fillColor: Theme.mark
             strokeColor: "transparent"
-            startX: 55 * root.unit; startY: 15 * root.unit
-            PathLine { x: 97 * root.unit; y: 15 * root.unit }
-            PathLine { x: 97 * root.unit; y: 57 * root.unit }
+            startX: 56.00 * root.unit; startY: 13.00 * root.unit
+            PathLine { x: 77.39 * root.unit; y: 34.39 * root.unit }
+            PathLine { x: 28.12 * root.unit; y: 83.66 * root.unit }
             PathArc {
-                x: 55 * root.unit; y: 15 * root.unit
-                radiusX: 42 * root.unit; radiusY: 42 * root.unit
-                useLargeArc: true
+                x: 31.25 * root.unit; y: 37.75 * root.unit
+                radiusX: 35.00 * root.unit; radiusY: 35.00 * root.unit
             }
+            PathLine { x: 56.00 * root.unit; y: 13.00 * root.unit }
         }
     }
 
-    // The check, when the file has arrived.
+    // Lower-right receiver half.
     Shape {
+        id: lowerHalf
+        objectName: "lowerHalf"
+        anchors.fill: parent
+        visible: !root.done
+        preferredRendererType: Shape.CurveRenderer
+        antialiasing: true
+        transform: Translate {
+            x: root.offset * root.unit
+            y: root.offset * root.unit
+        }
+
+        ShapePath {
+            fillColor: Theme.mark
+            strokeColor: "transparent"
+            startX: 83.88 * root.unit; startY: 41.34 * root.unit
+            PathArc {
+                x: 34.84 * root.unit; y: 90.38 * root.unit
+                radiusX: 35.00 * root.unit; radiusY: 35.00 * root.unit
+            }
+            PathLine { x: 83.88 * root.unit; y: 41.34 * root.unit }
+        }
+    }
+
+    // Unified droplet with inverse check when the file has arrived.
+    Shape {
+        id: doneMark
+        objectName: "doneMark"
         anchors.fill: parent
         visible: root.done
         preferredRendererType: Shape.CurveRenderer
         antialiasing: true
+
+        ShapePath {
+            fillColor: Theme.mark
+            strokeColor: "transparent"
+            startX: 56.00 * root.unit; startY: 13.00 * root.unit
+            PathLine { x: 80.75 * root.unit; y: 37.75 * root.unit }
+            PathArc {
+                x: 31.25 * root.unit; y: 37.75 * root.unit
+                radiusX: 35.00 * root.unit; radiusY: 35.00 * root.unit
+                useLargeArc: true
+            }
+            PathLine { x: 56.00 * root.unit; y: 13.00 * root.unit }
+        }
+
         ShapePath {
             strokeColor: Theme.markOn
             strokeWidth: 9 * root.unit
             fillColor: "transparent"
             capStyle: ShapePath.RoundCap
             joinStyle: ShapePath.RoundJoin
-            startX: 37 * root.unit; startY: 58 * root.unit
-            PathLine { x: 50 * root.unit; y: 71 * root.unit }
-            PathLine { x: 74 * root.unit; y: 45 * root.unit }
+            startX: 41 * root.unit; startY: 63 * root.unit
+            PathLine { x: 52 * root.unit; y: 74 * root.unit }
+            PathLine { x: 72 * root.unit; y: 52 * root.unit }
         }
     }
 
-    // A quarter turn and its rest, as in mark.dart's MarkMotion.
-    component Quarter: NumberAnimation {
-        target: root; property: "angle"
-        duration: 600
+    // Beam Pulse: 0.8 s open, 0.8 s close, 0.8 s rest (2.4 s loop), as in mark.dart's MarkMotion.
+    component Pulse: NumberAnimation {
+        target: root; property: "offset"
+        duration: 800
         easing.type: Easing.BezierSpline
         easing.bezierCurve: [0.65, 0, 0.35, 1, 1, 1]
     }
     SequentialAnimation {
         running: root.moving
         loops: Animation.Infinite
-        Quarter { from: 0; to: 90 }
-        PauseAnimation { duration: 200 }
-        Quarter { from: 90; to: 180 }
-        PauseAnimation { duration: 200 }
-        Quarter { from: 180; to: 270 }
-        PauseAnimation { duration: 200 }
-        Quarter { from: 270; to: 360 }
-        PauseAnimation { duration: 200 }
-        onStopped: root.angle = 0
+        Pulse { from: 0; to: 2.0 }
+        Pulse { from: 2.0; to: 0 }
+        PauseAnimation { duration: 800 }
+        onStopped: root.offset = 0
     }
 
-    onMovingChanged: if (!moving) angle = 0
+    onMovingChanged: if (!moving) offset = 0
 }

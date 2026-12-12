@@ -542,6 +542,10 @@ class AppLocalizationsKo extends AppLocalizations {
       'TotalDrop이 이미 .pkg, .deb 또는 .rpm 패키지로 열려 있어 그 창을 앞으로 가져왔습니다. 패키지는 한 번에 하나만 사용하세요. 이 패키지를 열려면 그 창을 종료하세요.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Flatpak에서는 일부 항목을 읽을 수 없습니다. 파일 추가로 선택하거나 이 창을 닫고 다시 시도하세요.';
+
+  @override
   String get sendText => '텍스트 보내기';
 
   @override
@@ -659,4 +663,42 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get receiveWith => 'TotalDrop으로 받기';
+
+  @override
+  String get shareText => '텍스트 공유';
+
+  @override
+  String get openLink => '링크 열기';
+
+  @override
+  String get openLinkTitle => '이 링크를 여시겠습니까?';
+
+  @override
+  String get openLinkBody => '아래 주소가 브라우저에서 열립니다.';
+
+  @override
+  String get openLinkConfirm => '열기';
+
+  @override
+  String get openLinkFailed => '이 기기에서 링크를 열 수 있는 앱이 없습니다.';
+
+  @override
+  String get settingsShortcut => '키보드 단축키';
+
+  @override
+  String get settingsShortcutBody =>
+      '어디서든 클립보드의 텍스트를 바로 보낼 수 있게 채운 상태로 TotalDrop을 엽니다. 코드를 만들기 전까지는 아무것도 전송되지 않습니다.';
+
+  @override
+  String get settingsShortcutUnset => '설정 안 됨';
+
+  @override
+  String get settingsShortcutSet => '단축키 설정';
+
+  @override
+  String get settingsShortcutChange => '단축키 변경';
+
+  @override
+  String get settingsShortcutManual =>
+      '이 데스크톱에서는 여기서 앱 단축키를 설정할 수 없습니다. 데스크톱이나 창 관리자 설정에서 다음 명령에 키를 지정하세요:';
 }

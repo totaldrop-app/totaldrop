@@ -1,0 +1,58 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# SlackBuild script for TotalDrop (ADR 0015).
+# Verify the downloaded source tarball's SHA-256 against the upstream release
+# checksums (or set TARBALL_SHA256) before running.
+
+set -eu
+
+PRGNAM=totaldrop
+VERSION=${VERSION:-0.3.0_beta7}
+UPSTREAM_VERSION=${UPSTREAM_VERSION:-0.3.0-beta.7}
+BUILD=${BUILD:-1}
+TAG=${TAG:-_SBo}
+PKGTYPE=${PKGTYPE:-txz}
+ARCH=${ARCH:-$(uname -m)}
+
+CWD=$(pwd)
+TMP=${TMP:-/tmp}
+OUTPUT=${OUTPUT:-/tmp}
+TARBALL="$CWD/$PRGNAM-$VERSION.tar.gz"
+
+[ -f "$TARBALL" ] || { echo "missing source tarball: $TARBALL" >&2; exit 1; }
+if [ -n "${TARBALL_SHA256:-}" ]; then
+  printf '%s  %s\n' "$TARBALL_SHA256" "$TARBALL" | sha256sum -c -
+fi
+
+mkdir -p "$TMP" "$OUTPUT"
+WORK=$(mktemp -d "$TMP/totaldrop-sbo.XXXXXX")
+trap 'rm -rf "$WORK"' EXIT
+PKG="$WORK/package-$PRGNAM"
+mkdir -p "$PKG"
+
+cd "$WORK"
+tar xf "$TARBALL"
+if [ -d "$WORK/totaldrop-linux-v$UPSTREAM_VERSION" ]; then
+  cd "$WORK/totaldrop-linux-v$UPSTREAM_VERSION"
+elif [ -d "$WORK/$PRGNAM-$VERSION" ]; then
+  cd "$WORK/$PRGNAM-$VERSION"
+else
+  echo "expected extracted source directory totaldrop-linux-v$UPSTREAM_VERSION or $PRGNAM-$VERSION" >&2
+  exit 1
+fi
+
+export CXX_QT_AUTORCC_OPTIONS="--format-version:1:--no-zstd"
+cargo build --release --locked -p totaldrop-linux -p totaldrop-cli
+
+sh packaging/linux/install.sh "$PKG" /usr target/release
+
+mkdir -p "$PKG/usr/doc/$PRGNAM-$VERSION"
+cp -a README.md LICENSES LICENSING.md "$PKG/usr/doc/$PRGNAM-$VERSION"
+
+mkdir -p "$PKG/install"
+cat "$CWD/slack-desc" > "$PKG/install/slack-desc"
+
+cd "$PKG"
+/sbin/makepkg -l y -c n "$OUTPUT/$PRGNAM-$VERSION-$ARCH-$BUILD$TAG.$PKGTYPE"

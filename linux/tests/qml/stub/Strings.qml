@@ -116,6 +116,7 @@ QtObject {
         openFolder: "Open folder",
         back: "Back",
         codeSuggestions: "Suggestions",
+        sendFlatpakUnreadable: "Some items cannot be read from the Flatpak. Choose them with Add files, or close this window and try again.",
         sendText: "Send text",
         sendTextHint: "Type or paste the text to send",
         sendTextDone: "The text arrived intact.",
@@ -132,7 +133,19 @@ QtObject {
         receiveTextShortened: "Only the beginning of the text is shown. Copy text copies all of it.",
         copyText: "Copy text",
         textCopied: "Text copied",
-        errorTextDamaged: "The text did not arrive intact, so it is not shown."
+        errorTextDamaged: "The text did not arrive intact, so it is not shown.",
+        shareText: "Share text",
+        openLink: "Open link",
+        openLinkTitle: "Open this link?",
+        openLinkBody: "This opens the address below in your browser.",
+        openLinkConfirm: "Open",
+        openLinkFailed: "No app on this device could open the link.",
+        settingsShortcut: "Keyboard shortcut",
+        settingsShortcutBody: "Open TotalDrop from anywhere with the clipboard's text ready to send. Nothing is sent until you create a code.",
+        settingsShortcutUnset: "Not set",
+        settingsShortcutSet: "Set shortcut",
+        settingsShortcutChange: "Change shortcut",
+        settingsShortcutManual: "This desktop does not set app shortcuts from here. Bind a key in your desktop or window manager settings to:"
     })
 
     function f(key, args) {
@@ -175,6 +188,34 @@ QtObject {
     }
 
     function name(text) {
-        return text
+        if (typeof text !== "string") return ""
+        let out = ""
+        for (let i = 0; i < text.length; i++) {
+            const cp = text.codePointAt(i)
+            if (cp > 0xFFFF) i++
+            const hidden = cp !== 0x200C && cp !== 0x200D && (
+                cp <= 0x001F || (cp >= 0x007F && cp <= 0x009F) ||
+                cp === 0x00AD || cp === 0x061C ||
+                (cp >= 0x200B && cp <= 0x200F) ||
+                (cp >= 0x2028 && cp <= 0x202E) ||
+                (cp >= 0x2060 && cp <= 0x206F) ||
+                cp === 0xFEFF ||
+                (cp >= 0xFDD0 && cp <= 0xFDEF) ||
+                (cp & 0xFFFE) === 0xFFFE
+            )
+            if (hidden) {
+                const hex = cp.toString(16).toUpperCase()
+                out += "<U+" + (hex.length < 4 ? "0000".slice(hex.length) + hex : hex) + ">"
+            } else {
+                out += String.fromCodePoint(cp)
+            }
+        }
+        return out
+    }
+
+    function truncate(text, max) {
+        if (text.length <= max) return text
+        const end = max > 0 && (text.charCodeAt(max - 1) & 0xFC00) === 0xD800 ? max - 1 : max
+        return text.slice(0, end)
     }
 }

@@ -155,6 +155,7 @@
   "metainfoOnePackage": "Use um pacote Linux de cada vez. O Flatpak e o pacote .pkg, .deb ou .rpm partilham um nome, por isso, enquanto um está aberto, iniciar o outro traz a janela aberta para a frente em vez de abrir uma segunda.",
   "otherPackageFlatpak": "O TotalDrop já está aberto a partir do Flatpak, por isso essa janela foi trazida para a frente. Use um pacote de cada vez: feche essa janela para abrir este.",
   "otherPackageSystem": "O TotalDrop já está aberto a partir do pacote .pkg, .deb ou .rpm, por isso essa janela foi trazida para a frente. Use um pacote de cada vez: feche essa janela para abrir este.",
+  "sendFlatpakUnreadable": "Alguns itens não podem ser lidos a partir do Flatpak. Escolha-os em Adicionar ficheiros ou feche esta janela e tente novamente.",
   "sendText": "Enviar texto",
   "sendTextHint": "Escreva ou cole o texto que pretende enviar",
   "sendTextTooLong": "Um texto pode ter no máximo {size}. Envie um texto maior como ficheiro.",
@@ -190,5 +191,17 @@
   "receiveScanQrHint": "Aponte a câmara para o código QR no ecrã do remetente.",
   "receiveCameraDenied": "O acesso à câmara não foi permitido. Ainda pode escrever ou colar o código.",
   "receiveCameraUnavailable": "Não existe câmara disponível neste dispositivo. Escreva ou cole o código.",
-  "receiveWith": "Receber com o TotalDrop"
+  "receiveWith": "Receber com o TotalDrop",
+  "shareText": "Partilhar texto",
+  "openLink": "Abrir ligação",
+  "openLinkTitle": "Abrir esta ligação?",
+  "openLinkBody": "O endereço abaixo será aberto no navegador.",
+  "openLinkConfirm": "Abrir",
+  "openLinkFailed": "Nenhuma aplicação neste dispositivo conseguiu abrir a ligação.",
+  "settingsShortcut": "Atalho de teclado",
+  "settingsShortcutBody": "Abra o TotalDrop a partir de qualquer lugar com o texto da área de transferência pronto a enviar. Nada é enviado até criar um código.",
+  "settingsShortcutUnset": "Não definido",
+  "settingsShortcutSet": "Definir atalho",
+  "settingsShortcutChange": "Alterar atalho",
+  "settingsShortcutManual": "Este ambiente não define atalhos de aplicações a partir daqui. Associe uma tecla nas definições do ambiente de trabalho ou do gestor de janelas a:"
 }

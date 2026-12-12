@@ -58,7 +58,11 @@ mkdir -p -- \
   "$DATA_HOME/icons/hicolor/symbolic/apps" \
   "$DATA_HOME/kio/servicemenus" \
   "$DATA_HOME/nemo/actions" \
-  "$DATA_HOME/nautilus-python/extensions"
+  "$DATA_HOME/nautilus-python/extensions" \
+  "$DATA_HOME/Thunar/sendto" \
+  "$DATA_HOME/file-manager/actions" \
+  "$DATA_HOME/contractor" \
+  "$DATA_HOME/caja-python/extensions"
 
 # Symlink both the desktop launcher and the CLI into ~/.local/bin,
 # refusing pre-existing real directories.
@@ -214,6 +218,29 @@ if [ -f "$HERE/usr/share/nautilus-python/extensions/totaldrop_nautilus.py" ]; th
   install_regular_file \
     "$HERE/usr/share/nautilus-python/extensions/totaldrop_nautilus.py" \
     "$DATA_HOME/nautilus-python/extensions/totaldrop_nautilus.py"
+fi
+if [ -f "$HERE/usr/share/Thunar/sendto/$ID.thunar-sendto.desktop" ]; then
+  rewrite_desktop_exec \
+    "$HERE/usr/share/Thunar/sendto/$ID.thunar-sendto.desktop" \
+    "$DATA_HOME/Thunar/sendto/$ID.thunar-sendto.desktop" \
+    "$exec_quoted"
+fi
+if [ -f "$HERE/usr/share/file-manager/actions/$ID.pcmanfm-action.desktop" ]; then
+  rewrite_desktop_exec \
+    "$HERE/usr/share/file-manager/actions/$ID.pcmanfm-action.desktop" \
+    "$DATA_HOME/file-manager/actions/$ID.pcmanfm-action.desktop" \
+    "$exec_quoted"
+fi
+if [ -f "$HERE/usr/share/contractor/$ID.contract" ]; then
+  rewrite_desktop_exec \
+    "$HERE/usr/share/contractor/$ID.contract" \
+    "$DATA_HOME/contractor/$ID.contract" \
+    "$exec_quoted"
+fi
+if [ -f "$HERE/usr/share/caja-python/extensions/totaldrop_caja.py" ]; then
+  install_regular_file \
+    "$HERE/usr/share/caja-python/extensions/totaldrop_caja.py" \
+    "$DATA_HOME/caja-python/extensions/totaldrop_caja.py"
 fi
 
 case "$DATA_HOME" in

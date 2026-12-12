@@ -53,6 +53,8 @@ jobs:
         run: node --test site/tools/test-showcase.mjs
       - name: Theme switcher stays zero-FOUC, zero-cookie, and CSP-clean
         run: node --test site/tools/test-theme.mjs
+      - name: Monochrome Ink Beam Drop mark, social/press kit, and hero fluid physics stay intact
+        run: node --test site/tools/test-brand-hero.mjs
       - name: Every page links only to files that exist
         working-directory: site/public
         run: |

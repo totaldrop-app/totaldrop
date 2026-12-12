@@ -155,6 +155,7 @@
   "metainfoOnePackage": "Linux'ta aynı anda tek paket kullanın. Flatpak ile .pkg, .deb ya da .rpm paketi aynı adı paylaşır; biri açıkken ötekini başlatmak ikinci bir pencere açmaz, açık pencereyi öne getirir.",
   "otherPackageFlatpak": "TotalDrop zaten Flatpak'ten açık, o pencere öne getirildi. Aynı anda tek paket kullanın: bunu açmak için o pencereden çıkın.",
   "otherPackageSystem": "TotalDrop zaten .pkg, .deb ya da .rpm paketinden açık, o pencere öne getirildi. Aynı anda tek paket kullanın: bunu açmak için o pencereden çıkın.",
+  "sendFlatpakUnreadable": "Bazı öğeler Flatpak'ten okunamıyor. Dosya ekle ile seçin ya da bu pencereyi kapatıp yeniden deneyin.",
   "sendText": "Metin gönder",
   "sendTextHint": "Göndermek istediğiniz metni yazın ya da yapıştırın",
   "sendTextTooLong": "Metin en çok {size} olabilir. Daha uzununu dosya olarak gönderin.",
@@ -190,5 +191,17 @@
   "receiveScanQrHint": "Kamerayı gönderenin ekranındaki QR koda tutun.",
   "receiveCameraDenied": "Kamera izni verilmedi. Kodu yine yazabilir ya da yapıştırabilirsiniz.",
   "receiveCameraUnavailable": "Bu cihazda kullanılabilir kamera yok. Bunun yerine kodu yazın ya da yapıştırın.",
-  "receiveWith": "TotalDrop ile al"
+  "receiveWith": "TotalDrop ile al",
+  "shareText": "Metni paylaş",
+  "openLink": "Bağlantıyı aç",
+  "openLinkTitle": "Bu bağlantı açılsın mı?",
+  "openLinkBody": "Aşağıdaki adres tarayıcınızda açılır.",
+  "openLinkConfirm": "Aç",
+  "openLinkFailed": "Bu cihazda bağlantıyı açabilecek bir uygulama bulunamadı.",
+  "settingsShortcut": "Klavye kısayolu",
+  "settingsShortcutBody": "Panodaki metin göndermeye hazır biçimde TotalDrop'u her yerden açın. Siz kod oluşturana kadar hiçbir şey gönderilmez.",
+  "settingsShortcutUnset": "Ayarlanmadı",
+  "settingsShortcutSet": "Kısayol ayarla",
+  "settingsShortcutChange": "Kısayolu değiştir",
+  "settingsShortcutManual": "Bu masaüstü uygulama kısayollarını buradan ayarlamaz. Masaüstü veya pencere yöneticisi ayarlarınızda bir tuşu şu komuta bağlayın:"
 }

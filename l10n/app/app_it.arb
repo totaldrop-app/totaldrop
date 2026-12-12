@@ -155,6 +155,7 @@
   "metainfoOnePackage": "Usa un solo pacchetto Linux alla volta. Il Flatpak e il pacchetto .pkg, .deb o .rpm condividono un nome, quindi mentre uno è aperto, avviare l'altro porta in primo piano la finestra aperta invece di aprirne una seconda.",
   "otherPackageFlatpak": "TotalDrop è già aperto dal Flatpak, quindi quella finestra è stata portata in primo piano. Usa un solo pacchetto alla volta: chiudi quella finestra per aprire questo.",
   "otherPackageSystem": "TotalDrop è già aperto dal pacchetto .pkg, .deb o .rpm, quindi quella finestra è stata portata in primo piano. Usa un solo pacchetto alla volta: chiudi quella finestra per aprire questo.",
+  "sendFlatpakUnreadable": "Alcuni elementi non possono essere letti dal Flatpak. Sceglili con Aggiungi file, oppure chiudi questa finestra e riprova.",
   "sendText": "Invia testo",
   "sendTextHint": "Scrivi o incolla il testo da inviare",
   "sendTextTooLong": "Un testo può occupare al massimo {size}. Invia un testo più lungo come file.",
@@ -190,5 +191,17 @@
   "receiveScanQrHint": "Inquadra il codice QR sullo schermo del mittente.",
   "receiveCameraDenied": "L'accesso alla fotocamera non è stato consentito. Puoi comunque digitare o incollare il codice.",
   "receiveCameraUnavailable": "Nessuna fotocamera disponibile su questo dispositivo. Digita o incolla il codice.",
-  "receiveWith": "Ricevi con TotalDrop"
+  "receiveWith": "Ricevi con TotalDrop",
+  "shareText": "Condividi testo",
+  "openLink": "Apri link",
+  "openLinkTitle": "Aprire questo link?",
+  "openLinkBody": "L'indirizzo qui sotto si aprirà nel browser.",
+  "openLinkConfirm": "Apri",
+  "openLinkFailed": "Nessuna app su questo dispositivo ha potuto aprire il link.",
+  "settingsShortcut": "Scorciatoia da tastiera",
+  "settingsShortcutBody": "Apri TotalDrop da qualsiasi punto con il testo degli appunti pronto da inviare. Non viene inviato nulla finché non crei un codice.",
+  "settingsShortcutUnset": "Non impostata",
+  "settingsShortcutSet": "Imposta scorciatoia",
+  "settingsShortcutChange": "Cambia scorciatoia",
+  "settingsShortcutManual": "Questo desktop non imposta da qui le scorciatoie delle applicazioni. Associa un tasto nelle impostazioni del desktop o del gestore di finestre a:"
 }

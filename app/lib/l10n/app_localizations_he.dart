@@ -576,6 +576,10 @@ class AppLocalizationsHe extends AppLocalizations {
       'TotalDrop כבר פתוח מחבילת .pkg, .deb או .rpm, ולכן החלון הפתוח הובא לחזית. השתמשו בחבילה אחת בכל פעם: צאו מהחלון הפתוח כדי לפתוח את זו.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'לא ניתן לקרוא חלק מהפריטים מ־Flatpak. בחרו אותם דרך הוספת קבצים, או סגרו את החלון הזה ונסו שוב.';
+
+  @override
   String get sendText => 'שליחת טקסט';
 
   @override
@@ -696,4 +700,42 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get receiveWith => 'קבלה עם TotalDrop';
+
+  @override
+  String get shareText => 'שיתוף טקסט';
+
+  @override
+  String get openLink => 'פתיחת קישור';
+
+  @override
+  String get openLinkTitle => 'לפתוח את הקישור הזה?';
+
+  @override
+  String get openLinkBody => 'הכתובת שלהלן תיפתח בדפדפן שלך.';
+
+  @override
+  String get openLinkConfirm => 'פתיחה';
+
+  @override
+  String get openLinkFailed => 'אף יישום במכשיר זה לא הצליח לפתוח את הקישור.';
+
+  @override
+  String get settingsShortcut => 'קיצור מקלדת';
+
+  @override
+  String get settingsShortcutBody =>
+      'פתיחת TotalDrop מכל מקום כשהטקסט מהלוח מוכן לשליחה. דבר אינו נשלח עד ליצירת קוד.';
+
+  @override
+  String get settingsShortcutUnset => 'לא הוגדר';
+
+  @override
+  String get settingsShortcutSet => 'הגדרת קיצור';
+
+  @override
+  String get settingsShortcutChange => 'שינוי קיצור';
+
+  @override
+  String get settingsShortcutManual =>
+      'שולחן עבודה זה אינו מגדיר מכאן קיצורי יישומים. יש לשייך מקש בהגדרות שולחן העבודה או מנהל החלונות לפקודה:';
 }

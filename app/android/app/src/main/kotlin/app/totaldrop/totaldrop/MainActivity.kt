@@ -65,6 +65,14 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        // Opening a confirmed http(s) URL from a received text (#53).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, OPEN_URL_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "open" -> result.success(WebLinks.open(this, call.arguments as? String))
+                    else -> result.notImplemented()
+                }
+            }
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
         TransferJob.onStop = { channel.invokeMethod("stop", null) }
         channel.setMethodCallHandler { call, result ->
@@ -310,6 +318,7 @@ class MainActivity : FlutterActivity() {
         const val BACKGROUND_CHANNEL = "app.totaldrop/background"
         const val STORAGE_CHANNEL = "app.totaldrop/storage"
         const val QR_SCAN_CHANNEL = "app.totaldrop/qr_scan"
+        const val OPEN_URL_CHANNEL = "app.totaldrop/open_url"
         // The launcher shortcuts (res/xml/shortcuts.xml).
         const val ACTION_SHORTCUT_SEND = Launches.ACTION_SHORTCUT_SEND
         const val ACTION_SHORTCUT_RECEIVE = Launches.ACTION_SHORTCUT_RECEIVE

@@ -155,6 +155,7 @@
   "metainfoOnePackage": "Gunakan satu pakej Linux pada satu masa. Flatpak dan pakej .pkg, .deb atau .rpm berkongsi satu nama, jadi semasa salah satunya dibuka, memulakan yang lain akan membawa tetingkap yang terbuka ke hadapan dan bukannya membuka tetingkap kedua.",
   "otherPackageFlatpak": "TotalDrop sudah dibuka daripada Flatpak, jadi tetingkap itu dibawa ke hadapan. Gunakan satu pakej pada satu masa: tutup tetingkap itu untuk membuka yang ini.",
   "otherPackageSystem": "TotalDrop sudah dibuka daripada pakej .pkg, .deb atau .rpm, jadi tetingkap itu dibawa ke hadapan. Gunakan satu pakej pada satu masa: tutup tetingkap itu untuk membuka yang ini.",
+  "sendFlatpakUnreadable": "Sesetengah item tidak dapat dibaca daripada Flatpak. Pilihnya melalui Tambah fail, atau tutup tetingkap ini dan cuba lagi.",
   "sendText": "Hantar teks",
   "sendTextHint": "Taip atau tampal teks yang hendak dihantar",
   "sendTextTooLong": "Teks boleh sebesar {size} sahaja. Hantar teks yang lebih panjang sebagai fail.",
@@ -190,5 +191,17 @@
   "receiveScanQrHint": "Halakan kamera ke kod QR pada skrin penghantar.",
   "receiveCameraDenied": "Akses kamera tidak dibenarkan. Anda masih boleh menaip atau menampal kod.",
   "receiveCameraUnavailable": "Tiada kamera tersedia pada peranti ini. Taip atau tampal kod sebaliknya.",
-  "receiveWith": "Terima dengan TotalDrop"
+  "receiveWith": "Terima dengan TotalDrop",
+  "shareText": "Kongsi teks",
+  "openLink": "Buka pautan",
+  "openLinkTitle": "Buka pautan ini?",
+  "openLinkBody": "Alamat di bawah akan dibuka dalam pelayar anda.",
+  "openLinkConfirm": "Buka",
+  "openLinkFailed": "Tiada aplikasi pada peranti ini dapat membuka pautan tersebut.",
+  "settingsShortcut": "Pintasan papan kekunci",
+  "settingsShortcutBody": "Buka TotalDrop dari mana-mana sahaja dengan teks papan keratan sedia untuk dihantar. Tiada apa-apa dihantar sehingga anda mencipta kod.",
+  "settingsShortcutUnset": "Belum ditetapkan",
+  "settingsShortcutSet": "Tetapkan pintasan",
+  "settingsShortcutChange": "Tukar pintasan",
+  "settingsShortcutManual": "Desktop ini tidak menetapkan pintasan aplikasi dari sini. Ikat kekunci dalam tetapan desktop atau pengurus tetingkap anda kepada:"
 }

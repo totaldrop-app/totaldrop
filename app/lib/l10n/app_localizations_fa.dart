@@ -577,6 +577,10 @@ class AppLocalizationsFa extends AppLocalizations {
       'TotalDrop از قبل از بسته .pkg، .deb یا .rpm باز است، پس همان پنجره جلو آورده شد. هر بار فقط از یک بسته استفاده کنید: برای باز کردن این یکی، از آن پنجره خارج شوید.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'برخی موارد از Flatpak خوانده نمی‌شوند. آن‌ها را با «افزودن فایل» انتخاب کنید، یا این پنجره را ببندید و دوباره امتحان کنید.';
+
+  @override
   String get sendText => 'ارسال متن';
 
   @override
@@ -703,4 +707,43 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get receiveWith => 'دریافت با TotalDrop';
+
+  @override
+  String get shareText => 'هم‌رسانی متن';
+
+  @override
+  String get openLink => 'باز کردن پیوند';
+
+  @override
+  String get openLinkTitle => 'این پیوند باز شود؟';
+
+  @override
+  String get openLinkBody => 'نشانی زیر در مرورگر شما باز می‌شود.';
+
+  @override
+  String get openLinkConfirm => 'باز کردن';
+
+  @override
+  String get openLinkFailed =>
+      'هیچ برنامه‌ای در این دستگاه نتوانست پیوند را باز کند.';
+
+  @override
+  String get settingsShortcut => 'میانبر صفحه‌کلید';
+
+  @override
+  String get settingsShortcutBody =>
+      'TotalDrop را از هر جا با متن آمادهٔ ارسالِ کلیپ‌بورد باز کنید. تا زمانی که کد نسازید چیزی ارسال نمی‌شود.';
+
+  @override
+  String get settingsShortcutUnset => 'تنظیم‌نشده';
+
+  @override
+  String get settingsShortcutSet => 'تنظیم میانبر';
+
+  @override
+  String get settingsShortcutChange => 'تغییر میانبر';
+
+  @override
+  String get settingsShortcutManual =>
+      'این میزکار میانبرهای برنامه را از اینجا تنظیم نمی‌کند. در تنظیمات میزکار یا مدیر پنجره، کلیدی را به این فرمان اختصاص دهید:';
 }

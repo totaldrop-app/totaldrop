@@ -34,13 +34,21 @@ concurrency:
 
 jobs:
   build:
-    name: Twice (${{ matrix.format }})
+    name: Twice (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        format: [arch, deb, rpm, appimage]
+        include:
+          - { name: arch, format: arch, arg: "" }
+          - { name: deb, format: deb, arg: "" }
+          - { name: rpm, format: rpm, arg: "" }
+          - { name: opensuse, format: opensuse, arg: "" }
+          - { name: alpine, format: alpine, arg: "" }
+          - { name: appimage, format: appimage, arg: "" }
+          - { name: cli-x86_64-musl, format: cli, arg: x86_64-unknown-linux-musl }
+          - { name: cli-riscv64-musl, format: cli, arg: riscv64gc-unknown-linux-musl }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,14 +69,25 @@ jobs:
       - name: First build
         env:
           FORMAT: ${{ matrix.format }}
+          ARG: ${{ matrix.arg }}
         run: |
-          first/packaging/build.sh "$FORMAT"
+          if [ -n "$ARG" ]; then
+            first/packaging/build.sh "$FORMAT" "$ARG"
+          else
+            first/packaging/build.sh "$FORMAT"
+          fi
           # Only the packages are compared; the build tree would fill the disk.
           rm -rf first/dist/work-*
       - name: Second build
         env:
           FORMAT: ${{ matrix.format }}
-        run: second/elsewhere/packaging/build.sh "$FORMAT"
+          ARG: ${{ matrix.arg }}
+        run: |
+          if [ -n "$ARG" ]; then
+            second/elsewhere/packaging/build.sh "$FORMAT" "$ARG"
+          else
+            second/elsewhere/packaging/build.sh "$FORMAT"
+          fi
       - name: Compare
         run: |
           if ! command -v bsdtar >/dev/null || ! command -v unsquashfs >/dev/null; then
@@ -78,7 +97,7 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: not-reproducible-${{ matrix.format }}
+          name: not-reproducible-${{ matrix.name }}
           if-no-files-found: ignore
           retention-days: 14
           path: |

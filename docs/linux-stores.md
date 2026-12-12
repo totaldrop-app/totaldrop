@@ -12,8 +12,8 @@ submissions for every major Linux software store and package repository
   GitHub Actions release workflows (`linux-release.yml`, `cli-release`) are the
   single source of release binaries, `SHA256SUMS`, and Sigstore OIDC build
   provenance (`.sigstore.json`). AUR `totaldrop-bin`, our self-hosted signed
-  APT/RPM repositories, Snap Store uploads, the Homebrew/Linuxbrew tap, and
-  AppImageHub/AM distribute those exact CI-built files.
+  APT, RPM, and Arch `pacman` repositories, Snap Store uploads, the
+  Homebrew/Linuxbrew tap, and AppImageHub/AM distribute those exact CI-built files.
 - **User-built source channels:** AUR `totaldrop`, the official root Nix Flake
   (`flake.nix`), Nixpkgs (`package.nix`), and `crates.io` distribute pinned
   source metadata that users compile locally.
@@ -34,6 +34,7 @@ submissions for every major Linux software store and package repository
 | **Snap Store (`snapcraft.io/totaldrop`)** | Ubuntu App Center, Kubuntu, Ubuntu flavors | `amd64` (expanding as `kde-qt6-core24-sdk` adds arches) | `packaging/stores/prepare-community-stores.sh` | CI-built `.snap` |
 | **Self-Hosted Signed APT Repo (`pkg.totaldrop.app/apt`)** | Debian, Ubuntu, Mint, Pop!\_OS, Zorin, Elementary, Kali, Raspberry Pi OS, MX Linux (`apt install totaldrop`) | `amd64`, `arm64`, `armhf`, `ppc64el`, `riscv64`, `s390x` | `packaging/stores/build-apt-repo.sh` | CI-built `.deb` + GPG `InRelease` |
 | **Self-Hosted Signed RPM Repo (`pkg.totaldrop.app/rpm`)** | Fedora, RHEL/Rocky/Alma, Nobara, openSUSE Tumbleweed/Leap (`dnf`/`zypper install totaldrop`) | Fedora: `x86_64`, `aarch64`, `ppc64le`, `s390x`; openSUSE: + `armv7hl`, `riscv64` | `packaging/stores/build-rpm-repo.sh` | CI-built `.rpm` + GPG `repomd.xml.asc` |
+| **Self-Hosted Signed Arch `pacman` Repo (`pkg.totaldrop.app/arch`)** | Arch Linux, EndeavourOS, CachyOS, Manjaro, Garuda, Omarchy (`pacman -S totaldrop`) | `x86_64`, `aarch64`, `armv7h`, `riscv64` | `packaging/stores/build-arch-repo.sh` | CI-built `.pkg.tar.zst` + GPG `totaldrop.db.sig` |
 | **Fedora COPR & openSUSE OBS** | `dnf copr enable` / `software.opensuse.org` one-click install | Distro-native build matrix | `packaging/stores/prepare-copr-obs.sh` | COPR / OBS build farm |
 | **Homebrew / Linuxbrew Tap (`totaldrop-app/homebrew-tap`)** | Linuxbrew (Fedora Silverblue, Bazzite, Bluefin, WSL, Ubuntu) & macOS (`brew install totaldrop-app/tap/totaldrop-cli`) | `x86_64`, `aarch64` Linux musl + universal macOS | `packaging/stores/prepare-homebrew.sh` | CI-built `cli-v*` archives |
 | **Nixpkgs (`pkgs/by-name/to/totaldrop/package.nix`)** | NixOS, Home Manager, `search.nixos.org` | All Linux platforms supported by Nixpkgs Qt 6 | `packaging/stores/prepare-community-stores.sh` | Nixpkgs / Hydra source build |
@@ -108,15 +109,19 @@ manually via `workflow_dispatch`), `.github/workflows/channels.yml`:
   `SNAPCRAFT_STORE_CREDENTIALS`.
 - Upload our CI-built `.snap` artifact directly (`snapcraft upload --release=beta`).
 
-### 5. Self-Hosted Signed APT and RPM Repositories (`pkg.totaldrop.app`)
+### 5. Self-Hosted Signed APT, RPM, and Arch `pacman` Repositories (`pkg.totaldrop.app`)
 - Provision a dedicated offline-backed OpenPGP repository signing key (stored
   only in the protected `linux-release` environment) and Cloudflare R2 bucket
   backing `https://pkg.totaldrop.app/` (ADR 0003).
-- Run `packaging/stores/build-apt-repo.sh --debs ... --gpg-key <fpr>` and
-  `packaging/stores/build-rpm-repo.sh --rpms ... --distro fedora|opensuse --gpg-key <fpr>`.
+- Run `packaging/stores/build-apt-repo.sh --debs ... --gpg-key <fpr>`,
+  `packaging/stores/build-rpm-repo.sh --rpms ... --distro fedora|opensuse --gpg-key <fpr>`,
+  and `packaging/stores/build-arch-repo.sh --pkgs ... --gpg-key <fpr>`.
 - Publish `totaldrop-archive-keyring.gpg` + `totaldrop.sources` (DEB822,
-  `Signed-By`) for APT, and `RPM-GPG-KEY-totaldrop` + `totaldrop-{fedora,opensuse}.repo`
-  (`gpgcheck=1`, `repo_gpgcheck=1`) for DNF and Zypper.
+  `Signed-By`) for APT, `RPM-GPG-KEY-totaldrop` + `totaldrop-{fedora,opensuse}.repo`
+  (`gpgcheck=1`, `repo_gpgcheck=1`) for DNF and Zypper, and
+  `totaldrop-arch.asc` + `totaldrop-pacman.conf`
+  (`SigLevel = Required DatabaseRequired TrustedOnly`) for Arch `pacman` (with symlinked
+  `.db`/`.files`/`.sig` files materialized as regular files for static R2 hosting).
 
 ### 6. Fedora COPR, openSUSE OBS, Homebrew Tap, Nixpkgs, Alpine `aports`, and AppImageHub
 - **COPR / OBS:** Upload the staged `copr/` or `obs/` directory from

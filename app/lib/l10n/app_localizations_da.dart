@@ -580,6 +580,10 @@ class AppLocalizationsDa extends AppLocalizations {
       'TotalDrop er allerede åben fra .pkg-, .deb- eller .rpm-pakken, så det vindue blev bragt frem. Brug én pakke ad gangen: luk det vindue for at åbne denne.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Nogle elementer kan ikke læses fra Flatpak. Vælg dem med Tilføj filer, eller luk dette vindue og prøv igen.';
+
+  @override
   String get sendText => 'Send tekst';
 
   @override
@@ -704,4 +708,42 @@ class AppLocalizationsDa extends AppLocalizations {
 
   @override
   String get receiveWith => 'Modtag med TotalDrop';
+
+  @override
+  String get shareText => 'Del tekst';
+
+  @override
+  String get openLink => 'Åbn link';
+
+  @override
+  String get openLinkTitle => 'Åbn dette link?';
+
+  @override
+  String get openLinkBody => 'Adressen nedenfor åbnes i din browser.';
+
+  @override
+  String get openLinkConfirm => 'Åbn';
+
+  @override
+  String get openLinkFailed => 'Ingen app på denne enhed kunne åbne linket.';
+
+  @override
+  String get settingsShortcut => 'Tastaturgenvej';
+
+  @override
+  String get settingsShortcutBody =>
+      'Åbn TotalDrop hvor som helst med teksten fra udklipsholderen klar til at blive sendt. Intet sendes, før du opretter en kode.';
+
+  @override
+  String get settingsShortcutUnset => 'Ikke angivet';
+
+  @override
+  String get settingsShortcutSet => 'Angiv genvej';
+
+  @override
+  String get settingsShortcutChange => 'Skift genvej';
+
+  @override
+  String get settingsShortcutManual =>
+      'Dette skrivebord indstiller ikke appgenveje herfra. Knyt en tast i indstillingerne for dit skrivebord eller din vindueshåndtering til:';
 }

@@ -143,6 +143,7 @@ export function projectVersion(version, build = null) {
   const preSuffix = p.channel ? `${p.channel}.${p.pre}` : null;
   const tilde = preSuffix ? `${base}~${preSuffix}` : base;
   const arch = preSuffix ? `${base}_${preSuffix}` : base;
+  const alpine = p.channel ? `${base}_${p.channel}${p.pre}` : base;
   const out = {
     semver: p.raw,
     base,
@@ -150,8 +151,10 @@ export function projectVersion(version, build = null) {
     debChangelog: `${tilde}-1`,
     rpm: tilde,
     arch,
+    alpine,
     appstream: tilde,
     appstreamType: preSuffix ? "development" : "stable",
+    snapGrade: !preSuffix && p.major >= 1 ? "stable" : "devel",
   };
   if (build !== null && build !== undefined) {
     if (!Number.isSafeInteger(build) || build < 1) {
@@ -438,13 +441,23 @@ export function checkRepo(root) {
       const m = /^_ver=(\S+)\s*$/m.exec(readFileSync(pkgbuild, "utf8"));
       same("packaging/arch/PKGBUILD (_ver)", m ? m[1] : null, want);
     }
-    const spec = join(root, "packaging", "rpm", "totaldrop.spec");
-    if (existsSync(spec)) {
-      const specText = readFileSync(spec, "utf8");
-      const up = /^%global\s+upstream_version\s+(\S+)\s*$/m.exec(specText);
-      const ver = /^Version:\s*(\S+)\s*$/m.exec(specText);
-      same("packaging/rpm/totaldrop.spec (upstream_version)", up ? up[1] : null, want);
-      same("packaging/rpm/totaldrop.spec (Version)", ver ? ver[1] : null, proj.rpm);
+    const apkbuild = join(root, "packaging", "alpine", "APKBUILD");
+    if (existsSync(apkbuild)) {
+      const apkText = readFileSync(apkbuild, "utf8");
+      const v = /^_ver=(\S+)\s*$/m.exec(apkText);
+      const pv = /^pkgver=(\S+)\s*$/m.exec(apkText);
+      same("packaging/alpine/APKBUILD (_ver)", v ? v[1] : null, want);
+      same("packaging/alpine/APKBUILD (pkgver)", pv ? pv[1] : null, proj.alpine);
+    }
+    for (const specName of ["totaldrop.spec", "totaldrop-opensuse.spec"]) {
+      const spec = join(root, "packaging", "rpm", specName);
+      if (existsSync(spec)) {
+        const specText = readFileSync(spec, "utf8");
+        const up = /^%global\s+upstream_version\s+(\S+)\s*$/m.exec(specText);
+        const ver = /^Version:\s*(\S+)\s*$/m.exec(specText);
+        same(`packaging/rpm/${specName} (upstream_version)`, up ? up[1] : null, want);
+        same(`packaging/rpm/${specName} (Version)`, ver ? ver[1] : null, proj.rpm);
+      }
     }
     const debChangelog = join(root, "packaging", "debian", "changelog");
     if (existsSync(debChangelog)) {
@@ -462,6 +475,14 @@ export function checkRepo(root) {
       const type = /\btype="([^"]*)"/.exec(attrs);
       same("packaging/linux/app.totaldrop.TotalDrop.metainfo.xml (version)", ver ? ver[1] : null, proj.appstream);
       same("packaging/linux/app.totaldrop.TotalDrop.metainfo.xml (type)", type ? type[1] : null, proj.appstreamType);
+    }
+    const snapcraft = join(root, "packaging", "snap", "snapcraft.yaml");
+    if (existsSync(snapcraft)) {
+      const yaml = readFileSync(snapcraft, "utf8");
+      const ver = /^version:\s*(?:"([^"\n#]+)"|'([^'\n#]+)'|([^\s#\n]+))\s*(?:#.*)?$/m.exec(yaml);
+      const grade = /^grade:\s*(?:"([^"\n#]+)"|'([^'\n#]+)'|([^\s#\n]+))\s*(?:#.*)?$/m.exec(yaml);
+      same("packaging/snap/snapcraft.yaml (version)", ver ? (ver[1] ?? ver[2] ?? ver[3]) : null, want);
+      same("packaging/snap/snapcraft.yaml (grade)", grade ? (grade[1] ?? grade[2] ?? grade[3]) : null, proj.snapGrade);
     }
   }
 
@@ -1148,6 +1169,15 @@ export function bumpComponent(
       staged.set(pkgbuild, updated);
     }
 
+    const apkbuild = join(root, "packaging", "alpine", "APKBUILD");
+    if (existsSync(apkbuild)) {
+      const updated = readStaged(apkbuild)
+        .replace(/^_ver=\S+/m, `_ver=${targetVersion}`)
+        .replace(/^pkgver=\S+/m, `pkgver=${proj.alpine}`)
+        .replace(/^pkgrel=[0-9]+/m, "pkgrel=0");
+      staged.set(apkbuild, updated);
+    }
+
     const spec = join(root, "packaging", "rpm", "totaldrop.spec");
     if (existsSync(spec)) {
       let updated = readStaged(spec)
@@ -1159,6 +1189,19 @@ export function bumpComponent(
         updated = updated.replace(/^%changelog\n/m, `%changelog\n${rpmEntry}`);
       }
       staged.set(spec, updated);
+    }
+
+    const suseSpec = join(root, "packaging", "rpm", "totaldrop-opensuse.spec");
+    if (existsSync(suseSpec)) {
+      let updated = readStaged(suseSpec)
+        .replace(/^(%global\s+upstream_version\s+)\S+/m, `$1${targetVersion}`)
+        .replace(/^(Version:\s*)\S+/m, `$1${proj.rpm}`)
+        .replace(/^(Release:\s*)[0-9]+(\.opensuse)/m, "$11$2");
+      if (/^%changelog$/m.test(updated) && !updated.includes(` - ${proj.rpm}-`)) {
+        const rpmEntry = `* ${formatRpmDate(date)} TotalDrop <hello@totaldrop.app> - ${proj.rpm}-1.opensuse\n- Release ${targetVersion}.\n\n`;
+        updated = updated.replace(/^%changelog\n/m, `%changelog\n${rpmEntry}`);
+      }
+      staged.set(suseSpec, updated);
     }
 
     const debChangelog = join(root, "packaging", "debian", "changelog");
@@ -1193,6 +1236,14 @@ export function bumpComponent(
           "    </release>\n";
         staged.set(metainfo, xml.replace("<releases>\n", () => `<releases>\n${entryXml}`));
       }
+    }
+
+    const snapcraft = join(root, "packaging", "snap", "snapcraft.yaml");
+    if (existsSync(snapcraft)) {
+      const updated = readStaged(snapcraft)
+        .replace(/^version:\s*.*$/m, `version: "${targetVersion}"`)
+        .replace(/^grade:\s*\S+/m, `grade: ${proj.snapGrade}`);
+      staged.set(snapcraft, updated);
     }
 
     if (existsSync(cargoLockPath)) {
@@ -1360,7 +1411,7 @@ export function main(argv, root = fileURLToPath(new URL("..", import.meta.url)))
       "  version.mjs check [--tag <tag>] [--rev <rev>] [--main-ref <ref>]\n" +
       "  version.mjs plan [<component>] [--json]\n" +
       "  version.mjs bump <component> [--level <lvl> | --set <ver>] [--build <n>] [--stage pre-1.0|stable] [--date YYYY-MM-DD]\n" +
-      "  version.mjs project <component> [--format all|semver|android|deb|rpm|arch|appstream|msix|apple]",
+      "  version.mjs project <component> [--format all|semver|android|deb|rpm|arch|alpine|appstream|msix|apple]",
   );
   return 2;
 }

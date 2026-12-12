@@ -45,14 +45,16 @@ Button {
             color: b.down ? Qt.tint(Theme.accent, Qt.alpha(Theme.accentText, 0.2))
                  : b.hovered ? Qt.tint(Theme.accent, Qt.alpha(Theme.accentText, 0.1))
                  : Theme.accent
+            border.width: Theme.highContrast ? 2 : 0
+            border.color: Theme.highContrast ? Theme.ink : "transparent"
             Rectangle {
                 visible: b.visualFocus
                 anchors.fill: parent
                 anchors.margins: -3
                 radius: parent.radius > 0 ? parent.radius + 3 : 0
                 color: "transparent"
-                border.width: 2
-                border.color: Theme.ink
+                border.width: Theme.highContrast ? 3 : 2
+                border.color: Theme.highContrast ? Theme.accent : Theme.ink
             }
         }
     }

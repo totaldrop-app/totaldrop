@@ -4,8 +4,8 @@
 import QtQuick
 
 // Stand-in for the Rust Transfer QObject (linux/src/bridge/transfer.rs),
-// exposing the same properties, signals and methods so SendPage and
-// ReceivePage can be driven through every stage in QML tests.
+// exposing the same properties, signals and methods so SendPage,
+// ReceivePage, and SettingsPage can be driven in QML tests.
 QtObject {
     property string state: "idle"
     property string role: ""
@@ -36,6 +36,8 @@ QtObject {
     property string shownText: ""
     property bool shownShort: false
     property bool shownHidden: false
+    property int pickFilesCalls: 0
+    property string webUrl: ""
 
     signal picked(var paths)
     signal codeFound(string code)
@@ -47,6 +49,9 @@ QtObject {
     function textBytes(text) { return text.length }
     function maxText() { return 1048576 }
     function shownChars() { return 16384 }
+    function hasHiddenChars(text) {
+        return /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/.test(text)
+    }
     function clipboardText() { return "" }
     function copyText(text) {}
     function receive(code) { role = "receive"; state = "connecting" }
@@ -69,12 +74,19 @@ QtObject {
     function normalizeCode(input) { return input.trim() }
     function completions(prefix, limit) { return [] }
     function codeFromLink(text) { return "" }
-    function describe(path) { return path.split("/").pop() + "\t10\t0" }
+    function describe(path) {
+        const parts = path.split("/")
+        return JSON.stringify({ name: parts[parts.length - 1] || "", bytes: 10, dir: false })
+    }
     function measure(path) {}
     function localPaths(urls) { return [] }
-    function pickFiles(title) {}
+    function pickFiles(title) { pickFilesCalls += 1 }
     function readQrImage(title) {}
-    function saveServer(url) { server = url; return true }
+    function saveServer(url) {
+        if (!url.startsWith("wss://")) return "invalid"
+        server = url
+        return ""
+    }
     function savePrivacyMode(on) { privacyMode = on; return true }
     function resetServer() { server = defaultServer }
     function notify(title, body) {}

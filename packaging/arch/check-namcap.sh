@@ -19,10 +19,12 @@
 # - Built packages (totaldrop or totaldrop-bin) must produce zero unexpected
 #   errors or warnings. The only allowlisted messages are documented namcap
 #   false positives in the minimal build container:
-#     1. usr/share/nautilus-python/extensions/totaldrop_nautilus.py:
-#        nautilus-python is intentionally an optdepend (#319) and is not
-#        installed in the minimal container, so namcap cannot resolve its
-#        transitive python/gi/glib2 dependencies from the local pacman DB.
+#     1. usr/share/nautilus-python/extensions/totaldrop_nautilus.py and
+#        usr/share/caja-python/extensions/totaldrop_caja.py:
+#        nautilus-python and python-caja are intentionally optdepends (#319)
+#        and are not installed in the minimal container, so namcap cannot
+#        resolve their transitive python/gi/glib2 dependencies from the local
+#        pacman DB.
 #     2. app.totaldrop QML module in usr/bin/totaldrop-desktop:
 #        embedded inside the binary by cxx-qt, not a separate system QML package.
 #     3. qt6-wayland, qt6-svg, xdg-desktop-portal, ttf-font:
@@ -54,9 +56,9 @@ check_output() {
     # Match only exact allowlisted lines; any other non-empty line fails.
     bad=$(awk '
       /^[[:space:]]*$/ { next }
-      /^(totaldrop|totaldrop-bin) E: Dependency python detected and not included \(python modules \[\047sys\047\] needed in files \[\047usr\/share\/nautilus-python\/extensions\/totaldrop_nautilus\.py\047\]\)$/ { next }
-      /^(totaldrop|totaldrop-bin) W: Referenced python module \047gi(\.repository\.(GLib|GObject|Gdk|Gio|Nautilus))?\047 is an uninstalled dependency \(needed in files \[\047usr\/share\/nautilus-python\/extensions\/totaldrop_nautilus\.py\047\]\)$/ { next }
-      /^(totaldrop|totaldrop-bin) W: Dependency glib2 detected and implicitly satisfied \(python modules \[\047gi\.repository\.(GLib|Gio|GObject)\047(, \047gi\.repository\.(GLib|Gio|GObject)\047)*\] needed in files \[\047usr\/share\/nautilus-python\/extensions\/totaldrop_nautilus\.py\047\]\)$/ { next }
+      /^(totaldrop|totaldrop-bin) E: Dependency python detected and not included \(python modules \[\047sys\047\] needed in files \[\047usr\/share\/(nautilus-python\/extensions\/totaldrop_nautilus|caja-python\/extensions\/totaldrop_caja)\.py\047(, \047usr\/share\/(nautilus-python\/extensions\/totaldrop_nautilus|caja-python\/extensions\/totaldrop_caja)\.py\047)?\]\)$/ { next }
+      /^(totaldrop|totaldrop-bin) W: Referenced python module \047gi(\.repository\.(GLib|GObject|Gdk|Gio|Nautilus|Caja))?\047 is an uninstalled dependency \(needed in files \[\047usr\/share\/(nautilus-python\/extensions\/totaldrop_nautilus|caja-python\/extensions\/totaldrop_caja)\.py\047(, \047usr\/share\/(nautilus-python\/extensions\/totaldrop_nautilus|caja-python\/extensions\/totaldrop_caja)\.py\047)?\]\)$/ { next }
+      /^(totaldrop|totaldrop-bin) W: Dependency glib2 detected and implicitly satisfied \(python modules \[\047gi\.repository\.(GLib|Gio|GObject)\047(, \047gi\.repository\.(GLib|Gio|GObject)\047)*\] needed in files \[\047usr\/share\/(nautilus-python\/extensions\/totaldrop_nautilus|caja-python\/extensions\/totaldrop_caja)\.py\047(, \047usr\/share\/(nautilus-python\/extensions\/totaldrop_nautilus|caja-python\/extensions\/totaldrop_caja)\.py\047)?\]\)$/ { next }
       /^(totaldrop|totaldrop-bin) W: Referenced QML module \047app\.totaldrop\047 is an uninstalled dependency \(needed in files \[\047usr\/bin\/totaldrop-desktop\047\]\)$/ { next }
       /^(totaldrop|totaldrop-bin) W: Dependency included, but may not be needed \(\047(qt6-wayland|qt6-svg|xdg-desktop-portal|ttf-font)\047\)$/ { next }
       { print }

@@ -155,6 +155,7 @@
   "metainfoOnePackage": "Bruk én Linux-pakke om gangen. Flatpak-pakken og .pkg-, .deb- eller .rpm-pakken deler ett navn, så mens den ene er åpen, henter start av den andre det åpne vinduet frem i stedet for å åpne et nytt.",
   "otherPackageFlatpak": "TotalDrop er allerede åpen fra Flatpak, så det vinduet ble hentet frem. Bruk én pakke om gangen: avslutt det vinduet for å åpne denne.",
   "otherPackageSystem": "TotalDrop er allerede åpen fra .pkg-, .deb- eller .rpm-pakken, så det vinduet ble hentet frem. Bruk én pakke om gangen: avslutt det vinduet for å åpne denne.",
+  "sendFlatpakUnreadable": "Noen elementer kan ikke leses fra Flatpak. Velg dem med Legg til filer, eller lukk dette vinduet og prøv igjen.",
   "sendText": "Send tekst",
   "sendTextHint": "Skriv eller lim inn teksten som skal sendes",
   "sendTextTooLong": "En tekst kan være på høyst {size}. Send en lengre tekst som fil.",
@@ -190,5 +191,17 @@
   "receiveScanQrHint": "Rett kameraet mot QR-koden på avsenderens skjerm.",
   "receiveCameraDenied": "Kameratilgang ble ikke tillatt. Du kan fortsatt skrive eller lime inn koden.",
   "receiveCameraUnavailable": "Ingen kamera er tilgjengelig på denne enheten. Skriv eller lim inn koden i stedet.",
-  "receiveWith": "Motta med TotalDrop"
+  "receiveWith": "Motta med TotalDrop",
+  "shareText": "Del tekst",
+  "openLink": "Åpne lenke",
+  "openLinkTitle": "Åpne denne lenken?",
+  "openLinkBody": "Adressen nedenfor åpnes i nettleseren din.",
+  "openLinkConfirm": "Åpne",
+  "openLinkFailed": "Ingen app på denne enheten kunne åpne lenken.",
+  "settingsShortcut": "Tastatursnarvei",
+  "settingsShortcutBody": "Åpne TotalDrop hvor som helst med teksten på utklippstavlen klar til å sendes. Ingenting sendes før du lager en kode.",
+  "settingsShortcutUnset": "Ikke satt",
+  "settingsShortcutSet": "Velg snarvei",
+  "settingsShortcutChange": "Endre snarvei",
+  "settingsShortcutManual": "Dette skrivebordet setter ikke appsnarveier herfra. Knytt en tast i innstillingene for skrivebordet eller vindusbehandleren til:"
 }

@@ -155,6 +155,7 @@
   "metainfoOnePackage": "Používejte vždy jen jeden linuxový balíček. Flatpak a balíček .pkg, .deb nebo .rpm sdílejí jeden název, takže když je jeden otevřený, spuštění druhého jen přenese otevřené okno do popředí, místo aby otevřelo druhé.",
   "otherPackageFlatpak": "TotalDrop je už otevřený z Flatpaku, takže se jeho okno přeneslo do popředí. Používejte vždy jen jeden balíček: pro otevření tohoto ukončete to okno.",
   "otherPackageSystem": "TotalDrop je už otevřený z balíčku .pkg, .deb nebo .rpm, takže se jeho okno přeneslo do popředí. Používejte vždy jen jeden balíček: pro otevření tohoto ukončete to okno.",
+  "sendFlatpakUnreadable": "Některé položky nelze z Flatpaku přečíst. Vyberte je pomocí Přidat soubory, nebo toto okno zavřete a zkuste to znovu.",
   "sendText": "Odeslat text",
   "sendTextHint": "Napište nebo vložte text k odeslání",
   "sendTextTooLong": "Text může mít nejvýše {size}. Delší text pošlete jako soubor.",
@@ -190,5 +191,17 @@
   "receiveScanQrHint": "Namiřte fotoaparát na QR kód na obrazovce odesílatele.",
   "receiveCameraDenied": "Přístup k fotoaparátu nebyl povolen. Kód můžete dál napsat nebo vložit.",
   "receiveCameraUnavailable": "Na tomto zařízení není dostupný fotoaparát. Kód napište nebo vložte.",
-  "receiveWith": "Přijmout přes TotalDrop"
+  "receiveWith": "Přijmout přes TotalDrop",
+  "shareText": "Sdílet text",
+  "openLink": "Otevřít odkaz",
+  "openLinkTitle": "Otevřít tento odkaz?",
+  "openLinkBody": "Adresa níže se otevře v prohlížeči.",
+  "openLinkConfirm": "Otevřít",
+  "openLinkFailed": "Žádná aplikace v tomto zařízení nedokázala odkaz otevřít.",
+  "settingsShortcut": "Klávesová zkratka",
+  "settingsShortcutBody": "Otevřete TotalDrop odkudkoli s textem ze schránky připraveným k odeslání. Nic se neodešle, dokud nevytvoříte kód.",
+  "settingsShortcutUnset": "Nenastaveno",
+  "settingsShortcutSet": "Nastavit zkratku",
+  "settingsShortcutChange": "Změnit zkratku",
+  "settingsShortcutManual": "Toto prostředí nenastavuje zkratky aplikací odtud. Přiřaďte klávesu v nastavení prostředí nebo správce oken příkazu:"
 }

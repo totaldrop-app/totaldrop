@@ -155,6 +155,7 @@
   "metainfoOnePackage": "השתמשו בחבילת Linux אחת בכל פעם. ל־Flatpak ולחבילת .pkg, .deb או .rpm יש שם משותף, ולכן כשאחת פתוחה, הפעלת השנייה מביאה לחזית את החלון הפתוח במקום לפתוח חלון שני.",
   "otherPackageFlatpak": "TotalDrop כבר פתוח מ־Flatpak, ולכן החלון הפתוח הובא לחזית. השתמשו בחבילה אחת בכל פעם: צאו מהחלון הפתוח כדי לפתוח את זו.",
   "otherPackageSystem": "TotalDrop כבר פתוח מחבילת .pkg, .deb או .rpm, ולכן החלון הפתוח הובא לחזית. השתמשו בחבילה אחת בכל פעם: צאו מהחלון הפתוח כדי לפתוח את זו.",
+  "sendFlatpakUnreadable": "לא ניתן לקרוא חלק מהפריטים מ־Flatpak. בחרו אותם דרך הוספת קבצים, או סגרו את החלון הזה ונסו שוב.",
   "sendText": "שליחת טקסט",
   "sendTextHint": "הקלידו או הדביקו את הטקסט לשליחה",
   "sendTextTooLong": "טקסט יכול להיות לכל היותר {size}. טקסט ארוך יותר שלחו כקובץ.",
@@ -190,5 +191,17 @@
   "receiveScanQrHint": "כוון את המצלמה אל קוד ה-QR שעל מסך השולח.",
   "receiveCameraDenied": "הגישה למצלמה לא אושרה. עדיין אפשר להקליד או להדביק את הקוד.",
   "receiveCameraUnavailable": "אין מצלמה זמינה במכשיר זה. הקלד או הדבק את הקוד במקום זאת.",
-  "receiveWith": "קבלה עם TotalDrop"
+  "receiveWith": "קבלה עם TotalDrop",
+  "shareText": "שיתוף טקסט",
+  "openLink": "פתיחת קישור",
+  "openLinkTitle": "לפתוח את הקישור הזה?",
+  "openLinkBody": "הכתובת שלהלן תיפתח בדפדפן שלך.",
+  "openLinkConfirm": "פתיחה",
+  "openLinkFailed": "אף יישום במכשיר זה לא הצליח לפתוח את הקישור.",
+  "settingsShortcut": "קיצור מקלדת",
+  "settingsShortcutBody": "פתיחת TotalDrop מכל מקום כשהטקסט מהלוח מוכן לשליחה. דבר אינו נשלח עד ליצירת קוד.",
+  "settingsShortcutUnset": "לא הוגדר",
+  "settingsShortcutSet": "הגדרת קיצור",
+  "settingsShortcutChange": "שינוי קיצור",
+  "settingsShortcutManual": "שולחן עבודה זה אינו מגדיר מכאן קיצורי יישומים. יש לשייך מקש בהגדרות שולחן העבודה או מנהל החלונות לפקודה:"
 }

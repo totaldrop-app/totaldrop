@@ -582,6 +582,10 @@ class AppLocalizationsNb extends AppLocalizations {
       'TotalDrop er allerede åpen fra .pkg-, .deb- eller .rpm-pakken, så det vinduet ble hentet frem. Bruk én pakke om gangen: avslutt det vinduet for å åpne denne.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Noen elementer kan ikke leses fra Flatpak. Velg dem med Legg til filer, eller lukk dette vinduet og prøv igjen.';
+
+  @override
   String get sendText => 'Send tekst';
 
   @override
@@ -706,4 +710,42 @@ class AppLocalizationsNb extends AppLocalizations {
 
   @override
   String get receiveWith => 'Motta med TotalDrop';
+
+  @override
+  String get shareText => 'Del tekst';
+
+  @override
+  String get openLink => 'Åpne lenke';
+
+  @override
+  String get openLinkTitle => 'Åpne denne lenken?';
+
+  @override
+  String get openLinkBody => 'Adressen nedenfor åpnes i nettleseren din.';
+
+  @override
+  String get openLinkConfirm => 'Åpne';
+
+  @override
+  String get openLinkFailed => 'Ingen app på denne enheten kunne åpne lenken.';
+
+  @override
+  String get settingsShortcut => 'Tastatursnarvei';
+
+  @override
+  String get settingsShortcutBody =>
+      'Åpne TotalDrop hvor som helst med teksten på utklippstavlen klar til å sendes. Ingenting sendes før du lager en kode.';
+
+  @override
+  String get settingsShortcutUnset => 'Ikke satt';
+
+  @override
+  String get settingsShortcutSet => 'Velg snarvei';
+
+  @override
+  String get settingsShortcutChange => 'Endre snarvei';
+
+  @override
+  String get settingsShortcutManual =>
+      'Dette skrivebordet setter ikke appsnarveier herfra. Knytt en tast i innstillingene for skrivebordet eller vindusbehandleren til:';
 }

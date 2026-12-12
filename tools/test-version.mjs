@@ -102,9 +102,13 @@ function makeFixture(overrides = {}) {
       '[package]\nname = "totaldrop-linux"\nversion = "0.3.0-beta.6"\n\n[dependencies]\n' +
       'totaldrop-core = { path = "../crates/totaldrop-core", version = "0.2.0-beta.5" }\n',
     "packaging/arch/PKGBUILD": "pkgname=totaldrop\n_ver=0.3.0-beta.6\npkgver=${_ver//-/_}\npkgrel=2\n",
+    "packaging/alpine/APKBUILD": "pkgname=totaldrop\n_ver=0.3.0-beta.6\npkgver=0.3.0_beta6\npkgrel=2\n",
     "packaging/rpm/totaldrop.spec":
       "%global upstream_version 0.3.0-beta.6\nName:           totaldrop\nVersion:        0.3.0~beta.6\nRelease:        3%{?dist}\n\n" +
       "%changelog\n* Sat Nov 07 2026 TotalDrop <hello@totaldrop.app> - 0.3.0~beta.6-1\n- Release 0.3.0-beta.6.\n",
+    "packaging/rpm/totaldrop-opensuse.spec":
+      "%global upstream_version 0.3.0-beta.6\nName:           totaldrop\nVersion:        0.3.0~beta.6\nRelease:        3.opensuse\n\n" +
+      "%changelog\n* Sat Nov 07 2026 TotalDrop <hello@totaldrop.app> - 0.3.0~beta.6-1.opensuse\n- Release 0.3.0-beta.6.\n",
     "packaging/debian/changelog":
       "totaldrop (0.3.0~beta.6-1) unstable; urgency=medium\n\n  * Release 0.3.0-beta.6.\n\n" +
       " -- TotalDrop <hello@totaldrop.app>  Thu, 12 Nov 2026 12:00:00 +0000\n\n",
@@ -112,6 +116,8 @@ function makeFixture(overrides = {}) {
       '<?xml version="1.0" encoding="UTF-8"?>\n<component type="desktop-application">\n  <releases>\n' +
       '    <release version="0.3.0~beta.6" date="2026-11-12" type="development">\n' +
       "      <description><p>TotalDrop 0.3.0-beta.6.</p></description>\n    </release>\n  </releases>\n</component>\n",
+    "packaging/snap/snapcraft.yaml":
+      'name: totaldrop\nbase: core24\nversion: "0.3.0-beta.6"\ngrade: devel\nconfinement: strict\n',
     "server/totaldrop-rendezvous/Cargo.toml":
       '[package]\nname = "totaldrop-rendezvous"\nversion = "0.1.0-beta.1"\n\n[dependencies]\n' +
       'totaldrop-proto = { path = "../../crates/totaldrop-proto", version = "0.2.0-beta.5" }\n',
@@ -252,6 +258,7 @@ test("native package and store projections", () => {
   assert.equal(beta.debChangelog, "0.3.0~beta.7-1");
   assert.equal(beta.rpm, "0.3.0~beta.7");
   assert.equal(beta.arch, "0.3.0_beta.7");
+  assert.equal(beta.alpine, "0.3.0_beta7");
   assert.equal(beta.appstream, "0.3.0~beta.7");
   assert.equal(beta.appstreamType, "development");
   assert.equal(beta.msix, "0.3.0.14");
@@ -263,6 +270,7 @@ test("native package and store projections", () => {
 
   const stable = projectVersion("1.0.0", 25);
   assert.equal(stable.deb, "1.0.0");
+  assert.equal(stable.alpine, "1.0.0");
   assert.equal(stable.rpm, "1.0.0");
   assert.equal(stable.arch, "1.0.0");
   assert.equal(stable.appstream, "1.0.0");
@@ -342,10 +350,16 @@ test("checkRepo catches drift across every manifest, lockfile, recipe, and inter
       "fuzz/Cargo.lock (totaldrop-proto)",
     ],
     ["packaging/arch/PKGBUILD", "_ver=0.3.0-beta.5\n", "packaging/arch/PKGBUILD (_ver)"],
+    ["packaging/alpine/APKBUILD", "_ver=0.3.0-beta.6\npkgver=0.3.0_beta.6\n", "packaging/alpine/APKBUILD (pkgver)"],
     [
       "packaging/rpm/totaldrop.spec",
       "%global upstream_version 0.3.0-beta.6\nVersion:        0.3.0-beta.6\n",
       "packaging/rpm/totaldrop.spec (Version)",
+    ],
+    [
+      "packaging/rpm/totaldrop-opensuse.spec",
+      "%global upstream_version 0.3.0-beta.6\nVersion:        0.3.0-beta.6\n",
+      "packaging/rpm/totaldrop-opensuse.spec (Version)",
     ],
     [
       "packaging/debian/changelog",
@@ -495,6 +509,16 @@ test("planComponent and bumpComponent update every component atomically, includi
       readFileSync(join(root, "packaging/rpm/totaldrop.spec"), "utf8"),
       /^\* Sun Nov 15 2026 TotalDrop <hello@totaldrop\.app> - 0\.3\.1~beta\.1-1$/m,
     );
+    const suseBumped = readFileSync(join(root, "packaging/rpm/totaldrop-opensuse.spec"), "utf8");
+    assert.match(suseBumped, /^Release:\s+1\.opensuse$/m);
+    assert.match(
+      suseBumped,
+      /^\* Sun Nov 15 2026 TotalDrop <hello@totaldrop\.app> - 0\.3\.1~beta\.1-1\.opensuse$/m,
+    );
+    const apkBumped = readFileSync(join(root, "packaging/alpine/APKBUILD"), "utf8");
+    assert.match(apkBumped, /^_ver=0\.3\.1-beta\.1$/m);
+    assert.match(apkBumped, /^pkgver=0\.3\.1_beta1$/m);
+    assert.match(apkBumped, /^pkgrel=0$/m);
 
     // Reject non-increasing Android build numbers and non-increasing SemVer.
     assert.throws(() => bumpComponent(root, "android", { level: "prerelease", build: 15 }), /above current/);
@@ -505,18 +529,36 @@ test("planComponent and bumpComponent update every component atomically, includi
     assert.equal(rc.version, "1.0.0-rc.1");
     assert.equal(planComponent(root, "linux").recommendedLevel, "prerelease");
     assert.match(readFileSync(join(root, "packaging/rpm/totaldrop.spec"), "utf8"), /^Version:\s+1\.0\.0~rc\.1$/m);
+    assert.match(readFileSync(join(root, "packaging/rpm/totaldrop-opensuse.spec"), "utf8"), /^Version:\s+1\.0\.0~rc\.1$/m);
+    assert.match(readFileSync(join(root, "packaging/alpine/APKBUILD"), "utf8"), /^pkgver=1\.0\.0_rc1$/m);
     assert.match(
       readFileSync(join(root, "packaging/linux/app.totaldrop.TotalDrop.metainfo.xml"), "utf8"),
       /version="1\.0\.0~rc\.1" date="2026-12-01" type="development"/,
     );
+    assert.match(readFileSync(join(root, "packaging/snap/snapcraft.yaml"), "utf8"), /^version:\s*"1\.0\.0-rc\.1"$/m);
+    assert.match(readFileSync(join(root, "packaging/snap/snapcraft.yaml"), "utf8"), /^grade:\s*devel$/m);
 
     const ga = bumpComponent(root, "linux", { level: "release", date: "2026-12-10" });
     assert.equal(ga.version, "1.0.0");
     assert.match(readFileSync(join(root, "packaging/rpm/totaldrop.spec"), "utf8"), /^Version:\s+1\.0\.0$/m);
+    assert.match(readFileSync(join(root, "packaging/rpm/totaldrop-opensuse.spec"), "utf8"), /^Version:\s+1\.0\.0$/m);
+    assert.match(readFileSync(join(root, "packaging/alpine/APKBUILD"), "utf8"), /^pkgver=1\.0\.0$/m);
     assert.match(
       readFileSync(join(root, "packaging/linux/app.totaldrop.TotalDrop.metainfo.xml"), "utf8"),
       /version="1\.0\.0" date="2026-12-10" type="stable"/,
     );
+    assert.match(readFileSync(join(root, "packaging/snap/snapcraft.yaml"), "utf8"), /^version:\s*"1\.0\.0"$/m);
+    assert.match(readFileSync(join(root, "packaging/snap/snapcraft.yaml"), "utf8"), /^grade:\s*stable$/m);
+    assert.deepEqual(checkRepo(root), []);
+
+    // Drift in snapcraft.yaml version or grade is caught by checkRepo.
+    const snapPath = join(root, "packaging/snap/snapcraft.yaml");
+    const snapClean = readFileSync(snapPath, "utf8");
+    writeFileSync(snapPath, snapClean.replace('version: "1.0.0"', 'version: "0.9.0"'));
+    has(checkRepo(root), "packaging/snap/snapcraft.yaml (version)");
+    writeFileSync(snapPath, snapClean.replace("grade: stable", "grade: devel"));
+    has(checkRepo(root), "packaging/snap/snapcraft.yaml (grade)");
+    writeFileSync(snapPath, snapClean);
     assert.deepEqual(checkRepo(root), []);
 
     // Post-1.0 channel progressions and pre-release stripping via nextSemver.

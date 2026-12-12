@@ -587,6 +587,10 @@ class AppLocalizationsNl extends AppLocalizations {
       'TotalDrop is al geopend vanuit het .pkg-, .deb- of .rpm-pakket, dus dat venster is naar voren gehaald. Gebruik één pakket tegelijk: sluit dat venster om dit te openen.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Sommige items kunnen niet vanuit de Flatpak worden gelezen. Kies ze met Bestanden toevoegen, of sluit dit venster en probeer het opnieuw.';
+
+  @override
   String get sendText => 'Tekst versturen';
 
   @override
@@ -714,4 +718,44 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get receiveWith => 'Ontvangen met TotalDrop';
+
+  @override
+  String get shareText => 'Tekst delen';
+
+  @override
+  String get openLink => 'Link openen';
+
+  @override
+  String get openLinkTitle => 'Deze link openen?';
+
+  @override
+  String get openLinkBody =>
+      'Het onderstaande adres wordt geopend in uw browser.';
+
+  @override
+  String get openLinkConfirm => 'Openen';
+
+  @override
+  String get openLinkFailed =>
+      'Geen enkele app op dit apparaat kon de link openen.';
+
+  @override
+  String get settingsShortcut => 'Sneltoets';
+
+  @override
+  String get settingsShortcutBody =>
+      'Open TotalDrop overal met de tekst van het klembord klaar om te versturen. Er wordt niets verstuurd totdat je een code aanmaakt.';
+
+  @override
+  String get settingsShortcutUnset => 'Niet ingesteld';
+
+  @override
+  String get settingsShortcutSet => 'Sneltoets instellen';
+
+  @override
+  String get settingsShortcutChange => 'Sneltoets wijzigen';
+
+  @override
+  String get settingsShortcutManual =>
+      'Deze werkomgeving stelt hier geen programmasneltoetsen in. Koppel in de instellingen van je werkomgeving of vensterbeheerder een toets aan:';
 }

@@ -25,6 +25,7 @@ pub mod portmap;
 pub mod relay;
 pub mod relay_directory;
 pub mod rendezvous;
+pub mod sandbox;
 pub mod secure;
 mod stop;
 pub mod transfer;

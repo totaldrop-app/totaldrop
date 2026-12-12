@@ -1,6 +1,6 @@
 # 0015: Package managers rest first on CLI binaries built in CI
 
-- **Status:** Accepted, 8 November 2026 (Ozan, #344)
+- **Status:** Accepted, 8 November 2026 (Ozan, #344); amended, 6 December 2026 (Ozan, #726, #762)
 - **Context:** Today TotalDrop is installed in two ways: the Linux packages
   on the release page (Arch, Debian, Fedora; Flathub is on the way,
   [0014](0014-steam-deck.md)) and `cargo install --git`. The CLI has no
@@ -53,15 +53,24 @@ them:
 | --- | --- | --- |
 | `x86_64-unknown-linux-musl` | `ubuntu-24.04` | `.tar.gz` |
 | `aarch64-unknown-linux-musl` | `ubuntu-24.04-arm` | `.tar.gz` |
+| `i686-unknown-linux-musl` | `ubuntu-24.04` (cross) | `.tar.gz` |
+| `armv7-unknown-linux-musleabihf` | `ubuntu-24.04` (cross) | `.tar.gz` |
+| `riscv64gc-unknown-linux-musl` | `ubuntu-24.04` (cross) | `.tar.gz` |
+| `powerpc64le-unknown-linux-musl` | `ubuntu-24.04` (cross) | `.tar.gz` |
+| `loongarch64-unknown-linux-musl` | `ubuntu-24.04` (cross) | `.tar.gz` |
+| `s390x-unknown-linux-gnu` | `ubuntu-24.04` (cross) | `.tar.gz` |
 | `universal-apple-darwin` (`aarch64` and `x86_64`, one file with `lipo`) | `macos-15` | `.tar.gz` |
 | `x86_64-pc-windows-msvc` | `windows-2025` | `.zip` |
 | `aarch64-pc-windows-msvc` | `windows-11-arm` | `.zip` |
 
-- The Linux binaries are statically linked with musl and run independently
-  of the distribution. The protocol's cryptography is built on RustCrypto
-  (`chacha20poly1305`, `curve25519-dalek`, `ed25519-dalek`, `ml-kem`),
-  `snow` and `blake3`. `ring` is only for TLS and QUIC (`rustls`,
-  `quinn`). `ring` supports musl, but needs a C compiler.
+- Seven of the eight Linux CLI binaries (`x86_64`, `aarch64`, `i686`,
+  `armv7`, `riscv64`, `ppc64le`, `loongarch64`) are statically linked
+  with musl and run independently of the distribution; `s390x` links glibc
+  because Rust has no `s390x-unknown-linux-musl` target (#727, #726). The
+  protocol's cryptography is built on RustCrypto (`chacha20poly1305`,
+  `curve25519-dalek`, `ed25519-dalek`, `ml-kem`), `snow` and `blake3`.
+  `ring` is only for TLS and QUIC (`rustls`, `quinn`). `ring` supports
+  musl, but needs a C compiler.
 - The Windows binaries link the C runtime statically
   (`-C target-feature=+crt-static`). Otherwise the binary needs
   `vcruntime140.dll`, and the zip that winget or Scoop unpacks does not run
@@ -114,7 +123,10 @@ hand.
 | 6 | Microsoft Store | The Windows app: [0016](0016-windows-microsoft-store.md) |
 | 6 | Homebrew cask | The macOS app; with an Apple account and notarization (0009, step 5) |
 | 6 | homebrew-core | After 1.0 |
+| — | Linux GitHub Releases | Multi-arch `.deb`, Fedora and openSUSE `.rpm`, Arch `.pkg.tar.zst`, Alpine `.apk`, `.AppImage` and portable desktop `.tar.gz`, Flatpak, and Snap (#726) |
 | — | Flathub | 0014 |
+| — | Snap | CI-built `.snap` (`packaging/snap/snapcraft.yaml`); Snap Store upload only by TotalDrop (0012) |
+| — | Nix Flake | Official root `flake.nix` + `flake.lock` source distribution (`totaldrop` and `totaldrop-cli`) |
 | — | APT and RPM repositories | A separate decision |
 
 Names: the CLI is called `totaldrop-cli` on every channel, and the command
@@ -254,13 +266,75 @@ together.
   checksum of the tag archive.
 - **`totaldrop-bin`:** unpacks and installs the `.pkg.tar.zst` from the
   release, built by our CI, and checks its checksum. Not a single built CLI
-  binary but the whole package, with the app, is installed. It is only for
-  `x86_64`: we build the Arch package only for this architecture. It
-  carries `provides=(totaldrop)` and `conflicts=(totaldrop)`.
+  binary but the whole package, with the app, is installed. Arch packages
+  cover `x86_64`, Arch Linux ARM (`aarch64`, `armv7h`), and Arch RISC-V
+  (`riscv64`) (#726), and `totaldrop-bin` tracks those CI-built release
+  archives and checksums. It carries `provides=(totaldrop)` and
+  `conflicts=(totaldrop)`.
 - Omarchy and Arch users install with AUR helpers (`yay`, `paru`).
 - The user builds the `totaldrop` package on their own machine. It is not
   a binary we publish; it is a source distribution. It does not break the
   rule.
+
+### Linux release packages, Snap and Nix Flake
+
+- **GitHub Releases (`linux-v…`):** Approved by the project lead (`@ozdil`,
+  #726, superseding the narrower initial matrix in #86): CI builds and
+  verifies the multi-arch Linux desktop formats from dedicated recipes and
+  containers: Debian `.deb` (`amd64`, `arm64`, `armhf`, `ppc64el`,
+  `riscv64`, `s390x`), Fedora `.rpm` (`x86_64`, `aarch64`, `ppc64le`,
+  `s390x`), openSUSE Tumbleweed `.rpm` (`x86_64`, `aarch64`, `armv7hl`,
+  `ppc64le`, `riscv64`, `s390x`), Arch `.pkg.tar.zst` (`x86_64`, `aarch64`,
+  `armv7h`, `riscv64`), Alpine `.apk` (`x86_64`, `aarch64`, `armv7`,
+  `ppc64le`, `riscv64`, `loongarch64`), fallback self-contained `.AppImage`
+  (`x86_64`, `aarch64`, `armhf`) and portable desktop `.tar.gz` (6
+  architectures), Flatpak (`.flatpak`, `x86_64`, `aarch64`), and Snap
+  (`.snap`). Every release asset is covered by `SHA256SUMS` and Sigstore
+  OIDC build provenance (`.sigstore.json`).
+- **Cross-architecture runtime verification:** Every cross-built package
+  and standalone CLI archive (including big-endian `s390x`) must execute
+  an offline (`--network none`) `qemu-user` smoke test in CI before release
+  (`totaldrop --version`, `QT_QPA_PLATFORM=offscreen totaldrop-desktop
+  --version` with `LD_BIND_NOW=1` for desktop packages, and an end-to-end
+  encrypted loopback file transfer against a local `totaldrop-rendezvous`
+  server verified byte-for-byte with SHA-256).
+- **Container and flake pin maintenance:** Fixed-cycle build bases (Debian 13,
+  Fedora 44, Alpine 3.23) are tracked weekly against `endoflife.date` by
+  `.github/workflows/eol.yml` (`tools/check-eol.mjs`). Rolling-release
+  build bases (Arch Linux, openSUSE Tumbleweed) are digest-pinned by
+  `@sha256` and refreshed by maintainers alongside `linux-v*` releases and
+  whenever an upstream Qt minor bump changes ABI or runtime SONAMEs.
+  NixOS stable branches (`nixos-XX.YY` in `flake.nix` / `flake.lock`)
+  receive upstream security updates for roughly 7 months (~1 month of
+  overlap after each 6-month NixOS release); maintainers refresh the
+  pinned `nixpkgs` branch and `flake.lock` on each 6-month NixOS release
+  (and automated `tools/check-eol.mjs` tracking is tracked in #845).
+  Universal `.AppImage` and portable desktop `.tar.gz` bundles are
+  documented as fallback formats (`docs/tasarim.md`) whose bundled Debian
+  13 Qt 6.8 runtime is refreshed via `linux-v*` releases when upstream Qt
+  or codec security advisories land (`docs/tehdit-modeli.md`).
+- **Snap (`packaging/snap/snapcraft.yaml`, tracked in #784):** Strictly
+  confined `core24` Snap using the `kde-neon-6` extension, pinned Rust
+  `1.99.1` verified by SHA-256, least-privilege plugs, and zero host
+  file-manager menus. CI builds, inspects, smoke-tests, and attests the
+  `.snap` artifact (`amd64` initially while `kde-qt6-core24-sdk` is
+  `amd64`-only upstream). Because Snapcraft embeds SquashFS / extension
+  metadata controlled by `snapcraft pack`, Snap builds are verified via
+  content/version/smoke checks and Sigstore provenance rather than the
+  byte-for-byte `reproducible.yml` container matrix (while `CXX_QT_AUTORCC_OPTIONS`
+  still keeps Qt resources deterministic). Because the `.snap` is built in
+  our own CI rather than by a third-party build farm, it complies with
+  Option 3 without adding a build exception. On the Snap Store, only
+  TotalDrop publishes TotalDrop (0012); automated Snap Store upload is a
+  separate follow-up step once store credentials are provisioned.
+- **Nix Flake (`flake.nix` + `flake.lock`):** Official root flake pinned
+  to `Cargo.toml`, `linux/Cargo.toml`, `Cargo.lock`, and
+  `rust-toolchain.toml`, exposing `totaldrop` (desktop + CLI) and
+  `totaldrop-cli` for `x86_64-linux` and `aarch64-linux` (`nix build`,
+  `nix run`, `nix develop`). Like crates.io and AUR `totaldrop`, users
+  build from source locally; it is source distribution and complies with
+  Option 3. Packaging TotalDrop in `nixpkgs` itself remains open to the
+  community under the brand rule (0012).
 
 ### APT and RPM repositories, others
 
@@ -268,18 +342,18 @@ together.
   own repository on Cloudflare R2 ([0003](0003-cloudflare-altyapi.md)),
   Fedora COPR, openSUSE OBS. The repository signing key and the update
   route are a separate decision.
-- Left to the community: nixpkgs, Chocolatey, MacPorts and the Linux
+- Left to the community: `nixpkgs`, Chocolatey, MacPorts and the Linux
   distributions' own repositories. The brand rule allows them (0012).
-- On the Snap Store, only TotalDrop publishes TotalDrop (0012). Snap is not
-  planned for now.
 - F-Droid is Android's business; it is dealt with in a separate issue.
 
 ## Exceptions to the "built only in CI" rule
 
 - Channels that install our CI output are not exceptions: the Homebrew
-  tap, Scoop, winget, AUR `totaldrop-bin`, `cargo binstall`.
-- Channels that distribute source are not exceptions: crates.io and AUR
-  `totaldrop`. The user builds on their own machine.
+  tap, Scoop, winget, AUR `totaldrop-bin`, `cargo binstall`, and CI-built
+  Snap packages (including any future Snap Store upload of our CI `.snap`).
+- Channels that distribute source are not exceptions: crates.io, AUR
+  `totaldrop`, and the official Nix Flake (`flake.nix`). The user builds
+  on their own machine.
 - Channels that build on their own infrastructure and distribute binaries
   are exceptions: Flathub (0014), later homebrew-core, and COPR and OBS if
   chosen. Each builds only from the tagged source. If the recipe is in our
@@ -318,6 +392,10 @@ together.
     it is renewed before it expires.
   - The bot account signs winget-pkgs' contributor licence agreement (CLA)
     once.
+- **Snap Store (future):** building and attaching `.snap` assets in
+  `linux.yml` / `linux-release.yml` requires no store secrets. If
+  automated Snap Store publishing is enabled later, its upload credential
+  will live only in the protected `linux-release` approval environment.
 - None of them is written to the repository or to a development machine.
 
 ## Order
@@ -350,8 +428,8 @@ and on the site is updated in the same PR.
 
 - The CLI tag and the channel steps are added to the release list in
   `surec.md` and to `versioning.md`. This is done in the PR of step 1.
-- The channels' recipes, and how they are tried, are added to
-  `docs/gelistirme.md`.
+- The channels' recipes, and how they are tried (including Snap and the
+  Nix Flake), are added to `docs/gelistirme.md`.
 - **Threat model:** T12 is updated in the PR of step 2.
   - The channels in this decision are added to the list of official
     channels.

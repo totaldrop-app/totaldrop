@@ -194,6 +194,39 @@ const PORTABLE_DESKTOP_ARCHES = [
   "riscv64",
   "s390x",
 ];
+const SNAP_ARCHES = ["amd64", "arm64"];
+const EXTRA_DEB_ARCHES = ["armhf", "ppc64el", "riscv64", "s390x"];
+const LINUX_CLI_TARGETS = [
+  "x86_64-unknown-linux-musl",
+  "aarch64-unknown-linux-musl",
+  "i686-unknown-linux-musl",
+  "armv7-unknown-linux-musleabihf",
+  "riscv64gc-unknown-linux-musl",
+  "powerpc64le-unknown-linux-musl",
+  "loongarch64-unknown-linux-musl",
+  "s390x-unknown-linux-gnu",
+];
+const LINUX_CLI_ARCHIVE_RE = new RegExp(
+  `^totaldrop-cli-(${SEMVER_CORE}(?:-${SEMVER_PRE_ID}(?:\\.${SEMVER_PRE_ID})*)?)-(${LINUX_CLI_TARGETS.map(escapeRegExp).join("|")})\\.tar\\.gz$`,
+);
+const EXTRA_FEDORA_RPM_ARCHES = ["ppc64le", "s390x"];
+const OPENSUSE_RPM_ARCHES = [
+  "x86_64",
+  "aarch64",
+  "armv7hl",
+  "ppc64le",
+  "riscv64",
+  "s390x",
+];
+const EXTRA_ARCH_ARCHES = ["aarch64", "armv7h", "riscv64"];
+const ALPINE_ARCHES = [
+  "x86_64",
+  "aarch64",
+  "armv7",
+  "ppc64le",
+  "riscv64",
+  "loongarch64",
+];
 
 export function resolvePackages(tag, names) {
   const version = parseTag(tag);
@@ -205,11 +238,43 @@ export function resolvePackages(tag, names) {
   const portableDesktopRe = new RegExp(
     `^totaldrop-desktop-${verEsc}-(${PORTABLE_DESKTOP_ARCHES.join("|")})\\.tar\\.gz$`,
   );
+  const snapRe = new RegExp(
+    `^totaldrop_${verEsc}_(${SNAP_ARCHES.join("|")})\\.snap$`,
+  );
+  const debRpmVer = escapeRegExp(version.replace("-", "."));
+  const extraDebRe = new RegExp(
+    `^totaldrop_${debRpmVer}-([1-9]\\d*)_(${EXTRA_DEB_ARCHES.join("|")})\\.deb$`,
+  );
+  const extraFedoraRpmRe = new RegExp(
+    `^totaldrop-${debRpmVer}-([1-9]\\d*\\.fc[1-9]\\d*)\\.(${EXTRA_FEDORA_RPM_ARCHES.join("|")})\\.rpm$`,
+  );
+  const openSuseRpmRe = new RegExp(
+    `^totaldrop-${debRpmVer}-([1-9]\\d*\\.opensuse)\\.(${OPENSUSE_RPM_ARCHES.join("|")})\\.rpm$`,
+  );
+  const archVer = escapeRegExp(version.replaceAll("-", "_"));
+  const extraArchRe = new RegExp(
+    `^totaldrop-${archVer}-([1-9]\\d*)-(${EXTRA_ARCH_ARCHES.join("|")})\\.pkg\\.tar\\.zst$`,
+  );
+  const apkVer = escapeRegExp(
+    version.replace(/-([A-Za-z]+)\.(\d+)$/, "_$1$2").replaceAll("-", "_"),
+  );
+  const alpineRe = new RegExp(
+    `^totaldrop-${apkVer}-r(0|[1-9]\\d*)-(${ALPINE_ARCHES.join("|")})\\.apk$`,
+  );
   const packages = {};
   const extras = [];
   const suffixes = {};
   const appImages = new Map();
   const portableDesktops = new Map();
+  const snaps = new Map();
+  const extraDebs = new Map();
+  const cliTargets = new Map();
+  let cliVersion = null;
+  const extraFedoraRpms = new Map();
+  const openSuseRpms = new Map();
+  let openSuseSuffix = null;
+  const extraArchPkgs = new Map();
+  const alpinePkgs = new Map();
 
   for (const name of names) {
     let matchedSlot = null;
@@ -253,6 +318,102 @@ export function resolvePackages(tag, names) {
       continue;
     }
 
+    const sm = snapRe.exec(name);
+    if (sm) {
+      const arch = sm[1];
+      if (snaps.has(arch)) {
+        throw new Error(
+          `multiple Snap packages match ${arch}: "${safeText(snaps.get(arch))}" and "${safeText(name)}"`,
+        );
+      }
+      snaps.set(arch, name);
+      continue;
+    }
+
+    const dm = extraDebRe.exec(name);
+    if (dm) {
+      const [, rev, arch] = dm;
+      if (extraDebs.has(arch)) {
+        throw new Error(
+          `multiple Debian packages match ${arch}: "${safeText(extraDebs.get(arch).name)}" and "${safeText(name)}"`,
+        );
+      }
+      extraDebs.set(arch, { name, rev });
+      continue;
+    }
+
+    const cm = LINUX_CLI_ARCHIVE_RE.exec(name);
+    if (cm) {
+      const [, ver, target] = cm;
+      if (cliTargets.has(target)) {
+        throw new Error(
+          `multiple CLI archives match ${target}: "${safeText(cliTargets.get(target))}" and "${safeText(name)}"`,
+        );
+      }
+      if (cliVersion !== null && cliVersion !== ver) {
+        throw new Error(
+          `CLI version mismatch in SHA256SUMS: "${safeText(cliVersion)}" vs "${safeText(ver)}" (${safeText(name)})`,
+        );
+      }
+      cliVersion = ver;
+      cliTargets.set(target, name);
+      continue;
+    }
+
+    const fm = extraFedoraRpmRe.exec(name);
+    if (fm) {
+      const [, rel, arch] = fm;
+      if (extraFedoraRpms.has(arch)) {
+        throw new Error(
+          `multiple Fedora RPM packages match ${arch}: "${safeText(extraFedoraRpms.get(arch).name)}" and "${safeText(name)}"`,
+        );
+      }
+      extraFedoraRpms.set(arch, { name, rel });
+      continue;
+    }
+
+    const osm = openSuseRpmRe.exec(name);
+    if (osm) {
+      const [, rel, arch] = osm;
+      if (openSuseRpms.has(arch)) {
+        throw new Error(
+          `multiple openSUSE RPM packages match ${arch}: "${safeText(openSuseRpms.get(arch))}" and "${safeText(name)}"`,
+        );
+      }
+      if (openSuseSuffix !== null && openSuseSuffix !== rel) {
+        throw new Error(
+          `openSUSE RPM release mismatch in SHA256SUMS: "${safeText(openSuseSuffix)}" vs "${safeText(rel)}" (${safeText(name)})`,
+        );
+      }
+      openSuseSuffix = rel;
+      openSuseRpms.set(arch, name);
+      continue;
+    }
+
+    const arm = extraArchRe.exec(name);
+    if (arm) {
+      const [, rel, arch] = arm;
+      if (extraArchPkgs.has(arch)) {
+        throw new Error(
+          `multiple Arch packages match ${arch}: "${safeText(extraArchPkgs.get(arch).name)}" and "${safeText(name)}"`,
+        );
+      }
+      extraArchPkgs.set(arch, { name, rel });
+      continue;
+    }
+
+    const apkm = alpineRe.exec(name);
+    if (apkm) {
+      const [, rel, arch] = apkm;
+      if (alpinePkgs.has(arch)) {
+        throw new Error(
+          `multiple Alpine packages match ${arch}: "${safeText(alpinePkgs.get(arch).name)}" and "${safeText(name)}"`,
+        );
+      }
+      alpinePkgs.set(arch, { name, rel });
+      continue;
+    }
+
     extras.push(safeText(name));
   }
 
@@ -263,15 +424,58 @@ export function resolvePackages(tag, names) {
     if (extras.length) parts.push(`unexpected package(s) for ${tag}: ${extras.join(", ")}`);
     throw new Error(parts.join("; "));
   }
+  if (extraArchPkgs.size > 0 && extraArchPkgs.size !== EXTRA_ARCH_ARCHES.length) {
+    const missingArch = EXTRA_ARCH_ARCHES.filter((a) => !extraArchPkgs.has(a));
+    throw new Error(
+      `incomplete multi-arch Arch packages for ${tag}: missing ${missingArch.join(", ")}`,
+    );
+  }
+  for (const [arch, entry] of extraArchPkgs) {
+    if (entry.rel !== suffixes.archX64) {
+      throw new Error(
+        `Arch pkgrel mismatch between x86_64 (${safeText(packages.archX64)}) and ${arch} (${safeText(entry.name)})`,
+      );
+    }
+  }
+  if (alpinePkgs.size > 0 && alpinePkgs.size !== ALPINE_ARCHES.length) {
+    const missingAlpine = ALPINE_ARCHES.filter((a) => !alpinePkgs.has(a));
+    throw new Error(
+      `incomplete multi-arch Alpine packages for ${tag}: missing ${missingAlpine.join(", ")}`,
+    );
+  }
+  let alpineRef = null;
+  for (const [arch, entry] of alpinePkgs) {
+    if (!alpineRef) {
+      alpineRef = { arch, ...entry };
+    } else if (entry.rel !== alpineRef.rel) {
+      throw new Error(
+        `Alpine pkgrel mismatch between ${alpineRef.arch} (${safeText(alpineRef.name)}) and ${arch} (${safeText(entry.name)})`,
+      );
+    }
+  }
   if (suffixes.debX64 !== suffixes.debArm64) {
     throw new Error(
       `Debian revision mismatch between amd64 (${safeText(packages.debX64)}) and arm64 (${safeText(packages.debArm64)})`,
     );
   }
+  for (const [arch, entry] of extraDebs) {
+    if (entry.rev !== suffixes.debX64) {
+      throw new Error(
+        `Debian revision mismatch between amd64 (${safeText(packages.debX64)}) and ${arch} (${safeText(entry.name)})`,
+      );
+    }
+  }
   if (suffixes.rpmX64 !== suffixes.rpmArm64) {
     throw new Error(
       `RPM release/distro mismatch between x86_64 (${safeText(packages.rpmX64)}) and aarch64 (${safeText(packages.rpmArm64)})`,
     );
+  }
+  for (const [arch, entry] of extraFedoraRpms) {
+    if (entry.rel !== suffixes.rpmX64) {
+      throw new Error(
+        `RPM release/distro mismatch between x86_64 (${safeText(packages.rpmX64)}) and ${arch} (${safeText(entry.name)})`,
+      );
+    }
   }
   return { tag, version, packages, nameSet: new Set(Object.values(packages)) };
 }

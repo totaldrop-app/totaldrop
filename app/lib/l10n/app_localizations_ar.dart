@@ -588,6 +588,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'TotalDrop مفتوح بالفعل من حزمة .pkg أو .deb أو .rpm، لذا أُبرزت تلك النافذة. استخدم حزمة واحدة في كل مرة: أغلق تلك النافذة لفتح هذه.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'لا يمكن قراءة بعض العناصر من حزمة Flatpak. اخترها عبر «إضافة ملفات»، أو أغلق هذه النافذة وحاول مرة أخرى.';
+
+  @override
   String get sendText => 'إرسال نص';
 
   @override
@@ -709,4 +713,43 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get receiveWith => 'الاستلام عبر TotalDrop';
+
+  @override
+  String get shareText => 'مشاركة النص';
+
+  @override
+  String get openLink => 'فتح الرابط';
+
+  @override
+  String get openLinkTitle => 'فتح هذا الرابط؟';
+
+  @override
+  String get openLinkBody => 'سيُفتح العنوان أدناه في المتصفح.';
+
+  @override
+  String get openLinkConfirm => 'فتح';
+
+  @override
+  String get openLinkFailed =>
+      'لم يتمكن أي تطبيق على هذا الجهاز من فتح الرابط.';
+
+  @override
+  String get settingsShortcut => 'اختصار لوحة المفاتيح';
+
+  @override
+  String get settingsShortcutBody =>
+      'افتح TotalDrop من أي مكان مع تجهيز نص الحافظة للإرسال. لا يُرسل شيء حتى تنشئ رمزًا.';
+
+  @override
+  String get settingsShortcutUnset => 'غير معيّن';
+
+  @override
+  String get settingsShortcutSet => 'تعيين اختصار';
+
+  @override
+  String get settingsShortcutChange => 'تغيير الاختصار';
+
+  @override
+  String get settingsShortcutManual =>
+      'لا تضبط بيئة سطح المكتب هذه اختصارات التطبيقات من هنا. اربط مفتاحًا في إعدادات سطح المكتب أو مدير النوافذ بالأمر:';
 }

@@ -18,14 +18,23 @@ Page {
     readonly property bool running: ["preparing", "waiting", "connected", "transferring"].indexOf(phase) >= 0
     property bool strong: false
     property var initialFiles: []
+    // Opened when a launch handed this Flatpak window paths it cannot read (#357).
+    property bool flatpakUnreadable: false
+    property string fileNotice: ""
+    // Files handed over while a text is being written wait here (capped at
+    // `maxPendingFiles`, matching `instance::MAX_ARGS`) until the text is sent,
+    // cleared, or the person switches back to files (#357).
+    readonly property int maxPendingFiles: 1024
+    property var pendingFiles: []
+    property bool pendingFlatpakUnreadable: false
     // Opened by "Send clipboard": the text on the clipboard, filled in.
     property bool pasteOnOpen: false
     // What is sent: the files listed, or a text the receiver shows (#326).
     property string mode: "files"
     readonly property bool textMode: mode === "text"
-    // Files listed or a text typed and not yet sent: another launch does
-    // not replace them.
-    readonly property bool hasInput: files.count > 0 || textBox.text !== "" || bigText !== ""
+    // Files listed, queued, or a text typed and not yet sent: another launch
+    // does not replace them.
+    readonly property bool hasInput: files.count > 0 || textBox.text !== "" || bigText !== "" || pendingFiles.length > 0
     // A text box holds text in a document that changes it on the way back
     // (a no-break space becomes a space, \r\n becomes \n), and lays out a
     // long line very slowly. A pasted text is therefore kept as it came:
@@ -46,6 +55,7 @@ Page {
     property bool pasteWhenActive: false
     Component.onCompleted: {
         if (initialFiles.length > 0) add(initialFiles)
+        if (flatpakUnreadable) showFlatpakUnreadable()
         if (pasteOnOpen) Qt.callLater(page.pasteClipboard)
     }
     Connections {
@@ -55,7 +65,7 @@ Page {
                 page.pasteWhenActive = false
                 // The click that brought the window up may have pasted
                 // already (the Paste button); then there is nothing to say.
-                Qt.callLater(() => { if (!page.hasInput) page.pasteClipboard() })
+                Qt.callLater(() => { if (textBox.text === "" && page.bigText === "") page.pasteClipboard() })
             }
         }
     }
@@ -68,40 +78,98 @@ Page {
     // already typed is kept.
     function pasteClipboard() {
         page.mode = "text"
+        page.fileNotice = ""
         page.textNotice = ""
+        if (textBox.text !== "" || page.bigText !== "") {
+            page.textNotice = Strings.s.sendClipboardKept
+            textBox.forceActiveFocus()
+            return
+        }
         const w = page.Window.window
         if (w && !w.active) { page.pasteWhenActive = true; return }
-        if (textBox.text === "" && page.bigText === "") page.pasteText()
-        else page.textNotice = Strings.s.sendClipboardKept
+        page.pasteText()
         if (textBox.text === "" && page.bigText === "") page.textNotice = Strings.s.sendClipboardEmpty
         textBox.forceActiveFocus()
     }
     // Paste, as the button, Ctrl+V and "Send clipboard" do. Into an empty
-    // box the text is kept exactly; a long one replaces what is there.
+    // box the text is kept exactly; a long one switches to read-only bigText
+    // and cannot be mutated until cleared (#770).
     function pasteText() {
+        if (page.bigText !== "") return
         const t = page.transfer.clipboardText()
         if (t === "") return
         const max = page.transfer.shownChars()
         if (t.length > max) {
             // Not cut inside a character.
-            const end = (t.charCodeAt(max - 1) & 0xFC00) === 0xD800 ? max - 1 : max
             page.bigText = t
-            textBox.text = t.slice(0, end)
+            textBox.text = Strings.truncate(t, max)
             page.pasted = ""
+            page.pastedShown = ""
         } else if (textBox.text === "") {
             textBox.text = t
+            textBox.cursorPosition = textBox.length
             page.pasted = t
             page.pastedShown = textBox.text
         } else {
-            textBox.insert(textBox.cursorPosition, t)
+            const base = textBox.text
+            const start = Math.min(textBox.selectionStart, textBox.selectionEnd)
+            const endSel = Math.max(textBox.selectionStart, textBox.selectionEnd)
+            const combined = base.slice(0, start) + t + base.slice(endSel)
+            if (combined.length > max) {
+                page.bigText = combined
+                textBox.text = Strings.truncate(combined, max)
+                page.pasted = ""
+                page.pastedShown = ""
+            } else {
+                page.pasted = ""
+                page.pastedShown = ""
+                if (start !== endSel) textBox.remove(start, endSel)
+                textBox.insert(start, t)
+            }
         }
     }
-    function clearText() {
+    function clearText(drain) {
         page.bigText = ""
         page.pasted = ""
+        page.pastedShown = ""
         textBox.clear()
+        if (drain !== false) Qt.callLater(page.drainPendingFiles)
+    }
+    function drainPendingFiles() {
+        if (page.phase !== "idle") return
+        if (page.pendingFiles.length === 0 && !page.pendingFlatpakUnreadable) return
+        if (page.textMode && (textBox.text !== "" || page.bigText !== "")) return
+        const queued = page.pendingFiles
+        const unreadable = page.pendingFlatpakUnreadable
+        page.pendingFiles = []
+        page.pendingFlatpakUnreadable = false
+        if (queued.length > 0) page.add(queued)
+        if (unreadable) page.showFlatpakUnreadable()
+        else Qt.callLater(() => (files.count > 0 ? createButton : addButton).forceActiveFocus())
+    }
+    function showFlatpakUnreadable() {
+        const msg = Strings.s.sendFlatpakUnreadable || ""
+        if (page.textMode && (textBox.text !== "" || page.bigText !== "")) {
+            page.textNotice = msg
+            page.pendingFlatpakUnreadable = true
+            Qt.callLater(() => textBox.forceActiveFocus())
+            return
+        }
+        if (page.pendingFiles.length > 0) {
+            const queued = page.pendingFiles
+            page.pendingFiles = []
+            page.pendingFlatpakUnreadable = false
+            page.add(queued)
+        } else {
+            page.pendingFlatpakUnreadable = false
+        }
+        page.mode = "files"
+        page.fileNotice = msg
+        Qt.callLater(() => (files.count > 0 ? createButton : addButton).forceActiveFocus())
     }
     function sendIt() {
+        page.fileNotice = ""
+        page.textNotice = ""
         if (page.textMode) page.transfer.sendText(page.outgoing, page.strong)
         else page.transfer.send(page.paths(), page.strong)
     }
@@ -135,16 +203,47 @@ Page {
     ListModel { id: files }
 
     function add(paths) {
+        if (!paths || paths.length === 0) return
+        // Keep a text already typed, and queue up to `maxPendingFiles` paths
+        // (matching `instance::MAX_ARGS`) until the text is sent, cleared, or
+        // the person switches back to files (#357).
+        if (page.textMode && (textBox.text !== "" || page.bigText !== "")) {
+            const queued = page.pendingFiles.slice()
+            for (const p of paths) {
+                if (queued.length >= page.maxPendingFiles) break
+                if (queued.indexOf(p) < 0) queued.push(p)
+            }
+            page.pendingFiles = queued
+            return
+        }
+        const hadPending = page.pendingFiles
+        const hadUnreadable = page.pendingFlatpakUnreadable
+        if (hadPending.length > 0) page.pendingFiles = []
+        if (hadUnreadable) page.pendingFlatpakUnreadable = false
+        const all = hadPending.slice()
+        for (const p of paths) all.push(p)
         // Files asked to be sent show the file list.
-        if (paths.length > 0) page.mode = "files"
-        for (const p of paths) {
+        page.mode = "files"
+        page.fileNotice = hadUnreadable ? (Strings.s.sendFlatpakUnreadable || "") : ""
+        for (const p of all) {
             let known = false
             for (let i = 0; i < files.count; i++) if (files.get(i).path === p) known = true
             if (known) continue
-            const [name, bytes, dir] = page.transfer.describe(p).split("\t")
-            files.append({ path: p, name: name, bytes: Number(bytes), dir: dir === "1" })
+            const trimmed = p.replace(/\/+$/, "")
+            const fallbackName = trimmed.slice(trimmed.lastIndexOf("/") + 1) || p
+            let info = { name: fallbackName, bytes: 0, dir: false }
+            try {
+                const parsed = JSON.parse(page.transfer.describe(p))
+                if (parsed && typeof parsed === "object") {
+                    if (typeof parsed.name === "string" && parsed.name !== "")
+                        info.name = parsed.name
+                    info.bytes = typeof parsed.bytes === "number" && isFinite(parsed.bytes) ? parsed.bytes : 0
+                    info.dir = Boolean(parsed.dir)
+                }
+            } catch (e) {}
+            files.append({ path: p, name: info.name, bytes: info.bytes, dir: info.dir })
             // A folder is -1 bytes until measured off the GUI thread.
-            if (Number(bytes) < 0) page.transfer.measure(p)
+            if (info.bytes < 0) page.transfer.measure(p)
         }
         recalc()
     }
@@ -171,7 +270,11 @@ Page {
 
     Connections {
         target: page.transfer
-        function onPicked(paths) { page.add(paths) }
+        function onPicked(paths) {
+            if (!paths || paths.length === 0) return
+            page.add(paths)
+            page.fileNotice = ""
+        }
         function onMeasured(path, bytes) {
             for (let i = 0; i < files.count; i++)
                 if (files.get(i).path === path) files.setProperty(i, "bytes", bytes)
@@ -248,6 +351,18 @@ Page {
                     Layout.maximumWidth: 380
                     Layout.alignment: Qt.AlignHCenter
                 }
+                Label {
+                    visible: page.fileNotice !== ""
+                    text: page.fileNotice
+                    textFormat: Text.PlainText
+                    color: Theme.error
+                    wrapMode: Text.Wrap
+                    horizontalAlignment: Text.AlignHCenter
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: 380
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: Theme.s8
+                }
                 PrimaryButton {
                     id: addButton
                     text: Strings.s.sendAddFiles
@@ -259,7 +374,7 @@ Page {
                 SecondaryButton {
                     text: Strings.s.sendText
                     icon.name: Theme.icon("insert-text")
-                    onClicked: { page.mode = "text"; Qt.callLater(() => textBox.forceActiveFocus()) }
+                    onClicked: { page.fileNotice = ""; page.mode = "text"; Qt.callLater(() => textBox.forceActiveFocus()) }
                     Layout.alignment: Qt.AlignHCenter
                 }
                 Item { Layout.fillHeight: true }
@@ -313,7 +428,7 @@ Page {
                         IconButton {
                             icon.name: Theme.icon("list-remove")
                             text: Strings.s.sendRemove
-                            onClicked: { files.remove(row.index); page.recalc() }
+                            onClicked: { files.remove(row.index); page.fileNotice = ""; page.recalc() }
                         }
                     }
                 }
@@ -342,6 +457,14 @@ Page {
                     border.width: 2
                     border.color: Theme.accent
                 }
+            }
+            Label {
+                visible: files.count > 0 && page.fileNotice !== ""
+                text: page.fileNotice
+                textFormat: Text.PlainText
+                color: Theme.error
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
             }
             Item { visible: files.count > 0; Layout.fillHeight: true }
 
@@ -547,8 +670,11 @@ Page {
             canRetry: page.phase === "failed" || textFailed
             onRetry: page.sendIt()
             onFinished: {
+                const hadPending = page.pendingFiles.length > 0 || page.pendingFlatpakUnreadable
                 page.transfer.reset(); files.clear(); page.recalc()
-                page.clearText(); page.mode = "files"; page.close()
+                page.fileNotice = ""; page.mode = "files"; page.clearText(false)
+                if (hadPending) page.drainPendingFiles()
+                else page.close()
             }
         }
 
@@ -584,6 +710,13 @@ Page {
                 Layout.fillWidth: true
             }
             Label {
+                visible: page.outgoing !== "" && page.transfer.hasHiddenChars(page.outgoing)
+                text: Strings.s.sendTextHidden
+                color: Theme.muted
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+            Label {
                 visible: text !== ""
                 text: page.textTooLong ? Strings.f("sendTextTooLong", { size: Strings.size(page.transfer.maxText()) })
                                        : page.textNotice
@@ -608,11 +741,20 @@ Page {
                     onClicked: { page.clearText(); textBox.forceActiveFocus() }
                 }
                 SecondaryButton {
-                    // Back to files, while nothing is typed.
-                    visible: textBox.text === ""
+                    // Back to files, while nothing is typed or pasted. When
+                    // files were already queued from a hand-off, reveal them
+                    // directly instead of covering the populated list with a
+                    // chooser; the "Add files" row under the list stays one
+                    // click away.
+                    visible: textBox.text === "" && page.bigText === ""
                     text: Strings.s.sendAddFiles
                     icon.name: Theme.icon("list-add")
-                    onClicked: { page.mode = "files"; page.transfer.pickFiles(Strings.s.pickTitle) }
+                    onClicked: {
+                        const hadQueued = page.pendingFiles.length > 0
+                        if (hadQueued || page.pendingFlatpakUnreadable) page.drainPendingFiles()
+                        else page.mode = "files"
+                        if (!hadQueued) page.transfer.pickFiles(Strings.s.pickTitle)
+                    }
                 }
                 Item { Layout.fillWidth: true }
                 Label {
@@ -652,9 +794,18 @@ Page {
         id: drop
         anchors.fill: parent
         // Files dropped while nothing is typed go back to the file list.
-        enabled: page.phase === "idle" && (!page.textMode || !page.hasInput)
+        enabled: page.phase === "idle" && (!page.textMode || (textBox.text === "" && page.bigText === ""))
         keys: ["text/uri-list"]
-        onDropped: (d) => { if (d.hasUrls) { page.add(page.transfer.localPaths(d.urls)); d.accept(Qt.CopyAction) } }
+        onDropped: (d) => {
+            if (d.hasUrls) {
+                const dropped = page.transfer.localPaths(d.urls)
+                if (dropped && dropped.length > 0) {
+                    page.add(dropped)
+                    page.fileNotice = ""
+                }
+                d.accept(Qt.CopyAction)
+            }
+        }
     }
     Rectangle {
         visible: drop.containsDrag

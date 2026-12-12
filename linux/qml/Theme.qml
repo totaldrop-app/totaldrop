@@ -30,9 +30,9 @@ QtObject {
     readonly property bool dark: system ? luma(sys.window) < 0.5 : SystemTheme.dark
 
     readonly property int radius: SystemTheme.radius
-    // Buttons and fields: GTK rounds them less than its cards (6 px in
-    // libadwaita), and never more than the desktop rounds.
-    readonly property int controlRadius: Math.min(radius, 6)
+    readonly property int controlRadius: SystemTheme.controlRadius
+    readonly property bool highContrast: SystemTheme.highContrast
+    readonly property int borderWidth: highContrast ? 2 : 1
     readonly property bool reducedMotion: SystemTheme.reducedMotion
 
     // A freedesktop icon name in the form that takes the text colour:
@@ -60,8 +60,8 @@ QtObject {
     readonly property bool fusion: SystemTheme.controlStyle === "Fusion"
     readonly property Component dim: Component { Rectangle { color: Qt.rgba(0, 0, 0, t.dark ? 0.5 : 0.3) } }
 
-    // The mark keeps its own colours in every theme.
-    readonly property color mark: dark ? "#A68BFF" : "#6D4AE0"
-    // The check drawn on the mark.
-    readonly property color markOn: dark ? "#22184F" : "#F4F2FB"
+    // The Beam Drop mark keeps its Monochrome Ink colours in every theme (ADR 0030).
+    readonly property color mark: dark ? "#F2F4F8" : "#14161D"
+    // The inverse check drawn inside the unified Done droplet.
+    readonly property color markOn: dark ? "#14161D" : "#FFFFFF"
 }

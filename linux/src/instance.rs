@@ -22,7 +22,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use zbus::OwnedVariant;
@@ -61,6 +61,7 @@ const QT_VALUE_OPTIONS: [&str; 16] = [
 
 /// Limits on what another process may hand the window: every item is
 /// looked at on the GUI thread.
+/// Keep `MAX_ARGS` in sync with `maxPendingFiles` in `linux/qml/SendPage.qml`.
 const MAX_ARGS: usize = 1024;
 const MAX_ARG_BYTES: usize = 16 * 1024;
 const MAX_CALL_BYTES: usize = 1024 * 1024;
@@ -71,6 +72,11 @@ const MAX_PENDING: usize = 16;
 /// Platform-data key for the screen, which `Open` has no argument for.
 const SCREEN_KEY: &str = "app.totaldrop.screen";
 
+/// Flag [`Request::args`] adds when a Flatpak window drops paths it cannot
+/// read (#357). Options from outside never enter `items`, so only `args`
+/// produces it.
+const FLATPAK_UNREADABLE_ARG: &str = "--flatpak-unreadable";
+
 /// What a launch asks the window to show.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Request {
@@ -79,6 +85,9 @@ pub struct Request {
     pub items: Vec<String>,
     /// `send`, `receive` or `settings`.
     pub screen: Option<String>,
+    /// At least one local path could not be read inside the Flatpak
+    /// sandbox and was left out (#357).
+    pub unreadable_in_flatpak: bool,
 }
 
 impl Request {
@@ -116,9 +125,13 @@ impl Request {
         out
     }
 
-    /// The list QML reads: the items, then `--screen=…`.
+    /// The list QML reads: the items, `--flatpak-unreadable` when the
+    /// sandbox could not read a handed-over path, then `--screen=…`.
     pub fn args(&self) -> Vec<String> {
         let mut out = self.items.clone();
+        if self.unreadable_in_flatpak {
+            out.push(FLATPAK_UNREADABLE_ARG.to_owned());
+        }
         if let Some(s) = &self.screen {
             out.push(format!("--screen={s}"));
         }
@@ -154,7 +167,7 @@ impl Request {
             })
             .take(MAX_ARGS)
             .filter_map(|u| {
-                if u.starts_with("file:") {
+                if is_file_uri(u) {
                     local_path(u)
                 } else {
                     Some(u.clone())
@@ -164,6 +177,7 @@ impl Request {
         Self {
             items,
             screen: screen.filter(|s| SCREENS.contains(s)).map(str::to_owned),
+            unreadable_in_flatpak: false,
         }
     }
 }
@@ -185,7 +199,7 @@ fn item(a: &OsStr, cwd: &Path) -> Option<String> {
         // A file in this folder, even one called `a:b.txt`.
         (Some(p), _) if !path.is_absolute() => Some(p.to_string_lossy().into_owned()),
         // The desktop entry's `%U` hands files over as `file://` URLs.
-        (_, Some(s)) if s.starts_with("file:") => local_path(s),
+        (_, Some(s)) if is_file_uri(s) => local_path(s),
         // A link (`totaldrop:…`, `https://…`) stays as it is.
         (_, Some(s)) if has_scheme(s) => Some(s.to_owned()),
         (Some(p), _) => Some(p.to_string_lossy().into_owned()),
@@ -197,13 +211,17 @@ fn item(a: &OsStr, cwd: &Path) -> Option<String> {
     }
 }
 
+/// Case-insensitive `file:` URI prefix check (RFC 3986 scheme names are ASCII case-insensitive).
+fn is_file_uri(url: &str) -> bool {
+    url.get(..5)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("file:"))
+}
+
 /// The path of a local `file://` URL (an empty host or `localhost`). One
-/// with another host, or without `//`, names nothing here.
+/// with another host, NUL bytes (`%00`), invalid UTF-8, or without `//` names
+/// nothing here.
 fn local_path(url: &str) -> Option<String> {
-    let rest = url.strip_prefix("file://")?;
-    let path = rest.strip_prefix("localhost").unwrap_or(rest);
-    path.starts_with('/')
-        .then(|| crate::desktop::percent_decode(path))
+    crate::desktop::local_file_url_to_path(url).and_then(|p| p.into_os_string().into_string().ok())
 }
 
 /// `scheme:` as RFC 3986 spells it: a letter, then letters, digits, `+`,
@@ -218,11 +236,14 @@ fn has_scheme(s: &str) -> bool {
 }
 
 /// A request the window has to show, with the launcher's activation token
-/// (Wayland `xdg-activation`), which lets the window come to the front.
+/// (Wayland `xdg-activation`) and X11 startup notification id
+/// (`DESKTOP_STARTUP_ID`), which let the window come to the front and end
+/// the desktop's busy cursor (#178, #184).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Opened {
     pub request: Request,
     pub token: Option<String>,
+    pub startup_id: Option<String>,
 }
 
 type Deliver = Box<dyn Fn(Opened) + Send>;
@@ -259,6 +280,154 @@ pub fn listen(deliver: impl Fn(Opened) + Send + 'static) {
     inbox.deliver = Some(Box::new(deliver));
 }
 
+/// One Flatpak path probe waiting for the hand-off worker, in arrival order (#357).
+struct DeliveryJob {
+    opened: Opened,
+    package: Package,
+}
+
+/// One worker thread behind a bounded queue: keeps the D-Bus and GUI
+/// threads off the filesystem while serializing Flatpak path probes and
+/// capping queued work (#357).
+///
+/// Non-probing calls (`filter: None`: `Activate`, `ActivateAction`, and
+/// pathless `Open`) always deliver directly without entering the probe channel,
+/// so a stalled FUSE or NFS mount can never prevent the window from being
+/// raised or trap an activation arriving just after a probe was queued.
+struct DeliveryQueue {
+    tx: Mutex<std::sync::mpsc::SyncSender<DeliveryJob>>,
+    deliver: Arc<Mutex<dyn Fn(Opened) + Send>>,
+}
+
+impl DeliveryQueue {
+    fn new(deliver: impl Fn(Opened) + Send + 'static) -> Self {
+        Self::with_filter(deliver, |req, package| {
+            let mountinfo = mountinfo_for(package, &req);
+            filter_for_window(req, package, mountinfo.as_deref())
+        })
+    }
+
+    fn with_filter(
+        deliver: impl Fn(Opened) + Send + 'static,
+        filter: impl Fn(Request, Package) -> Request + Send + 'static,
+    ) -> Self {
+        let deliver: Arc<Mutex<dyn Fn(Opened) + Send>> = Arc::new(Mutex::new(deliver));
+        let (tx, rx) = std::sync::mpsc::sync_channel::<DeliveryJob>(MAX_PENDING);
+        let worker_deliver = Arc::clone(&deliver);
+        let worker = move || {
+            while let Ok(mut job) = rx.recv() {
+                job.opened.request = filter(job.opened.request, job.package);
+                let deliver = worker_deliver
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                deliver(job.opened);
+            }
+        };
+        // If the OS refuses a thread, `rx` drops cleanly and `enqueue` returns
+        // `false` for path probes while non-probing calls still deliver directly.
+        let _ = std::thread::Builder::new()
+            .name("totaldrop-handoff".into())
+            .spawn(worker);
+        Self {
+            tx: Mutex::new(tx),
+            deliver,
+        }
+    }
+
+    fn deliver_now(&self, opened: Opened) {
+        let deliver = self.deliver.lock().unwrap_or_else(PoisonError::into_inner);
+        deliver(opened);
+    }
+
+    /// Enqueue `opened` without blocking the caller.
+    ///
+    /// Non-probing calls (`filter: None`) deliver directly so a stalled mount
+    /// can never block window activation. Path-carrying Flatpak probes
+    /// (`filter: Some`) serialize on the bounded worker and return `false`
+    /// (logging a warning) when the queue is full or the worker exited.
+    fn enqueue(&self, opened: Opened, filter: Option<Package>) -> bool {
+        let Some(package) = filter else {
+            self.deliver_now(opened);
+            return true;
+        };
+        let tx = self.tx.lock().unwrap_or_else(PoisonError::into_inner);
+        if tx.try_send(DeliveryJob { opened, package }).is_ok() {
+            true
+        } else {
+            eprintln!("totaldrop-desktop: hand-off queue full; dropping Flatpak path probe");
+            false
+        }
+    }
+
+    /// Deliver a D-Bus `Open` hand-off: non-probing requests deliver directly,
+    /// while Flatpak path probes serialize on the bounded worker. If the worker
+    /// queue is full, still deliver an empty raise-only request with the
+    /// activation token and X11 startup notification id so the second launch
+    /// brings the window up and ends the busy cursor (#357, #184).
+    fn enqueue_open(&self, opened: Opened, package: Package) {
+        if !needs_sandbox_filter(package, &opened.request) {
+            self.deliver_now(opened);
+            return;
+        }
+        let token = opened.token.clone();
+        let startup_id = opened.startup_id.clone();
+        if !self.enqueue(opened, Some(package)) {
+            self.deliver_now(Opened {
+                request: Request::default(),
+                token,
+                startup_id,
+            });
+        }
+    }
+}
+
+fn delivery_queue() -> &'static DeliveryQueue {
+    static QUEUE: OnceLock<DeliveryQueue> = OnceLock::new();
+    QUEUE.get_or_init(|| DeliveryQueue::new(push))
+}
+
+/// Whether `req` needs Flatpak sandbox path checks (#357).
+fn needs_sandbox_filter(package: Package, req: &Request) -> bool {
+    package == Package::Flatpak && req.items.iter().any(|i| i.starts_with('/'))
+}
+
+/// Split the first launch's command line into arguments ready for the GUI
+/// thread and work that must run off-thread (#357).
+///
+/// Outside Flatpak, or when no local path was passed, returns
+/// [`Request::args`] immediately without probing sandbox mounts or spawning
+/// the hand-off worker thread. Inside Flatpak with local paths, queues sandbox
+/// filtering on the hand-off worker so the filtered result arrives through
+/// [`listen`] instead of probing a potentially stalled mount on the GUI
+/// thread. If the worker queue cannot accept the job, falls back to returning
+/// the unfiltered arguments so first-launch paths are not silently dropped.
+pub fn start_args(args: impl IntoIterator<Item = OsString>, cwd: &Path) -> Vec<String> {
+    let req = Request::from_args(args, cwd);
+    let package = Package::current();
+    if !needs_sandbox_filter(package, &req) {
+        return req.args();
+    }
+    start_args_with(req, package, delivery_queue())
+}
+
+fn start_args_with(req: Request, package: Package, queue: &DeliveryQueue) -> Vec<String> {
+    if needs_sandbox_filter(package, &req) {
+        let fallback = req.args();
+        if queue.enqueue(
+            Opened {
+                request: req,
+                token: None,
+                startup_id: None,
+            },
+            Some(package),
+        ) {
+            return Vec::new();
+        }
+        return fallback;
+    }
+    req.args()
+}
+
 fn text(platform_data: &HashMap<String, OwnedVariant>, key: &str) -> Option<String> {
     platform_data
         .get(key)
@@ -274,9 +443,80 @@ fn token(platform_data: &HashMap<String, OwnedVariant>) -> Option<String> {
         .filter(|t| t.bytes().all(|b| b.is_ascii_graphic()))
 }
 
+/// Validate a freedesktop `desktop-startup-id`. The Startup Notification
+/// spec sets no length cap, so this intentionally shares `MAX_TOKEN_BYTES`
+/// (1024 bytes) with `activation-token` to bound untrusted D-Bus input.
+fn valid_startup_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= MAX_TOKEN_BYTES && !id.chars().any(char::is_control)
+}
+
+/// The X11 startup notification id in `platform_data` (#184): non-empty
+/// text of a sane length with no control characters. Unlike
+/// `activation-token`, a startup id may hold spaces, quotes or non-ASCII
+/// letters from the launcher's or host's name.
+fn startup_id(platform_data: &HashMap<String, OwnedVariant>) -> Option<String> {
+    text(platform_data, "desktop-startup-id").filter(|s| valid_startup_id(s))
+}
+
+/// Extract the X11 server timestamp from a freedesktop `DESKTOP_STARTUP_ID`
+/// (`…_TIME<timestamp>`, Startup Notification Protocol, #184).
+///
+/// Reads the suffix after the last `_TIME`, accepts unsigned 32-bit decimal
+/// values as well as signed negative 32-bit decimal values (written by Xlib
+/// launchers once server time passes `2^31` ms), and rejects `0`
+/// (`XCB_CURRENT_TIME`, which in `_NET_WM_USER_TIME` means "do not focus").
+pub fn startup_timestamp(id: &str) -> Option<u32> {
+    let (_, tail) = id.rsplit_once("_TIME")?;
+    let ts = if !tail.is_empty() && tail.bytes().all(|b| b.is_ascii_digit()) {
+        tail.parse::<u32>().ok()?
+    } else if let Some(digits) = tail.strip_prefix('-')
+        && !digits.is_empty()
+        && digits.bytes().all(|b| b.is_ascii_digit())
+    {
+        tail.parse::<i32>().ok()?.cast_unsigned()
+    } else {
+        return None;
+    };
+    (ts != 0).then_some(ts)
+}
+
+/// Format the X11 `_NET_STARTUP_INFO` `remove: ID="…"` client-message
+/// payload in NUL-terminated, zero-padded 20-byte chunks (#184).
+///
+/// Every `\` and `"` inside `id` is escaped with `\` as required by the
+/// freedesktop Startup Notification Protocol, so an untrusted `id` cannot
+/// close the quote or inject keys. Invalid ids yield an empty vector.
+pub fn startup_remove_chunks(id: &str) -> Vec<[u8; 20]> {
+    if !valid_startup_id(id) {
+        return Vec::new();
+    }
+    let mut raw = Vec::with_capacity(id.len().saturating_mul(2).saturating_add(14));
+    raw.extend_from_slice(b"remove: ID=\"");
+    for &b in id.as_bytes() {
+        if b == b'\\' || b == b'"' {
+            raw.push(b'\\');
+        }
+        raw.push(b);
+    }
+    raw.push(b'"');
+    raw.push(0);
+
+    raw.chunks(20)
+        .map(|part| {
+            let mut chunk = [0u8; 20];
+            for (dst, &src) in chunk.iter_mut().zip(part) {
+                *dst = src;
+            }
+            chunk
+        })
+        .collect()
+}
+
 /// `org.freedesktop.Application`, as the Desktop Entry Specification
 /// defines it.
-struct Application;
+struct Application {
+    package: Package,
+}
 
 #[zbus::interface(name = "org.freedesktop.Application")]
 impl Application {
@@ -284,15 +524,29 @@ impl Application {
         push(Opened {
             request: Request::default(),
             token: token(&platform_data),
+            startup_id: startup_id(&platform_data),
         });
     }
 
     fn open(&self, uris: Vec<String>, platform_data: HashMap<String, OwnedVariant>) {
         let screen = text(&platform_data, SCREEN_KEY);
-        push(Opened {
-            request: Request::from_open(&uris, screen.as_deref()),
+        let req = Request::from_open(&uris, screen.as_deref());
+        let opened = Opened {
+            request: req,
             token: token(&platform_data),
-        });
+            startup_id: startup_id(&platform_data),
+        };
+        if !needs_sandbox_filter(self.package, &opened.request) {
+            push(opened);
+            return;
+        }
+        // Probing host paths (`metadata` / `read_dir` / `canonicalize`) can
+        // block on a stalled FUSE or NFS mount; Flatpak path probes serialize
+        // on the single bounded hand-off worker so `Open` returns before the
+        // second launch's `TIMEOUT`, while non-probing calls (`Activate`,
+        // `ActivateAction`, and non-Flatpak launches) deliver directly without
+        // spawning or waiting behind the worker (#357).
+        delivery_queue().enqueue_open(opened, self.package);
     }
 
     fn activate_action(
@@ -308,8 +562,10 @@ impl Application {
             request: Request {
                 items: Vec::new(),
                 screen: Some(action_name),
+                unreadable_in_flatpak: false,
             },
             token: token(&platform_data),
+            startup_id: startup_id(&platform_data),
         });
         Ok(())
     }
@@ -327,7 +583,7 @@ pub enum Package {
 impl Package {
     /// The package this program is.
     pub fn current() -> Self {
-        if crate::theme::host::sandboxed() {
+        if crate::theme::host::is_flatpak() {
             Self::Flatpak
         } else {
             Self::System
@@ -357,6 +613,58 @@ impl Package {
             Self::System => "otherPackageSystem",
         }
     }
+}
+
+/// Read `/proc/self/mountinfo` only when a real Flatpak window has local
+/// paths to check.
+fn mountinfo_for(package: Package, req: &Request) -> Option<String> {
+    (needs_sandbox_filter(package, req) && crate::theme::host::sandboxed())
+        .then(|| std::fs::read_to_string("/proc/self/mountinfo").ok())
+        .flatten()
+}
+
+/// Leave out local paths a Flatpak window cannot read (#357), and set
+/// [`Request::unreadable_in_flatpak`] when any were dropped.
+fn filter_for_window(mut req: Request, package: Package, mountinfo: Option<&str>) -> Request {
+    if package != Package::Flatpak {
+        return req;
+    }
+    let before = req.items.len();
+    req.items
+        .retain(|item| !item.starts_with('/') || readable_in_sandbox(Path::new(item), mountinfo));
+    req.unreadable_in_flatpak = req.items.len() < before;
+    req
+}
+
+/// Whether the Flatpak sandbox can read `path` from the host: it must be a
+/// readable regular file or folder, and not one of the memory-only parent
+/// folders (`~`, `~/Downloads`) bubblewrap makes on its own tmpfs.
+fn readable_in_sandbox(path: &Path, mountinfo: Option<&str>) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    let ok = if meta.is_dir() {
+        std::fs::read_dir(path).is_ok()
+    } else if meta.is_file() {
+        std::fs::File::open(path).is_ok()
+    } else {
+        false
+    };
+    if !ok {
+        return false;
+    }
+    if let Some(table) = mountinfo {
+        // `canonicalize` can still fail after `metadata` if a parent folder is
+        // unlinked or loses execute permission concurrently; treat that as
+        // unreadable rather than checking a non-canonical path against mountinfo.
+        let Ok(resolved) = std::fs::canonicalize(path) else {
+            return false;
+        };
+        if !totaldrop_core::sandbox::from_host(table, &resolved) {
+            return false;
+        }
+    }
+    true
 }
 
 /// `app.totaldrop.TotalDrop.Instance`: what a later launch may ask the
@@ -427,7 +735,7 @@ async fn hand_off(
     // The interfaces are served before the name is taken, so no call can
     // arrive at a name without them.
     let conn = bus
-        .serve_at(OBJECT_PATH, Application)
+        .serve_at(OBJECT_PATH, Application { package: ours })
         .serve_at(OBJECT_PATH, Instance { package: ours })
         .method_timeout(TIMEOUT)
         .build()
@@ -522,16 +830,25 @@ fn gone(e: &zbus::Error) -> bool {
 }
 
 /// Call the running window with `request` and this launch's activation
-/// token.
+/// token and X11 startup notification id.
 pub async fn forward(conn: &zbus::Connection, request: &Request) -> zbus::Result<()> {
-    let mut platform_data: HashMap<&str, zbus::Variant<'_>> = HashMap::new();
     let token = std::env::var("XDG_ACTIVATION_TOKEN").ok();
-    if let Some(t) = &token {
-        platform_data.insert("activation-token", zbus::Variant::from(t.as_str()));
-    }
     let startup = std::env::var("DESKTOP_STARTUP_ID").ok();
-    if let Some(s) = &startup {
-        platform_data.insert("desktop-startup-id", zbus::Variant::from(s.as_str()));
+    forward_with(conn, request, token.as_deref(), startup.as_deref()).await
+}
+
+async fn forward_with(
+    conn: &zbus::Connection,
+    request: &Request,
+    token: Option<&str>,
+    startup: Option<&str>,
+) -> zbus::Result<()> {
+    let mut platform_data: HashMap<&str, zbus::Variant<'_>> = HashMap::new();
+    if let Some(t) = token {
+        platform_data.insert("activation-token", zbus::Variant::from(t));
+    }
+    if let Some(s) = startup {
+        platform_data.insert("desktop-startup-id", zbus::Variant::from(s));
     }
     if !request.items.is_empty() {
         if let Some(s) = &request.screen {
@@ -595,9 +912,34 @@ mod tests {
             // create_dir fails on a directory someone else made first.
             let dir = Path::new("/tmp").join(format!("td-bus-{}-{n}", std::process::id()));
             std::fs::create_dir(&dir).ok()?;
+            let conf_path = dir.join("bus.conf");
+            let conf = format!(
+                r#"<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <listen>unix:dir={}</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+"#,
+                dir.display()
+            );
+            if std::fs::write(&conf_path, conf).is_err() {
+                let _ = std::fs::remove_dir_all(&dir);
+                return None;
+            }
             let daemon = Command::new("dbus-daemon")
-                .args(["--session", "--nofork", "--print-address=1"])
-                .arg(format!("--address=unix:dir={}", dir.display()))
+                .args([
+                    "--config-file",
+                    conf_path.to_str()?,
+                    "--nofork",
+                    "--print-address=1",
+                ])
                 .stdout(Stdio::piped())
                 .stderr(Stdio::inherit())
                 .spawn();
@@ -656,6 +998,7 @@ mod tests {
         let second = Request {
             items: vec!["/tmp/td-a.txt".into()],
             screen: Some("send".into()),
+            unreadable_in_flatpak: false,
         };
         let claim = try_claim_on(bus.builder(), &second, Package::System).await;
         // Same package: nothing to explain.
@@ -665,6 +1008,22 @@ mod tests {
         );
         let o = rx.recv_timeout(TIMEOUT).unwrap();
         assert_eq!(o.request, second);
+
+        // Forwarding over the bus carries both Wayland's activation token
+        // and X11's DESKTOP_STARTUP_ID (#184).
+        let caller = bus.builder().build().await.unwrap();
+        forward_with(
+            &caller,
+            &second,
+            Some("wayland-tok"),
+            Some("kwin;1_TIME777"),
+        )
+        .await
+        .unwrap();
+        let o = rx.recv_timeout(TIMEOUT).unwrap();
+        assert_eq!(o.request, second);
+        assert_eq!(o.token.as_deref(), Some("wayland-tok"));
+        assert_eq!(o.startup_id.as_deref(), Some("kwin;1_TIME777"));
 
         // The Flatpak started while the distribution package's window is
         // open still hands over, and learns which package has the window
@@ -714,7 +1073,12 @@ mod tests {
         listen(move |o| tx.send(o).unwrap());
         let old = bus
             .builder()
-            .serve_at(OBJECT_PATH, Application)
+            .serve_at(
+                OBJECT_PATH,
+                Application {
+                    package: Package::System,
+                },
+            )
             .build()
             .await
             .unwrap();
@@ -879,6 +1243,7 @@ mod tests {
         let r = Request {
             items: vec!["/tmp/ğüş #1%.txt".into(), "7-a-b".into()],
             screen: None,
+            unreadable_in_flatpak: false,
         };
         let uris = r.uris();
         assert_eq!(uris[0], "file:///tmp/%C4%9F%C3%BC%C5%9F%20%231%25.txt");
@@ -913,6 +1278,26 @@ mod tests {
             Request::from_open(&[], Some("settings")).screen.as_deref(),
             Some("settings")
         );
+        // Case-insensitive FILE: scheme, localhost, query/fragment, and NUL byte rejection.
+        let strict = Request::from_open(
+            &[
+                "FILE://LOCALHOST/tmp/good.txt?ignored#frag".into(),
+                "FILE://evil.example/etc/passwd".into(),
+                "file:///tmp/bad%00name.txt".into(),
+                "file:///tmp/bad\0name.txt".into(),
+            ],
+            None,
+        );
+        assert_eq!(strict.items, ["/tmp/good.txt"]);
+        let cli_strict = req(
+            &[
+                "FILE://evil.example/etc/passwd",
+                "file:///tmp/bad%00name.txt",
+                "FILE:///tmp/ok%20file.txt",
+            ],
+            Path::new("/"),
+        );
+        assert_eq!(cli_strict.items, ["/tmp/ok file.txt"]);
     }
 
     #[test]
@@ -930,6 +1315,140 @@ mod tests {
         assert_eq!(token(&HashMap::new()), None);
     }
 
+    #[test]
+    fn startup_ids_are_checked() {
+        let pd = |s: &str| {
+            HashMap::from([(
+                "desktop-startup-id".to_owned(),
+                zbus::Variant::from(s).try_to_owned().unwrap(),
+            )])
+        };
+        let kde = "box;1700000000;123456;789-totaldrop_TIME424242";
+        assert_eq!(startup_id(&pd(kde)).as_deref(), Some(kde));
+        let gnome = "Files/TotalDrop_1234_0-çiçek host_TIME99";
+        assert_eq!(startup_id(&pd(gnome)).as_deref(), Some(gnome));
+        let quoted = r#"my "launcher"\app_TIME7"#;
+        assert_eq!(startup_id(&pd(quoted)).as_deref(), Some(quoted));
+        let max = "x".repeat(MAX_TOKEN_BYTES);
+        assert_eq!(startup_id(&pd(&max)).as_deref(), Some(max.as_str()));
+
+        assert_eq!(startup_id(&pd("")), None);
+        assert_eq!(startup_id(&pd(&"x".repeat(MAX_TOKEN_BYTES + 1))), None);
+        for bad in [
+            "a\0b",
+            "a\nb",
+            "a\rb",
+            "a\tb",
+            "a\x1bb",
+            "a\x7fb",
+            "a\u{0085}b",
+        ] {
+            assert_eq!(startup_id(&pd(bad)), None, "{bad:?}");
+        }
+        let wrong_type = HashMap::from([(
+            "desktop-startup-id".to_owned(),
+            zbus::Variant::from(42u32).try_to_owned().unwrap(),
+        )]);
+        assert_eq!(startup_id(&wrong_type), None);
+        assert_eq!(startup_id(&HashMap::new()), None);
+    }
+
+    #[test]
+    fn startup_timestamps_are_parsed() {
+        assert_eq!(
+            startup_timestamp("box;1700000000;123;456-totaldrop_TIME424242"),
+            Some(424242)
+        );
+        assert_eq!(startup_timestamp("id_TIME1"), Some(1));
+        assert_eq!(startup_timestamp("id_TIME4294967295"), Some(u32::MAX));
+        // Last `_TIME` wins when the launcher or host name contains `_TIME`.
+        assert_eq!(startup_timestamp("host_TIME1_app_TIME98765"), Some(98765));
+        // Xlib launchers that format 32-bit Time with `%d` past 2^31 ms.
+        assert_eq!(startup_timestamp("id_TIME-1"), Some(u32::MAX));
+        assert_eq!(startup_timestamp("id_TIME-2147483648"), Some(0x8000_0000));
+
+        // 0 is XCB_CURRENT_TIME / "do not focus" in _NET_WM_USER_TIME.
+        assert_eq!(startup_timestamp("id_TIME0"), None);
+        assert_eq!(startup_timestamp("id_TIME000"), None);
+        assert_eq!(startup_timestamp("id_TIME-0"), None);
+
+        for missing_or_bad in [
+            "plain-startup-id",
+            "id_TIME",
+            "id_TIME-",
+            "id_TIME+42",
+            "id_TIME42ms",
+            "id_TIME 42",
+            "id_TIME4294967296",
+            "id_TIME-2147483649",
+            "ok_TIME42_bad_TIME",
+        ] {
+            assert_eq!(
+                startup_timestamp(missing_or_bad),
+                None,
+                "{missing_or_bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn startup_remove_messages_are_escaped_and_chunked() {
+        let decode = |chunks: &[[u8; 20]]| -> Vec<u8> { chunks.as_flattened().to_vec() };
+
+        // Quotes and backslashes inside ID="…" are escaped so an untrusted id
+        // cannot close the quote or inject keys; spaces and UTF-8 stay as-is.
+        let tricky = r#"a" KEY="evil\çiçek"#;
+        let chunks = startup_remove_chunks(tricky);
+        let flat = decode(&chunks);
+        let expected = b"remove: ID=\"a\\\" KEY=\\\"evil\\\\\xC3\xA7i\xC3\xA7ek\"\0";
+        assert_eq!(&flat[..expected.len()], expected);
+        assert!(flat[expected.len()..].iter().all(|&b| b == 0));
+
+        // Boundary 19 bytes before NUL (`remove: ID="123456"` = 19 + 1 = 20):
+        // fits in a single 20-byte ClientMessage ending with NUL.
+        let c19 = startup_remove_chunks("123456");
+        assert_eq!(c19.len(), 1);
+        assert_eq!(&c19[0], b"remove: ID=\"123456\"\0");
+
+        // Boundary 20 bytes before NUL (`remove: ID="1234567"` = 20 + 1 = 21):
+        // needs a second 20-byte ClientMessage carrying the terminating NUL.
+        let c20 = startup_remove_chunks("1234567");
+        assert_eq!(c20.len(), 2);
+        assert_eq!(&c20[0], b"remove: ID=\"1234567\"");
+        assert_eq!(c20[1], [0u8; 20]);
+
+        // Boundary 21 bytes before NUL (`remove: ID="12345678"` = 21 + 1 = 22):
+        // second chunk carries closing `"` + NUL + 18 padding zeros.
+        let c21 = startup_remove_chunks("12345678");
+        assert_eq!(c21.len(), 2);
+        assert_eq!(&c21[0], b"remove: ID=\"12345678");
+        let mut tail = [0u8; 20];
+        tail[0] = b'"';
+        assert_eq!(c21[1], tail);
+
+        // Escaped quote at / straddling the 20-byte chunk boundary:
+        // `"123456\""` puts `\` at 18 and `"` at 19, with closing `"` + NUL in chunk 1;
+        // `"1234567\""` splits `\` (byte 19, chunk 0) and `"` (byte 0, chunk 1).
+        let eq_end = startup_remove_chunks("123456\"");
+        assert_eq!(eq_end.len(), 2);
+        assert_eq!(&eq_end[0], b"remove: ID=\"123456\\\"");
+        assert_eq!(eq_end[1], tail);
+
+        let eq_split = startup_remove_chunks("1234567\"");
+        assert_eq!(eq_split.len(), 2);
+        assert_eq!(&eq_split[0], b"remove: ID=\"1234567\\");
+        let mut split_tail = [0u8; 20];
+        split_tail[0] = b'"';
+        split_tail[1] = b'"';
+        assert_eq!(eq_split[1], split_tail);
+
+        // Invalid inputs produce no chunks even if called directly.
+        assert!(startup_remove_chunks("").is_empty());
+        assert!(startup_remove_chunks(&"x".repeat(MAX_TOKEN_BYTES + 1)).is_empty());
+        assert!(startup_remove_chunks("bad\nid").is_empty());
+        assert!(startup_remove_chunks("bad\0id").is_empty());
+    }
+
     /// The hand-off end to end over a private bus connection: each call
     /// arrives in the inbox as the running window will see it.
     #[tokio::test]
@@ -944,17 +1463,26 @@ mod tests {
         let (_server, client) = futures_util::try_join!(
             Builder::authenticated_socket(a, guid.clone())
                 .p2p()
-                .serve_at(OBJECT_PATH, Application)
+                .serve_at(
+                    OBJECT_PATH,
+                    Application {
+                        package: Package::System,
+                    },
+                )
                 .build(),
             Builder::authenticated_socket(b, guid).p2p().build(),
         )
         .unwrap();
 
-        let call = |method: &'static str, uris: Vec<String>, screen: Option<&'static str>| {
+        let call = |method: &'static str,
+                    uris: Vec<String>,
+                    screen: Option<&'static str>,
+                    startup: &'static str| {
             let client = client.clone();
             async move {
                 let mut pd: HashMap<&str, zbus::Variant<'_>> = HashMap::new();
                 pd.insert("activation-token", zbus::Variant::from("tok"));
+                pd.insert("desktop-startup-id", zbus::Variant::from(startup));
                 if let Some(s) = screen {
                     pd.insert(SCREEN_KEY, zbus::Variant::from(s));
                 }
@@ -1001,6 +1529,7 @@ mod tests {
             "Open",
             vec!["file:///tmp/a%20b".into(), "totaldrop:7-a-b".into()],
             Some("send"),
+            "dolphin;1_TIME101",
         )
         .await
         .unwrap();
@@ -1008,18 +1537,448 @@ mod tests {
         assert_eq!(o.request.items, ["/tmp/a b", "totaldrop:7-a-b"]);
         assert_eq!(o.request.screen.as_deref(), Some("send"));
         assert_eq!(o.token.as_deref(), Some("tok"));
+        assert_eq!(o.startup_id.as_deref(), Some("dolphin;1_TIME101"));
 
-        call("ActivateAction", vec![], Some("receive"))
+        call("ActivateAction", vec![], Some("receive"), "panel;2_TIME202")
             .await
             .unwrap();
-        assert_eq!(rx.recv().unwrap().request.args(), ["--screen=receive"]);
+        let o = rx.recv().unwrap();
+        assert_eq!(o.request.args(), ["--screen=receive"]);
+        assert_eq!(o.startup_id.as_deref(), Some("panel;2_TIME202"));
         assert!(
-            call("ActivateAction", vec![], Some("format-disk"))
+            call("ActivateAction", vec![], Some("format-disk"), "panel;3")
                 .await
                 .is_err()
         );
 
-        call("Activate", vec![], None).await.unwrap();
-        assert_eq!(rx.recv().unwrap().request, Request::default());
+        call("Activate", vec![], None, "launcher;4_TIME404")
+            .await
+            .unwrap();
+        let o = rx.recv().unwrap();
+        assert_eq!(o.request, Request::default());
+        assert_eq!(o.startup_id.as_deref(), Some("launcher;4_TIME404"));
+
+        // A malformed startup id is dropped while the call itself still lands.
+        call("Activate", vec![], None, "bad\nstartup")
+            .await
+            .unwrap();
+        let o = rx.recv().unwrap();
+        assert_eq!(o.startup_id, None);
+    }
+
+    /// When the Flatpak window is open and the system package's "Send with
+    /// TotalDrop" hands over host paths over `org.freedesktop.Application.Open`
+    /// (#357), paths the sandbox cannot read are left out and flagged so the
+    /// window tells the person why, while readable paths and links still
+    /// come through.
+    #[tokio::test]
+    async fn a_flatpak_window_flags_unreadable_paths_from_open() {
+        let _one = ONE_INBOX.lock().await;
+        let Some(bus) = PrivateBus::start() else {
+            assert!(
+                std::env::var_os("CI").is_none(),
+                "no private session bus: dbus-daemon is missing or failed (see its stderr)"
+            );
+            eprintln!("skipped: dbus-daemon is not installed");
+            return;
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        listen(move |o| tx.send(o).unwrap());
+
+        let d = tmp();
+        let readable = d.join("portal-file.txt");
+        std::fs::write(&readable, b"ok").unwrap();
+        let readable_str = readable.display().to_string();
+        let missing = d.join("host-only.pdf").display().to_string();
+
+        let flatpak_win = try_claim_on(bus.builder(), &Request::default(), Package::Flatpak).await;
+        assert!(matches!(flatpak_win, Ok(Claim::Owner(_))), "Flatpak window");
+
+        // Only an unreadable host path: dropped, and `--flatpak-unreadable`
+        // tells QML to open Send and explain why.
+        let from_menu = Request {
+            items: vec![missing.clone()],
+            screen: None,
+            unreadable_in_flatpak: false,
+        };
+        let claim = try_claim_on(bus.builder(), &from_menu, Package::System).await;
+        assert!(matches!(
+            claim,
+            Ok(Claim::Forwarded {
+                other: Some(Package::Flatpak)
+            })
+        ));
+        let got = rx.recv_timeout(TIMEOUT).unwrap();
+        assert!(got.request.items.is_empty());
+        assert!(got.request.unreadable_in_flatpak);
+        assert_eq!(got.request.args(), [FLATPAK_UNREADABLE_ARG]);
+
+        // One readable path (as from ~/Downloads/TotalDrop or the portal)
+        // together with one unreadable host path: the readable file is kept
+        // and the unreadable one is flagged.
+        let mixed = Request {
+            items: vec![readable_str.clone(), missing],
+            screen: None,
+            unreadable_in_flatpak: false,
+        };
+        try_claim_on(bus.builder(), &mixed, Package::System)
+            .await
+            .unwrap();
+        let got = rx.recv_timeout(TIMEOUT).unwrap();
+        assert_eq!(got.request.items, [readable_str.as_str()]);
+        assert!(got.request.unreadable_in_flatpak);
+        assert_eq!(
+            got.request.args(),
+            [readable_str.as_str(), FLATPAK_UNREADABLE_ARG]
+        );
+
+        // Readable paths and TotalDrop links pass through without the flag.
+        let ok = Request {
+            items: vec![readable_str.clone(), "totaldrop:7-abandon-ability".into()],
+            screen: None,
+            unreadable_in_flatpak: false,
+        };
+        try_claim_on(bus.builder(), &ok, Package::System)
+            .await
+            .unwrap();
+        let got = rx.recv_timeout(TIMEOUT).unwrap();
+        assert_eq!(
+            got.request.items,
+            [readable_str.as_str(), "totaldrop:7-abandon-ability"]
+        );
+        assert!(!got.request.unreadable_in_flatpak);
+        assert_eq!(
+            got.request.args(),
+            [readable_str.as_str(), "totaldrop:7-abandon-ability"]
+        );
+    }
+
+    /// Folders bubblewrap synthesizes on its own tmpfs (`~`, `~/Downloads`)
+    /// exist inside the sandbox as empty stubs, not the host's folders:
+    /// `filter_for_window` flags them as unreadable via
+    /// `totaldrop_core::sandbox::from_host` (full mountinfo table tests live
+    /// in `totaldrop_core::sandbox::tests`).
+    #[test]
+    fn flatpak_tmpfs_folders_are_flagged_as_unreadable() {
+        let d = tmp();
+        let canon = std::fs::canonicalize(&d).unwrap();
+        let stub_table = format!("1 0 0:1 / {} rw - tmpfs tmpfs rw\n", canon.display());
+        let r = Request {
+            items: vec![d.display().to_string()],
+            screen: None,
+            unreadable_in_flatpak: false,
+        };
+        let filtered = filter_for_window(r, Package::Flatpak, Some(&stub_table));
+        assert!(filtered.items.is_empty());
+        assert!(filtered.unreadable_in_flatpak);
+    }
+
+    /// `readable_in_sandbox` checks `metadata` before opening, so a named
+    /// pipe (FIFO) with no writer is dropped at once without blocking
+    /// `Open` (and even under `uid 0` in the CI container); also checks
+    /// [`Request::args`] order when both `unreadable_in_flatpak` and
+    /// `screen` are set.
+    #[test]
+    fn special_files_do_not_block_and_args_keep_screen() {
+        let d = tmp();
+        let fifo = d.join("pipe");
+        let status = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(status.success());
+
+        let r = Request {
+            items: vec![fifo.display().to_string()],
+            screen: Some("send".into()),
+            unreadable_in_flatpak: false,
+        };
+        // Use a detached OS thread + mpsc deadline rather than a Tokio
+        // blocking task so a regression fails with the message instead of
+        // hanging runtime drop.
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(filter_for_window(r, Package::Flatpak, None));
+        });
+        let filtered = rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("checking a FIFO does not block");
+
+        assert!(filtered.items.is_empty());
+        assert!(filtered.unreadable_in_flatpak);
+        assert_eq!(filtered.args(), [FLATPAK_UNREADABLE_ARG, "--screen=send"]);
+
+        let with_item = Request {
+            items: vec!["/ok.txt".into()],
+            screen: Some("send".into()),
+            unreadable_in_flatpak: true,
+        };
+        assert_eq!(
+            with_item.args(),
+            ["/ok.txt", FLATPAK_UNREADABLE_ARG, "--screen=send"]
+        );
+    }
+
+    /// Path-carrying Flatpak probes serialize in arrival order on the worker,
+    /// while non-probing calls (`Activate`, `ActivateAction`, pathless `Open`)
+    /// bypass an in-flight probe so a stalled mount cannot wedge window raise
+    /// (#357).
+    #[test]
+    fn delivery_queue_serializes_probes_and_unblocks_non_probe_calls() {
+        let (delivered_tx, delivered_rx) = std::sync::mpsc::channel();
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let queue = DeliveryQueue::with_filter(
+            move |o| {
+                let _ = delivered_tx.send(o);
+            },
+            move |mut req, _| {
+                if req.items.iter().any(|i| i == "/slow") {
+                    let _ = entered_tx.send(());
+                    let _ = release_rx.recv();
+                    req.items.clear();
+                    req.unreadable_in_flatpak = true;
+                }
+                req
+            },
+        );
+
+        let first_probe = Opened {
+            request: Request {
+                items: vec!["/slow".into()],
+                screen: None,
+                unreadable_in_flatpak: false,
+            },
+            token: Some("t1".into()),
+            startup_id: None,
+        };
+        let second_probe = Opened {
+            request: Request {
+                items: vec!["/fast.pdf".into()],
+                screen: None,
+                unreadable_in_flatpak: false,
+            },
+            token: Some("t2".into()),
+            startup_id: None,
+        };
+        let activate = Opened {
+            request: Request::default(),
+            token: Some("t-raise".into()),
+            startup_id: None,
+        };
+        let settings = Opened {
+            request: Request {
+                items: Vec::new(),
+                screen: Some("settings".into()),
+                unreadable_in_flatpak: false,
+            },
+            token: Some("t-settings".into()),
+            startup_id: None,
+        };
+
+        assert!(queue.enqueue(first_probe, Some(Package::Flatpak)));
+        entered_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("worker enters slow filter");
+        assert!(queue.enqueue(second_probe.clone(), Some(Package::Flatpak)));
+        // Second path probe waits behind the first.
+        assert!(delivered_rx.try_recv().is_err());
+
+        // Non-probing calls bypass the stalled probe immediately.
+        assert!(queue.enqueue(activate.clone(), None));
+        assert!(queue.enqueue(settings.clone(), None));
+        assert_eq!(
+            delivered_rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+            activate
+        );
+        assert_eq!(
+            delivered_rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+            settings
+        );
+        assert!(delivered_rx.try_recv().is_err());
+
+        // Once the stalled probe finishes, the two path probes drain in order.
+        release_tx.send(()).unwrap();
+        let got1 = delivered_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        let got2 = delivered_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(got1.request.items.is_empty());
+        assert!(got1.request.unreadable_in_flatpak);
+        assert_eq!(got1.token.as_deref(), Some("t1"));
+        assert_eq!(got2, second_probe);
+    }
+
+    /// When a stalled mount blocks the worker, `enqueue` caps pending path
+    /// probes at `MAX_PENDING` without blocking or spawning unbounded threads,
+    /// `enqueue_open` still raises the window with the activation token and
+    /// X11 startup notification id on overflow, non-probing calls deliver
+    /// immediately, and `start_args_with` falls back to the unfiltered
+    /// arguments instead of dropping first-launch paths (#357, #184).
+    #[test]
+    fn delivery_queue_bounds_pending_probes_and_start_args_falls_back() {
+        let (delivered_tx, delivered_rx) = std::sync::mpsc::channel();
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let queue = DeliveryQueue::with_filter(
+            move |o| {
+                let _ = delivered_tx.send(o);
+            },
+            move |req, _| {
+                if req.items.iter().any(|i| i == "/stalled") {
+                    let _ = entered_tx.send(());
+                    let _ = release_rx.recv();
+                }
+                req
+            },
+        );
+
+        let blocked = Opened {
+            request: Request {
+                items: vec!["/stalled".into()],
+                screen: None,
+                unreadable_in_flatpak: false,
+            },
+            token: None,
+            startup_id: None,
+        };
+        assert!(queue.enqueue(blocked, Some(Package::Flatpak)));
+        entered_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("worker enters stalled filter");
+
+        for i in 0..MAX_PENDING {
+            let job = Opened {
+                request: Request {
+                    items: vec![format!("/queued-{i}.pdf")],
+                    screen: None,
+                    unreadable_in_flatpak: false,
+                },
+                token: None,
+                startup_id: None,
+            };
+            assert!(
+                queue.enqueue(job, Some(Package::Flatpak)),
+                "slot {i} fits in bounded probe queue"
+            );
+        }
+        let overflow = Opened {
+            request: Request {
+                items: vec!["/overflow.pdf".into()],
+                screen: None,
+                unreadable_in_flatpak: false,
+            },
+            token: Some("overflow-raise".into()),
+            startup_id: Some("overflow-startup_TIME1".into()),
+        };
+        assert!(
+            !queue.enqueue(overflow.clone(), Some(Package::Flatpak)),
+            "probe queue drops overflow without blocking once full"
+        );
+        // D-Bus Open still delivers an empty raise-only request with the token
+        // and X11 startup notification id.
+        queue.enqueue_open(overflow, Package::Flatpak);
+        assert_eq!(
+            delivered_rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+            Opened {
+                request: Request::default(),
+                token: Some("overflow-raise".into()),
+                startup_id: Some("overflow-startup_TIME1".into()),
+            }
+        );
+
+        // Even with the probe queue completely full, Activate still delivers.
+        let raise = Opened {
+            request: Request::default(),
+            token: Some("raise".into()),
+            startup_id: None,
+        };
+        assert!(queue.enqueue(raise.clone(), None));
+        assert_eq!(
+            delivered_rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+            raise
+        );
+
+        // And start_args_with falls back to unfiltered args when enqueue rejects.
+        let first_launch = Request {
+            items: vec!["/first-launch.pdf".into()],
+            screen: Some("send".into()),
+            unreadable_in_flatpak: false,
+        };
+        assert_eq!(
+            start_args_with(first_launch, Package::Flatpak, &queue),
+            ["/first-launch.pdf", "--screen=send"]
+        );
+
+        release_tx.send(()).unwrap();
+        for _ in 0..=MAX_PENDING {
+            delivered_rx
+                .recv_timeout(Duration::from_secs(2))
+                .expect("queued probes drain once worker unblocks");
+        }
+        assert!(delivered_rx.try_recv().is_err());
+    }
+
+    /// First-launch Flatpak paths are filtered off the GUI thread and
+    /// delivered through the hand-off worker; non-Flatpak launches and
+    /// pathless launches return straight away without probing the filesystem
+    /// (#357).
+    #[test]
+    fn start_args_offloads_flatpak_paths_and_returns_other_launches_directly() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let queue = DeliveryQueue::new(move |o| {
+            let _ = tx.send(o);
+        });
+
+        let sys = Request {
+            items: vec!["/nonexistent/file.pdf".into()],
+            screen: None,
+            unreadable_in_flatpak: false,
+        };
+        assert_eq!(
+            start_args_with(sys, Package::System, &queue),
+            ["/nonexistent/file.pdf"]
+        );
+        assert!(rx.try_recv().is_err());
+
+        let settings = Request {
+            items: Vec::new(),
+            screen: Some("settings".into()),
+            unreadable_in_flatpak: false,
+        };
+        assert_eq!(
+            start_args_with(settings, Package::Flatpak, &queue),
+            ["--screen=settings"]
+        );
+        assert!(rx.try_recv().is_err());
+
+        let d = tmp();
+        let missing = d.join("not-in-sandbox.pdf").display().to_string();
+        let flatpak = Request {
+            items: vec![missing],
+            screen: Some("send".into()),
+            unreadable_in_flatpak: false,
+        };
+        assert!(start_args_with(flatpak, Package::Flatpak, &queue).is_empty());
+        let delivered = rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("off-thread first-launch filter delivers result");
+        assert_eq!(delivered.token, None);
+        assert!(delivered.request.items.is_empty());
+        assert!(delivered.request.unreadable_in_flatpak);
+        assert_eq!(
+            delivered.request.args(),
+            [FLATPAK_UNREADABLE_ARG, "--screen=send"]
+        );
+    }
+
+    /// `MAX_ARGS` and `SendPage.qml`'s `maxPendingFiles` stay in lockstep
+    /// (#357).
+    #[test]
+    fn max_args_matches_send_page_max_pending_files() {
+        let send_page = include_str!("../qml/SendPage.qml");
+        let expected = format!("readonly property int maxPendingFiles: {MAX_ARGS}");
+        assert!(
+            send_page.contains(&expected),
+            "SendPage.qml must define `{expected}`"
+        );
     }
 }

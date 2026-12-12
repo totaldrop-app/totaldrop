@@ -229,89 +229,139 @@ LC_ALL=C awk 'BEGIN {
 }' > "$payload"
 want_sha=$(sha256sum -- "$payload" | awk '{print $1}')
 
-# 5. Start target-arch sender strictly against 127.0.0.1 with relay/STUN off.
-(
-  export TOTALDROP_SERVER="ws://127.0.0.1:$port"
-  export TOTALDROP_RELAY=""
-  export TOTALDROP_STUN=""
-  run_target cli "$cli" send -- "$payload"
-) >"$tmp/send.out" 2>"$tmp/send.err" &
-send_pid=$!
+stop_transfer_peers() {
+  for p in $recv_pid $send_pid; do
+    [ -n "$p" ] && kill "$p" 2>/dev/null || true
+  done
+  for p in $recv_pid $send_pid; do
+    [ -n "$p" ] && wait "$p" 2>/dev/null || true
+  done
+  recv_pid=""
+  send_pid=""
+}
 
-code=""
-elapsed=0
-while [ "$elapsed" -lt "$timeout_sec" ]; do
-  code=$(sed -n 's/^totaldrop receive \([0-9][0-9]*-[a-z][a-z-]*\)$/\1/p' "$tmp/send.out" | head -1)
-  [ -n "$code" ] && break
-  if ! kill -0 "$send_pid" 2>/dev/null; then
-    echo "smoke-loopback: sender exited before printing transfer code" >&2
+# 5-6. Run the loopback encrypted transfer. Under qemu-user emulation on loaded
+# CI runners, dual emulated QUIC peers can occasionally miss the direct connect
+# window on the first attempt; allow one clean retry only when --qemu is set.
+# Native runs and SHA-256 verification never retry.
+max_attempts=1
+[ -z "$qemu" ] || max_attempts=2
+attempt=1
+recv_dir="$tmp/received"
+
+while :; do
+  attempt_ok=1
+  rm -rf -- "$recv_dir" "$tmp/send.out" "$tmp/send.err" "$tmp/recv.out" "$tmp/recv.err"
+  mkdir -p -- "$recv_dir"
+
+  # 5. Start target-arch sender strictly against 127.0.0.1 with relay/STUN off.
+  (
+    export TOTALDROP_SERVER="ws://127.0.0.1:$port"
+    export TOTALDROP_RELAY=""
+    export TOTALDROP_STUN=""
+    run_target cli "$cli" send -- "$payload"
+  ) >"$tmp/send.out" 2>"$tmp/send.err" &
+  send_pid=$!
+
+  code=""
+  elapsed=0
+  while [ "$elapsed" -lt "$timeout_sec" ]; do
+    code=$(sed -n 's/^totaldrop receive \([0-9][0-9]*-[a-z][a-z-]*\)$/\1/p' "$tmp/send.out" | head -1)
+    [ -n "$code" ] && break
+    if ! kill -0 "$send_pid" 2>/dev/null; then
+      echo "smoke-loopback: sender exited before printing transfer code" >&2
+      cat -- "$tmp/send.out" >&2
+      cat -- "$tmp/send.err" >&2
+      attempt_ok=0
+      break
+    fi
+    sleep 1
+    elapsed=$((elapsed + 1))
+  done
+  if [ "$attempt_ok" -eq 1 ] && [ -z "$code" ]; then
+    echo "smoke-loopback: timed out waiting for sender transfer code" >&2
     cat -- "$tmp/send.out" >&2
     cat -- "$tmp/send.err" >&2
-    exit 1
+    attempt_ok=0
   fi
-  sleep 1
-  elapsed=$((elapsed + 1))
-done
-if [ -z "$code" ]; then
-  echo "smoke-loopback: timed out waiting for sender transfer code" >&2
-  cat -- "$tmp/send.out" >&2
-  cat -- "$tmp/send.err" >&2
-  exit 1
-fi
 
-# 6. Run target-arch receiver and wait up to $timeout_sec seconds.
-recv_dir="$tmp/received"
-mkdir -p -- "$recv_dir"
-(
-  export TOTALDROP_SERVER="ws://127.0.0.1:$port"
-  export TOTALDROP_RELAY=""
-  export TOTALDROP_STUN=""
-  run_target cli "$cli" receive --yes --out "$recv_dir" -- "$code"
-) >"$tmp/recv.out" 2>"$tmp/recv.err" &
-recv_pid=$!
+  # 6. Run target-arch receiver and wait up to $timeout_sec seconds.
+  if [ "$attempt_ok" -eq 1 ]; then
+    (
+      export TOTALDROP_SERVER="ws://127.0.0.1:$port"
+      export TOTALDROP_RELAY=""
+      export TOTALDROP_STUN=""
+      run_target cli "$cli" receive --yes --out "$recv_dir" -- "$code"
+    ) >"$tmp/recv.out" 2>"$tmp/recv.err" &
+    recv_pid=$!
 
-elapsed=0
-while kill -0 "$recv_pid" 2>/dev/null; do
-  if [ "$elapsed" -ge "$timeout_sec" ]; then
-    echo "smoke-loopback: receiver timed out after ${timeout_sec}s" >&2
-    cat -- "$tmp/send.err" >&2
-    cat -- "$tmp/recv.err" >&2
-    exit 1
+    elapsed=0
+    while kill -0 "$recv_pid" 2>/dev/null; do
+      if [ "$elapsed" -ge "$timeout_sec" ]; then
+        echo "smoke-loopback: receiver timed out after ${timeout_sec}s" >&2
+        cat -- "$tmp/send.err" >&2
+        cat -- "$tmp/recv.err" >&2
+        attempt_ok=0
+        break
+      fi
+      sleep 1
+      elapsed=$((elapsed + 1))
+    done
   fi
-  sleep 1
-  elapsed=$((elapsed + 1))
-done
-set +e
-wait "$recv_pid"
-recv_rc=$?
-set -e
-recv_pid=""
-if [ "$recv_rc" -ne 0 ]; then
-  echo "smoke-loopback: receiver failed (exit $recv_rc)" >&2
-  cat -- "$tmp/send.err" >&2
-  cat -- "$tmp/recv.err" >&2
-  exit 1
-fi
 
-elapsed=0
-while kill -0 "$send_pid" 2>/dev/null; do
-  if [ "$elapsed" -ge "$timeout_sec" ]; then
-    echo "smoke-loopback: sender timed out waiting to finish after receive" >&2
-    cat -- "$tmp/send.err" >&2
-    exit 1
+  if [ "$attempt_ok" -eq 1 ]; then
+    set +e
+    wait "$recv_pid"
+    recv_rc=$?
+    set -e
+    recv_pid=""
+    if [ "$recv_rc" -ne 0 ]; then
+      echo "smoke-loopback: receiver failed (exit $recv_rc)" >&2
+      cat -- "$tmp/send.err" >&2
+      cat -- "$tmp/recv.err" >&2
+      attempt_ok=0
+    fi
   fi
-  sleep 1
-  elapsed=$((elapsed + 1))
-done
-set +e
-wait "$send_pid"
-send_rc=$?
-set -e
-send_pid=""
-if [ "$send_rc" -ne 0 ]; then
-  echo "smoke-loopback: sender failed (exit $send_rc)" >&2
+
+  if [ "$attempt_ok" -eq 1 ]; then
+    elapsed=0
+    while kill -0 "$send_pid" 2>/dev/null; do
+      if [ "$elapsed" -ge "$timeout_sec" ]; then
+        echo "smoke-loopback: sender timed out waiting to finish after receive" >&2
+        cat -- "$tmp/send.err" >&2
+        attempt_ok=0
+        break
+      fi
+      sleep 1
+      elapsed=$((elapsed + 1))
+    done
+  fi
+
+  if [ "$attempt_ok" -eq 1 ]; then
+    set +e
+    wait "$send_pid"
+    send_rc=$?
+    set -e
+    send_pid=""
+    if [ "$send_rc" -ne 0 ]; then
+      echo "smoke-loopback: sender failed (exit $send_rc)" >&2
+      cat -- "$tmp/send.err" >&2
+      attempt_ok=0
+    fi
+  fi
+
+  if [ "$attempt_ok" -eq 1 ]; then
+    break
+  fi
+
+  stop_transfer_peers
+  if [ "$attempt" -lt "$max_attempts" ]; then
+    echo "smoke-loopback: QEMU transfer attempt ${attempt}/${max_attempts} failed; retrying once" >&2
+    attempt=$((attempt + 1))
+    continue
+  fi
   exit 1
-fi
+done
 
 # 7. Compare payload SHA-256 byte-for-byte.
 received="$recv_dir/smoke-payload.bin"

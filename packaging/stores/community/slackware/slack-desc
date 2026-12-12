@@ -1,0 +1,20 @@
+# HOW TO EDIT THIS FILE:
+# The "handy ruler" below divides the text into 71-column widths.  From
+# the ':' to the right of the 'totaldrop:' is 71 spaces.  Select the
+# entire line to make sure you didn't go past the ruler.
+
+# SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+         |-----handy-ruler------------------------------------------------------|
+totaldrop: totaldrop (end-to-end encrypted file sharing)
+totaldrop:
+totaldrop: TotalDrop is an end-to-end encrypted file transfer tool with native
+totaldrop: Linux desktop integration across KDE Plasma, GNOME, COSMIC, and
+totaldrop: other desktop environments.
+totaldrop:
+totaldrop: Homepage: https://totaldrop.app
+totaldrop:
+totaldrop:
+totaldrop:
+totaldrop:

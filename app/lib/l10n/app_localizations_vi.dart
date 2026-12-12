@@ -563,6 +563,10 @@ class AppLocalizationsVi extends AppLocalizations {
       'TotalDrop đang mở từ gói .pkg, .deb hoặc .rpm, nên cửa sổ đó đã được đưa lên trước. Mỗi lúc chỉ dùng một gói: thoát cửa sổ đó để mở bản này.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Không thể đọc một số mục từ bản Flatpak. Hãy chọn chúng bằng Thêm tệp, hoặc đóng cửa sổ này rồi thử lại.';
+
+  @override
   String get sendText => 'Gửi văn bản';
 
   @override
@@ -688,4 +692,44 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get receiveWith => 'Nhận bằng TotalDrop';
+
+  @override
+  String get shareText => 'Chia sẻ văn bản';
+
+  @override
+  String get openLink => 'Mở liên kết';
+
+  @override
+  String get openLinkTitle => 'Mở liên kết này?';
+
+  @override
+  String get openLinkBody =>
+      'Địa chỉ bên dưới sẽ được mở trong trình duyệt của bạn.';
+
+  @override
+  String get openLinkConfirm => 'Mở';
+
+  @override
+  String get openLinkFailed =>
+      'Không có ứng dụng nào trên thiết bị này mở được liên kết.';
+
+  @override
+  String get settingsShortcut => 'Phím tắt';
+
+  @override
+  String get settingsShortcutBody =>
+      'Mở TotalDrop từ bất cứ đâu với văn bản trong khay nhớ tạm sẵn sàng để gửi. Không có gì được gửi cho đến khi bạn tạo mã.';
+
+  @override
+  String get settingsShortcutUnset => 'Chưa đặt';
+
+  @override
+  String get settingsShortcutSet => 'Đặt phím tắt';
+
+  @override
+  String get settingsShortcutChange => 'Đổi phím tắt';
+
+  @override
+  String get settingsShortcutManual =>
+      'Môi trường màn hình này không đặt phím tắt ứng dụng từ đây. Hãy gán một phím trong cài đặt màn hình hoặc trình quản lý cửa sổ cho lệnh:';
 }

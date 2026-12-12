@@ -1040,6 +1040,12 @@ abstract class AppLocalizations {
   /// **'TotalDrop is already open from the .pkg, .deb or .rpm package, so that window was brought forward. Use one package at a time: quit that window to open this one.'**
   String get otherPackageSystem;
 
+  /// Linux: shown on the Send screen when another launch hands over a path on the computer that the Flatpak window cannot read (#357). Add files is the sendAddFiles button on the same screen, which opens the file chooser; keep Flatpak as it is
+  ///
+  /// In en, this message translates to:
+  /// **'Some items cannot be read from the Flatpak. Choose them with Add files, or close this window and try again.'**
+  String get sendFlatpakUnreadable;
+
   /// Send screen: button and screen title for sending a piece of text instead of files
   ///
   /// In en, this message translates to:
@@ -1255,6 +1261,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Receive with TotalDrop'**
   String get receiveWith;
+
+  /// Receive result: button that shares the received text through the system share sheet (#53)
+  ///
+  /// In en, this message translates to:
+  /// **'Share text'**
+  String get shareText;
+
+  /// Receive result: button shown when the received text is a single web link (#53)
+  ///
+  /// In en, this message translates to:
+  /// **'Open link'**
+  String get openLink;
+
+  /// Confirmation dialog heading shown with the full URL before opening a received link (#53)
+  ///
+  /// In en, this message translates to:
+  /// **'Open this link?'**
+  String get openLinkTitle;
+
+  /// Confirmation dialog explanation above the full URL before opening a received link (#53)
+  ///
+  /// In en, this message translates to:
+  /// **'This opens the address below in your browser.'**
+  String get openLinkBody;
+
+  /// Confirmation dialog button that opens the shown URL in the browser (#53)
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get openLinkConfirm;
+
+  /// Shown when no browser or app handles opening the received web link (#53)
+  ///
+  /// In en, this message translates to:
+  /// **'No app on this device could open the link.'**
+  String get openLinkFailed;
+
+  /// Linux Settings: heading of the section for the desktop-wide Send clipboard keyboard shortcut (#54)
+  ///
+  /// In en, this message translates to:
+  /// **'Keyboard shortcut'**
+  String get settingsShortcut;
+
+  /// Linux Settings: explains what the Send clipboard keyboard shortcut does and that nothing is sent automatically (#54)
+  ///
+  /// In en, this message translates to:
+  /// **'Open TotalDrop from anywhere with the clipboard\'s text ready to send. Nothing is sent until you create a code.'**
+  String get settingsShortcutBody;
+
+  /// Linux Settings: shown next to Send clipboard when no key combination is assigned yet (#54)
+  ///
+  /// In en, this message translates to:
+  /// **'Not set'**
+  String get settingsShortcutUnset;
+
+  /// Linux Settings: button that opens the desktop's shortcut dialog to assign a key combination (#54)
+  ///
+  /// In en, this message translates to:
+  /// **'Set shortcut'**
+  String get settingsShortcutSet;
+
+  /// Linux Settings: button that opens the desktop's shortcut dialog when a key combination is already assigned (#54)
+  ///
+  /// In en, this message translates to:
+  /// **'Change shortcut'**
+  String get settingsShortcutChange;
+
+  /// Linux Settings: shown above the command to bind by hand when the desktop has no GlobalShortcuts portal (#54)
+  ///
+  /// In en, this message translates to:
+  /// **'This desktop does not set app shortcuts from here. Bind a key in your desktop or window manager settings to:'**
+  String get settingsShortcutManual;
 }
 
 class _AppLocalizationsDelegate

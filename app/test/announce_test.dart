@@ -39,7 +39,7 @@ Widget app(Widget home) => MaterialApp(
   home: home,
 );
 
-/// Lets the screen switch finish; the turning mark never settles.
+/// Lets the screen switch finish; the pulsing mark never settles.
 Future<void> settle(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 300));

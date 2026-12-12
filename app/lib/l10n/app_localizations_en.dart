@@ -580,6 +580,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'TotalDrop is already open from the .pkg, .deb or .rpm package, so that window was brought forward. Use one package at a time: quit that window to open this one.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Some items cannot be read from the Flatpak. Choose them with Add files, or close this window and try again.';
+
+  @override
   String get sendText => 'Send text';
 
   @override
@@ -704,4 +708,42 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get receiveWith => 'Receive with TotalDrop';
+
+  @override
+  String get shareText => 'Share text';
+
+  @override
+  String get openLink => 'Open link';
+
+  @override
+  String get openLinkTitle => 'Open this link?';
+
+  @override
+  String get openLinkBody => 'This opens the address below in your browser.';
+
+  @override
+  String get openLinkConfirm => 'Open';
+
+  @override
+  String get openLinkFailed => 'No app on this device could open the link.';
+
+  @override
+  String get settingsShortcut => 'Keyboard shortcut';
+
+  @override
+  String get settingsShortcutBody =>
+      'Open TotalDrop from anywhere with the clipboard\'s text ready to send. Nothing is sent until you create a code.';
+
+  @override
+  String get settingsShortcutUnset => 'Not set';
+
+  @override
+  String get settingsShortcutSet => 'Set shortcut';
+
+  @override
+  String get settingsShortcutChange => 'Change shortcut';
+
+  @override
+  String get settingsShortcutManual =>
+      'This desktop does not set app shortcuts from here. Bind a key in your desktop or window manager settings to:';
 }

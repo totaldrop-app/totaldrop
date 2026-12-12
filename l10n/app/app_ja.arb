@@ -155,6 +155,7 @@
   "metainfoOnePackage": "Linux のパッケージは一度に 1 つだけ使ってください。Flatpak と .pkg・.deb・.rpm パッケージは同じ名前を使うため、一方を開いている間にもう一方を起動すると、2 つ目のウィンドウは開かず、開いているウィンドウが前面に出ます。",
   "otherPackageFlatpak": "TotalDrop はすでに Flatpak 版で開いているため、そのウィンドウを前面に出しました。パッケージは一度に 1 つだけ使ってください。こちらを開くには、そのウィンドウを終了してください。",
   "otherPackageSystem": "TotalDrop はすでに .pkg・.deb・.rpm パッケージ版で開いているため、そのウィンドウを前面に出しました。パッケージは一度に 1 つだけ使ってください。こちらを開くには、そのウィンドウを終了してください。",
+  "sendFlatpakUnreadable": "一部の項目は Flatpak 版からは読み取れません。「ファイルを追加」で選ぶか、このウィンドウを閉じてやり直してください。",
   "sendText": "テキストを送信",
   "sendTextHint": "送信するテキストを入力するか貼り付けてください",
   "sendTextTooLong": "テキストは最大 {size} までです。それより長いものはファイルとして送信してください。",
@@ -190,5 +191,17 @@
   "receiveScanQrHint": "送信側の画面にあるQRコードにカメラを向けてください。",
   "receiveCameraDenied": "カメラへのアクセスが許可されませんでした。コードの入力や貼り付けは引き続き使えます。",
   "receiveCameraUnavailable": "この端末ではカメラを利用できません。コードを入力するか貼り付けてください。",
-  "receiveWith": "TotalDropで受信"
+  "receiveWith": "TotalDropで受信",
+  "shareText": "テキストを共有",
+  "openLink": "リンクを開く",
+  "openLinkTitle": "このリンクを開きますか？",
+  "openLinkBody": "下のアドレスがブラウザーで開きます。",
+  "openLinkConfirm": "開く",
+  "openLinkFailed": "この端末にはリンクを開けるアプリがありません。",
+  "settingsShortcut": "キーボードショートカット",
+  "settingsShortcutBody": "どこからでもクリップボードのテキストを送信できる状態で TotalDrop を開きます。コードを作成するまで何も送信されません。",
+  "settingsShortcutUnset": "未設定",
+  "settingsShortcutSet": "ショートカットを設定",
+  "settingsShortcutChange": "ショートカットを変更",
+  "settingsShortcutManual": "このデスクトップではここからアプリのショートカットを設定できません。デスクトップまたはウィンドウマネージャーの設定でキーを次のコマンドに割り当ててください："
 }

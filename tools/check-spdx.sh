@@ -10,7 +10,7 @@ set -eu
 cd "$(dirname "$0")/.."
 missing=$(git ls-files \
     '*.rs' '*.ts' '*.js' '*.mjs' '*.dart' '*.qml' '*.h' '*.cpp' \
-    '*.kt' '*.kts' '*.gradle' '*.sh' '*.py' '*.css' |
+    '*.kt' '*.kts' '*.gradle' '*.sh' '*.py' '*.css' '*.nix' |
   grep -vE '^app/lib/l10n/|^app/lib/src/rust/|frb_generated|^app/rust_builder/cargokit/' |
   # REUSE-IgnoreStart (the patterns below are not this file's tags)
   while IFS= read -r f; do

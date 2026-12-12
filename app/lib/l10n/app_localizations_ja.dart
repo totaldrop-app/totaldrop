@@ -542,6 +542,10 @@ class AppLocalizationsJa extends AppLocalizations {
       'TotalDrop はすでに .pkg・.deb・.rpm パッケージ版で開いているため、そのウィンドウを前面に出しました。パッケージは一度に 1 つだけ使ってください。こちらを開くには、そのウィンドウを終了してください。';
 
   @override
+  String get sendFlatpakUnreadable =>
+      '一部の項目は Flatpak 版からは読み取れません。「ファイルを追加」で選ぶか、このウィンドウを閉じてやり直してください。';
+
+  @override
   String get sendText => 'テキストを送信';
 
   @override
@@ -659,4 +663,42 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get receiveWith => 'TotalDropで受信';
+
+  @override
+  String get shareText => 'テキストを共有';
+
+  @override
+  String get openLink => 'リンクを開く';
+
+  @override
+  String get openLinkTitle => 'このリンクを開きますか？';
+
+  @override
+  String get openLinkBody => '下のアドレスがブラウザーで開きます。';
+
+  @override
+  String get openLinkConfirm => '開く';
+
+  @override
+  String get openLinkFailed => 'この端末にはリンクを開けるアプリがありません。';
+
+  @override
+  String get settingsShortcut => 'キーボードショートカット';
+
+  @override
+  String get settingsShortcutBody =>
+      'どこからでもクリップボードのテキストを送信できる状態で TotalDrop を開きます。コードを作成するまで何も送信されません。';
+
+  @override
+  String get settingsShortcutUnset => '未設定';
+
+  @override
+  String get settingsShortcutSet => 'ショートカットを設定';
+
+  @override
+  String get settingsShortcutChange => 'ショートカットを変更';
+
+  @override
+  String get settingsShortcutManual =>
+      'このデスクトップではここからアプリのショートカットを設定できません。デスクトップまたはウィンドウマネージャーの設定でキーを次のコマンドに割り当ててください：';
 }

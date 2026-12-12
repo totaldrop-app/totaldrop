@@ -155,6 +155,7 @@
   "metainfoOnePackage": "Linux 패키지는 한 번에 하나만 사용하세요. Flatpak과 .pkg, .deb 또는 .rpm 패키지는 같은 이름을 쓰기 때문에, 하나가 열려 있을 때 다른 하나를 실행하면 두 번째 창이 열리지 않고 열려 있는 창이 앞으로 나옵니다.",
   "otherPackageFlatpak": "TotalDrop이 이미 Flatpak으로 열려 있어 그 창을 앞으로 가져왔습니다. 패키지는 한 번에 하나만 사용하세요. 이 패키지를 열려면 그 창을 종료하세요.",
   "otherPackageSystem": "TotalDrop이 이미 .pkg, .deb 또는 .rpm 패키지로 열려 있어 그 창을 앞으로 가져왔습니다. 패키지는 한 번에 하나만 사용하세요. 이 패키지를 열려면 그 창을 종료하세요.",
+  "sendFlatpakUnreadable": "Flatpak에서는 일부 항목을 읽을 수 없습니다. 파일 추가로 선택하거나 이 창을 닫고 다시 시도하세요.",
   "sendText": "텍스트 보내기",
   "sendTextHint": "보낼 텍스트를 입력하거나 붙여넣으세요",
   "sendTextTooLong": "텍스트는 최대 {size}까지 보낼 수 있습니다. 더 긴 텍스트는 파일로 보내세요.",
@@ -190,5 +191,17 @@
   "receiveScanQrHint": "보내는 사람의 화면에 있는 QR 코드에 카메라를 비추세요.",
   "receiveCameraDenied": "카메라 접근이 허용되지 않았습니다. 코드를 직접 입력하거나 붙여넣을 수 있습니다.",
   "receiveCameraUnavailable": "이 기기에서 사용할 수 있는 카메라가 없습니다. 대신 코드를 입력하거나 붙여넣으세요.",
-  "receiveWith": "TotalDrop으로 받기"
+  "receiveWith": "TotalDrop으로 받기",
+  "shareText": "텍스트 공유",
+  "openLink": "링크 열기",
+  "openLinkTitle": "이 링크를 여시겠습니까?",
+  "openLinkBody": "아래 주소가 브라우저에서 열립니다.",
+  "openLinkConfirm": "열기",
+  "openLinkFailed": "이 기기에서 링크를 열 수 있는 앱이 없습니다.",
+  "settingsShortcut": "키보드 단축키",
+  "settingsShortcutBody": "어디서든 클립보드의 텍스트를 바로 보낼 수 있게 채운 상태로 TotalDrop을 엽니다. 코드를 만들기 전까지는 아무것도 전송되지 않습니다.",
+  "settingsShortcutUnset": "설정 안 됨",
+  "settingsShortcutSet": "단축키 설정",
+  "settingsShortcutChange": "단축키 변경",
+  "settingsShortcutManual": "이 데스크톱에서는 여기서 앱 단축키를 설정할 수 없습니다. 데스크톱이나 창 관리자 설정에서 다음 명령에 키를 지정하세요:"
 }

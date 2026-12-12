@@ -588,6 +588,10 @@ class AppLocalizationsEl extends AppLocalizations {
       'Το TotalDrop είναι ήδη ανοιχτό από το πακέτο .pkg, .deb ή .rpm, οπότε εκείνο το παράθυρο ήρθε μπροστά. Χρησιμοποιείτε ένα πακέτο τη φορά: κλείστε εκείνο το παράθυρο για να ανοίξετε αυτό.';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'Δεν είναι δυνατή η ανάγνωση ορισμένων στοιχείων από το Flatpak. Επιλέξτε τα με την Προσθήκη αρχείων ή κλείστε αυτό το παράθυρο και δοκιμάστε ξανά.';
+
+  @override
   String get sendText => 'Αποστολή κειμένου';
 
   @override
@@ -715,4 +719,44 @@ class AppLocalizationsEl extends AppLocalizations {
 
   @override
   String get receiveWith => 'Λήψη με το TotalDrop';
+
+  @override
+  String get shareText => 'Κοινοποίηση κειμένου';
+
+  @override
+  String get openLink => 'Άνοιγμα συνδέσμου';
+
+  @override
+  String get openLinkTitle => 'Άνοιγμα αυτού του συνδέσμου;';
+
+  @override
+  String get openLinkBody =>
+      'Η παρακάτω διεύθυνση θα ανοίξει στο πρόγραμμα περιήγησής σας.';
+
+  @override
+  String get openLinkConfirm => 'Άνοιγμα';
+
+  @override
+  String get openLinkFailed =>
+      'Καμία εφαρμογή σε αυτήν τη συσκευή δεν μπόρεσε να ανοίξει τον σύνδεσμο.';
+
+  @override
+  String get settingsShortcut => 'Συντόμευση πληκτρολογίου';
+
+  @override
+  String get settingsShortcutBody =>
+      'Ανοίξτε το TotalDrop από οπουδήποτε με το κείμενο του προχείρου έτοιμο για αποστολή. Τίποτα δεν αποστέλλεται μέχρι να δημιουργήσετε κωδικό.';
+
+  @override
+  String get settingsShortcutUnset => 'Δεν έχει οριστεί';
+
+  @override
+  String get settingsShortcutSet => 'Ορισμός συντόμευσης';
+
+  @override
+  String get settingsShortcutChange => 'Αλλαγή συντόμευσης';
+
+  @override
+  String get settingsShortcutManual =>
+      'Αυτό το περιβάλλον εργασίας δεν ορίζει συντομεύσεις εφαρμογών από εδώ. Αντιστοιχίστε ένα πλήκτρο στις ρυθμίσεις του περιβάλλοντος ή του διαχειριστή παραθύρων στην εντολή:';
 }

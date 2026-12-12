@@ -568,6 +568,10 @@ class AppLocalizationsBn extends AppLocalizations {
       'TotalDrop ইতিমধ্যে .pkg, .deb বা .rpm প্যাকেজ থেকে খোলা আছে, তাই সেই উইন্ডোটি সামনে আনা হয়েছে। একবারে একটি প্যাকেজ ব্যবহার করুন: এটি খুলতে সেই উইন্ডোটি বন্ধ করুন।';
 
   @override
+  String get sendFlatpakUnreadable =>
+      'কিছু আইটেম Flatpak থেকে পড়া যাচ্ছে না। ফাইল যোগ করুন দিয়ে সেগুলো বেছে নিন, অথবা এই উইন্ডোটি বন্ধ করে আবার চেষ্টা করুন।';
+
+  @override
   String get sendText => 'লেখা পাঠান';
 
   @override
@@ -693,4 +697,42 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get receiveWith => 'TotalDrop দিয়ে গ্রহণ করুন';
+
+  @override
+  String get shareText => 'লেখা শেয়ার করুন';
+
+  @override
+  String get openLink => 'লিঙ্ক খুলুন';
+
+  @override
+  String get openLinkTitle => 'এই লিঙ্কটি খুলবেন?';
+
+  @override
+  String get openLinkBody => 'নিচের ঠিকানাটি আপনার ব্রাউজারে খুলবে।';
+
+  @override
+  String get openLinkConfirm => 'খুলুন';
+
+  @override
+  String get openLinkFailed => 'এই ডিভাইসের কোনো অ্যাপ লিঙ্কটি খুলতে পারেনি।';
+
+  @override
+  String get settingsShortcut => 'কীবোর্ড শর্টকাট';
+
+  @override
+  String get settingsShortcutBody =>
+      'যেকোনো জায়গা থেকে ক্লিপবোর্ডের লেখা পাঠানোর জন্য প্রস্তুত রেখে TotalDrop খুলুন। আপনি কোড তৈরি না করা পর্যন্ত কিছু পাঠানো হয় না।';
+
+  @override
+  String get settingsShortcutUnset => 'সেট করা নেই';
+
+  @override
+  String get settingsShortcutSet => 'শর্টকাট সেট করুন';
+
+  @override
+  String get settingsShortcutChange => 'শর্টকাট বদলান';
+
+  @override
+  String get settingsShortcutManual =>
+      'এই ডেস্কটপ এখান থেকে অ্যাপের শর্টকাট সেট করে না। আপনার ডেস্কটপ বা উইন্ডো ম্যানেজারের সেটিংসে একটি কী যুক্ত করুন:';
 }
