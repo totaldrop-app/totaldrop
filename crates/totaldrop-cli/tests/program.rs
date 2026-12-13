@@ -26,6 +26,8 @@ fn totaldrop(server: &str) -> Command {
         "TOTALDROP_SERVER",
         "TOTALDROP_RELAY",
         "TOTALDROP_STUN",
+        "TOTALDROP_STORE",
+        "TOTALDROP_DELETE_TOKEN",
         "LANGUAGE",
         "LC_MESSAGES",
         "LC_NUMERIC",

@@ -45,7 +45,7 @@ repos:
         entry: >-
           cargo fmt -p totaldrop-crypto -p totaldrop-proto -p totaldrop-core
           -p totaldrop-cli -p totaldrop-l10n -p totaldrop-rendezvous
-          -p totaldrop-relay -p totaldrop-linux
+          -p totaldrop-relay -p totaldrop-store -p totaldrop-linux
         types: [rust]
         pass_filenames: false
         require_serial: true
