@@ -168,7 +168,7 @@ ApplicationWindow {
     }
     Component {
         id: settingsPage
-        SettingsPage { transfer: xfer; launcher: launcher; onClose: stack.pop() }
+        SettingsPage { transfer: xfer; launcher: launcherObj; onClose: stack.pop() }
     }
 
     Dialog {
