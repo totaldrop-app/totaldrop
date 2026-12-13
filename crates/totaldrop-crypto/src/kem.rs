@@ -166,6 +166,7 @@ define_mlkem!(
 );
 
 #[cfg(test)]
+// Unit tests unwrap test fixtures and index fixed-size KEM/handshake test vectors.
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use sha2::{Digest, Sha256};

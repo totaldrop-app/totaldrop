@@ -255,6 +255,8 @@ pub fn quic_provider(policy: TlsPolicy) -> Arc<CryptoProvider> {
 /// using `ring` only for its private `SecureRandom`, `KeyProvider`, and
 /// signature-verification tables so every cross-compilation target stays free
 /// of `aws-lc-sys` build dependencies.
+// rustls 0.23.38 deprecated `rustls::crypto::ring::default_provider()` in favor of
+// `aws-lc-rs`; keep `ring` until a separate ADR evaluates any cross-build migration (#851).
 #[allow(deprecated)]
 fn ring_base_provider() -> CryptoProvider {
     rustls::crypto::ring::default_provider()
@@ -563,6 +565,7 @@ impl ActiveKeyExchange for ActiveHybridKx {
 }
 
 #[cfg(test)]
+// Unit tests unwrap test fixtures and index fixed-size KEM/handshake test vectors.
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use std::io::{Read, Write};
