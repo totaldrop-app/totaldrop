@@ -66,15 +66,20 @@
   csbindgen) is chosen in step 2; the criteria are maintenance of the
   dependency and thread safety of cancellation and progress events. The UI
   thread never blocks on the core.
-- Whether the Windows App SDK runtime is bundled in the package
-  (self-contained) or pulled as a Store dependency is chosen in step 2.
-- Targets are x64 and ARM64 from day one (#86), both in a single
+- **Step 2 decision (runtime distribution):** The Windows App SDK 1.8
+  runtime is pulled as a framework-dependent MSIX / Microsoft Store
+  dependency (`WindowsAppSDKSelfContained=false`) rather than bundled
+  self-contained.
+- Targets are x86-64 and ARM64 from day one (#86), both in a single
   `.msixbundle`.
-- The minimum Windows version is chosen in step 2. The Windows App SDK
-  supports Windows 10 1809 and later; Windows 10 left general support in
-  October 2025. Windows 10 has no Mica: if Windows 10 is supported, the
-  system background colour is used there and recorded in the Windows row of
-  `tasarim.md`.
+- **Step 2 decision (minimum Windows version):** **Windows 11 (x86-64 &
+  ARM64)** across all editions (Home, Pro, Enterprise, Education). Windows
+  10 reached end of general support in October 2025 and lacks Mica and the
+  Windows 11 File Explorer `IExplorerCommand` context-menu model; when
+  transparency effects are disabled, the app falls back from `MicaBackdrop`
+  to `DesktopAcrylicBackdrop` and then to the Fluent 2 solid system surface
+  brush (recorded under planned/sibling-repository platforms in
+  `tasarim.md` and in `totaldrop-core/docs/design.md`).
 - Languages: 35 languages from a single source
   ([0008](0008-diller-ve-bolgeler.md)). The ARB source is converted to
   `.resw` during the build; plurals and numbers use ICU (Windows ships ICU

@@ -14,11 +14,19 @@ unless a new decision adds one.
 
 ## Design
 
-- Windows 11 Fluent from the toolkit itself: system accent, light, dark and
-  high contrast, Segoe UI Variable, Fluent icons, Mica and title bar
-  integration. The theme follows the system live, including the caption
-  buttons (`docs/tasarim.md`, section 1). Only the mark keeps its own colours
-  and motion.
+- Windows 11 (x86-64 & ARM64, all editions) Fluent 2 from Windows App SDK
+  1.8 (`WindowsAppSDKSelfContained=false`): system accent (`UISettings`),
+  `AdvancedEffectsEnabled`, light, dark and high contrast
+  (`AccessibilitySettings.HighContrast`, `ThemeSettings`), Segoe UI
+  Variable, `Segoe Fluent Icons` (`SymbolThemeFontFamily`), `MicaBackdrop`
+  with `DesktopAcrylicBackdrop` and solid Fluent 2 fallback, and
+  `AppWindowTitleBar` tall custom title bar with dynamic LTR/RTL DPI insets
+  and neutral Fluent 2 caption buttons. The theme follows the system live
+  (`docs/tasarim.md`, section 1). Only the mark keeps its own colours and
+  motion.
+- Use Fluent 2 system surface brush keys rather than hardcoded hex colors:
+  `CardBackgroundFillColorDefaultBrush`, `CardStrokeColorDefaultBrush`, and
+  `SolidBackgroundFillColorBaseBrush`.
 - Keyboard first; text scaling up to 225 %; per-monitor DPI.
 - Native AOT: XAML written for trimming (`x:Bind`, no reflection
   `{Binding}`).
@@ -29,6 +37,9 @@ unless a new decision adds one.
   with package identity: a small COM server inside `explorer.exe`, written
   in Rust (`windows` crate), not C#; it only passes the selected paths to
   the app and gets its own security review, because a bug crashes Explorer.
+  Embed dual-theme File Explorer context-menu icon resource IDs `101`
+  (light theme) and `102` (dark theme), selected from
+  `AppsUseLightTheme`.
 - Share target and share source (`DataTransferManager`); toast
   notifications with actions.
 - Start at login only by user choice; single instance with activation
