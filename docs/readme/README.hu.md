@@ -1,4 +1,4 @@
-<!-- Translated from README.md ed2154336f1e. -->
+<!-- Translated from README.md cc75bf9661ad. -->
 <div align="center">
 
 <picture>
