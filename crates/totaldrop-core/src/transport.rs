@@ -47,6 +47,9 @@ fn spki(public: &[u8; 32]) -> Vec<u8> {
 }
 
 fn provider() -> Arc<CryptoProvider> {
+    // Outer QUIC TLS only; post-quantum confidentiality lives in Noise XXpsk3 + ML-KEM-768.
+    // Switching to aws-lc-rs requires a dedicated decision record for cross-platform C/CMake (#851).
+    #[allow(deprecated)]
     Arc::new(rustls::crypto::ring::default_provider())
 }
 
