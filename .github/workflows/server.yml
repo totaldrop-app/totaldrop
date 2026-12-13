@@ -29,7 +29,7 @@ jobs:
         with:
           persist-credentials: false
       # One fixed Node major in every workflow, and @types/node matches it
-      # (docs/surec.md, "Node"; packaging/check-versions.sh checks both).
+      # (docs/process.md, "Node"; packaging/check-versions.sh checks both).
       # The unit tests rely on Node stripping TypeScript types itself
       # (Node 22.18 and later).
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -64,7 +64,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The same Node major as every other job (docs/surec.md, "Node").
+      # The same Node major as every other job (docs/process.md, "Node").
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"

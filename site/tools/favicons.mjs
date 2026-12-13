@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The site's icons, drawn from the Beam Drop mark (ADR 0030, docs/tasarim.md):
+// The site's icons, drawn from the Beam Drop mark (ADR 0030, docs/design.md):
 //   node site/tools/favicons.mjs           check (CI): files in shape, every page declares them
 //   node site/tools/favicons.mjs --write   render the PNG and ICO files (Playwright or Chrome CDP)
 //
@@ -14,7 +14,7 @@
 //   apple-touch-icon.png  180 px, the app icon: Chalk White mark on Obsidian Ink, opaque
 //                         (iOS paints transparency black and rounds the corners itself)
 // No large PNG is declared as rel="icon": browsers could pick it over the
-// SVG and lose the SVG's dark-theme colour (docs/tasarim.md, "Colours");
+// SVG and lose the SVG's dark-theme colour (docs/design.md, "Colours");
 // the ICO's 48 px entry already meets Google's rule.
 import { readFileSync, writeFileSync, readdirSync, statSync, mkdtempSync, rmSync } from "node:fs";
 import { dirname, join, relative } from "node:path";

@@ -28,7 +28,7 @@
 #
 # Every 0.x version has the beta form 0.MINOR.PATCH-beta.N; from 1.0.0 full
 # SemVer 2.0 (MAJOR.MINOR.PATCH and -{alpha,beta,rc}.N) is ordered too
-# (docs/kararlar/0026-automated-component-versioning.md). Needs the full
+# (docs/decisions/0026-automated-component-versioning.md). Needs the full
 # history and the tags (actions/checkout with fetch-depth: 0).
 #
 #   packaging/check-cli-version.sh [REV]     (default: HEAD)

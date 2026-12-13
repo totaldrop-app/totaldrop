@@ -1,0 +1,98 @@
+# Design rules
+
+The full brand book lives in the TotalDrop design system. This file holds the binding rules to follow when writing code. Its public summary is the site's brand page (`site/public/brand/`, totaldrop.app/brand); when a rule for the mark, colour, type or buttons changes, that page and the downloadable files (`site/tools/brand-files.mjs --png`) are updated in the same PR.
+
+## 1. Match the system one hundred percent
+
+On every platform, TotalDrop looks like part of that system. Colour, the light or dark theme, the accent colour, the text scale, icons and window behaviour come from the system. The Aurora fallback palette is used in an app only when the operating environment exposes no theme colours at all; on the website, the Mineral surface and colour system is used ([decision 0022](decisions/0022-mineral-web-design-system.md)) with the Monochrome Ink **Beam Drop** mark ([decision 0030](decisions/0030-monochrome-beam-drop-mark.md), with the single hardware-camera exception of the always-dark Android QR viewfinder, [decision 0023](decisions/0023-android-qr-camera-scanner.md)).
+
+When you change the system theme, the app switches to the new theme without a restart.
+
+| Environment | Colour source | Control style and icons | Window |
+|---|---|---|---|
+| Android 15 and later | Material You (dynamic_color) | Material 3; Expressive pieces as the official `material_ui` package brings them ([decision 0011](decisions/0011-android-material-3-expressive.md)). Enabled today: the icon buttons (Settings, Paste, Remove, Back): pressing turns them into a rounded square, and with "Remove animations" on, the change is instant. The icon buttons in a text field and in a list row are wrapped with `KeepIconButtonVariant`; `material_ui` 1.8.0 drops the variant in these places ([#259](https://github.com/totaldrop-app/totaldrop/issues/259)) | System |
+| Omarchy | `~/.local/state/omarchy/current/theme/colors.toml`; read again live when the theme changes | Fusion, colours from the theme | Hyprland draws it; the app draws no frame of its own |
+| Hyprland (without Omarchy) | The Qt palette if there is one (hyprqt6engine or qt6ct); otherwise the GTK theme (`gtk.css` by the `gtk-theme` name, with `~/.config/gtk-4.0/gtk.css` on top), light/dark and the accent from the portal (the theme's own accent wins if it has one) | The system Qt style, otherwise Fusion in the GTK manner | Hyprland draws it |
+| KDE Plasma | Plasma's Qt palette and `kdeglobals` (accent included) | `org.kde.desktop` (qqc2-desktop-style), Breeze icons | KWin draws it (server-side decorations) |
+| GNOME and others | On GNOME the libadwaita palette, elsewhere the GTK theme; on both, `~/.config/gtk-4.0/gtk.css` on top. Light/dark and the accent from the portal; if `gtk.css` gives an accent, it wins. Read again live when the theme or `gtk.css` changes | Fusion in the GTK manner (buttons, fields and switches are drawn like GTK, icons in the text colour) | System |
+
+After every change, this is checked with screenshots in all of these environments, in the light and the dark theme.
+
+### Planned / sibling-repository platforms
+
+The Windows 11 app is developed and screenshot-tested in the sibling [`totaldrop-app/totaldrop-windows`](https://github.com/totaldrop-app/totaldrop-windows) repository ([decision 0016](kararlar/0016-windows-microsoft-store.md), [decision 0025](kararlar/0025-modular-repositories.md)); monorepo UI pull requests do not owe Windows screenshots until a `windows/` app lives in this repository.
+
+| Environment | Colour source | Control style and icons | Window |
+|---|---|---|---|
+| Windows 11 (x86-64 & ARM64, planned — [0016](kararlar/0016-windows-microsoft-store.md)) | WinUI 3 / Windows App SDK 1.8: Fluent 2 system brushes, live accent and high contrast (`UISettings`, `ThemeSettings`) | Native WinUI 3 Fluent 2 controls, `Segoe UI Variable`, `Segoe Fluent Icons`, dual-theme File Explorer context menu icons | `MicaBackdrop` with `DesktopAcrylicBackdrop` and solid Fluent 2 fallback; `AppWindowTitleBar` tall custom title bar with dynamic LTR/RTL DPI insets and neutral Fluent 2 caption buttons |
+
+**Fallback bundle exception (AppImage and portable `.tar.gz`, approved by `@ozdil`, 6 December 2026, [#761](https://github.com/totaldrop-app/totaldrop/issues/761)):** Native distribution packages (`.deb`, `.rpm`, Arch `.pkg.tar.zst`, and Flatpak) are the primary Linux installs and satisfy the full native system-theme rule above, including `org.kde.desktop` / `qqc2-desktop-style` and Breeze icons on KDE Plasma. Universal `.AppImage` and portable desktop `.tar.gz` bundles (`packaging/appimage/`) are fallback formats for systems without a native package: because they bundle a self-contained Debian 13 Qt 6.8 runtime, loading host KDE/Qt style plugins built against a different Qt ABI crashes startup. `AppRun` therefore isolates Qt to the bundled `Fusion` control style and `xdgdesktopportal` platform theme (never loading unbundled host plugins), while TotalDrop's QML theme layer (`linux/src/theme/`) continues to follow Plasma, Hyprland, Omarchy, and GNOME light/dark palettes, accent colours, and live theme switches from `kdeglobals`, `colors.toml`, `gtk.css`, and the portal.
+
+**Snap strict-confinement note (`packaging/snap/snapcraft.yaml`, [#762](https://github.com/totaldrop-app/totaldrop/issues/762)):** The strictly confined Snap uses the `kde-neon-6` runtime extension and resolves host theme files (`kdeglobals`, `gtk-3.0`, `gtk-4.0`, `hypr`, `themes`, `omarchy`) via `$SNAP_REAL_HOME` (`linux/src/theme/host.rs`) through read-only `personal-files` plugs, with the `xdg-desktop-portal` providing light/dark preference and accent colour. On local `--dangerous` installs before Snap Store auto-connection approval, connecting `host-theme-config` and `totaldrop-downloads` (`snap connect totaldrop:host-theme-config`, `snap connect totaldrop:totaldrop-downloads`) enables full host theme and `~/Downloads/TotalDrop` access; without those plugs connected, the portal palette and Fusion style act as the fallback.
+
+### Language and region
+
+The language, the regional formats and the text direction also come from the system ([decision 0008](decisions/0008-languages-and-regions.md)):
+
+- The interface opens in the system's preferred language; if there is no translation, it falls back to the closest variant, and if there is none, to English.
+- Numbers and sizes are formatted by the regional setting, plurals by the rules of the language shown. The code does not use `toStringAsFixed`, a hand-written decimal separator, or hand-written plurals such as "1 file / 2 files".
+- In right-to-left languages (Arabic, Persian, Hebrew, Urdu) the layout is mirrored. Icons that show a direction (the back arrow) are mirrored; the mark and logos are not.
+- Text boxes grow with long translations: in German and Finnish, text can be 30–40% longer than in English; no fixed width is given.
+- The transfer code and the verification words are shown in English in every language and isolated left to right (in Flutter `Directionality(textDirection: ltr)` and FSI…PDI inside a sentence; in Qt kept out of `LayoutMirroring`). Automatic capitalisation and correction are off in the code field.
+- File names from the other side enter a sentence with direction isolation; the directional control characters in them are made visible. Byte sizes and `done / total` progress labels stay direction-isolated so right-to-left locales never reorder numbers and units, and file-name rows align to the layout's start edge while keeping each name's own reading direction ([#493](https://github.com/totaldrop-app/totaldrop/issues/493)).
+
+Besides the light and the dark theme, interface changes are tried in at least one right-to-left language (Arabic) and one CJK language (Japanese).
+
+## 2. The mark: Beam Drop
+
+Under [decision 0030](decisions/0030-monochrome-beam-drop-mark.md), TotalDrop's web, Android, Linux, brand, social, and press identity uses the **Beam Drop** mark in **Monochrome Ink** (replacing the initial violet **Köşe** mark in [#839](https://github.com/totaldrop-app/totaldrop/issues/839) and [#840](https://github.com/totaldrop-app/totaldrop/issues/840)).
+
+- **Construction (a 112-unit canvas):** an upright geometric droplet (`70 × 84.5` units) formed from a base circle centred at `(56, 62.5)` with radius `35` and 90° tangents rising from `(31.25, 37.75)` and `(80.75, 37.75)` to apex `(56, 13.00)`, cleanly bisected by a 45° negative-space transfer beam (`x + y = 118.5`, `9.5` units perpendicular width) separating the upper-left sender half from the lower-right receiver half. Canonical path: `M56.00 13.00L77.39 34.39L28.12 83.66A35.00 35.00 0 0 1 31.25 37.75ZM83.88 41.34A35.00 35.00 0 0 1 34.84 90.38Z`.
+- **Done state:** when the files have arrived, the two halves unite into the intact droplet (`M56.00 13.00L80.75 37.75A35.00 35.00 0 1 1 31.25 37.75Z`) with a centred inverse check (`M41 63L52 74L72 52`).
+- **Colours (Monochrome Ink):** Obsidian Ink (`#14161D`) on light grounds (`16.8:1` on `#F7F7F5`), Chalk White (`#F2F4F8`) on dark grounds (`17.2:1` on `#0F1116`). One flat solid colour; no shadow, gradient, blur, or outline.
+- **App icon & press tile:** the Chalk White mark (`#F2F4F8`) centred on an Obsidian Ink (`#14161D`) rounded squircle (`0.68` scale, `rx="28"` on the `128 × 128` desktop squircle; `0.59` scale on Android's `108 dp` adaptive launcher canvas so the apex stays `25.37 dp` from centre, `> 10 dp` inside the `72 dp` circle mask; square opaque tile for `apple-touch-icon.png`).
+- **Clear space and minimum size:** keep at least `21` units of clear space on every side (`112`-unit grid, landing exactly on `[0, 112]` horizontally); minimum size is `16 px` (browser tab favicon). The same vector path works at every scale.
+- **Never:** fill in or delete the 45° diagonal beam, stretch or squash the droplet out of proportion, put it in an unapproved frame or ring, apply gradients/shadows/outlines, rotate it at rest, or place it on low-contrast or busy imagery.
+- **Direction:** upright in every script; never mirrored in right-to-left languages (the diagonal beam always slopes from bottom-left to top-right).
+
+### Motion
+
+On the website hero (`site/public/index.html`, `site/public/app.js`, [decision 0030](decisions/0030-monochrome-beam-drop-mark.md)), the mark is born from a direct device-to-device (`Phone ↓ PC`) transfer with zero middleman and zero text labels, and then settles into complete stillness:
+
+- **One-shot duration:** `3.55 seconds`, running once on page load and stopping `requestAnimationFrame` completely at rest (`0%` idle CPU, under the WCAG 2.2.2 five-second persistent-motion threshold). Clicking or activating the hero visual replays the transfer drop on demand.
+- **Physical stages:** (1) hydrostatic pendant swelling & Plateau–Rayleigh concave necking (`(1 − u)^0.67`) off the phone's bottom rim with subtle recoil stub; (2) quadratic gravity free-fall (`y = y0 + v0·t + 0.5·g·t²`) with Rayleigh `n=2` capillary oscillation and a trailing satellite micro-droplet; (3) screen-clipped splash crown, six parabolic ballistic micro-ejecta droplets, three dispersive capillary ripples (`r ∝ t^0.72`), monitor kinetic recoil, and Worthington rebound jet sculpting cleanly into the Beam Drop mark inside the display glass; (4) the phone fades away, the display glides smoothly to full-frame center, and the display frame dissolves to leave **only the centered, motionless Beam Drop mark**.
+- **Reduce motion & no-JS:** when `prefers-reduced-motion: reduce` is active or scripts are disabled, the static centered Beam Drop mark is rendered immediately with zero animation and zero layout shift.
+- **No brand logos:** the minimalist phone and desktop silhouettes use neutral geometric hardware outlines with no vendor or platform trademarks.
+
+In the native Android (`app/lib/ui/core/mark.dart`) and Linux (`linux/qml/Mark.qml`) apps, the upright droplet never rotates while a transfer is running. Instead, it plays the **Beam Pulse** animation (`2.4 s` loop): the two halves breathe apart diagonally across the 45° transfer beam to `2.0` units per axis over `0.8 s`, close back to `0` over `0.8 s` on `cubic-bezier(0.65, 0, 0.35, 1)`, and rest at `0` for `0.8 s`. The mark stays motionless when idle, when `done` (unified droplet with inverse check), or when reduced motion is enabled.
+
+## 3. Colour and surfaces: Mineral on the web, system in the apps
+
+Following Dieter Rams, every surface and colour token has one job. No drop shadows, gradients, glass blur or glow are used: surfaces are separated by tonal contrast (`bg`, `surface`, `bg-raised`) and 1 px hairlines (`rule`).
+
+On the website (`site/public/styles.css`, [decision 0022](decisions/0022-mineral-web-design-system.md), [decision 0030](decisions/0030-monochrome-beam-drop-mark.md)), neutral **Mineral** grounds, **Monochrome Ink** mark tokens (`#14161D` / `#F2F4F8`), and Cobalt interactive accents keep reading calm and high-contrast:
+
+| Token | Light | Dark | Role |
+|---|---|---|---|
+| `--mark` | `#14161D` (Obsidian Ink) | `#F2F4F8` (Chalk White) | The **Beam Drop** mark (`16.8:1` light, `17.2:1` dark on `bg`) |
+| `--bg` | `#F7F7F5` (Alabaster) | `#0F1116` (Obsidian) | Page ground and `<meta name="theme-color">` |
+| `--surface` | `#FFFFFF` (Paper) | `#161922` (Graphite) | Cards, code specimens, app frames and comparison tables |
+| `--bg-raised` | `#EEEEEC` (Stone) | `#1E222E` (Slate) | Recessed code blocks, quiet chips and secondary blocks |
+| `--rule` | `#DFDFE2` | `#282E3D` | 1 px structural hairlines (decorative separation) |
+| `--outline` | `#646A78` | `#8790A1` | Borders of buttons, fields and selects (5.0:1+ on `bg`) |
+| `--text` | `#14161D` | `#F2F4F8` | Primary text and headings (16.8:1 light, 17.2:1 dark on `bg`) |
+| `--text-2` | `#4A4F5C` | `#A3ABB9` | Secondary descriptions, captions and metadata (7.6:1 light, 8.2:1 dark on `bg`) |
+| `--accent` | `#1E47B8` (Cobalt) | `#7DB4FF` (Ice Cobalt) | Primary action, links, active states and focus ring (7.4:1 light, 8.9:1 dark on `bg`) |
+| `--accent-soft` | `#E7EEFC` | `#182642` | Quiet wash for active badges and highlights |
+| `--on-accent` | `#FFFFFF` | `#0B1220` | Label on an `--accent` fill (7.9:1 light, 8.8:1 dark) |
+| `--success` | `#0B6E4F` | `#6EE7B7` | Verified or completed state, always paired with a word or icon |
+| `--error` | `#B81D24` | `#FCA5A5` | Error state, always paired with a word or icon |
+
+In the native apps, when an environment provides no system palette at all, the built-in `Aurora` fallback (`linux/qml/Theme.qml`, `app/`) remains available; downloadable web/social/press logo lockups (`site/tools/brand-files.mjs`) use the Monochrome Ink `#14161D` / `#F2F4F8` **Beam Drop** mark with matching Bricolage Grotesque wordmarks.
+
+## 4. Web typography, controls and responsive grid
+
+- **Typefaces:** `Bricolage Grotesque` (700, 800, tight negative tracking on headings; zero letter-spacing in Arabic-script languages) for display headings, transfer codes, step numbers and the wordmark; `Atkinson Hyperlegible` (400, 700) for body copy, buttons and tables so `I`, `l` and `1` stay unmistakable. Both are self-hosted `.woff2` files under the SIL Open Font License; system fonts take over for scripts outside Latin.
+- **Hierarchy and measure:** running prose stays at or under `44rem` (`65ch`); tabular numerals (`font-variant-numeric: tabular-nums`) are used wherever counts, sizes, percentages or prices align.
+- **Buttons and touch targets:** one filled `--accent` button per view; secondary actions use a 1 px `--outline` border with no fill; inline actions (such as copying a command) use bold `--accent` text. Every interactive control meets at least a `44 × 44 px` target (`56 px` height on primary/secondary buttons) and shows a `3 px` `--accent` `:focus-visible` ring `3 px` out.
+- **Responsive floor:** layouts are mobile-first and tested down to `320 px` viewport width across Latin, long-word (German, Finnish), RTL (Arabic) and CJK (Japanese) pages with zero horizontal scroll (`scrollWidth <= innerWidth`).

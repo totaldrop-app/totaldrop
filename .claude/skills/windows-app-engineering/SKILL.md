@@ -6,7 +6,7 @@ description: "Use when working on TotalDrop for Windows (a future windows/ folde
 # Windows (TotalDrop)
 
 Apply `software-engineering-discipline` for process. The plan is decision 0016
-(`docs/kararlar/0016-windows-microsoft-store.md`): WinUI 3 (Windows App SDK)
+(`docs/decisions/0016-windows-microsoft-store.md`): WinUI 3 (Windows App SDK)
 in C# with Native AOT, bound to the Rust core through a C ABI; shipped only
 as an MSIX through the Microsoft Store, which signs it; winget installs the
 same package from the `msstore` source. No other Windows download exists
@@ -22,7 +22,7 @@ unless a new decision adds one.
   with `DesktopAcrylicBackdrop` and solid Fluent 2 fallback, and
   `AppWindowTitleBar` tall custom title bar with dynamic LTR/RTL DPI insets
   and neutral Fluent 2 caption buttons. The theme follows the system live
-  (`docs/tasarim.md`, section 1). Only the mark keeps its own colours and
+  (`docs/design.md`, section 1). Only the mark keeps its own colours and
   motion.
 - Use Fluent 2 system surface brush keys rather than hardcoded hex colors:
   `CardBackgroundFillColorDefaultBrush`, `CardStrokeColorDefaultBrush`, and
