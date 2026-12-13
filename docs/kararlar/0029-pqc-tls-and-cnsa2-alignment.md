@@ -79,10 +79,14 @@ primitives onto a Q1–Q4 2027 schedule) identified four concrete gaps:
      GlobalSign-backed classical X.509 fallback) rotates seamlessly as
      `webpki-roots` updates.
 2. **Self-hosted relay TLS 1.3 & P-384 baseline:**
-   - Pin `protocols tls1.3` and `key_type p384` in
-     `server/totaldrop-relay/deploy/Caddyfile`, keeping compatibility with
-     Debian 13's stock Caddy 2.6.2 while documenting the Caddy >= 2.10
-     `curves x25519mlkem768 secp384r1 x25519` upgrade step and optional
+   - **Hybrid KX is preferred, not required** on the self-hosted relay and
+     `totaldrop.app`: `server/totaldrop-relay/deploy/Caddyfile` pins
+     `protocols tls1.3` and `key_type p384` without restricting named groups
+     to PQ-only. Caddy >= 2.10 (`curves x25519mlkem768 secp384r1 x25519`)
+     and Cloudflare Edge prefer `X25519MLKEM768` while continuing to accept
+     classical-only TLS 1.3 clients (`secp384r1` / `x25519`, such as older
+     Android WebViews and `curl` builds without ML-KEM). This also preserves
+     compatibility with Debian 13's stock Caddy 2.6.2 and optional
      Cloudflare Tunnel (`cloudflared`) interim PQ termination.
 3. **Live residual weak-crypto detection & machine-verified CBOM:**
    - Maintain `docs/crypto-inventory.json` and `docs/crypto-inventory.md` as
