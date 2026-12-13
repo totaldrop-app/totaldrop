@@ -8,7 +8,7 @@ import app.totaldrop
 // The Beam Drop mark (ADR 0030): an upright geometric droplet cleanly split
 // by a 45-degree negative-space transfer beam into upper-left sender and
 // lower-right receiver halves. While `sending`, it plays the in-app Beam
-// Pulse animation matching mark.dart's MarkMotion (docs/tasarim.md,
+// Pulse animation matching mark.dart's MarkMotion (docs/design.md,
 // "Motion"): the two halves open diagonally by 2.0 units over 0.8 s, close
 // back over 0.8 s on cubic-bezier(0.65, 0, 0.35, 1), and rest for 0.8 s
 // (2.4 s loop). The droplet never rotates. When `done`, the two halves unite

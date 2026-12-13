@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Tests for check-versions.sh: its Node part (docs/surec.md, "Node"), the
+# Tests for check-versions.sh: its Node part (docs/process.md, "Node"), the
 # Flatpak build container (#601), the recipes' Qt resource options and
 # their one license (#266). Each case copies the files the check reads,
 # changes one thing and runs it. A case that should fail must also print

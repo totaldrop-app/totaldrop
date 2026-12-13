@@ -6,7 +6,7 @@ the code decides each one. Every item is a clarification, not a change of
 security design. Each one goes into the v0.1 draft for review before it is
 treated as final.
 
-For the optional account system (Ghost Ring, [decision 0013](kararlar/0013-hayalet-halka-hesap.md),
+For the optional account system (Ghost Ring, [decision 0013](decisions/0013-ghost-ring-account.md),
 #37), the Stage 2 byte-level wire specification lives in
 [ghost-ring-protocol-spec.md](ghost-ring-protocol-spec.md) and the mandatory
 pre-code human cryptography review package lives in

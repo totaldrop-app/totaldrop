@@ -4,7 +4,7 @@
 //
 // Single-source component versioning, native package/store projections,
 // deterministic changelog.d bump planning, and release-tag verification
-// (docs/versioning.md, docs/kararlar/0026-automated-component-versioning.md).
+// (docs/versioning.md, docs/decisions/0026-automated-component-versioning.md).
 //
 //   node tools/version.mjs check [--tag <tag>] [--rev <rev>] [--main-ref <ref>]
 //       Verifies versions.json, every manifest/lockfile/recipe in the checkout,

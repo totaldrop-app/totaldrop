@@ -297,7 +297,7 @@ fi
 flutter=$(grep -hoE "flutter-version: *[\"']?[0-9.]+" "$root"/.github/workflows/*.yml | grep -oE '[0-9.]+$' | sort -u || true)
 [ "$(printf '%s\n' "$flutter" | grep -c . || true)" -eq 1 ] || fail "Flutter must be pinned to exactly one version, found: '$(echo $flutter)'"
 
-# Node (docs/surec.md, "Node"). In the workflows: every setup-node step
+# Node (docs/process.md, "Node"). In the workflows: every setup-node step
 # names its version, each one a fixed major ("24") or release ("24.11.1"),
 # never a moving one (lts/*, 24.x), all with the same major; and every job
 # that runs node, npm or npx has a setup-node step, so none runs whatever

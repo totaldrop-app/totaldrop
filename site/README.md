@@ -6,7 +6,7 @@ the privacy policy. Completely static: no cookies, no third-party requests.
 Fonts are served from the site itself.
 
 What is published is not `public/`, but the `dist/` folder built from it
-([decision 0021](../docs/kararlar/0021-site-language-addresses.md)):
+([decision 0021](../docs/decisions/0021-site-language-addresses.md)):
 `node tools/build.mjs` copies `public/` as it is and writes the six pages
 (home, download, roadmap, donate, team, brand) for every language under
 `/<tag>/`, adding `hreflang` links and a `#languages` list at the end of
@@ -37,7 +37,7 @@ public/
                       and early first-visit redirect on English pages
   app.js              Applying translations, draft note, cross-host language carry,
                       platform detection, /r logic, and the [data-drop-sim] hero driver
-  i18n/<tag>.json     Site strings in each language (docs/ceviri.md)
+  i18n/<tag>.json     Site strings in each language (docs/translation.md)
   favicon.svg         The Beam Drop mark, adapts to the dark theme
   favicon.ico         The mark at 16, 32 and 48 px
   apple-touch-icon.png
@@ -79,16 +79,16 @@ The site is the `totaldrop` project on Cloudflare Pages. Deployment runs from
 CI, from `main` only, after a maintainer approves the `cloudflare` environment
 (`.github/workflows/deploy.yml`); `server/tools/probe.mjs site` then checks
 the home page, the download page, translated pages on both host names and the
-App Links file. Setup and rollback: [docs/surec.md](../docs/surec.md),
+App Links file. Setup and rollback: [docs/process.md](../docs/process.md),
 "Dağıtım".
 
 ## Rules
 
-- Design follows [docs/tasarim.md](../docs/tasarim.md) and
-  [decision 0030](../docs/kararlar/0030-monochrome-beam-drop-mark.md).
+- Design follows [docs/design.md](../docs/design.md) and
+  [decision 0030](../docs/decisions/0030-monochrome-beam-drop-mark.md).
 - Add new text to the English page (with a `data-i18n` key) and to
   `i18n/en.json`, then fill in the other languages according to
-  [docs/ceviri.md](../docs/ceviri.md). `node tools/check-i18n.mjs` checks all
+  [docs/translation.md](../docs/translation.md). `node tools/check-i18n.mjs` checks all
   of them.
 - After changing `styles.css`, `app.js`, `lang.js` or `msg.js`, run
   `node tools/asset-versions.mjs --write` and `node tools/privacy.mjs --write`.

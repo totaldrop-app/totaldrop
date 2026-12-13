@@ -23,7 +23,7 @@ project:
   documentation:
     quickstart-guide: https://github.com/totaldrop-app/totaldrop#readme
     code-of-conduct: https://github.com/totaldrop-app/totaldrop/blob/main/CODE_OF_CONDUCT.md
-    release-process: https://github.com/totaldrop-app/totaldrop/blob/main/docs/surec.md
+    release-process: https://github.com/totaldrop-app/totaldrop/blob/main/docs/process.md
     signature-verification: https://github.com/totaldrop-app/totaldrop#download
   repositories:
     - name: totaldrop
@@ -88,7 +88,7 @@ repository:
   security:
     assessments:
       self:
-        evidence: https://github.com/totaldrop-app/totaldrop/blob/main/docs/tehdit-modeli.md
+        evidence: https://github.com/totaldrop-app/totaldrop/blob/main/docs/threat-model.md
         date: '2026-11-04'
         comment: |
           Threat model. TotalDrop has not had an independent security audit yet; version 1.0 will only be released after one.

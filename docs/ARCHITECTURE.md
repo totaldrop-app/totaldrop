@@ -1,11 +1,11 @@
 # Architecture map (code level)
 
-This document is the code-level counterpart to [mimari.md](mimari.md).
-`mimari.md` explains the parts and a transfer conceptually; this document
+This document is the code-level counterpart to [architecture-overview.md](architecture-overview.md).
+`architecture-overview.md` explains the parts and a transfer conceptually; this document
 traces the same structure by asking **which file, which function**. The
-reasons behind decisions live in [kararlar/](kararlar/README.md), the
+reasons behind decisions live in [decisions/](decisions/README.md), the
 protocol itself in [protocol-v0.1-notes.md](protocol-v0.1-notes.md), and
-trust boundaries in [tehdit-modeli.md](tehdit-modeli.md); they are not
+trust boundaries in [threat-model.md](threat-model.md); they are not
 repeated here.
 
 - Status: `main` `e767b5b` (14 November 2026). The first version was
@@ -484,7 +484,7 @@ time:
 ### 5.1 How to run
 
 CI is the binding check; the local mirror is `.pre-commit-config-extra.yaml`
-([gelistirme.md](gelistirme.md#local-checks)).
+([development.md](development.md#local-checks)).
 
 | Area | Command | CI job |
 | --- | --- | --- |
@@ -561,7 +561,7 @@ Hot non-code files: `site/public/download/index.html` (44),
 links and package metadata change on every release. Translation files
 (`site/public/i18n/*.json`, 36–52) and `CHANGELOG.md` (97) were excluded.
 
-The hottest documents are `docs/tehdit-modeli.md` (50) and
+The hottest documents are `docs/threat-model.md` (50) and
 `docs/protocol-v0.1-notes.md` (42): the protocol and threat model evolve
 alongside the code, as the process requires.
 
@@ -612,7 +612,7 @@ affairs; if work is needed, an issue is opened.
    with Web Crypto (`server/relay-worker/src/pair-core.ts:152-154`). That rule
    is not what guarantees "the server cannot decrypt contents": that
    guarantee comes from keys never leaving the two devices (CPace and
-   Noise keys stay on the endpoints, [tehdit-modeli.md](tehdit-modeli.md)).
+   Noise keys stay on the endpoints, [threat-model.md](threat-model.md)).
    The rule here is narrower: server code cannot depend on client
    cryptography or the client engine, so a code path touching session keys
    cannot enter a server by accident; `tools/check-layers.mjs` enforces

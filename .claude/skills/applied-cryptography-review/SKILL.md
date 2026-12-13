@@ -1,6 +1,6 @@
 ---
 name: applied-cryptography-review
-description: "Use when changing or reviewing TotalDrop's protocol and cryptography - crates/totaldrop-crypto, -proto, -core, fuzz/, formal/ (Tamarin), docs/protocol-v0.1-notes.md, the account design (docs/hesap.md) - or anything that derives keys, runs a handshake or encrypts data."
+description: "Use when changing or reviewing TotalDrop's protocol and cryptography - crates/totaldrop-crypto, -proto, -core, fuzz/, formal/ (Tamarin), docs/protocol-v0.1-notes.md, the account design (docs/account.md) - or anything that derives keys, runs a handshake or encrypts data."
 ---
 
 # Applied cryptography review (TotalDrop)
@@ -52,7 +52,7 @@ by a test vector, a test or a proof.
    `fuzz/fuzz_targets/` and bounded allocation.
 9. **Claims:** a claim in the threat model or on the site names the test
    that backs it. The Tamarin model in `formal/` covers only the account
-   design (`docs/hesap.md`, decision 0013): a change there keeps
+   design (`docs/account.md`, decision 0013): a change there keeps
    `formal/check.sh` and `formal/mutants.py` passing. The transfer protocol
    has no formal model yet; do not cite one.
 

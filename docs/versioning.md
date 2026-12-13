@@ -32,7 +32,7 @@ TotalDrop uses [Semantic Versioning 2.0](https://semver.org/).
   changed (`packaging/check-cli-version.sh`). Both `tools/version.mjs` and
   `packaging/check-cli-version.sh` enforce `0.MINOR.PATCH-beta.N` before 1.0
   and full SemVer 2.0 (`alpha.N < beta.N < rc.N < final`) from 1.0.0 onwards
-  ([0026](kararlar/0026-automated-component-versioning.md)).
+  ([0026](decisions/0026-automated-component-versioning.md)).
 
 - **Beta until 1.0.** Until five platforms (Linux, Windows, macOS, Android,
   iOS) are released and the independent security review is finished, every
@@ -52,7 +52,7 @@ TotalDrop uses [Semantic Versioning 2.0](https://semver.org/).
 [`versions.json`](../versions.json) is the canonical machine-readable record
 of the release stage (`"pre-1.0"` or `"stable"`) and each component's
 `version` (and monotonic integer `build` where required, such as Android's
-`versionCode`; see [0026](kararlar/0026-automated-component-versioning.md)).
+`versionCode`; see [0026](decisions/0026-automated-component-versioning.md)).
 
 - `node tools/version.mjs check` verifies `versions.json` against every
   manifest, internal Cargo path dependency, `Cargo.lock`, `fuzz/Cargo.lock`,
@@ -123,7 +123,7 @@ Every native package or store version is derived deterministically from
 
 ## Making a release
 
-The step-by-step release list is in [surec.md](surec.md#sürüm-listesi).
+The step-by-step release list is in [process.md](process.md#release-checklist).
 In short: inspect the planned bump with `node tools/version.mjs plan`, raise
 the component's version and recipes atomically with
 `node tools/version.mjs bump <component>`, move the `changelog.d/` entries

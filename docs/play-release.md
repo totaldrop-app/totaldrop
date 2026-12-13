@@ -50,7 +50,7 @@ npm packages or actions. A maintainer always reviews the draft and presses
 
 ## One-Time Setup (Repository Owner Only)
 
-Credentials live only in GitHub Actions environment secrets (`docs/surec.md`,
+Credentials live only in GitHub Actions environment secrets (`docs/process.md`,
 section *Gizli bilgiler*); no agent session reads or handles the key file.
 
 1. **Enable the API and create a service account (Google Cloud Console):**

@@ -2,7 +2,7 @@
 # in production is a reviewed commit. The commit's checks run again first;
 # then every deploy waits in the `cloudflare` environment for the owner's
 # approval and is followed by a health probe.
-# Setup, approval and rollback: docs/surec.md, "Dağıtım".
+# Setup, approval and rollback: docs/process.md, "Deployment".
 name: Deploy
 
 on:
@@ -177,7 +177,7 @@ jobs:
           MAIL_FORWARD_TO: ${{ secrets.MAIL_FORWARD_TO }}
         run: |
           if [ -z "$MAIL_FORWARD_TO" ]; then
-            echo "::error::The cloudflare environment has no MAIL_FORWARD_TO secret (docs/surec.md, Dağıtım)."
+            echo "::error::The cloudflare environment has no MAIL_FORWARD_TO secret (docs/process.md, Deployment)."
             exit 1
           fi
           node --input-type=module -e '
@@ -212,7 +212,7 @@ jobs:
         run: node server/tools/probe.mjs "$TARGET"
       # The mail Worker has no HTTP address to probe. This checks that it
       # has its setting; that mail arrives is checked by sending one
-      # (docs/surec.md, "Dağıtım").
+      # (docs/process.md, "Deployment").
       - name: Mail Worker setting
         if: matrix.target == 'mail'
         working-directory: server/mail-worker
@@ -236,4 +236,4 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           echo "::error::The $TARGET deploy or its probe failed."
-          echo "Roll back as described in docs/surec.md, section Dağıtım."
+          echo "Roll back as described in docs/process.md, section Deployment."

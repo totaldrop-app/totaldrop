@@ -3,7 +3,7 @@
 //
 // The brand page's downloads, social media kit, press cards, OpenGraph preview,
 // and README lockups, generated deterministically from the Monochrome Ink Beam
-// Drop mark geometry (ADR 0030, docs/tasarim.md) and the Bricolage Grotesque
+// Drop mark geometry (ADR 0030, docs/design.md) and the Bricolage Grotesque
 // wordmark outline:
 //   node site/tools/brand-files.mjs           check the files are up to date (CI)
 //   node site/tools/brand-files.mjs --write   write the SVG files

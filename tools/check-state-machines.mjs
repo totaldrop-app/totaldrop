@@ -5,7 +5,7 @@
 //
 // Checks that every ChangeNotifier in the Android app (app/lib/) keeps its
 // state machine explicit and guards async work across `await` points
-// (docs/surec.md, "Örtük durum makinesi"; #342, #399):
+// (docs/process.md, "Örtük durum makinesi"; #342, #399):
 //
 // 1. Stage fields and getters (`stage`, `state`, `phase`, `status`, and their
 //    private `_` forms) carry a declared `enum` type defined in `app/lib/`,
@@ -1914,7 +1914,7 @@ function main() {
   const files = loadAppDartFiles(root);
   const { problems, checkedClasses } = checkStateMachines(files);
   if (problems.length > 0) {
-    console.error('Android state-machine check failed (docs/surec.md, "Örtük durum makinesi"):');
+    console.error('Android state-machine check failed (docs/process.md, "Örtük durum makinesi"):');
     for (const p of problems) console.error(`  ${p}`);
     process.exit(1);
   }

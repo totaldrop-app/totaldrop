@@ -14,11 +14,11 @@ from obra/superpowers (MIT, #469), in our own words.
 ## Read first (binding, and stricter than this skill)
 
 - `CLAUDE.md`: which area skills to load for the folders you change.
-- `docs/surec.md`: flow, definition of done ("Bitti tanımı"), the review
+- `docs/process.md`: flow, definition of done ("Bitti tanımı"), the review
   rules ("İncelemeden çıkan kurallar"), release list, deployment, secrets.
-- `docs/gelistirme.md`: folders, branch names, local checks (`pre-commit`).
-- `docs/kararlar/` (decisions), `docs/tehdit-modeli.md` (threat model),
-  `docs/protocol-v0.1-notes.md` (protocol), `docs/tasarim.md` (design).
+- `docs/development.md`: folders, branch names, local checks (`pre-commit`).
+- `docs/decisions/` (decisions), `docs/threat-model.md` (threat model),
+  `docs/protocol-v0.1-notes.md` (protocol), `docs/design.md` (design).
 - `changelog.d/README.md`: one entry file per PR, `.none.md` when nothing
   changes for users.
 
@@ -34,11 +34,11 @@ rule.
 - Restate the goal and the acceptance criteria of the issue. Ask only when a
   wrong guess is expensive; otherwise state the assumption and go on.
 - Find the existing pattern and follow it. Prefer small, reversible steps.
-- An architectural choice gets a decision record in `docs/kararlar/`
+- An architectural choice gets a decision record in `docs/decisions/`
   (context, options, decision, reason, consequences). It opens as
   "Önerilen" and becomes "Kabul" only with the maintainer's approval
-  (`docs/kararlar/README.md`). Old records are superseded, never deleted.
-- A security-relevant change updates `docs/tehdit-modeli.md` in the same PR.
+  (`docs/decisions/README.md`). Old records are superseded, never deleted.
+- A security-relevant change updates `docs/threat-model.md` in the same PR.
 
 ## While writing code
 
@@ -77,7 +77,7 @@ rule.
 - Nobody approves their own work. Before asking a maintainer, run a separate
   review agent that sees only the diff and the code, not your reasoning; ask
   it for correctness, security, contradictions with the docs, overclaims, and
-  the six error types in `docs/surec.md`.
+  the six error types in `docs/process.md`.
 - A review finding, from an agent, Copilot or a person, is first checked
   against the code and the docs; then it is fixed, or answered in the PR
   with the reason, the source and, if work remains, a follow-up issue. A
@@ -93,7 +93,7 @@ rule.
 - Reply in the user's language (Turkish for the maintainers). Everything
   that enters the repository is in English: documents, decision records,
   issues, pull requests, review comments, commits, changelog entries, code
-  and identifiers (`docs/kararlar/0019-english-by-default.md`). User-facing
+  and identifiers (`docs/decisions/0019-english-by-default.md`). User-facing
   text is in every supported language.
 - Say what was done, what was verified and how, what failed and what
   remains. Mark every unverified or assumed point as such.

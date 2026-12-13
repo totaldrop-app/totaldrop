@@ -54,7 +54,7 @@ jobs:
         with:
           persist-credentials: false
       # The tests below run Node; the same major as every other job
-      # (docs/surec.md, "Node"), not whatever the runner image ships.
+      # (docs/process.md, "Node"), not whatever the runner image ships.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
@@ -347,7 +347,7 @@ jobs:
           path: dist/packages/totaldrop-cli-*.tar.gz
           if-no-files-found: error
 
-  # The Flatpak (docs/kararlar/0014-steam-deck.md): the supported install on
+  # The Flatpak (docs/decisions/0014-steam-deck.md): the supported install on
   # SteamOS. Built from packaging/flatpak with the same Rust as above and
   # every crate fetched by flatpak-builder against Cargo.lock's checksums,
   # then installed and started inside its sandbox. The bundle goes into a release with the

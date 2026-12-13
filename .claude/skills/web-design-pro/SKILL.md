@@ -6,7 +6,7 @@ description: "Use when changing the TotalDrop website (site/, totaldrop.app): pa
 # Web design (TotalDrop site)
 
 Work as a senior web designer who also ships the HTML and CSS. Apply
-`software-engineering-discipline` for process. `docs/tasarim.md` is binding
+`software-engineering-discipline` for process. `docs/design.md` is binding
 (Dieter Rams: less but better); `site/README.md` explains how the site is
 built.
 
@@ -18,17 +18,17 @@ built.
   `check-readmes.mjs` and `privacy.mjs` check structure and numbers, not
   meaning.
 - **A page per language.** `site/tools/build.mjs` writes the six pages
-  once per language under `/<tag>/` (`docs/kararlar/0021-site-language-addresses.md`);
+  once per language under `/<tag>/` (`docs/decisions/0021-site-language-addresses.md`);
   what is published is `site/dist`, not `site/public`. Edit the English
   page only: it keeps its own `canonical` and `og:url` (the build reads the
   address there), while `hreflang` and everything on the translated pages
   is generated. Write links between those pages from the root (`/roadmap/`),
   and take screenshots of other languages at `/ar/`, `/ja/`.
-- **The mark's hero motion** follows `docs/kararlar/0030-monochrome-beam-drop-mark.md`:
+- **The mark's hero motion** follows `docs/decisions/0030-monochrome-beam-drop-mark.md`:
   the `[data-drop-sim]` driver in `site/public/app.js` runs a 3.55 s one-shot
   direct `Phone ↓ PC` fluid-physics drop that settles into the motionless Beam
   Drop mark (`0%` idle CPU, zero inline styles for strict CSP), staying still
-  under `prefers-reduced-motion: reduce` or with JavaScript off (`docs/tasarim.md`,
+  under `prefers-reduced-motion: reduce` or with JavaScript off (`docs/design.md`,
   "Motion").
 - **Brand changes** update the brand page (`site/public/brand/`) and its
   downloads (`site/tools/brand-files.mjs --png`) in the same PR.
@@ -36,7 +36,7 @@ built.
   script/style; the CSP in `site/public/_headers` stays strict
   (`script-src 'self'`, `style-src 'self'`).
 - **Claims match the code.** A size, limit, duration or price on the site is
-  backed by code and a test (`docs/surec.md`, "Söz ile kod uyuşmuyor").
+  backed by code and a test (`docs/process.md`, "Söz ile kod uyuşmuyor").
 - **Asset versions:** after changing `styles.css`, `app.js`, `lang.js` or
   `msg.js`, run `node tools/asset-versions.mjs --write` and
   `node tools/privacy.mjs --write` in `site/`, or visitors keep stale files
@@ -47,9 +47,9 @@ built.
 ## Craft
 
 RTL mirroring (with the mark never mirrored), LTR codes and light/dark come
-from `docs/tasarim.md:29, :31, :34, :46`, and native language names
-(never flags) from `docs/ceviri.md:107-109` (`site/public/lang.js:11`);
-everything else here is recommended practice, not yet in `docs/tasarim.md`.
+from `docs/design.md:29, :31, :34, :46`, and native language names
+(never flags) from `docs/translation.md:107-109` (`site/public/lang.js:11`);
+everything else here is recommended practice, not yet in `docs/design.md`.
 
 - Design tokens in `:root`; light and dark with `prefers-color-scheme`; no
   hard-coded colours in components. WCAG AA contrast; colour never the only
@@ -65,6 +65,6 @@ everything else here is recommended practice, not yet in `docs/tasarim.md`.
 ## Review and delivery
 
 Screenshots in the PR in light and dark, in Turkish, English, plus one RTL
-(Arabic) and one CJK (Japanese) (`docs/surec.md`, "Bitti tanımı";
-`docs/tasarim.md:19, :34`); phone (390 px) and desktop (1280 px) widths are
+(Arabic) and one CJK (Japanese) (`docs/process.md`, "Bitti tanımı";
+`docs/design.md:19, :34`); phone (390 px) and desktop (1280 px) widths are
 the usual choice. Validate HTML and check every link and asset exists.
