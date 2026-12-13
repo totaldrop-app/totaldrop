@@ -770,7 +770,11 @@ pre-code human cryptography review package lives in
         where `mac = HMAC-SHA-256(server_secret, "totaldrop TD0 store challenge" || nonce || [difficulty_bits] || u64be(expires_at))`
         (70-byte input).
       - A `PowSolution` `{1: nonce, 2: difficulty_bits, 3: expires_at, 4: mac, 5: counter (u64)}`
-        is valid iff `difficulty_bits <= 32`, `now < expires_at`, `mac`
+        is valid iff `difficulty_bits <= 32` (`MAX_POW_DIFFICULTY = 32` is
+        strictly a wire/parser safety ceiling, not an operational default;
+        servers issue mobile-friendly difficulties, typically `16..=20`
+        leading zero bits so phones solve challenges in under a second),
+        `now < expires_at`, `mac`
         verifies in constant time, `nonce` has not been spent yet (held in
         a single-use replay set until `expires_at`), and
         `leading_zero_bits(SHA-256("totaldrop TD0 store pow" || nonce || [difficulty_bits] || u64be(expires_at) || mac || u64be(counter))) >= difficulty_bits`
