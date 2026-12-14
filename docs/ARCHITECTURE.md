@@ -8,11 +8,13 @@ protocol itself in [protocol-v0.1-notes.md](protocol-v0.1-notes.md), and
 trust boundaries in [tehdit-modeli.md](tehdit-modeli.md); they are not
 repeated here.
 
-- Status: `main` `e767b5b` (14 November 2026). The first version was
-  written against `18ba4df`; updated on 11 November for UPnP, audit fixes
-  (#424–#427), and relay Worker unit tests; on 12 November for moved lines
-  only; on 13 November for Workers rejecting `Origin` (#450); and on 14
-  November for site and Android link checks (#445, #509). The coverage
+- Status: code-level traces verified through `main` `e767b5b` (14 November
+  2026); baseline boundaries, inventories, error policy, and non-goals
+  refreshed against `main` `1f20477` (14 December 2026). The first version
+  was written against `18ba4df`; updated on 11 November for UPnP, audit
+  fixes (#424–#427), and relay Worker unit tests; on 12 November for moved
+  lines only; on 13 November for Workers rejecting `Origin` (#450); and on
+  14 November for site and Android link checks (#445, #509). The coverage
   figures in 5.2 and the counts in section 6 are from `18ba4df`.
 - Code is cited as `path:line`, with paths always from the repository
   root. CI catches broken references: `tools/check-doc-refs.mjs` compares
@@ -31,6 +33,7 @@ repeated here.
 
 ## Contents
 
+0. [Current State vs. Target Architecture](#0-current-state-vs-target-architecture)
 1. [Layers and dependency direction](#1-layers-and-dependency-direction)
 2. [Flow traces](#2-flow-traces)
 3. [Data model and state](#3-data-model-and-state)
@@ -38,6 +41,61 @@ repeated here.
 5. [Tests, builds, and coverage](#5-tests-builds-and-coverage)
 6. [History: hot spots](#6-history-hot-spots)
 7. [Architectural observations](#7-architectural-observations)
+8. [Security, privacy, identity, and cryptography boundaries](#8-security-privacy-identity-and-cryptography-boundaries)
+9. [Error handling policy](#9-error-handling-policy)
+10. [Non-Goals](#10-non-goals)
+
+## 0. Current State vs. Target Architecture
+
+Every architectural claim in this repository distinguishes between code
+verified on `main` and planned architectural evolutions recorded in ADRs.
+
+### Current State (Verified from Repository)
+
+- **Monorepo Rust workspace (`Cargo.toml`):** 9 workspace crates across
+  `crates/` (`totaldrop-crypto`, `totaldrop-proto`, `totaldrop-core`,
+  `totaldrop-l10n`, `totaldrop-cli`), `server/` (`totaldrop-rendezvous`,
+  `totaldrop-relay`), `app/rust` (`rust_lib_totaldrop`), and `linux/`
+  (`totaldrop-linux`), pinned to Rust `1.99.1` (`rust-toolchain.toml`).
+- **Verification suites:** standalone `fuzz/` workspace with 9 libFuzzer
+  targets (`fuzz/Cargo.toml`) and `formal/` with Tamarin (`.spthy`) and
+  TLA+ (`GhostRingTiming.tla`) models.
+- **Servers (`server/`):** dual implementations of rendezvous and relay —
+  self-hosted Rust crates and Cloudflare Workers + Durable Objects in
+  TypeScript (`server/rendezvous-worker`, `server/relay-worker`), plus
+  `server/mail-worker` for maintainer email forwarding (not part of the
+  transfer protocol).
+- **Client UIs and packaging:** CLI (`crates/totaldrop-cli`), Linux Qt 6 /
+  QML desktop app (`linux/`, packaged under `packaging/` for Arch, Debian,
+  RPM, Flatpak, AppImage, and Snap), and Android Flutter app (`app/` +
+  `app/rust` via `flutter_rust_bridge`).
+- **Localization and static site:** 35-language (4 RTL) catalogs under
+  `l10n/` and static Cloudflare Pages site under `site/`.
+- **Not present in this repository:** there are no `windows/`, `macos/`,
+  `ios/`, `ipados/`, or `tvos/` client source directories, no `go.mod`,
+  and no root `package.json`.
+
+### Target Architecture (Proposed)
+
+- **Modular multi-repository split (ADR 0025, Proposed):** migrating
+  components from this monorepo into dedicated repositories pinned to
+  immutable `core-vX.Y.Z` releases, attested `l10n` archives, and an
+  attested `security-floor.json` gate (`docs/kararlar/0025-modular-repositories.md`).
+- **Serverless Ghost Ring optional accounts (ADR 0013, Planned):**
+  device-held identity rings with zero server account state
+  (`docs/hesap.md`, `docs/ghost-ring-protocol-spec.md`, formally modeled
+  in `formal/hayalet-halka-*.spthy` and `formal/GhostRingTiming.tla`).
+  Key-derivation contexts `Purpose::LinkContent`, `Purpose::LinkManifest`,
+  `Purpose::Inbox`, and `Purpose::Sync` are reserved in
+  `crates/totaldrop-crypto/src/lib.rs:43-50`, but the account transfer
+  flow is not yet wired into clients.
+- **Additional native clients (Planned):** Windows WinUI 3 client
+  (`docs/kararlar/0016-windows-microsoft-store.md`) and Apple-platform
+  clients (`docs/kararlar/0009-ios-macos.md`, `docs/kararlar/0025-modular-repositories.md`),
+  developed in their dedicated repositories rather than this tree.
+- **Single cryptography dependency stack (Open, #428):** replacing the
+  older `chacha20poly1305` and `curve25519-dalek` versions pulled in by
+  `snow 0.10` (see section 7.5).
 
 ## 1. Layers and dependency direction
 
@@ -348,7 +406,7 @@ The Rust servers are the second implementation of the same protocol:
 | `Certificate`, `Hints` | `crates/totaldrop-proto/src/wire.rs:344`, `crates/totaldrop-proto/src/wire.rs:536` | Device certificate; addresses, endpoint key, relay URL |
 | `Manifest`, `Entry`, `Control`, `DataHeader` | `crates/totaldrop-proto/src/wire.rs:789`, `crates/totaldrop-proto/src/wire.rs:658`, `crates/totaldrop-proto/src/wire.rs:916`, `crates/totaldrop-proto/src/wire.rs:1230` | Offer, entries, control messages, data stream header |
 | `Batch` | `crates/totaldrop-proto/src/relay.rs:157` | Relay frames (custom binary format) |
-| `DeviceKeys` | `crates/totaldrop-crypto/src/identity.rs:66` | Ed25519 + X25519 + ML-KEM keys regenerated for every transfer |
+| `DeviceKeys` | `crates/totaldrop-crypto/src/identity.rs:66` | Ed25519 + ML-DSA-65 + X25519 + ML-KEM-768 keys regenerated for every transfer |
 | `Cpace`, `MailboxCipher`, `Sealer`/`Opener`, `EntryCipher` | `crates/totaldrop-crypto/src/cpace.rs:144`, `crates/totaldrop-crypto/src/channel.rs:32`, `crates/totaldrop-crypto/src/channel.rs:166`/`crates/totaldrop-crypto/src/channel.rs:172`, `crates/totaldrop-crypto/src/lib.rs:148` | Key agreement and encryption states |
 | `SendOptions`, `ReceiveOptions`, `PathOptions` | `crates/totaldrop-core/src/lib.rs:417`, `crates/totaldrop-core/src/lib.rs:674`, `crates/totaldrop-core/src/lib.rs:155` | Inputs to the client engine |
 | `PreparedSend`, `IncomingOffer` | `crates/totaldrop-core/src/lib.rs:437`, `crates/totaldrop-core/src/lib.rs:693` | Two-stage objects of the public API |
@@ -446,7 +504,7 @@ not counted.
 | `server/*-worker/wrangler.jsonc` | Worker names, custom domains, Durable Object bindings, SQLite migrations, `"observability": { "enabled": false }` (no logs). No `vars`; rate-limit variables use their defaults (4.1) |
 | `site/wrangler.toml` | Pages output directory |
 | `app/pubspec.yaml`, `app/l10n.yaml`, `app/flutter_rust_bridge.yaml` | Flutter dependencies, translation codegen, bridge codegen |
-| `packaging/` | Linux package recipes (deb, rpm, Arch, Flatpak) |
+| `packaging/` | Linux package recipes (deb, rpm, Arch, Flatpak, AppImage, Snap) |
 | `REUSE.toml` | Per-file licensing |
 | `~/.config/totaldrop/settings.toml` (user) | Linux app settings |
 
@@ -491,11 +549,11 @@ CI is the binding check; the local mirror is `.pre-commit-config-extra.yaml`
 | Rust (excluding Linux and bridge) | `cargo fmt --check -p` (7 crates, on Linux only); `cargo clippy --workspace --exclude totaldrop-linux --exclude rust_lib_totaldrop --all-targets -- -D warnings`; `cargo test` with the same exclusions | `.github/workflows/core.yml:39-50` |
 | Rust coverage | `cargo llvm-cov --fail-under-lines 90 -p …` (7 crates) | `.github/workflows/core.yml:72` |
 | Linux | `cargo test -p totaldrop-linux`; QML: `linux/tests/qml/run.sh` (qmltestrunner) | `.github/workflows/linux.yml:40-45` |
-| Android | `flutter analyze`, `flutter test` (`app/test/`, 20 files) | `.github/workflows/android.yml:38`, `.github/workflows/android.yml:48` |
+| Android | `flutter analyze`, `flutter test` (`app/test/`, 30 files) | `.github/workflows/android.yml:38`, `.github/workflows/android.yml:48` |
 | Workers | `npm run check` (`tsc`), `npm run --if-present test` | `.github/workflows/server.yml:40-42` |
 | Both server implementations, same tests | `cargo test -p totaldrop-cli --test end_to_end` first against the Rust servers, then against the Workers under `wrangler dev` | `.github/workflows/server.yml:49-124` |
-| Fuzz | `cargo fuzz run <target>` (6 targets: `code`, `message`, `path`, `portmap`, `relay`, `wire`) | `.github/workflows/fuzz.yml` (scheduled) |
-| Formal model | Tamarin (#251) | `.github/workflows/formal.yml` |
+| Fuzz | `cargo fuzz run <target>` (9 targets: `code`, `crypto_inputs`, `hybrid_certificate`, `message`, `path`, `portmap`, `relay`, `relay_directory`, `wire`) | `.github/workflows/fuzz.yml` (scheduled) |
+| Formal model | Tamarin & TLA+ (`formal/check.sh`, #251) | `.github/workflows/formal.yml` |
 | Site | `site/tools/*.mjs` checks and page generation (`build.mjs`) | `.github/workflows/site.yml:27-51` |
 | Layers | `node --test tools/test-check-layers.mjs && node tools/check-layers.mjs` | `.github/workflows/ci.yml` `Crate layers` |
 
@@ -531,7 +589,8 @@ Not measured at all (no coverage in CI):
 - **`linux/` and `app/rust`**: `cargo test` runs, but neither is included
   in llvm-cov (`.github/workflows/core.yml:20` `EXCLUDE`).
 - **Dart**: `flutter test` does not produce a coverage report.
-- **QML**: there is a single component test (`linux/tests/qml/tst_actioncard.qml`).
+- **QML**: four component tests (`linux/tests/qml/tst_actioncard.qml`,
+  `tst_announce.qml`, `tst_mark.qml`, `tst_rtl.qml`).
 
 ## 6. History: hot spots
 
@@ -627,6 +686,102 @@ affairs; if work is needed, an issue is opened.
 5. **Two crypto stacks.** `snow 0.10` pulls in older versions of
    `chacha20poly1305` and `curve25519-dalek` (audit B3, #428), whereas the
    `crypto` crate uses the newer versions (`crates/totaldrop-crypto/Cargo.toml`).
+
+## 8. Security, privacy, identity, and cryptography boundaries
+
+### Current State (Verified from Repository)
+
+- **Cryptography confinement:** All protocol cryptography lives strictly in
+  `crates/totaldrop-crypto` (suite `TD0`: CPace, BLAKE3 key derivation via
+  immutable context strings in `crates/totaldrop-crypto/src/lib.rs:28-51`,
+  `ChaCha20Poly1305` STREAM chunks, hybrid `Ed25519 + ML-DSA-65` and
+  `X25519 + ML-KEM-768` device keys) and `crates/totaldrop-core` (QUIC raw
+  public keys, Noise `XXpsk3` + `ML-KEM-768`). UI layers (`app/lib/`,
+  `linux/qml/`, `site/`) and bridge wrappers never implement cryptography.
+- **Memory safety (`unsafe_code = "forbid"`):** Workspace lints forbid
+  `unsafe` across core, proto, crypto, l10n, CLI, and both Rust servers
+  (`Cargo.toml:13-22`). Only FFI boundary crates (`linux/` CXX-Qt bridge and
+  `app/rust` `flutter_rust_bridge`) permit generated bridge `unsafe`, because
+  `linux/Cargo.toml` and `app/rust/Cargo.toml` define their own `[lints]`
+  tables instead of inheriting `lints.workspace = true`.
+- **Ephemeral identity & routing:** `DeviceKeys`
+  (`crates/totaldrop-crypto/src/identity.rs:66-71`) are generated fresh per
+  transfer from the OS CSPRNG and zeroized on drop. No long-lived identity
+  or account exists on servers. Direct and relay paths are tried in parallel
+  unless privacy mode (`PathOptions.relay_only`) suppresses local/STUN
+  candidates and port mapping. On receive, a sender-proposed relay is used
+  only when it matches the receiver's configured relay (`receiver_relay`,
+  #68).
+- **Untrusted input & filesystem confinement:** All external wire inputs are
+  parsed in `crates/totaldrop-proto` under strict size/count/depth bounds
+  (`limits`, `SafePath`, streaming CBOR) with 9 libFuzzer targets in `fuzz/`.
+  Receiver disk writes enforce `check_beneath`, symlink-safe `make_dir`, and
+  `place_no_clobber` (never overwrite, never follow symlinks). Untrusted
+  display strings (filenames, errors, peer labels) are sanitized against
+  control and Bidi characters before UI/terminal output.
+- **Server zero-knowledge & abuse controls:** Servers link only
+  `totaldrop-proto` (never `totaldrop-crypto` or `totaldrop-core`), keep
+  `"observability": { "enabled": false }` in Cloudflare Worker configs, and
+  reject WebSocket upgrades carrying a browser `Origin` header with HTTP 403
+  (#450). Transfer secrets never leave the two endpoints.
+
+### Target Boundaries (Proposed)
+
+- **Ghost Ring identity custody (ADR 0013):** When optional accounts are
+  implemented, identity rings and recovery material remain strictly on user
+  devices; servers store zero account records (`docs/hesap.md`,
+  `docs/ghost-ring-protocol-spec.md`).
+- **Cross-repository security floor (ADR 0025):** Downstream client
+  repositories will verify signed `security-floor.json` constraints against
+  pinned `core-vX.Y.Z` releases before shipping.
+
+## 9. Error handling policy
+
+- **Opaque cryptographic errors:** `totaldrop_crypto::Error`
+  (`crates/totaldrop-crypto/src/lib.rs:81-89`) exposes only three variants
+  (`Inauthentic`, `Malformed`, `Random`) with no oracle-leaking detail.
+- **Secret-free core errors + localized causes:** `totaldrop_core::Error`
+  (`crates/totaldrop-core/src/error.rs:10-36`) keeps English technical
+  `Display` strings free of secrets for diagnostics, while mapping every
+  user-actionable failure to a stable `Cause` enum
+  (`crates/totaldrop-core/src/error.rs:65-89`) translated across all 35
+  languages in `l10n/`.
+- **Panic-free production paths:** Workspace lints warn on `unwrap_used`,
+  `expect_used`, `panic`, `indexing_slicing`, and `arithmetic_side_effects`
+  (`Cargo.toml:13-22`), and CI promotes warnings to errors
+  (`RUSTFLAGS="-D warnings"`, clippy `-D warnings`).
+- **Explicit UI state machines:** Android `ChangeNotifier` view models use
+  declared `enum` stages and guard every async `await` with generation/reset
+  counters invalidated in `dispose()`, enforced by
+  `tools/check-state-machines.mjs`. Linux UI state uses explicit `Stage` and
+  `Role` enums.
+- **Test strictness:** Catch-all error matchers and unallowlisted fixed
+  sleeps in tests are rejected by `tools/check-test-patterns.mjs`.
+
+## 10. Non-Goals
+
+The following are explicitly out of scope for this architecture:
+
+- **No browser-based file transfer client:** `site/` is a static marketing,
+  download, and QR-landing site; Cloudflare Workers reject WebSocket
+  upgrades with an `Origin` header (403).
+- **No server-side user accounts, login credentials, or cloud file storage:**
+  rendezvous holds only short-lived encrypted mailbox messages (max 60 min),
+  and relay forwards opaque QUIC datagrams (max 6 h window).
+- **No operational server logs or analytics:** Cloudflare Worker
+  observability is disabled and `site/` loads zero third-party scripts,
+  fonts, trackers, or advertisements.
+- **No client-side database or transfer history ledger:** clients persist
+  only minimal user preferences (`settings.toml` on Linux,
+  `SharedPreferencesWithCache` on Android); keys and transfer state live
+  solely in memory for the active transfer.
+- **No project-operated STUN infrastructure:** clients use
+  `stun.cloudflare.com` by default or a self-hosted relay's UDP discovery
+  port.
+- **No locally built or developer-signed release artifacts:** all published
+  binaries and packages are built reproducibly in CI from tagged commits
+  (with Flathub building from the tagged source and `packaging/flatpak`
+  recipe).
 
 ## Appendix: relation to the 10 November audit
 

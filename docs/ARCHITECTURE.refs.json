@@ -87,6 +87,10 @@
   "app/rust/src/api/transfer.rs:558": [
     "pub async fn connect_receive("
   ],
+  "Cargo.toml:13-22": [
+    "[workspace.lints.rust]",
+    "arithmetic_side_effects = \"warn\""
+  ],
   "Cargo.toml:4": [
     "exclude = [\"fuzz\"]"
   ],
@@ -178,6 +182,14 @@
   ],
   "crates/totaldrop-core/Cargo.toml:4": [
     "license = \"MIT OR Apache-2.0\""
+  ],
+  "crates/totaldrop-core/src/error.rs:10-36": [
+    "pub enum Error {",
+    "}"
+  ],
+  "crates/totaldrop-core/src/error.rs:65-89": [
+    "pub enum Cause {",
+    "}"
   ],
   "crates/totaldrop-core/src/lib.rs:102": [
     "async fn own_hints("
@@ -385,8 +397,24 @@
   "crates/totaldrop-crypto/src/identity.rs:66": [
     "pub struct DeviceKeys {"
   ],
+  "crates/totaldrop-crypto/src/identity.rs:66-71": [
+    "pub struct DeviceKeys {",
+    "}"
+  ],
   "crates/totaldrop-crypto/src/lib.rs:148": [
     "pub struct EntryCipher {"
+  ],
+  "crates/totaldrop-crypto/src/lib.rs:28-51": [
+    "pub enum Purpose {",
+    "}"
+  ],
+  "crates/totaldrop-crypto/src/lib.rs:43-50": [
+    "/// Content key of a link container (spec section 9).",
+    "Sync,"
+  ],
+  "crates/totaldrop-crypto/src/lib.rs:81-89": [
+    "pub enum Error {",
+    "}"
   ],
   "crates/totaldrop-l10n/Cargo.toml:21-23": [
     "[dev-dependencies]",
