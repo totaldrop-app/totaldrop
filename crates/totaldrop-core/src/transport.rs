@@ -5691,8 +5691,12 @@ mod tests {
                 .unwrap()
                 .await
                 .unwrap();
-            let cross_transfer_binding =
-                migrate_binding(&other.receiver, &bad_probe, MIGRATE_REQ_BINDING_CONTEXT).unwrap();
+            let cross_transfer_binding = migrate_binding(
+                &other.receiver,
+                &bad_probe,
+                totaldrop_crypto::Purpose::MigrateReq,
+            )
+            .unwrap();
             let (mut send, _recv) = bad_probe.open_bi().await.unwrap();
             let req = encode_migrate_dcids(MIGRATE_REQ, &cross_transfer_binding, &receiver_dcids);
             send.write_all(&req).await.unwrap();
@@ -5743,12 +5747,13 @@ mod tests {
                 .await
                 .unwrap();
             let (mut p_send, mut p_recv) = p.accept_bi().await.unwrap();
-            let req_binding = migrate_binding(&r.sender, &p, MIGRATE_REQ_BINDING_CONTEXT).unwrap();
+            let req_binding =
+                migrate_binding(&r.sender, &p, totaldrop_crypto::Purpose::MigrateReq).unwrap();
             read_migrate_dcids(&mut p_recv, MIGRATE_REQ, &req_binding, b"failed")
                 .await
                 .unwrap();
             let cross_transfer_ack =
-                migrate_binding(&other.sender, &p, MIGRATE_ACK_BINDING_CONTEXT).unwrap();
+                migrate_binding(&other.sender, &p, totaldrop_crypto::Purpose::MigrateAck).unwrap();
             let bad_ack = encode_migrate_dcids(MIGRATE_ACK, &cross_transfer_ack, &sender_dcids);
             p_send.write_all(&bad_ack).await.unwrap();
             let closed = tokio::time::timeout(Duration::from_secs(5), p.closed())
