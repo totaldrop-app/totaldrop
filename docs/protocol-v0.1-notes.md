@@ -469,7 +469,9 @@ pre-code human cryptography review package lives in
          `TDM0`/`TDA0` nor `TDG0`/`TDO0` can be forged, reflected in the
          opposite direction, or replayed from another transfer or another probe
          (verified by
-         `transport::tests::migration_rejects_mismatched_reflected_and_cross_probe_exporter_bindings`).
+         `transport::tests::migration_rejects_mismatched_reflected_and_cross_probe_exporter_bindings`
+         and
+         `transport::tests::migration_rejects_cross_transfer_exporter_binding`).
       4. *Authenticated non-evicting `MainDcids` rewrite:* `PathSocket` records
          outgoing non-reset 1-RTT destination CIDs sent by our own endpoint to
          `RELAY_PEER` in a bounded non-evicting set of up to 16 DCIDs
@@ -495,7 +497,9 @@ pre-code human cryptography review package lives in
         `Fallback` moves back to the relay) or observing the peer's public IP
         outside privacy mode; privacy mode (`relay_only`) disables direct
         probing entirely and drops all direct UDP in `PathState::RelayOnly`
-        (T6).
+        (T6). Updating the 35-locale privacy policy (`site/privacy/*.html`) for
+        relay-to-direct migration and live NAT-mapped IP exposure is tracked as
+        release blocker #870 before shipping #32 in the next `core` release.
     - **4-step commit exchange:** Once a direct probe completes, the receiver
       opens one bidirectional stream on its chosen probe and runs `TDM0` →
       `TDA0` → `TDG0` → `TDO0` (3 seconds per phase) so both sides pick the
@@ -522,7 +526,11 @@ pre-code human cryptography review package lives in
       keys, Noise XXpsk3 + ML-KEM-768 session keys, verification words, peer
       certificates, and open streams remain unchanged. Older v0 peers stop
       accepting on the endpoint after setup, so probes time out without
-      disturbing the relayed transfer. In privacy mode (`relay_only`),
+      disturbing the relayed transfer (verified in both directions by
+      `transport::tests::migration_to_older_v0_peer_does_not_interrupt_relayed_transfer`);
+      a new sender paired with an older receiver continues dialing probes for
+      the duration of the transfer, backing off to one round every 30 seconds.
+      In privacy mode (`relay_only`),
       `transport::endpoint_for` initializes `PathSocket` directly in
       `PathState::RelayOnly` *before* Quinn's `EndpointDriver` starts (silently
       dropping all direct UDP sends and receives with a per-poll discard bound
