@@ -480,6 +480,10 @@ test("checked-in posts, generated hub/articles/feed, homepage preview, headers, 
     assert.equal(hasHtmlAttr(html, /^style$/i), false, `${post.slug}: strict CSP (no inline styles)`);
     assert.equal(hasHtmlAttr(html, /^on[a-z]+$/i), false, `${post.slug}: strict CSP (no inline handlers)`);
     assert.ok(sitemap.includes(`<loc>https://totaldrop.app/news/${post.slug}/</loc>`), `sitemap includes ${post.slug}`);
+    assert.ok(
+      hub.includes(`<a class="news-card-link" href="/news/${post.slug}/" hreflang="en"`),
+      `news card links to English article with hreflang="en" (${post.slug})`,
+    );
     if (i < 3) {
       assert.ok(home.includes(`href="/news/${post.slug}/"`), `homepage #news links to latest article ${post.slug}`);
     }
@@ -524,6 +528,7 @@ test("all 35 locales translate every /news/ hub and post summary key", () => {
   ];
 
   const en = JSON.parse(read(PUBLIC_DIR, "i18n", "en.json"));
+  assert.equal(en["news.read"], "Read article", "en.json news.read stays plain English");
   for (const post of posts) {
     assert.equal(en[`news.post.${post.i18nKey}.title`], post.title, `en.json title matches ${post.slug}`);
     assert.equal(en[`news.post.${post.i18nKey}.summary`], post.summary, `en.json summary matches ${post.slug}`);
@@ -534,6 +539,13 @@ test("all 35 locales translate every /news/ hub and post summary key", () => {
     for (const key of requiredKeys) {
       assert.equal(typeof dict[key], "string", `${tag}.json missing ${key}`);
       assert.ok(dict[key].trim().length > 0, `${tag}.json empty ${key}`);
+    }
+    if (tag !== "en") {
+      assert.match(
+        dict["news.read"],
+        /[(\uff08][^()\uff08\uff09]+[)\uff09]/,
+        `${tag}.json news.read must mark English-only destination with parenthetical indicator`,
+      );
     }
   }
   assert.ok(existsSync(join(root, "site", "news", "posts")));
