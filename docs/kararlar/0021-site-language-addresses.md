@@ -121,4 +121,8 @@
     pages into the build so that generated files leave the repository.
   - Not decided here: `og:locale`. Its values name a territory
     (`tr_TR`), which a language tag such as `ar` does not give.
+  - `/news/` joins `build.mjs` and `_middleware.js` (`SUBPAGES`) across all
+    35 `/<tag>/news/` addresses, while individual `/news/<slug>/` articles
+    remain English-only under [0008](0008-diller-ve-bolgeler.md) and
+    translated hub cards mark those links visibly in each language (#793).
 

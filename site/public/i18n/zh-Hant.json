@@ -455,7 +455,7 @@
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7、路由器連接埠對應與無 DOM 串流 CBOR",
   "news.post.mineralDesign.summary": "Mineral 表面（ADR 0022）、自託管 IBM Plex Mono 與無 Cookie 主題切換（#774），以及 Monochrome Ink Beam Drop 標誌（ADR 0030），以 3.55 秒流體物理動畫統一了 totaldrop.app。",
   "news.post.mineralDesign.title": "Mineral 與 Beam Drop：單色精準、零追蹤、零 FOUC",
-  "news.read": "閱讀文章",
+  "news.read": "閱讀文章（英文）",
   "news.releases": "GitHub 版本發布",
   "news.title": "最新消息與工程筆記",
   "nf.eyebrow": "404",

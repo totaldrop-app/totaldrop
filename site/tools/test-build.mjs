@@ -443,6 +443,8 @@ test("middleware redirects /en/ and non-canonical language tags with 301 without
     "https://totaldrop.app/en/privacy",
     "https://totaldrop.app/pt-br/nope",
     "https://totaldrop.app/tr/nope",
+    "https://totaldrop.app/tr/news/2026-12-11-mineral-and-beam-drop/",
+    "https://totaldrop.app/tr/news/2026-12-11-mineral-and-beam-drop",
     "https://totaldrop.app//evil.example/",
     "https://totaldrop.app//en/",
     "https://totaldrop.app/en//roadmap/",
@@ -455,6 +457,8 @@ test("middleware redirects /en/ and non-canonical language tags with 301 without
     assert.equal(res.status, 200, `${url} falls through`);
     assert.equal(body, "next", `${url} body`);
   }
+  // English-only article paths have no localized generated output, so passthrough serves 404.
+  assert.equal(existsSync(fileOf("https://totaldrop.app/tr/news/2026-12-11-mineral-and-beam-drop/")), false);
 });
 
 test("middleware redirects /privacy/en and non-canonical /privacy/<tag> variants with 301 (#732)", async () => {

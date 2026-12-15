@@ -455,7 +455,7 @@
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7、ルーターポートマッピング、DOM レスのストリーミング CBOR",
   "news.post.mineralDesign.summary": "Mineral サーフェス（ADR 0022）、自社ホストの IBM Plex Mono と Cookie を使わないテーマ切替（#774）、そして Monochrome Ink Beam Drop マーク（ADR 0030）により、totaldrop.app は 3.55 秒の流体物理ヒーローで統一されました。",
   "news.post.mineralDesign.title": "Mineral と Beam Drop：モノクロームの精度、トラッカーゼロ、FOUC ゼロ",
-  "news.read": "記事を読む",
+  "news.read": "記事を読む（英語）",
   "news.releases": "GitHub リリース",
   "news.title": "ニュースと開発ノート",
   "nf.eyebrow": "404",

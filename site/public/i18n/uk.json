@@ -455,7 +455,7 @@
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, переадресація портів роутера та потоковий CBOR без DOM",
   "news.post.mineralDesign.summary": "Поверхні Mineral (ADR 0022), локальний IBM Plex Mono і перемикання теми без cookie (#774), а також знак Monochrome Ink Beam Drop (ADR 0030) об’єднують totaldrop.app із 3,55-секундною фізикою рідини.",
   "news.post.mineralDesign.title": "Mineral і Beam Drop: монохромна точність, нуль трекерів і нуль FOUC",
-  "news.read": "Читати статтю",
+  "news.read": "Читати статтю (англійською)",
   "news.releases": "Випуски на GitHub",
   "news.title": "Новини та інженерні нотатки",
   "nf.eyebrow": "404",

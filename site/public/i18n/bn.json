@@ -455,7 +455,7 @@
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, রাউটার পোর্ট ম্যাপিং এবং DOM-মুক্ত স্ট্রিমিং CBOR",
   "news.post.mineralDesign.summary": "Mineral পৃষ্ঠ (ADR 0022), স্ব-হোস্টেড IBM Plex Mono ও কুকিবিহীন থিম পরিবর্তন (#774) এবং Monochrome Ink Beam Drop চিহ্ন (ADR 0030) 3.55 সেকেন্ডের ফ্লুইড-ফিজিক্স হিরোসহ totaldrop.app সাইটকে একীভূত করে।",
   "news.post.mineralDesign.title": "Mineral ও Beam Drop: মনোক্রোম নির্ভুলতা, শূন্য ট্র্যাকার এবং শূন্য FOUC",
-  "news.read": "নিবন্ধ পড়ুন",
+  "news.read": "নিবন্ধ পড়ুন (ইংরেজি)",
   "news.releases": "GitHub রিলিজ",
   "news.title": "সংবাদ ও ইঞ্জিনিয়ারিং নোট",
   "nf.eyebrow": "404",

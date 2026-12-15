@@ -455,7 +455,7 @@
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, מיפוי פורטים בנתב ו-CBOR זורם ללא DOM",
   "news.post.mineralDesign.summary": "משטחי Mineral (ADR 0022), גופן IBM Plex Mono באירוח עצמי והחלפת ערכת נושא ללא עוגיות (#774), וסמל Monochrome Ink Beam Drop (ADR 0030) מאחדים את אתר totaldrop.app עם הנפשת נוזלים של 3.55 שניות.",
   "news.post.mineralDesign.title": "Mineral ו-Beam Drop: דיוק מונוכרומטי, אפס מעקבים ואפס FOUC",
-  "news.read": "קריאת המאמר",
+  "news.read": "קריאת המאמר (אנגלית)",
   "news.releases": "גרסאות ב-GitHub",
   "news.title": "חדשות ורשימות הנדסה",
   "nf.eyebrow": "404",

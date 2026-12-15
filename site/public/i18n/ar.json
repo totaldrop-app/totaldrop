@@ -455,7 +455,7 @@
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7 وتعيين منافذ الموجّه وCBOR المتدفق بلا DOM",
   "news.post.mineralDesign.summary": "توحّد أسطح Mineral (ADR 0022) وخط IBM Plex Mono المستضاف ذاتيًا وتبديل السمة بلا ملفات تعريف ارتباط (#774) وعلامة Monochrome Ink Beam Drop (ADR 0030) موقع totaldrop.app مع حركة فيزيائية للسوائل مدتها 3.55 ثانية.",
   "news.post.mineralDesign.title": "Mineral وBeam Drop: دقة أحادية اللون، بلا متتبعات وبلا FOUC",
-  "news.read": "اقرأ المقال",
+  "news.read": "اقرأ المقال (بالإنجليزية)",
   "news.releases": "إصدارات GitHub",
   "news.title": "الأخبار وملاحظات الهندسة",
   "nf.eyebrow": "404",
