@@ -9,7 +9,7 @@
 // fallback, and 0% idle CPU stop at 3.55 s (ADR 0030).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import vm from "node:vm";
 
@@ -22,17 +22,27 @@ const BEAM_DROP_PATH =
   "M56.00 13.00L77.39 34.39L28.12 83.66A35.00 35.00 0 0 1 31.25 37.75ZM83.88 41.34A35.00 35.00 0 0 1 34.84 90.38Z";
 
 test("Beam Drop canonical path and Monochrome Ink tokens are consistent across site files", () => {
+  const newsDir = join(pub, "news");
+  const newsPostPages = existsSync(newsDir)
+    ? readdirSync(newsDir, { withFileTypes: true })
+        .filter((e) => e.isDirectory())
+        .map((e) => join(newsDir, e.name, "index.html"))
+        .sort()
+    : [];
   const mustContainBeamDrop = [
     join(pub, "favicon.svg"),
     join(pub, "index.html"),
     join(pub, "brand", "index.html"),
     join(pub, "download", "index.html"),
+    join(pub, "news", "index.html"),
+    ...newsPostPages,
     join(pub, "donate", "index.html"),
     join(pub, "roadmap", "index.html"),
     join(pub, "team", "index.html"),
     join(pub, "r", "index.html"),
     join(pub, "404.html"),
     join(pub, "privacy.html"),
+    join(tools, "news.mjs"),
     join(tools, "privacy.mjs"),
     join(tools, "favicons.mjs"),
     join(tools, "brand-files.mjs"),
