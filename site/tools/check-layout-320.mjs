@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Verifies that none of the site's 9 pages scrolls horizontally at 320 px in
-// any of the 35 languages (#481):
+// Verifies that none of the site's 10 localized pages (across all 35 languages)
+// or English /news/ articles scrolls horizontally at 320 px (#481, #793):
 //   node site/tools/check-layout-320.mjs           check built site/dist
 //   node site/tools/check-layout-320.mjs --build   build into a temp folder and check
 //   node site/tools/check-layout-320.mjs --dist <dir> [--lang <tag> ...]
@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { TAGS, build } from "./build.mjs";
+import { loadPosts } from "./news.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const siteRoot = realpathSync(resolve(here, ".."));
@@ -59,14 +60,15 @@ const CHROME_PATH_NAMES = [
   "chromium-browser",
 ];
 
-/** Builds the exact matrix of 9 pages x N languages (315 checks for 35 tags). */
-export function buildChecks(tags = TAGS) {
+/** Builds the matrix of 10 localized pages x N languages plus English /news/ articles. */
+export function buildChecks(tags = TAGS, newsSlugs = loadPosts().map((p) => p.slug)) {
   const checks = [];
   for (const tag of tags) {
     const prefix = tag === "en" ? "" : `/${tag}`;
     checks.push(
       { tag, page: "home", path: `${prefix}/`, dynamic: false, expectedLang: tag },
       { tag, page: "download", path: `${prefix}/download/`, dynamic: false, expectedLang: tag },
+      { tag, page: "news", path: `${prefix}/news/`, dynamic: false, expectedLang: tag },
       { tag, page: "roadmap", path: `${prefix}/roadmap/`, dynamic: false, expectedLang: tag },
       { tag, page: "donate", path: `${prefix}/donate/`, dynamic: false, expectedLang: tag },
       { tag, page: "team", path: `${prefix}/team/`, dynamic: false, expectedLang: tag },
@@ -75,6 +77,17 @@ export function buildChecks(tags = TAGS) {
       { tag, page: "receive", path: "/r#7-harbor-rocket", dynamic: true, expectedLang: tag },
       { tag, page: "notfound", path: "/404.html", dynamic: true, expectedLang: tag },
     );
+  }
+  if (tags.includes("en")) {
+    for (const slug of newsSlugs) {
+      checks.push({
+        tag: "en",
+        page: `news/${slug}`,
+        path: `/news/${slug}/`,
+        dynamic: false,
+        expectedLang: "en",
+      });
+    }
   }
   return checks;
 }

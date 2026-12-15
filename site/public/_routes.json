@@ -19,6 +19,7 @@
     "/social-preview.png",
     "/robots.txt",
     "/.well-known/*",
-    "/sitemap.xml"
+    "/sitemap.xml",
+    "/news/feed.xml"
   ]
 }
