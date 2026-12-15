@@ -495,7 +495,7 @@
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7، راؤٹر پورٹ میپنگ اور DOM کے بغیر اسٹریمنگ CBOR",
   "news.post.mineralDesign.summary": "Mineral سطحیں (ADR 0022)، خود میزبان IBM Plex Mono اور بغیر کوکی تھیم تبدیلی (#774)، اور Monochrome Ink Beam Drop علامت (ADR 0030) ویب سائٹ totaldrop.app کو 3.55 سیکنڈ کی سیال طبیعیات کے ساتھ یکجا کرتی ہیں۔",
   "news.post.mineralDesign.title": "Mineral اور Beam Drop: یک رنگی درستگی، صفر ٹریکرز اور صفر FOUC",
-  "news.read": "مضمون پڑھیں",
+  "news.read": "مضمون پڑھیں (انگریزی)",
   "news.releases": "GitHub ریلیزز",
   "news.title": "خبریں اور انجینئرنگ نوٹس",
   "nf.eyebrow": "404",

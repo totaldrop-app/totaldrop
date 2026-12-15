@@ -495,7 +495,7 @@
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7 การแมปพอร์ตเราเตอร์ และ CBOR แบบสตรีมไร้ DOM",
   "news.post.mineralDesign.summary": "พื้นผิว Mineral (ADR 0022) ฟอนต์ IBM Plex Mono ที่โฮสต์เองพร้อมการสลับธีมไร้คุกกี้ (#774) และสัญลักษณ์ Monochrome Ink Beam Drop (ADR 0030) ผสาน totaldrop.app เข้ากับแอนิเมชันฟิสิกส์ของเหลว 3.55 วินาที",
   "news.post.mineralDesign.title": "Mineral และ Beam Drop: ความแม่นยำโทนขาวดำ ไร้ตัวติดตาม และไร้ FOUC",
-  "news.read": "อ่านบทความ",
+  "news.read": "อ่านบทความ (ภาษาอังกฤษ)",
   "news.releases": "รุ่นเผยแพร่บน GitHub",
   "news.title": "ข่าวสารและบันทึกวิศวกรรม",
   "nf.eyebrow": "404",

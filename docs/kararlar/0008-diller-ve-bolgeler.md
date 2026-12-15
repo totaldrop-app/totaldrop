@@ -97,6 +97,18 @@
   right-to-left languages fall back to English on the command line for
   now. Output meant for machines (the code itself, later `--json`) is never
   translated in any language and is written with ASCII digits.
+- **Site (`/news/`):** The `/news/` hub index (`/news/` and `/<tag>/news/`)
+  is translated in all 35 languages (page metadata, card titles, summaries,
+  categories, and notices), while long-form article bodies
+  (`/news/<slug>/`, `<html lang="en">`) and `/news/feed.xml` stay in
+  English only to match the repository and decision records (#793). On
+  every translated `/<tag>/news/` page (and the localized home page
+  latest-news strip), article links keep `hreflang="en"`, display the
+  `news.englishNote` notice above the list, and mark each card footer's
+  `news.read` label with a localized parenthetical `(English)` indicator
+  (e.g. `Makaleyi oku (İngilizce)` in `tr`), while English keeps `Read
+  article`. Any localized `/<tag>/news/<slug>/` path falls through the
+  middleware without redirecting and returns HTTP 404.
 
 ## Translations and review
 

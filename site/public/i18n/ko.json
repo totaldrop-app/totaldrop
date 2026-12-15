@@ -495,7 +495,7 @@
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, 라우터 포트 매핑, DOM 없는 스트리밍 CBOR",
   "news.post.mineralDesign.summary": "Mineral 표면(ADR 0022), 자체 호스팅 IBM Plex Mono와 쿠키 없는 테마 전환(#774), 그리고 Monochrome Ink Beam Drop 마크(ADR 0030)가 3.55초 유체 물리 히어로와 함께 totaldrop.app 웹사이트를 통일합니다.",
   "news.post.mineralDesign.title": "Mineral과 Beam Drop: 모노크롬 정밀함, 추적기 제로, FOUC 제로",
-  "news.read": "글 읽기",
+  "news.read": "글 읽기(영어)",
   "news.releases": "GitHub 릴리스",
   "news.title": "소식 및 엔지니어링 노트",
   "nf.eyebrow": "404",

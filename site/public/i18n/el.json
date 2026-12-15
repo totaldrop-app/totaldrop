@@ -495,7 +495,7 @@
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, αντιστοίχιση θυρών δρομολογητή και streaming CBOR χωρίς DOM",
   "news.post.mineralDesign.summary": "Οι επιφάνειες Mineral (ADR 0022), η αυτοφιλοξενούμενη IBM Plex Mono και η αλλαγή θέματος χωρίς cookies (#774), καθώς και το σήμα Monochrome Ink Beam Drop (ADR 0030) ενοποιούν το totaldrop.app με φυσική ρευστών 3,55 s.",
   "news.post.mineralDesign.title": "Mineral και Beam Drop: μονόχρωμη ακρίβεια, μηδέν ιχνηλάτες και χωρίς FOUC",
-  "news.read": "Ανάγνωση άρθρου",
+  "news.read": "Ανάγνωση άρθρου (Αγγλικά)",
   "news.releases": "Εκδόσεις στο GitHub",
   "news.title": "Νέα και σημειώσεις μηχανικής",
   "nf.eyebrow": "404",
