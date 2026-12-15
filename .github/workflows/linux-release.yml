@@ -22,7 +22,7 @@ jobs:
           # The full history and tags: the version check also compares the
           # CLI with its last release (packaging/check-cli-version.sh).
           fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
       - name: Versions agree with the tag

@@ -55,7 +55,7 @@ jobs:
           persist-credentials: false
       # The tests below run Node; the same major as every other job
       # (docs/surec.md, "Node"), not whatever the runner image ships.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
       - run: dash packaging/test-check-cli-version.sh
@@ -383,7 +383,7 @@ jobs:
           cp packaging/snap/snapcraft.yaml snap/snapcraft.yaml
       - name: Build snap
         id: snap
-        uses: canonical/craft-actions/snapcraft/pack@5d072661cd0e3a60ad1b79d6ba93db88344e2b5b # v1.1.0
+        uses: canonical/craft-actions/snapcraft/pack@e7516b4ca506445c62f75062dc688cc54640e6b4 # v1.1.1
         with:
           path: .
           verbosity: verbose
