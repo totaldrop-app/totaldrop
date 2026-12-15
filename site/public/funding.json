@@ -64,7 +64,7 @@
         "status": "active",
         "name": "totaldrop.app Domain Registration",
         "description": "No funding goal: donations cover eligible costs listed on https://totaldrop.app/donate/ only as funds arrive. Reference cost for the totaldrop.app domain registered at cost with Cloudflare (14.20 USD/year).",
-        "amount": 14.2,
+        "amount": 0,
         "currency": "USD",
         "frequency": "yearly",
         "channels": ["github-sponsors", "buy-me-a-coffee"]
@@ -72,9 +72,9 @@
       {
         "guid": "cloudflare-workers-paid",
         "status": "active",
-        "name": "Cloudflare Workers Paid & Relay",
-        "description": "Site, rendezvous, and relay on Cloudflare Workers Paid (5 USD/month reference cost once relay traffic exceeds free daily limits); additional relayed traffic beyond 1 TB/month is metered at 0.05 USD/GB.",
-        "amount": 5,
+        "name": "Cloudflare Workers Paid & Optional Realtime TURN",
+        "description": "No funding goal: reference cost 5 USD/month for Cloudflare Workers Paid (site, rendezvous, and relay) once traffic passes free daily limits (Workers Paid does not charge for egress bandwidth). Optional Cloudflare Realtime TURN relay adds 1,000 GB/month free, then 0.05 USD/GB.",
+        "amount": 0,
         "currency": "USD",
         "frequency": "monthly",
         "channels": ["github-sponsors", "buy-me-a-coffee"]
@@ -83,8 +83,8 @@
         "guid": "apple-developer-program",
         "status": "active",
         "name": "Apple Developer Program",
-        "description": "Annual Apple Developer Program membership (99 USD/year reference cost) required before signing and notarising iOS, iPadOS, and macOS releases.",
-        "amount": 99,
+        "description": "No funding goal: annual Apple Developer Program membership (99 USD/year reference cost) required before signing and notarising iOS, iPadOS, and macOS releases.",
+        "amount": 0,
         "currency": "USD",
         "frequency": "yearly",
         "channels": ["github-sponsors", "buy-me-a-coffee"]
