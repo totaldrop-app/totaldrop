@@ -871,7 +871,10 @@ mod migration {
     /// stream (and its subsequent `TDG0` / `TDO0` commit) to the exact relayed
     /// `main_conn` session without trusting any unauthenticated wire or relay
     /// frame. `MIGRATE_OK` confirms the responder's commit over the reliable QUIC
-    /// stream so a dropped UDP packet cannot cause split-brain. All four markers
+    /// stream so transient packet loss recovers via QUIC retransmission; if
+    /// `TDO0` is lost past `sync`, the initiator's `AcceptGuard` reverts to
+    /// `Relay` while the responder's `Fallback::watch` recovers onto the parked
+    /// relay after `silence`. All four markers
     /// start with `'T'` (`0x54`), so an older peer's `framing::read_frame` (16 MiB
     /// cap) can never accept them as a transfer control frame.
     pub(super) const MIGRATE_REQ: [u8; 4] = *b"TDM0";
@@ -879,21 +882,20 @@ mod migration {
     pub(super) const MIGRATE_GO: [u8; 4] = *b"TDG0";
     pub(super) const MIGRATE_OK: [u8; 4] = *b"TDO0";
 
-    /// RFC 8446 / RFC 5705 TLS 1.3 exporter labels and direction-separated BLAKE3
-    /// KDF contexts binding a direct migration probe to the exact relayed
-    /// `main_conn` session (#32).
+    /// RFC 8446 / RFC 5705 TLS 1.3 exporter labels binding a direct migration
+    /// probe to the exact relayed `main_conn` session via
+    /// [`totaldrop_crypto::Purpose::MigrateReq`] and
+    /// [`totaldrop_crypto::Purpose::MigrateAck`] (#32).
     pub(super) const MIGRATE_MAIN_EXPORTER_LABEL: &[u8] = b"EXPORTER-totaldrop-td0-migrate-main-v0";
     pub(super) const MIGRATE_PROBE_EXPORTER_LABEL: &[u8] =
         b"EXPORTER-totaldrop-td0-migrate-probe-v0";
-    pub(super) const MIGRATE_REQ_BINDING_CONTEXT: &str = "totaldrop TD0 migrate req binding v0";
-    pub(super) const MIGRATE_ACK_BINDING_CONTEXT: &str = "totaldrop TD0 migrate ack binding v0";
     pub(super) const MIGRATE_BINDING_LEN: usize = 32;
     pub(super) const MIGRATE_HEADER_LEN: usize = 4 + MIGRATE_BINDING_LEN + 1;
 
     pub(super) fn migrate_binding(
         main_conn: &quinn::Connection,
         probe: &quinn::Connection,
-        context: &str,
+        purpose: totaldrop_crypto::Purpose,
     ) -> Option<[u8; MIGRATE_BINDING_LEN]> {
         let mut material = zeroize::Zeroizing::new([0u8; 64]);
         let (main_exp, probe_exp) = material.split_at_mut(32);
@@ -903,7 +905,7 @@ mod migration {
         probe
             .export_keying_material(probe_exp, MIGRATE_PROBE_EXPORTER_LABEL, b"")
             .ok()?;
-        Some(blake3::derive_key(context, &*material))
+        Some(totaldrop_crypto::derive_key(purpose, &*material))
     }
 
     pub(super) fn encode_migrate_dcids(
@@ -1271,8 +1273,8 @@ mod migration {
             return CommitOutcome::Failed(b"failed");
         };
         let (Some(req_binding), Some(ack_binding)) = (
-            migrate_binding(ctx.conn, probe, MIGRATE_REQ_BINDING_CONTEXT),
-            migrate_binding(ctx.conn, probe, MIGRATE_ACK_BINDING_CONTEXT),
+            migrate_binding(ctx.conn, probe, totaldrop_crypto::Purpose::MigrateReq),
+            migrate_binding(ctx.conn, probe, totaldrop_crypto::Purpose::MigrateAck),
         ) else {
             return CommitOutcome::Failed(b"failed");
         };
@@ -1370,7 +1372,7 @@ mod migration {
                     let main_conn = ctx.conn.clone();
                     waiting.spawn(async move {
                         let Some(req_binding) =
-                            migrate_binding(&main_conn, &probe, MIGRATE_REQ_BINDING_CONTEXT)
+                            migrate_binding(&main_conn, &probe, totaldrop_crypto::Purpose::MigrateReq)
                         else {
                             probe.close(0u32.into(), b"failed");
                             return None;
@@ -1433,7 +1435,8 @@ mod migration {
                 probe.close(0u32.into(), b"failed");
                 continue;
             };
-            let Some(ack_binding) = migrate_binding(ctx.conn, &probe, MIGRATE_ACK_BINDING_CONTEXT)
+            let Some(ack_binding) =
+                migrate_binding(ctx.conn, &probe, totaldrop_crypto::Purpose::MigrateAck)
             else {
                 probe.close(0u32.into(), b"failed");
                 continue;
@@ -1508,12 +1511,11 @@ mod migration {
 
 #[cfg(test)]
 use migration::{
-    MIGRATE_ACK, MIGRATE_ACK_BINDING_CONTEXT, MIGRATE_BINDING_LEN, MIGRATE_GO, MIGRATE_HEADER_LEN,
-    MIGRATE_OK, MIGRATE_REQ, MIGRATE_REQ_BINDING_CONTEXT, decode_migrate_dcids_body,
-    decode_migrate_dcids_header, encode_migrate_dcids, migrate_binding, read_migrate_dcids,
-    spawn_direct_sources,
+    MIGRATE_ACK, MIGRATE_BINDING_LEN, MIGRATE_GO, MIGRATE_HEADER_LEN, MIGRATE_OK, MIGRATE_REQ,
+    decode_migrate_dcids_body, decode_migrate_dcids_header, encode_migrate_dcids, migrate_binding,
+    read_migrate_dcids, spawn_direct_sources,
 };
-#[allow(unused_imports)] // Wired by lib.rs in #32 part 3/3.
+#[allow(unused_imports, reason = "Wired by lib.rs in #32 part 3/3")]
 pub(crate) use migration::{
     MIGRATE_SCHEDULE, MigrateRole, MigrateSchedule, Migration, spawn_migration,
 };
@@ -4296,8 +4298,12 @@ mod tests {
                 .unwrap()
                 .await
                 .unwrap();
-            let req_binding =
-                migrate_binding(&r.receiver, &bad_probe, MIGRATE_REQ_BINDING_CONTEXT).unwrap();
+            let req_binding = migrate_binding(
+                &r.receiver,
+                &bad_probe,
+                totaldrop_crypto::Purpose::MigrateReq,
+            )
+            .unwrap();
             let payload = match kind {
                 0 => b"NOPE".to_vec(),
                 1 => encode_migrate_dcids(*b"NOPE", &req_binding, &dummy_dcids),
@@ -4347,10 +4353,18 @@ mod tests {
             .await
             .unwrap();
         let (mut half_send, mut half_recv) = half_probe.open_bi().await.unwrap();
-        let half_req_binding =
-            migrate_binding(&r.receiver, &half_probe, MIGRATE_REQ_BINDING_CONTEXT).unwrap();
-        let half_ack_binding =
-            migrate_binding(&r.receiver, &half_probe, MIGRATE_ACK_BINDING_CONTEXT).unwrap();
+        let half_req_binding = migrate_binding(
+            &r.receiver,
+            &half_probe,
+            totaldrop_crypto::Purpose::MigrateReq,
+        )
+        .unwrap();
+        let half_ack_binding = migrate_binding(
+            &r.receiver,
+            &half_probe,
+            totaldrop_crypto::Purpose::MigrateAck,
+        )
+        .unwrap();
         let req_msg = encode_migrate_dcids(MIGRATE_REQ, &half_req_binding, &receiver_dcids);
         half_send.write_all(&req_msg).await.unwrap();
         let ack_dcids = tokio::time::timeout(
@@ -4498,9 +4512,9 @@ mod tests {
             .unwrap();
         let (mut p1_send, mut p1_recv) = p1.accept_bi().await.unwrap();
         let p1_req_binding =
-            migrate_binding(&sender_conn, &p1, MIGRATE_REQ_BINDING_CONTEXT).unwrap();
+            migrate_binding(&sender_conn, &p1, totaldrop_crypto::Purpose::MigrateReq).unwrap();
         let p1_ack_binding =
-            migrate_binding(&sender_conn, &p1, MIGRATE_ACK_BINDING_CONTEXT).unwrap();
+            migrate_binding(&sender_conn, &p1, totaldrop_crypto::Purpose::MigrateAck).unwrap();
         read_migrate_dcids(&mut p1_recv, MIGRATE_REQ, &p1_req_binding, b"failed")
             .await
             .unwrap();
@@ -4538,9 +4552,9 @@ mod tests {
             .unwrap();
         let (mut p2_send, mut p2_recv) = p2.accept_bi().await.unwrap();
         let p2_req_binding =
-            migrate_binding(&sender_conn, &p2, MIGRATE_REQ_BINDING_CONTEXT).unwrap();
+            migrate_binding(&sender_conn, &p2, totaldrop_crypto::Purpose::MigrateReq).unwrap();
         let p2_ack_binding =
-            migrate_binding(&sender_conn, &p2, MIGRATE_ACK_BINDING_CONTEXT).unwrap();
+            migrate_binding(&sender_conn, &p2, totaldrop_crypto::Purpose::MigrateAck).unwrap();
         read_migrate_dcids(&mut p2_recv, MIGRATE_REQ, &p2_req_binding, b"failed")
             .await
             .unwrap();
@@ -4564,9 +4578,9 @@ mod tests {
             .unwrap();
         let (mut p3_send, mut p3_recv) = p3.accept_bi().await.unwrap();
         let p3_req_binding =
-            migrate_binding(&sender_conn, &p3, MIGRATE_REQ_BINDING_CONTEXT).unwrap();
+            migrate_binding(&sender_conn, &p3, totaldrop_crypto::Purpose::MigrateReq).unwrap();
         let p3_ack_binding =
-            migrate_binding(&sender_conn, &p3, MIGRATE_ACK_BINDING_CONTEXT).unwrap();
+            migrate_binding(&sender_conn, &p3, totaldrop_crypto::Purpose::MigrateAck).unwrap();
         read_migrate_dcids(&mut p3_recv, MIGRATE_REQ, &p3_req_binding, b"failed")
             .await
             .unwrap();
@@ -4736,9 +4750,11 @@ mod tests {
             let peer = crate::path::canonical(probe.remote_address());
             let (mut p_send, mut p_recv) = probe.accept_bi().await.unwrap();
             let req_binding =
-                migrate_binding(&sender_conn, &probe, MIGRATE_REQ_BINDING_CONTEXT).unwrap();
+                migrate_binding(&sender_conn, &probe, totaldrop_crypto::Purpose::MigrateReq)
+                    .unwrap();
             let ack_binding =
-                migrate_binding(&sender_conn, &probe, MIGRATE_ACK_BINDING_CONTEXT).unwrap();
+                migrate_binding(&sender_conn, &probe, totaldrop_crypto::Purpose::MigrateAck)
+                    .unwrap();
             let peer_dcids = read_migrate_dcids(&mut p_recv, MIGRATE_REQ, &req_binding, b"failed")
                 .await
                 .expect("valid TDM0 + DCIDs");
@@ -4879,10 +4895,18 @@ mod tests {
                 .unwrap();
             let (mut p_send, mut p_recv) = probe.open_bi().await.unwrap();
             let my_dcids = receiver_fallback.relay_tx_dcids().unwrap();
-            let req_binding =
-                migrate_binding(&receiver_conn, &probe, MIGRATE_REQ_BINDING_CONTEXT).unwrap();
-            let ack_binding =
-                migrate_binding(&receiver_conn, &probe, MIGRATE_ACK_BINDING_CONTEXT).unwrap();
+            let req_binding = migrate_binding(
+                &receiver_conn,
+                &probe,
+                totaldrop_crypto::Purpose::MigrateReq,
+            )
+            .unwrap();
+            let ack_binding = migrate_binding(
+                &receiver_conn,
+                &probe,
+                totaldrop_crypto::Purpose::MigrateAck,
+            )
+            .unwrap();
             let req = encode_migrate_dcids(MIGRATE_REQ, &req_binding, &my_dcids);
             p_send.write_all(&req).await.unwrap();
             let peer_dcids = read_migrate_dcids(&mut p_recv, MIGRATE_ACK, &ack_binding, b"failed")
@@ -4930,6 +4954,168 @@ mod tests {
             assert_eq!(got, payload);
             assert_eq!(ws_relay.bytes.load(Ordering::SeqCst), relay_after);
         }
+    }
+
+    /// #32: if `TDO0` is dropped for longer than `sync`, the responder commits
+    /// and parks its relay while the initiator's `AcceptGuard` reverts and stays
+    /// on `Relay`. Because `spawn_migration` enters `Fallback::watch` on the
+    /// responder after commit, `silence` moves the responder back onto the
+    /// parked relay link so the transfer recovers without split-brain.
+    #[tokio::test]
+    async fn responder_recovers_to_parked_relay_when_tdo0_is_lost_past_sync() {
+        use std::sync::atomic::Ordering;
+
+        let ws_relay = spawn_test_ws_relay().await;
+        let (ka, kb) = (
+            Arc::new(EndpointKey::generate().unwrap()),
+            Arc::new(EndpointKey::generate().unwrap()),
+        );
+        let (sender_cut, receiver_cut) = (Arc::new(Cut::default()), Arc::new(Cut::default()));
+        sender_cut.set(true, true);
+        receiver_cut.set(true, true);
+        let (sender_ep, sender_addr, pa, sender_fallback) =
+            cuttable_endpoint(&ka, &kb, &sender_cut, Kind::V4);
+        let (receiver_ep, _receiver_addr, pb, receiver_fallback) =
+            cuttable_endpoint(&kb, &ka, &receiver_cut, Kind::V4);
+        let (send_gate, recv_gate) = (crate::relay::Gate::default(), crate::relay::Gate::default());
+        let send_link = crate::relay::spawn(
+            ws_relay.url.clone(),
+            ka.clone(),
+            kb.public(),
+            pa,
+            send_gate.clone(),
+        );
+        let _recv_link = crate::relay::spawn(
+            ws_relay.url.clone(),
+            kb.clone(),
+            ka.public(),
+            pb,
+            recv_gate.clone(),
+        );
+
+        let wait = Duration::from_secs(10);
+        let to_sender = Paths {
+            direct: Vec::new(),
+            relay: Some(recv_gate),
+            relay_only: false,
+        };
+        let to_receiver = Paths {
+            direct: Vec::new(),
+            relay: Some(send_gate.clone()),
+            relay_only: false,
+        };
+        let (r, s) = tokio::join!(
+            async {
+                let conn = receiver_connection(&receiver_ep, &to_sender, wait)
+                    .await
+                    .unwrap();
+                let (mut send, recv) = conn.open_bi().await.unwrap();
+                send.write_all(b"x").await.unwrap();
+                (conn, send, recv)
+            },
+            sender_connection(&sender_ep, &to_receiver, wait),
+        );
+        let (receiver_conn, _r_ctl, _r_in) = r;
+        let (sender_conn, _s_ctl, mut s_in) = s.unwrap();
+        let mut x = [0u8; 1];
+        s_in.read_exact(&mut x).await.unwrap();
+
+        let schedule = MigrateSchedule {
+            sync: Duration::from_millis(300),
+            ..FAST_MIGRATE
+        };
+        let silence = Duration::from_millis(350);
+        receiver_fallback.start_relay();
+        let _sender_watch = crate::path::Watch::from_handle(spawn_migration(Migration {
+            endpoint: sender_ep.clone(),
+            conn: sender_conn.clone(),
+            direct: Vec::new(),
+            relay_only: false,
+            fallback: sender_fallback.clone(),
+            parker: Some(send_link.parker()),
+            gate: send_gate,
+            role: MigrateRole::Responder,
+            schedule,
+            silence,
+        }));
+
+        sender_cut.set(false, false);
+        receiver_cut.set(false, false);
+
+        let probe = receiver_ep
+            .connect(sender_addr, SERVER_NAME)
+            .unwrap()
+            .await
+            .unwrap();
+        let (mut p_send, mut p_recv) = probe.open_bi().await.unwrap();
+        let my_dcids = receiver_fallback.relay_tx_dcids().unwrap();
+        let req_binding = migrate_binding(
+            &receiver_conn,
+            &probe,
+            totaldrop_crypto::Purpose::MigrateReq,
+        )
+        .unwrap();
+        let ack_binding = migrate_binding(
+            &receiver_conn,
+            &probe,
+            totaldrop_crypto::Purpose::MigrateAck,
+        )
+        .unwrap();
+        let req = encode_migrate_dcids(MIGRATE_REQ, &req_binding, &my_dcids);
+        p_send.write_all(&req).await.unwrap();
+        let peer_dcids = read_migrate_dcids(&mut p_recv, MIGRATE_ACK, &ack_binding, b"failed")
+            .await
+            .expect("valid TDA0 + DCIDs");
+        assert!(receiver_fallback.accept_direct_upgrade(sender_addr, peer_dcids));
+
+        // Drop all incoming direct UDP on the initiator BEFORE sending `TDG0`
+        // so `TDG0` still reaches the responder, while every `TDO0` packet
+        // (including PTO retransmissions) is dropped past `schedule.sync`.
+        receiver_cut.set(false, true);
+        p_send.write_all(&MIGRATE_GO).await.unwrap();
+        let _ = p_send.finish();
+        assert!(
+            wait_until(Duration::from_secs(4), || {
+                sender_fallback.upgraded_peer().is_some()
+            })
+            .await,
+            "responder did not commit TDG0"
+        );
+        // Keep the direct path completely silent on both sides so `Fallback::watch`
+        // moves the responder back onto the parked relay after `silence`.
+        sender_cut.set(true, true);
+        receiver_cut.set(true, true);
+
+        let mut ok_buf = [0u8; 4];
+        let sync_res = tokio::time::timeout(schedule.sync, p_recv.read_exact(&mut ok_buf)).await;
+        assert!(
+            sync_res.is_err(),
+            "TDO0 should not arrive while direct UDP is cut: {sync_res:?}"
+        );
+        receiver_fallback.revert_direct_upgrade(sender_addr);
+        probe.close(0u32.into(), b"timed out");
+        assert!(
+            receiver_fallback.upgraded_peer().is_none(),
+            "initiator AcceptGuard must revert to Relay on sync timeout"
+        );
+
+        // With direct UDP silent, responder's `Fallback::watch` must move back
+        // onto its parked relay link after `silence` so data continues flowing.
+        let relay_before = ws_relay.bytes.load(Ordering::SeqCst);
+        let payload = vec![0x3Cu8; 64 * 1024];
+        let mut out = sender_conn.open_uni().await.unwrap();
+        out.write_all(&payload).await.unwrap();
+        out.finish().unwrap();
+        let mut incoming = receiver_conn.accept_uni().await.unwrap();
+        let got = tokio::time::timeout(Duration::from_secs(6), incoming.read_to_end(usize::MAX))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(got, payload);
+        assert!(
+            ws_relay.bytes.load(Ordering::SeqCst) > relay_before,
+            "recovered transfer must resume over the parked WebSocket relay"
+        );
     }
 
     /// T6 + #32: creating an endpoint with `relay_only = true` initializes
@@ -5364,8 +5550,12 @@ mod tests {
                 .unwrap()
                 .await
                 .unwrap();
-            let cross_probe_binding =
-                migrate_binding(&r.receiver, &other_probe, MIGRATE_REQ_BINDING_CONTEXT).unwrap();
+            let cross_probe_binding = migrate_binding(
+                &r.receiver,
+                &other_probe,
+                totaldrop_crypto::Purpose::MigrateReq,
+            )
+            .unwrap();
             other_probe.close(0u32.into(), b"unused");
 
             for case in 0..3u8 {
@@ -5379,8 +5569,12 @@ mod tests {
                     // Forged binding.
                     0 => [0xEEu8; MIGRATE_BINDING_LEN],
                     // Reflected responder-direction binding sent in `TDM0`.
-                    1 => migrate_binding(&r.receiver, &bad_probe, MIGRATE_ACK_BINDING_CONTEXT)
-                        .unwrap(),
+                    1 => migrate_binding(
+                        &r.receiver,
+                        &bad_probe,
+                        totaldrop_crypto::Purpose::MigrateAck,
+                    )
+                    .unwrap(),
                     // Valid `TDM0` binding from a different probe connection.
                     _ => cross_probe_binding,
                 };
@@ -5513,7 +5707,8 @@ mod tests {
                     .unwrap();
                 let (mut p_send, mut p_recv) = p.accept_bi().await.unwrap();
                 let req_binding =
-                    migrate_binding(&sender_conn, &p, MIGRATE_REQ_BINDING_CONTEXT).unwrap();
+                    migrate_binding(&sender_conn, &p, totaldrop_crypto::Purpose::MigrateReq)
+                        .unwrap();
                 read_migrate_dcids(&mut p_recv, MIGRATE_REQ, &req_binding, b"failed")
                     .await
                     .unwrap();
