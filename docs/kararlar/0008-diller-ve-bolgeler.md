@@ -102,13 +102,14 @@
   categories, and notices), while long-form article bodies
   (`/news/<slug>/`, `<html lang="en">`) and `/news/feed.xml` stay in
   English only to match the repository and decision records (#793). On
-  every translated `/<tag>/news/` page (and the localized home page
-  latest-news strip), article links keep `hreflang="en"`, display the
-  `news.englishNote` notice above the list, and mark each card footer's
-  `news.read` label with a localized parenthetical `(English)` indicator
-  (e.g. `Makaleyi oku (İngilizce)` in `tr`), while English keeps `Read
-  article`. Any localized `/<tag>/news/<slug>/` path falls through the
-  middleware without redirecting and returns HTTP 404.
+  translated `/<tag>/news/` pages, the hub displays the `news.englishNote`
+  notice above the card list; across both `/<tag>/news/` and the localized
+  home page latest-news strip, article links keep `hreflang="en"` and point
+  via `aria-describedby` to each card footer's `news.read` label carrying
+  a localized parenthetical `(English)` indicator (e.g. `Makaleyi oku
+  (İngilizce)` in `tr`), while English keeps `Read article`. Any localized
+  `/<tag>/news/<slug>/` path falls through the middleware without
+  redirecting and returns HTTP 404.
 
 ## Translations and review
 

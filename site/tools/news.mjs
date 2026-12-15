@@ -583,10 +583,10 @@ export function renderNewsCards(posts) {
             <span class="news-cat is-${post.category}" data-i18n="${cat.key}">${escHtml(cat.en)}</span>
             <time datetime="${post.date}">${post.date}</time>
           </header>
-          <h3><a class="news-card-link" href="/news/${post.slug}/" hreflang="en" data-i18n="news.post.${post.i18nKey}.title">${escHtml(post.title)}</a></h3>
+          <h3><a class="news-card-link" href="/news/${post.slug}/" hreflang="en" aria-describedby="news-read-${post.slug}" data-i18n="news.post.${post.i18nKey}.title">${escHtml(post.title)}</a></h3>
           <p data-i18n="news.post.${post.i18nKey}.summary">${escHtml(post.summary)}</p>
           <footer class="news-card-foot">
-            <span class="news-read"><span data-i18n="news.read">Read article</span><svg class="news-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+            <span class="news-read"><span id="news-read-${post.slug}" data-i18n="news.read">Read article</span><svg class="news-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
             <span class="news-mins"><span>${post.readingMinutes}</span> <span data-i18n="news.minRead">min read</span></span>
           </footer>
         </article>`;
