@@ -49,6 +49,10 @@ pub enum Purpose {
     Inbox,
     /// Sync blob key for accounts (spec section 10).
     Sync,
+    /// Initiator channel-binding context for direct-path migration (#32).
+    MigrateReq,
+    /// Responder channel-binding context for direct-path migration (#32).
+    MigrateAck,
 }
 
 impl Purpose {
@@ -67,6 +71,8 @@ impl Purpose {
             Purpose::LinkManifest => "totaldrop TD0 link manifest",
             Purpose::Inbox => "totaldrop TD0 inbox",
             Purpose::Sync => "totaldrop TD0 sync",
+            Purpose::MigrateReq => "totaldrop TD0 migrate req binding v0",
+            Purpose::MigrateAck => "totaldrop TD0 migrate ack binding v0",
         }
     }
 }
@@ -271,9 +277,21 @@ mod tests {
     fn context_strings_are_fixed() {
         assert_eq!(Purpose::ContentKey.context(), "totaldrop TD0 content key");
         assert_eq!(Purpose::Sas.context(), "totaldrop TD0 sas");
+        assert_eq!(
+            Purpose::MigrateReq.context(),
+            "totaldrop TD0 migrate req binding v0"
+        );
+        assert_eq!(
+            Purpose::MigrateAck.context(),
+            "totaldrop TD0 migrate ack binding v0"
+        );
         assert_ne!(
             derive_key(Purpose::ContentKey, b"x"),
             derive_key(Purpose::NoncePrefix, b"x")
+        );
+        assert_ne!(
+            derive_key(Purpose::MigrateReq, b"x"),
+            derive_key(Purpose::MigrateAck, b"x")
         );
     }
 
