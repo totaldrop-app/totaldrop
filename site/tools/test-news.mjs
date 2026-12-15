@@ -481,8 +481,9 @@ test("checked-in posts, generated hub/articles/feed, homepage preview, headers, 
     assert.equal(hasHtmlAttr(html, /^on[a-z]+$/i), false, `${post.slug}: strict CSP (no inline handlers)`);
     assert.ok(sitemap.includes(`<loc>https://totaldrop.app/news/${post.slug}/</loc>`), `sitemap includes ${post.slug}`);
     assert.ok(
-      hub.includes(`<a class="news-card-link" href="/news/${post.slug}/" hreflang="en"`),
-      `news card links to English article with hreflang="en" (${post.slug})`,
+      hub.includes(`<a class="news-card-link" href="/news/${post.slug}/" hreflang="en" aria-describedby="news-read-${post.slug}"`) &&
+        hub.includes(`<span id="news-read-${post.slug}" data-i18n="news.read">`),
+      `news card links to English article with hreflang="en" and aria-describedby (${post.slug})`,
     );
     if (i < 3) {
       assert.ok(home.includes(`href="/news/${post.slug}/"`), `homepage #news links to latest article ${post.slug}`);
