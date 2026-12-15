@@ -1,0 +1,133 @@
+{
+  "$schema": "https://fundingjson.org/schema/v1.1.1.json",
+  "version": "v1.1.1",
+  "entity": {
+    "type": "individual",
+    "role": "maintainer",
+    "name": "Ozan Özdil",
+    "email": "hello@totaldrop.app",
+    "description": "Independent open-source software maintainer in Türkiye building TotalDrop, a free, zero-account, post-quantum hybrid end-to-end encrypted peer-to-peer file transfer ecosystem in memory-safe Rust with formal Tamarin protocol proofs and 35-language accessibility.",
+    "webpageUrl": {
+      "url": "https://totaldrop.app/team/"
+    }
+  },
+  "projects": [
+    {
+      "guid": "totaldrop",
+      "name": "TotalDrop",
+      "description": "Free, open-source, post-quantum hybrid end-to-end encrypted peer-to-peer file transfer for Linux, Android, and CLI (other platforms in development). Built on a memory-safe Rust core (unsafe_code = forbid) with CPace PAKE, Noise XXpsk3 + ML-KEM-768, Tamarin formal proofs, zero-log rendezvous and relay workers, and a 35-language UI. No accounts, no ads, no tracking, and no paid tier.",
+      "webpageUrl": {
+        "url": "https://totaldrop.app/"
+      },
+      "repositoryUrl": {
+        "url": "https://github.com/totaldrop-app/totaldrop",
+        "wellKnown": "https://github.com/totaldrop-app/totaldrop/blob/main/.well-known/funding-manifest-urls"
+      },
+      "licenses": [
+        "spdx:GPL-3.0-or-later",
+        "spdx:MIT",
+        "spdx:Apache-2.0",
+        "spdx:AGPL-3.0-or-later"
+      ],
+      "tags": [
+        "security",
+        "privacy",
+        "cryptography",
+        "post-quantum",
+        "peer-to-peer",
+        "file-transfer",
+        "rust",
+        "cross-platform",
+        "end-to-end-encryption",
+        "networking"
+      ]
+    }
+  ],
+  "funding": {
+    "channels": [
+      {
+        "guid": "github-sponsors",
+        "type": "payment-provider",
+        "address": "https://github.com/sponsors/ozdil",
+        "description": "Sponsor TotalDrop development via GitHub Sponsors (one-time or monthly). Proceeds follow decision 0017 and pay only eligible costs listed at https://totaldrop.app/donate/."
+      },
+      {
+        "guid": "buy-me-a-coffee",
+        "type": "payment-provider",
+        "address": "https://buymeacoffee.com/ozdil",
+        "description": "One-time support via Buy Me a Coffee (the project lead's second channel under decision 0017). Spent and published in the same monthly ledger as GitHub Sponsors."
+      }
+    ],
+    "plans": [
+      {
+        "guid": "domain-registration",
+        "status": "active",
+        "name": "totaldrop.app Domain Registration",
+        "description": "No funding goal: donations cover eligible costs listed on https://totaldrop.app/donate/ only as funds arrive. Reference cost for the totaldrop.app domain registered at cost with Cloudflare (14.20 USD/year).",
+        "amount": 14.2,
+        "currency": "USD",
+        "frequency": "yearly",
+        "channels": ["github-sponsors", "buy-me-a-coffee"]
+      },
+      {
+        "guid": "cloudflare-workers-paid",
+        "status": "active",
+        "name": "Cloudflare Workers Paid & Relay",
+        "description": "Site, rendezvous, and relay on Cloudflare Workers Paid (5 USD/month reference cost once relay traffic exceeds free daily limits); additional relayed traffic beyond 1 TB/month is metered at 0.05 USD/GB.",
+        "amount": 5,
+        "currency": "USD",
+        "frequency": "monthly",
+        "channels": ["github-sponsors", "buy-me-a-coffee"]
+      },
+      {
+        "guid": "apple-developer-program",
+        "status": "active",
+        "name": "Apple Developer Program",
+        "description": "Annual Apple Developer Program membership (99 USD/year reference cost) required before signing and notarising iOS, iPadOS, and macOS releases.",
+        "amount": 99,
+        "currency": "USD",
+        "frequency": "yearly",
+        "channels": ["github-sponsors", "buy-me-a-coffee"]
+      },
+      {
+        "guid": "ai-development-tools",
+        "status": "active",
+        "name": "AI Development Tools (No Fixed Amount)",
+        "description": "AI assistants (Claude, Gemini / Antigravity, and similar tools) used for coding, review, and localization. Paid only as donations allow; maintainers cover them personally otherwise.",
+        "amount": 0,
+        "currency": "USD",
+        "frequency": "one-time",
+        "channels": ["github-sponsors", "buy-me-a-coffee"]
+      },
+      {
+        "guid": "independent-security-audit",
+        "status": "active",
+        "name": "Pre-1.0 Independent Security Audit",
+        "description": "No funding target: any remainder left over after listed infrastructure costs is saved for a pre-1.0 independent cryptographic security audit (expected 20,000 to 60,000 USD depending on firm and scope; see https://totaldrop.app/donate/).",
+        "amount": 0,
+        "currency": "USD",
+        "frequency": "one-time",
+        "channels": ["github-sponsors", "buy-me-a-coffee"]
+      },
+      {
+        "guid": "community-donation",
+        "status": "active",
+        "name": "Community Support (Any Amount)",
+        "description": "We set no funding goal and spend only what comes in, in the priority order on https://totaldrop.app/donate/. Every donation and expense is published monthly.",
+        "amount": 0,
+        "currency": "USD",
+        "frequency": "one-time",
+        "channels": ["github-sponsors", "buy-me-a-coffee"]
+      }
+    ],
+    "history": [
+      {
+        "year": 2026,
+        "income": 0,
+        "expenses": 39.2,
+        "currency": "USD",
+        "description": "Through November 2026: 0 USD donations received; 39.20 USD spent personally by the project lead on totaldrop.app domain (14.20 USD) and Google Play developer account (25.00 USD); maintainers personally covered Google AI Ultra and Claude subscriptions."
+      }
+    ]
+  }
+}
