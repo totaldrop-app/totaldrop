@@ -191,47 +191,47 @@
   "crates/totaldrop-core/src/lib.rs:288": [
     "fn paths_to("
   ],
-  "crates/totaldrop-core/src/lib.rs:339": [
+  "crates/totaldrop-core/src/lib.rs:362": [
     "enum Keep {"
   ],
-  "crates/totaldrop-core/src/lib.rs:396": [
+  "crates/totaldrop-core/src/lib.rs:471": [
     "pub struct SendOptions {"
   ],
-  "crates/totaldrop-core/src/lib.rs:416": [
+  "crates/totaldrop-core/src/lib.rs:491": [
     "pub struct PreparedSend {"
-  ],
-  "crates/totaldrop-core/src/lib.rs:435": [
-    "pub async fn new(opts: &SendOptions, paths: Vec<PathBuf>) -> Result<Self> {"
-  ],
-  "crates/totaldrop-core/src/lib.rs:446": [
-    "pub async fn text(opts: &SendOptions, text: &str, name: &str) -> Result<Self> {"
-  ],
-  "crates/totaldrop-core/src/lib.rs:451-462": [
-    "async fn ready(",
-    "rendezvous::Mailbox::claim(&opts.server, nameplate, Some(&allocation)).await?;"
-  ],
-  "crates/totaldrop-core/src/lib.rs:502": [
-    "pub async fn run_with(self, events: Events, stop: Stop) -> Result<SendReport> {"
   ],
   "crates/totaldrop-core/src/lib.rs:51": [
     "pub enum Event {"
   ],
-  "crates/totaldrop-core/src/lib.rs:637": [
+  "crates/totaldrop-core/src/lib.rs:510": [
+    "pub async fn new(opts: &SendOptions, paths: Vec<PathBuf>) -> Result<Self> {"
+  ],
+  "crates/totaldrop-core/src/lib.rs:521": [
+    "pub async fn text(opts: &SendOptions, text: &str, name: &str) -> Result<Self> {"
+  ],
+  "crates/totaldrop-core/src/lib.rs:526-537": [
+    "async fn ready(",
+    "rendezvous::Mailbox::claim(&opts.server, nameplate, Some(&allocation)).await?;"
+  ],
+  "crates/totaldrop-core/src/lib.rs:577": [
+    "pub async fn run_with(self, events: Events, stop: Stop) -> Result<SendReport> {"
+  ],
+  "crates/totaldrop-core/src/lib.rs:729": [
     "pub struct ReceiveOptions {"
   ],
-  "crates/totaldrop-core/src/lib.rs:656": [
+  "crates/totaldrop-core/src/lib.rs:748": [
     "pub struct IncomingOffer {"
   ],
-  "crates/totaldrop-core/src/lib.rs:680": [
+  "crates/totaldrop-core/src/lib.rs:772": [
     "pub async fn connect_with(opts: &ReceiveOptions, code: &str, stop: &Stop) -> Result<Self> {"
   ],
-  "crates/totaldrop-core/src/lib.rs:716": [
+  "crates/totaldrop-core/src/lib.rs:808": [
     "pub async fn connect(opts: &ReceiveOptions, code: &str) -> Result<Self> {"
   ],
-  "crates/totaldrop-core/src/lib.rs:719": [
+  "crates/totaldrop-core/src/lib.rs:811": [
     "let mailbox = rendezvous::Mailbox::claim(&opts.server, code.nameplate(), None).await?;"
   ],
-  "crates/totaldrop-core/src/lib.rs:787": [
+  "crates/totaldrop-core/src/lib.rs:895": [
     "pub async fn accept_with("
   ],
   "crates/totaldrop-core/src/lib.rs:96": [
@@ -334,32 +334,32 @@
   "crates/totaldrop-core/src/transfer.rs:929": [
     "pub async fn send_files("
   ],
-  "crates/totaldrop-core/src/transport.rs:1134": [
+  "crates/totaldrop-core/src/transport.rs:1944": [
     "std::env::var_os(\"TOTALDROP_REQUIRE_IPV6\").is_none(),"
   ],
   "crates/totaldrop-core/src/transport.rs:306": [
     "pub fn bind_socket() -> Result<UdpSocket> {"
   ],
-  "crates/totaldrop-core/src/transport.rs:438": [
+  "crates/totaldrop-core/src/transport.rs:440": [
     "pub fn endpoint("
   ],
-  "crates/totaldrop-core/src/transport.rs:544": [
+  "crates/totaldrop-core/src/transport.rs:568": [
     "const REVERSE_DELAY: Duration = Duration::from_millis(400);"
   ],
-  "crates/totaldrop-core/src/transport.rs:548": [
+  "crates/totaldrop-core/src/transport.rs:572": [
     "const RELAY_DELAY: Duration = Duration::from_millis(1200);"
   ],
-  "crates/totaldrop-core/src/transport.rs:572": [
+  "crates/totaldrop-core/src/transport.rs:596": [
     "pub async fn receiver_connection("
   ],
-  "crates/totaldrop-core/src/transport.rs:604": [
+  "crates/totaldrop-core/src/transport.rs:628": [
     "pub async fn sender_connection("
-  ],
-  "crates/totaldrop-core/src/transport.rs:710": [
-    "pub async fn connect_any(endpoint: &quinn::Endpoint, paths: &Paths) -> Result<quinn::Connection> {"
   ],
   "crates/totaldrop-core/src/transport.rs:73": [
     "pub fn generate() -> Result<Self> {"
+  ],
+  "crates/totaldrop-core/src/transport.rs:734": [
+    "pub async fn connect_any(endpoint: &quinn::Endpoint, paths: &Paths) -> Result<quinn::Connection> {"
   ],
   "crates/totaldrop-crypto/src/channel.rs:116": [
     "pub fn session_keys(handshake_hash: &[u8], kem_secret: &[u8; 32]) -> ([u8; 32], [u8; 32]) {"
@@ -382,7 +382,7 @@
   "crates/totaldrop-crypto/src/identity.rs:66": [
     "pub struct DeviceKeys {"
   ],
-  "crates/totaldrop-crypto/src/lib.rs:148": [
+  "crates/totaldrop-crypto/src/lib.rs:154": [
     "pub struct EntryCipher {"
   ],
   "crates/totaldrop-l10n/Cargo.toml:21-23": [

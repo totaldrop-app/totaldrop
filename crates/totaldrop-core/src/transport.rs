@@ -810,7 +810,6 @@ async fn keep_dialling(endpoint: &quinn::Endpoint, addr: SocketAddr) -> Result<q
     }
 }
 
-#[allow(dead_code)] // Wired by lib.rs in #32 part 3/3.
 mod migration {
     use super::SERVER_NAME;
     use std::net::SocketAddr;
@@ -1509,13 +1508,10 @@ mod migration {
 #[cfg(test)]
 use migration::{
     MIGRATE_ACK, MIGRATE_BINDING_LEN, MIGRATE_GO, MIGRATE_HEADER_LEN, MIGRATE_OK, MIGRATE_REQ,
-    decode_migrate_dcids_body, decode_migrate_dcids_header, encode_migrate_dcids, migrate_binding,
-    read_migrate_dcids, spawn_direct_sources,
+    MigrateSchedule, decode_migrate_dcids_body, decode_migrate_dcids_header, encode_migrate_dcids,
+    migrate_binding, read_migrate_dcids, spawn_direct_sources,
 };
-#[allow(unused_imports, reason = "Wired by lib.rs in #32 part 3/3")]
-pub(crate) use migration::{
-    MIGRATE_SCHEDULE, MigrateRole, MigrateSchedule, Migration, spawn_migration,
-};
+pub(crate) use migration::{MIGRATE_SCHEDULE, MigrateRole, Migration, spawn_migration};
 
 /// Connections for tests in other modules.
 #[cfg(test)]
@@ -3661,16 +3657,15 @@ mod tests {
                 sender_fallback.moved()
                     && ws_relay.accepts.load(Ordering::SeqCst) > accepts_after_migrate
                     && sender_fallback.rerouted_total() > 0
+                    && ws_relay.bytes.load(Ordering::SeqCst) > bytes_after_migrate
             })
             .await,
-            "sender did not fall back onto the parked WebSocket relay (moved={}, accepts={}, rerouted={})",
+            "sender did not fall back onto the parked WebSocket relay (moved={}, accepts={}, rerouted={}, bytes={} vs {})",
             sender_fallback.moved(),
             ws_relay.accepts.load(Ordering::SeqCst),
-            sender_fallback.rerouted_total()
-        );
-        assert!(
-            ws_relay.bytes.load(Ordering::SeqCst) > bytes_after_migrate,
-            "reconnected relay did not carry fallback datagrams"
+            sender_fallback.rerouted_total(),
+            ws_relay.bytes.load(Ordering::SeqCst),
+            bytes_after_migrate
         );
 
         // 4. Heal direct UDP -> receiver's direct packets wake sender via
@@ -3684,12 +3679,13 @@ mod tests {
         let _out = writer.await.unwrap();
         assert_eq!(got3, part3);
         assert!(
-            wait_until(Duration::from_secs(5), || !sender_fallback.moved()).await,
-            "sender did not return to UpgradedDirect"
-        );
-        assert!(
-            sender_fallback.replayed() > 0,
-            "expected #435 replay after returning from UpgradedOnRelay"
+            wait_until(Duration::from_secs(5), || {
+                !sender_fallback.moved() && sender_fallback.replayed() > 0
+            })
+            .await,
+            "sender did not return to UpgradedDirect with #435 replay (moved={}, replayed={})",
+            sender_fallback.moved(),
+            sender_fallback.replayed()
         );
     }
 
@@ -5653,6 +5649,125 @@ mod tests {
                 assert!(receiver_fallback.moved());
                 assert_eq!(ws_relay.active.load(std::sync::atomic::Ordering::SeqCst), 2);
             }
+        }
+    }
+
+    /// #32: a probe exporter binding derived from a *different* relayed
+    /// transfer's `main_conn` (even when paired with the live `probe`) must be
+    /// rejected with `ApplicationClosed("unexpected")` in both responder
+    /// (`TDM0`) and initiator (`TDA0`) directions without committing migration.
+    #[tokio::test]
+    async fn migration_rejects_cross_transfer_exporter_binding() {
+        let other = relayed_on(Kind::V4, Duration::ZERO).await;
+
+        // Part A: Responder rejects a `TDM0` binding derived from `other.receiver`
+        // (a separate transfer's `main_conn`) paired with the live `probe`.
+        {
+            let r = relayed_on(Kind::V4, Duration::ZERO).await;
+            let _sender_watch = crate::path::Watch::from_handle(spawn_migration(Migration {
+                endpoint: r.sender_ep.clone(),
+                conn: r.sender.clone(),
+                direct: Vec::new(),
+                relay_only: false,
+                fallback: r.sender_fallback.clone(),
+                parker: None,
+                gate: r.send_gate.clone(),
+                role: MigrateRole::Responder,
+                schedule: FAST_MIGRATE,
+                silence: crate::path::FALLBACK_SILENCE,
+            }));
+
+            r.sender_cut.set(false, false);
+            r.receiver_cut.set(false, false);
+
+            let receiver_dcids = r
+                .receiver_fallback
+                .relay_tx_dcids()
+                .expect("receiver has outgoing relay 1-RTT DCIDs");
+
+            let bad_probe = r
+                .receiver_ep
+                .connect(r.sender_addr, SERVER_NAME)
+                .unwrap()
+                .await
+                .unwrap();
+            let cross_transfer_binding = migrate_binding(
+                &other.receiver,
+                &bad_probe,
+                totaldrop_crypto::Purpose::MigrateReq,
+            )
+            .unwrap();
+            let (mut send, _recv) = bad_probe.open_bi().await.unwrap();
+            let req = encode_migrate_dcids(MIGRATE_REQ, &cross_transfer_binding, &receiver_dcids);
+            send.write_all(&req).await.unwrap();
+            let _ = send.finish();
+            let closed = tokio::time::timeout(Duration::from_secs(5), bad_probe.closed())
+                .await
+                .expect("responder did not close probe with cross-transfer binding");
+            assert!(
+                matches!(
+                    closed,
+                    quinn::ConnectionError::ApplicationClosed(ref close)
+                        if close.reason.as_ref() == b"unexpected"
+                ),
+                "responder: expected ApplicationClosed(\"unexpected\"), got {closed:?}"
+            );
+            assert!(r.sender_fallback.upgraded_peer().is_none());
+        }
+
+        // Part B: Initiator rejects a `TDA0` binding derived from `other.sender`
+        // (a separate transfer's `main_conn`) paired with the live `probe`.
+        {
+            let r = relayed_on(Kind::V4, Duration::ZERO).await;
+            let _receiver_watch = crate::path::Watch::from_handle(spawn_migration(Migration {
+                endpoint: r.receiver_ep.clone(),
+                conn: r.receiver.clone(),
+                direct: vec![r.sender_addr],
+                relay_only: false,
+                fallback: r.receiver_fallback.clone(),
+                parker: None,
+                gate: r.recv_gate.clone(),
+                role: MigrateRole::Initiator,
+                schedule: FAST_MIGRATE,
+                silence: crate::path::FALLBACK_SILENCE,
+            }));
+
+            r.sender_cut.set(false, false);
+            r.receiver_cut.set(false, false);
+
+            let sender_dcids = r
+                .sender_fallback
+                .relay_tx_dcids()
+                .expect("sender has outgoing relay 1-RTT DCIDs");
+
+            let p = tokio::time::timeout(Duration::from_secs(5), r.sender_ep.accept())
+                .await
+                .expect("initiator did not dial probe")
+                .unwrap()
+                .await
+                .unwrap();
+            let (mut p_send, mut p_recv) = p.accept_bi().await.unwrap();
+            let req_binding =
+                migrate_binding(&r.sender, &p, totaldrop_crypto::Purpose::MigrateReq).unwrap();
+            read_migrate_dcids(&mut p_recv, MIGRATE_REQ, &req_binding, b"failed")
+                .await
+                .unwrap();
+            let cross_transfer_ack =
+                migrate_binding(&other.sender, &p, totaldrop_crypto::Purpose::MigrateAck).unwrap();
+            let bad_ack = encode_migrate_dcids(MIGRATE_ACK, &cross_transfer_ack, &sender_dcids);
+            p_send.write_all(&bad_ack).await.unwrap();
+            let closed = tokio::time::timeout(Duration::from_secs(5), p.closed())
+                .await
+                .expect("initiator did not close probe after cross-transfer TDA0 binding");
+            assert!(
+                matches!(
+                    closed,
+                    quinn::ConnectionError::ApplicationClosed(ref close)
+                        if close.reason.as_ref() == b"unexpected"
+                ),
+                "initiator: expected ApplicationClosed(\"unexpected\"), got {closed:?}"
+            );
+            assert!(r.receiver_fallback.upgraded_peer().is_none());
         }
     }
 }
