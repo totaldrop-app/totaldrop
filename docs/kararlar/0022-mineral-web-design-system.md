@@ -11,11 +11,12 @@
      the **Köşe** mark (`#6D4AE0` light / `#A68BFF` dark) lost figure-ground
      separation against the page, and dark mode relied heavily on purple text
      and purple fills.
-  2. The shipped Android and Linux apps (`docs/assets/android.png`,
-     `docs/assets/linux.png`) take neutral surfaces and calm system accents
-     from Material You, Plasma, Hyprland, Omarchy, and GNOME, leaving the
-     violet **Köşe** mark as the single unmistakable brand anchor. The website
-     looked visually unrelated to the real apps.
+  2. The shipped Android and Linux apps (whose original Aurora-era screenshots
+     were later retired after ADR 0030 replaced the violet Köşe mark with the
+     Monochrome Ink Beam Drop mark) take neutral surfaces and calm system
+     accents from Material You, Plasma, Hyprland, Omarchy, and GNOME, leaving
+     the mark as the single unmistakable brand anchor. The website looked
+     visually unrelated to the real apps.
 
 - **Options considered:**
 
