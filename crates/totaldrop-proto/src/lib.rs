@@ -560,6 +560,8 @@ pub fn english_word(index: u16) -> Option<&'static str> {
         .copied()
 }
 
+pub mod contact;
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {

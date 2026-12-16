@@ -77,3 +77,10 @@ path = "fuzz_targets/crypto_inputs.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "contact"
+path = "fuzz_targets/contact.rs"
+test = false
+doc = false
+bench = false

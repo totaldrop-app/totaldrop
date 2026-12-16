@@ -125,6 +125,24 @@ pub fn session_keys(handshake_hash: &[u8], kem_secret: &[u8; 32]) -> ([u8; 32], 
     keys
 }
 
+/// Combine the three ML-KEM-768 shared secrets of a saved-contact hybrid
+/// handshake — ephemeral forward-secret (`ss_ephemeral`), static responder
+/// auth (`ss_static_responder`), and static initiator auth
+/// (`ss_static_initiator`) — under a fixed domain separator.
+pub fn combine_contact_kem_secrets(
+    ss_ephemeral: &[u8; 32],
+    ss_static_responder: &[u8; 32],
+    ss_static_initiator: &[u8; 32],
+) -> [u8; 32] {
+    let mut buf = [0u8; 96];
+    buf[..32].copy_from_slice(ss_ephemeral);
+    buf[32..64].copy_from_slice(ss_static_responder);
+    buf[64..96].copy_from_slice(ss_static_initiator);
+    let out = blake3::derive_key("totaldrop TD0 contact kem", &buf);
+    buf.zeroize();
+    out
+}
+
 /// The four verification words of spec section 6, as indices into the
 /// 2048-word list: `derive_key("totaldrop TD0 sas", h || ss)` read as four
 /// big-endian 11-bit numbers.
