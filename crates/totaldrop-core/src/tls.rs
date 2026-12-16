@@ -255,7 +255,7 @@ pub fn quic_provider(policy: TlsPolicy) -> Arc<CryptoProvider> {
 /// using `ring` only for its private `SecureRandom`, `KeyProvider`, and
 /// signature-verification tables so every cross-compilation target stays free
 /// of `aws-lc-sys` build dependencies.
-// rustls 0.23.38 deprecated `rustls::crypto::ring::default_provider()` in favor of
+// rustls 0.23.48 deprecated `rustls::crypto::ring::default_provider()` in favor of
 // `aws-lc-rs`; keep `ring` until a separate ADR evaluates any cross-build migration (#851).
 #[allow(deprecated)]
 fn ring_base_provider() -> CryptoProvider {
