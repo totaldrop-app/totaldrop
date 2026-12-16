@@ -24,7 +24,7 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" fetchpriority="low" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=10aa78a8b3">
+  <link rel="stylesheet" href="/styles.css?v=df1e086a93">
   <script src="/lang.js?v=f3b3dd05e7" data-redirect></script>
 </head>
 <body data-page="download">
@@ -70,13 +70,23 @@
           <span class="yours" data-i18n="dl.yours">For this device</span>
           <header><h3 data-i18n="dl.cli">Command line</h3><span class="pill is-ready" data-i18n="dl.ready">Available</span></header>
           <p data-i18n="dl.cli.d">Prebuilt in the Linux packages today, or built from source with Cargo. Sends files, whole folders and text from arguments or standard input.</p>
-          <pre class="cmd" tabindex="0" role="group" aria-label="Install command" data-i18n-label="dl.cmd.install"><code>cargo install --locked \
+          <div class="cmd-box">
+            <div class="cmd-head">
+              <span class="cmd-lang">cargo</span>
+              <button class="copy" type="button" data-copy="cargo install --locked --git https://github.com/totaldrop-app/totaldrop totaldrop-cli" data-i18n="dl.copy">Copy command</button>
+            </div>
+            <pre tabindex="0" role="group" aria-label="Install command" data-i18n-label="dl.cmd.install"><code>cargo install --locked \
   --git https://github.com/totaldrop-app/totaldrop \
   totaldrop-cli</code></pre>
-          <button class="copy" type="button" data-copy="cargo install --locked --git https://github.com/totaldrop-app/totaldrop totaldrop-cli" data-i18n="dl.copy">Copy command</button>
-          <pre class="cmd" tabindex="0" role="group" aria-label="Usage example" data-i18n-label="dl.cmd.use"><code>totaldrop send ~/Photos/trip
+          </div>
+          <div class="cmd-box">
+            <div class="cmd-head">
+              <span class="cmd-lang">shell</span>
+            </div>
+            <pre tabindex="0" role="group" aria-label="Usage example" data-i18n-label="dl.cmd.use"><code>totaldrop send ~/Photos/trip
 totaldrop send --text "hello"
 totaldrop receive 7-harbor-rocket</code></pre>
+          </div>
         </li>
         <li class="platform" data-platform="linux">
           <span class="yours" data-i18n="dl.yours">For this device</span>
@@ -188,6 +198,6 @@ totaldrop receive 7-harbor-rocket</code></pre>
     </p>
   </footer>
 
-  <script src="/app.js?v=0a32658b4e" defer></script>
+  <script src="/app.js?v=8769fdd409" defer></script>
 </body>
 </html>

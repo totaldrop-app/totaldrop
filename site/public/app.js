@@ -382,7 +382,8 @@
         await navigator.clipboard.writeText(b.dataset.copy);
         reportCopy(b, "dl.copied");
       } catch (e) {
-        const pre = b.previousElementSibling;
+        const box = b.closest(".cmd-box");
+        const pre = box ? box.querySelector("pre") : b.previousElementSibling;
         if (pre) window.getSelection().selectAllChildren(pre);
       }
     });

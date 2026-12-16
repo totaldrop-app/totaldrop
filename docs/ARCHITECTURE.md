@@ -434,7 +434,7 @@ not counted.
 | `WAYLAND_DISPLAY`, `DISPLAY`, `QT_QPA_PLATFORMTHEME`, `QT_QUICK_CONTROLS_STYLE` | Linux startup (`linux/src/main.rs:56-59`, `linux/src/main.rs:81`) | If a display is present and no theme plugin is set, **sets** `QT_QPA_PLATFORMTHEME=gtk3`; sets the controls style if unset |
 | `XDG_RUNTIME_DIR` | Linux Hyprland detection (`linux/src/theme/hyprland.rs:18`) | Locates the Hyprland socket |
 | `TOTALDROP_VERSION` | Dart compile-time define (`app/lib/main.dart:31-32`) | Version shown in Settings |
-| `GITHUB_TOKEN` | Site tool (`site/tools/team.mjs:208`) | Higher API rate limit for `--fetch`; never printed |
+| `GITHUB_TOKEN` | Site tool (`site/tools/team.mjs:223`) | Higher API rate limit for `--fetch`; never printed |
 
 ### 4.2 Settings and configuration files
 
