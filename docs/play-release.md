@@ -3,7 +3,7 @@
 Signed Android App Bundles (`TotalDrop-<version>.aab`) are built exclusively in
 [`.github/workflows/android-release.yml`](../.github/workflows/android-release.yml)
 inside the protected `play-release` GitHub Actions environment from an
-annotated `android-v<semver>` tag on `main` ([`surec.md`](surec.md)).
+annotated `android-v<semver>` tag on `main` ([`process.md`](process.md)).
 
 When `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` is configured in `play-release`,
 [`tools/play-upload.mjs`](../tools/play-upload.mjs) automatically uploads the
