@@ -464,6 +464,10 @@
   "crates/totaldrop-proto/src/wire.rs:916": [
     "pub enum Control {"
   ],
+  "formal/README.md:41-47": [
+    "The TLA+ timing model (`GhostRingTiming.tla`) runs under TLC (tested with",
+    "-config formal/GhostRingTiming.cfg formal/GhostRingTiming.tla"
+  ],
   "fuzz/Cargo.toml:13-16": [
     "totaldrop-proto = { path = \"../crates/totaldrop-proto\" }",
     "totaldrop-l10n = { path = \"../crates/totaldrop-l10n\" }"

@@ -1,8 +1,6 @@
 ---
 trigger: glob
-globs:
-  - packaging/**
-  - .github/**
+globs: packaging/**, .github/**
 ---
 
 # Packaging and CI Pipeline Rules

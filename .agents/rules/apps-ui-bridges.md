@@ -1,9 +1,6 @@
 ---
 trigger: glob
-globs:
-  - app/**
-  - linux/**
-  - crates/totaldrop-cli/**
+globs: app/**, linux/**, crates/totaldrop-cli/**
 ---
 
 # Client Applications, UI, and FFI Bridge Rules
