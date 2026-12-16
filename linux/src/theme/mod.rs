@@ -28,12 +28,17 @@ pub(crate) const THEME_FILE_MAX: u64 = 1024 * 1024;
 /// Read a regular UTF-8 file up to `limit` bytes, returning `None` for
 /// special files (FIFOs, devices, directories) or files exceeding `limit` (#770).
 pub(crate) fn read_bounded(path: &Path, limit: u64) -> Option<String> {
-    // Check file type before open so a FIFO cannot block the caller.
-    let pre = std::fs::metadata(path).ok()?;
-    if !pre.is_file() || pre.len() > limit {
-        return None;
+    // Open with O_NONBLOCK so a FIFO swapped in at `path` (TOCTOU) cannot
+    // block the calling thread during open; then check file type and size
+    // directly on the opened descriptor (#770).
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(libc::O_NONBLOCK);
     }
-    let file = std::fs::File::open(path).ok()?;
+    let file = opts.open(path).ok()?;
     let meta = file.metadata().ok()?;
     if !meta.is_file() || meta.len() > limit {
         return None;
@@ -371,6 +376,22 @@ mod tests {
         assert_eq!(read_bounded(&small, 8).as_deref(), Some("hello"));
         assert_eq!(read_bounded(&big, 8), None);
         assert_eq!(read_bounded(&d, 64), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_bounded_rejects_fifo_without_blocking() {
+        let d = std::env::temp_dir().join(format!("totaldrop-theme-fifo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let fifo = d.join("theme.conf");
+        let status = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(status.success(), "mkfifo failed");
+        assert_eq!(read_bounded(&fifo, THEME_FILE_MAX), None);
         let _ = std::fs::remove_dir_all(&d);
     }
 }
