@@ -1,11 +1,6 @@
 ---
 trigger: glob
-globs:
-  - crates/totaldrop-crypto/**
-  - crates/totaldrop-proto/**
-  - crates/totaldrop-core/**
-  - fuzz/**
-  - formal/**
+globs: crates/totaldrop-crypto/**, crates/totaldrop-proto/**, crates/totaldrop-core/**, fuzz/**, formal/**
 ---
 
 # Core, Protocol, Cryptography, Fuzz, and Formal Rules

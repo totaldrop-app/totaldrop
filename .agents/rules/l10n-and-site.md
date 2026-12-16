@@ -1,15 +1,12 @@
 ---
 trigger: glob
-globs:
-  - l10n/**
-  - crates/totaldrop-l10n/**
-  - site/**
+globs: l10n/**, crates/totaldrop-l10n/**, site/**
 ---
 
 # Localization and Static Website Rules
 
 - **35-language parity (`l10n/`, `crates/totaldrop-l10n/`):**
-  - Add new user-visible keys to the English template first (`l10n/app/app_en.arb`, `l10n/cli/cli_en.arb`) with descriptions, then update all 35 language catalogs (including RTL `ar`, `fa`, `he`, `ur` and regional variants).
+  - Add new user-visible keys to the English template first (`l10n/app/app_en.arb`, `l10n/cli/cli_en.arb`) with descriptions, then update every ARB catalog in both `l10n/app/` and `l10n/cli/` (all 37 files: the 35 language catalogs plus the `pt` and `zh` base catalogs, including RTL `ar`, `fa`, `he`, `ur` and regional variants).
   - Never weaken `l10n/status.json` security-string review gates (unreviewed languages keep critical verification/accept/decline copy in English per ADR 0008).
   - `crates/totaldrop-l10n` must keep zero internal runtime dependencies (`totaldrop-proto` is allowed in `dev-dependencies` only for share-text round-trip tests).
 - **Static site (`site/`):**

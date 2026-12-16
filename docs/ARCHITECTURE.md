@@ -553,7 +553,7 @@ CI is the binding check; the local mirror is `.pre-commit-config-extra.yaml`
 | Workers | `npm run check` (`tsc`), `npm run --if-present test` | `.github/workflows/server.yml:40-42` |
 | Both server implementations, same tests | `cargo test -p totaldrop-cli --test end_to_end` first against the Rust servers, then against the Workers under `wrangler dev` | `.github/workflows/server.yml:49-124` |
 | Fuzz | `cargo fuzz run <target>` (9 targets: `code`, `crypto_inputs`, `hybrid_certificate`, `message`, `path`, `portmap`, `relay`, `relay_directory`, `wire`) | `.github/workflows/fuzz.yml` (scheduled) |
-| Formal model | Tamarin & TLA+ (`formal/check.sh`, #251) | `.github/workflows/formal.yml` |
+| Formal model | Tamarin (`formal/check.sh`) and TLA+ (`tlc2.TLC` on `formal/GhostRingTiming.tla`; see `formal/README.md:41-47`, #251) | `.github/workflows/formal.yml` |
 | Site | `site/tools/*.mjs` checks and page generation (`build.mjs`) | `.github/workflows/site.yml:27-51` |
 | Layers | `node --test tools/test-check-layers.mjs && node tools/check-layers.mjs` | `.github/workflows/ci.yml` `Crate layers` |
 
@@ -721,7 +721,10 @@ affairs; if work is needed, an issue is opened.
   control and Bidi characters before UI/terminal output.
 - **Server zero-knowledge & abuse controls:** Servers link only
   `totaldrop-proto` (never `totaldrop-crypto` or `totaldrop-core`), keep
-  `"observability": { "enabled": false }` in Cloudflare Worker configs, and
+  `"observability": { "enabled": false }` in the rendezvous and relay
+  Cloudflare Worker configs (`server/rendezvous-worker/wrangler.jsonc`,
+  `server/relay-worker/wrangler.jsonc`; `server/mail-worker` keeps
+  `invocation_logs: false` and emits count-only failed-destination logs), and
   reject WebSocket upgrades carrying a browser `Origin` header with HTTP 403
   (#450). Transfer secrets never leave the two endpoints.
 
@@ -768,9 +771,10 @@ The following are explicitly out of scope for this architecture:
 - **No server-side user accounts, login credentials, or cloud file storage:**
   rendezvous holds only short-lived encrypted mailbox messages (max 60 min),
   and relay forwards opaque QUIC datagrams (max 6 h window).
-- **No operational server logs or analytics:** Cloudflare Worker
-  observability is disabled and `site/` loads zero third-party scripts,
-  fonts, trackers, or advertisements.
+- **No transfer-service logs or analytics:** Cloudflare Worker
+  observability is disabled for rendezvous and relay (while `mail-worker`
+  emits only failed-destination counts with `invocation_logs: false`), and
+  `site/` loads zero third-party scripts, fonts, trackers, or advertisements.
 - **No client-side database or transfer history ledger:** clients persist
   only minimal user preferences (`settings.toml` on Linux,
   `SharedPreferencesWithCache` on Android); keys and transfer state live
