@@ -696,6 +696,7 @@ mod unix_signals {
             stun: String::new(),
             relay_only: false,
             gateway: Gateway::Off,
+            network_change: None,
         }
     }
 
