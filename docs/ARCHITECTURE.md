@@ -208,12 +208,12 @@ Step by step:
 3. `ready` generates device keys, allocates a nameplate from rendezvous,
    generates the code on the device, and claims the mailbox
    (`crates/totaldrop-core/src/lib.rs:472-483`;
-   `crates/totaldrop-core/src/rendezvous.rs:212` `allocate`, `crates/totaldrop-core/src/rendezvous.rs:241`
+   `crates/totaldrop-core/src/rendezvous.rs:216` `allocate`, `crates/totaldrop-core/src/rendezvous.rs:245`
    `Mailbox::claim`; `crates/totaldrop-proto/src/lib.rs:185`
    `TransferCode`).
 4. `run_with` (`crates/totaldrop-core/src/lib.rs:532`):
-   - UDP socket (`crates/totaldrop-core/src/transport.rs:306`
-     `bind_socket`) and single-use endpoint key (`crates/totaldrop-core/src/transport.rs:73`).
+   - UDP socket (`crates/totaldrop-core/src/transport.rs:309`
+     `bind_socket`) and single-use endpoint key (`crates/totaldrop-core/src/transport.rs:76`).
    - `own_hints` (`crates/totaldrop-core/src/lib.rs:102`): local
      addresses, STUN (`crates/totaldrop-core/src/relay.rs:118` `discover`),
      and in parallel a router port request: PCP and NAT-PMP race, and if
@@ -227,14 +227,14 @@ Step by step:
      `confirm` (certificate, `crates/totaldrop-core/src/pairing.rs:224-234`),
      and `hints` (`crates/totaldrop-core/src/pairing.rs:240-244`; addresses
      are encrypted).
-   - `transport::endpoint` (`crates/totaldrop-core/src/transport.rs:438`)
+   - `transport::endpoint` (`crates/totaldrop-core/src/transport.rs:441`)
      and paths (`crates/totaldrop-core/src/lib.rs:294` `paths_to`): the
      relay connection (`crates/totaldrop-core/src/relay.rs:411` `spawn`)
      and all direct candidates are tried together; `sender_connection`
-     (`crates/totaldrop-core/src/transport.rs:604`) → `connect_any`
-     (`crates/totaldrop-core/src/transport.rs:710`). The reverse direction
+     (`crates/totaldrop-core/src/transport.rs:607`) → `connect_any`
+     (`crates/totaldrop-core/src/transport.rs:713`). The reverse direction
      starts after 400 ms and the relay after 1200 ms
-     (`crates/totaldrop-core/src/transport.rs:544`, `crates/totaldrop-core/src/transport.rs:548`).
+     (`crates/totaldrop-core/src/transport.rs:547`, `crates/totaldrop-core/src/transport.rs:551`).
    - If a direct path wins, the relay connection is parked and
      `path::Fallback` (`crates/totaldrop-core/src/path.rs:115`) watches
      the path, switching to the relay after 8 s of silence
@@ -269,7 +269,7 @@ Step by step:
    the receiver's own setting** (`crates/totaldrop-core/src/lib.rs:238`
    `receiver_relay`; #68: so a sender cannot learn the receiver's address
    using their own server).
-4. `transport::receiver_connection` (`crates/totaldrop-core/src/transport.rs:572`),
+4. `transport::receiver_connection` (`crates/totaldrop-core/src/transport.rs:575`),
    `secure::handshake` (`crates/totaldrop-core/src/secure.rs:108`), `transfer::receive_offer`
    (`crates/totaldrop-core/src/transfer.rs:1294`): the manifest is
    validated and nothing is written to disk.
@@ -426,7 +426,7 @@ not counted.
 | `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LC_NUMERIC`, `LANG` | `totaldrop-l10n` (`crates/totaldrop-l10n/src/locale.rs:91-109`) | Interface language and number formatting (gettext order) |
 | `TOTALDROP_TEST_SERVER`, `TOTALDROP_TEST_SERVER_LIMITED`, `TOTALDROP_TEST_RELAY`, `TOTALDROP_TEST_RELAY_LIMITED` | End-to-end tests (`crates/totaldrop-cli/tests/end_to_end.rs:28`, `crates/totaldrop-cli/tests/end_to_end.rs:49`, `crates/totaldrop-cli/tests/end_to_end.rs:80`, `crates/totaldrop-cli/tests/end_to_end.rs:95`) | Runs tests against Workers (`wrangler dev`) instead of the Rust servers (`.github/workflows/server.yml:112-115`) |
 | `SESSION_BYTES`, `SESSION_TIME_MS` | Relay Worker vars (`server/relay-worker/src/pair-core.ts:188-196`) | Per-key byte limit and per-pair time limit; unset in production, CI passes low values to local `wrangler dev --var` (`.github/workflows/server.yml:98`) |
-| `TOTALDROP_REQUIRE_IPV6` | Core tests (`crates/totaldrop-core/src/transport.rs:1134`) | Fails the test instead of skipping on machines without IPv6 |
+| `TOTALDROP_REQUIRE_IPV6` | Core tests (`crates/totaldrop-core/src/transport.rs:1137`) | Fails the test instead of skipping on machines without IPv6 |
 | `CI` | Linux tests (`linux/src/instance.rs:644`, `linux/src/sleep.rs:203`) | Adjusts checks that require a desktop session in CI |
 | `ANDROID_UPLOAD_STORE_FILE`, `ANDROID_UPLOAD_PASSWORD`, `ANDROID_UPLOAD_ALIAS`, `TOTALDROP_REQUIRE_RELEASE_KEY` | Android build (`app/android/app/build.gradle.kts:22-61`) | Upload key from CI environment secrets only; with `REQUIRE` set, an unsigned build fails |
 | `CLOUDFLARE_API_TOKEN` | Deploy step only (`.github/workflows/deploy.yml:155`) | Guarded by the `cloudflare` environment approval |
