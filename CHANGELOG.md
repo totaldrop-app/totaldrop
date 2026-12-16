@@ -57,7 +57,7 @@ per change, and move here when it is released (docs/surec.md).
   to 16 MiB and 100 000 entries, with a zero-DOM streaming CBOR cursor so
   manifest memory stays linear and bounded instead of spiking to ~1 GiB
   while keeping the v0 wire format unchanged (#47).
-- **Site:** The privacy policy, version 9, says that the relay keeps a
+- **Site:** The privacy policy, version 10, says that the relay keeps a
   transfer's start time and how much encrypted data each of its two random
   keys has sent, without IP addresses, for at most 6 hours from the first
   connection to enforce its 32 GiB and 6-hour limits across reconnections,
@@ -119,6 +119,9 @@ per change, and move here when it is released (docs/surec.md).
   Drop mark, direct Phone-to-PC analytical fluid-physics hero settling to a
   motionless logo with 0% idle CPU, and the downloadable social media and
   press kit on `/brand/` (#839).
+- **Android:** Adopt the Monochrome Ink Beam Drop mark (ADR 0030),
+  adaptive and notification icons, unified Done badge, and upright 2.4 s
+  Beam Pulse transfer motion (#840).
 
 ### Fixed
 
