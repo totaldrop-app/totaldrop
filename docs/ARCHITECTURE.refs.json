@@ -516,7 +516,7 @@
     "fn socket_dir() -> Option<PathBuf> {",
     "}"
   ],
-  "linux/src/theme/mod.rs:94-100": [
+  "linux/src/theme/mod.rs:99-105": [
     "let e = host::env();",
     "}"
   ],
