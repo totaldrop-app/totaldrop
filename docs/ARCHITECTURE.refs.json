@@ -289,10 +289,10 @@
   "crates/totaldrop-core/src/relay.rs:612": [
     "async fn ping_within(ws: &mut crate::rendezvous::Ws, wait: Duration) -> Result<bool> {"
   ],
-  "crates/totaldrop-core/src/rendezvous.rs:212": [
+  "crates/totaldrop-core/src/rendezvous.rs:216": [
     "pub async fn allocate(server: &str) -> Result<Allocation> {"
   ],
-  "crates/totaldrop-core/src/rendezvous.rs:241": [
+  "crates/totaldrop-core/src/rendezvous.rs:245": [
     "pub async fn claim(server: &str, nameplate: u32, token: Option<&Allocation>) -> Result<Self> {"
   ],
   "crates/totaldrop-core/src/secure.rs:108": [
@@ -337,31 +337,31 @@
   "crates/totaldrop-core/src/transfer.rs:929": [
     "pub async fn send_files("
   ],
-  "crates/totaldrop-core/src/transport.rs:1134": [
+  "crates/totaldrop-core/src/transport.rs:1137": [
     "std::env::var_os(\"TOTALDROP_REQUIRE_IPV6\").is_none(),"
   ],
-  "crates/totaldrop-core/src/transport.rs:306": [
+  "crates/totaldrop-core/src/transport.rs:309": [
     "pub fn bind_socket() -> Result<UdpSocket> {"
   ],
-  "crates/totaldrop-core/src/transport.rs:438": [
+  "crates/totaldrop-core/src/transport.rs:441": [
     "pub fn endpoint("
   ],
-  "crates/totaldrop-core/src/transport.rs:544": [
+  "crates/totaldrop-core/src/transport.rs:547": [
     "const REVERSE_DELAY: Duration = Duration::from_millis(400);"
   ],
-  "crates/totaldrop-core/src/transport.rs:548": [
+  "crates/totaldrop-core/src/transport.rs:551": [
     "const RELAY_DELAY: Duration = Duration::from_millis(1200);"
   ],
-  "crates/totaldrop-core/src/transport.rs:572": [
+  "crates/totaldrop-core/src/transport.rs:575": [
     "pub async fn receiver_connection("
   ],
-  "crates/totaldrop-core/src/transport.rs:604": [
+  "crates/totaldrop-core/src/transport.rs:607": [
     "pub async fn sender_connection("
   ],
-  "crates/totaldrop-core/src/transport.rs:710": [
+  "crates/totaldrop-core/src/transport.rs:713": [
     "pub async fn connect_any(endpoint: &quinn::Endpoint, paths: &Paths) -> Result<quinn::Connection> {"
   ],
-  "crates/totaldrop-core/src/transport.rs:73": [
+  "crates/totaldrop-core/src/transport.rs:76": [
     "pub fn generate() -> Result<Self> {"
   ],
   "crates/totaldrop-crypto/src/channel.rs:116": [
