@@ -747,7 +747,7 @@
   "server/totaldrop-rendezvous/src/main.rs:25": [
     "const TRUSTED_PROXIES_ENV: &str = \"TOTALDROP_TRUSTED_PROXIES\";"
   ],
-  "site/tools/team.mjs:208": [
+  "site/tools/team.mjs:223": [
     "if (process.env.GITHUB_TOKEN && url.startsWith(API)) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;"
   ]
 }
