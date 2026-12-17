@@ -202,16 +202,16 @@ Step by step:
    enters the `Send` branch (`crates/totaldrop-cli/src/main.rs:1068`), and
    calls `send()` (`crates/totaldrop-cli/src/main.rs:683`).
 2. `PreparedSend::new` scans files on a separate thread
-   (`crates/totaldrop-core/src/lib.rs:546`,
+   (`crates/totaldrop-core/src/lib.rs:549`,
    `crates/totaldrop-core/src/transfer.rs:723` `scan`). For sending text,
-   `PreparedSend::text` (`crates/totaldrop-core/src/lib.rs:557`, `crates/totaldrop-core/src/transfer.rs:612` `text_entry`).
+   `PreparedSend::text` (`crates/totaldrop-core/src/lib.rs:560`, `crates/totaldrop-core/src/transfer.rs:612` `text_entry`).
 3. `ready` generates device keys, allocates a nameplate from rendezvous,
    generates the code on the device, and claims the mailbox
-   (`crates/totaldrop-core/src/lib.rs:562-576`;
+   (`crates/totaldrop-core/src/lib.rs:565-579`;
    `crates/totaldrop-core/src/rendezvous.rs:312` `allocate`, `crates/totaldrop-core/src/rendezvous.rs:346`
    `Mailbox::claim`; `crates/totaldrop-proto/src/lib.rs:186`
    `TransferCode`).
-4. `run_with` (`crates/totaldrop-core/src/lib.rs:625`):
+4. `run_with` (`crates/totaldrop-core/src/lib.rs:628`):
    - UDP socket (`crates/totaldrop-core/src/transport.rs:306`
      `bind_socket`) and single-use endpoint key (`crates/totaldrop-core/src/transport.rs:73`).
    - `own_hints` (`crates/totaldrop-core/src/lib.rs:107`): local
@@ -260,10 +260,10 @@ Step by step:
 ### 2.2 `totaldrop receive <code>`
 
 1. `crates/totaldrop-cli/src/main.rs:1094` → `receive()` (`crates/totaldrop-cli/src/main.rs:752`) → `IncomingOffer::connect_with`
-   (`crates/totaldrop-cli/src/main.rs:806` → `crates/totaldrop-core/src/lib.rs:830`).
-2. `IncomingOffer::connect` (`crates/totaldrop-core/src/lib.rs:866`):
+   (`crates/totaldrop-cli/src/main.rs:806` → `crates/totaldrop-core/src/lib.rs:833`).
+2. `IncomingOffer::connect` (`crates/totaldrop-core/src/lib.rs:869`):
    parses the code (`TransferCode::parse`), claims the mailbox without a
-   token (`crates/totaldrop-core/src/lib.rs:869`), and runs the same
+   token (`crates/totaldrop-core/src/lib.rs:872`), and runs the same
    `own_hints` and `pairing::exchange` steps in the responder role.
 3. The relay is used only if the relay proposed by the sender **matches
    the receiver's own setting** (`crates/totaldrop-core/src/lib.rs:263`
@@ -273,7 +273,7 @@ Step by step:
    `secure::handshake` (`crates/totaldrop-core/src/secure.rs:108`), `transfer::receive_offer`
    (`crates/totaldrop-core/src/transfer.rs:1355`): the manifest is
    validated and nothing is written to disk.
-5. Once the user accepts, `accept_with` (`crates/totaldrop-cli/src/main.rs:889` → `crates/totaldrop-core/src/lib.rs:962`) →
+5. Once the user accepts, `accept_with` (`crates/totaldrop-cli/src/main.rs:889` → `crates/totaldrop-core/src/lib.rs:965`) →
    `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:1963`).
    Write path: `check_beneath` (`crates/totaldrop-core/src/transfer.rs:1545`),
    `make_dir` which does not follow symlinks (`crates/totaldrop-core/src/transfer.rs:1562`),
@@ -346,12 +346,12 @@ The Rust servers are the second implementation of the same protocol:
 | `SafePath` | `crates/totaldrop-proto/src/lib.rs:69`, `crates/totaldrop-proto/src/lib.rs:104` `validate_path` | Validated relative path |
 | `ClientMessage` / `ServerMessage` | `crates/totaldrop-proto/src/wire.rs:86`, `crates/totaldrop-proto/src/wire.rs:200` | Rendezvous wire messages (CBOR) |
 | `Certificate`, `Hints` | `crates/totaldrop-proto/src/wire.rs:344`, `crates/totaldrop-proto/src/wire.rs:536` | Device certificate; addresses, endpoint key, relay URL |
-| `Manifest`, `Entry`, `Control`, `DataHeader` | `crates/totaldrop-proto/src/wire.rs:789`, `crates/totaldrop-proto/src/wire.rs:658`, `crates/totaldrop-proto/src/wire.rs:979`, `crates/totaldrop-proto/src/wire.rs:1354` | Offer, entries, control messages, data stream header |
+| `Manifest`, `Entry`, `Control`, `DataHeader` | `crates/totaldrop-proto/src/wire.rs:789`, `crates/totaldrop-proto/src/wire.rs:658`, `crates/totaldrop-proto/src/wire.rs:984`, `crates/totaldrop-proto/src/wire.rs:1359` | Offer, entries, control messages, data stream header |
 | `Batch` | `crates/totaldrop-proto/src/relay.rs:157` | Relay frames (custom binary format) |
 | `DeviceKeys` | `crates/totaldrop-crypto/src/identity.rs:66` | Ed25519 + X25519 + ML-KEM keys regenerated for every transfer |
 | `Cpace`, `MailboxCipher`, `Sealer`/`Opener`, `EntryCipher` | `crates/totaldrop-crypto/src/cpace.rs:144`, `crates/totaldrop-crypto/src/channel.rs:32`, `crates/totaldrop-crypto/src/channel.rs:166`/`crates/totaldrop-crypto/src/channel.rs:172`, `crates/totaldrop-crypto/src/lib.rs:148` | Key agreement and encryption states |
-| `SendOptions`, `ReceiveOptions`, `PathOptions` | `crates/totaldrop-core/src/lib.rs:446`, `crates/totaldrop-core/src/lib.rs:787`, `crates/totaldrop-core/src/lib.rs:163` | Inputs to the client engine |
-| `PreparedSend`, `IncomingOffer` | `crates/totaldrop-core/src/lib.rs:466`, `crates/totaldrop-core/src/lib.rs:806` | Two-stage objects of the public API |
+| `SendOptions`, `ReceiveOptions`, `PathOptions` | `crates/totaldrop-core/src/lib.rs:446`, `crates/totaldrop-core/src/lib.rs:790`, `crates/totaldrop-core/src/lib.rs:163` | Inputs to the client engine |
+| `PreparedSend`, `IncomingOffer` | `crates/totaldrop-core/src/lib.rs:466`, `crates/totaldrop-core/src/lib.rs:809` | Two-stage objects of the public API |
 | `Event` | `crates/totaldrop-core/src/lib.rs:52` | Events sent to the UI (`Waiting`, `Connected`, `Progress`, …) |
 
 ### 3.2 Database schemas
@@ -619,7 +619,7 @@ affairs; if work is needed, an issue is opened.
    this.
 4. **Small public surface in core.** The apps talk only to `PreparedSend`
    and `IncomingOffer` (`crates/totaldrop-core/src/lib.rs:466`,
-   `crates/totaldrop-core/src/lib.rs:806`), which is why all three apps
+   `crates/totaldrop-core/src/lib.rs:809`), which is why all three apps
    follow the same flow ([2.3](#23-the-same-flow-in-the-apps)).
    `crates/totaldrop-core/src/lib.rs`, however, also carries path
    selection and relay decisions across roughly 1,050 lines, consistent

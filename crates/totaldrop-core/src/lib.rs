@@ -480,12 +480,15 @@ impl core::fmt::Debug for PreparedSend {
     }
 }
 
-/// Early-stage hosted relay byte cap (2 GiB, ADR 0027 / #39) enforced up front
-/// before sending a padded transfer over the default hosted relay so a folder
-/// of many small files fails fast instead of wasting gigabytes of bandwidth.
+/// Early-stage hosted relay byte cap (`2 GiB`, `docs/protocol-v0.1-notes.md`
+/// item 28, #39) enforced up front before sending a padded transfer over the
+/// default hosted relay so a folder of many small files fails fast instead of
+/// wasting gigabytes of bandwidth (broader transfer size limits are tracked
+/// separately in #753).
 const HOSTED_PADDED_RELAY_CAP: u64 = 2 * 1024 * 1024 * 1024;
 /// Fixed framing allowance (manifest, handshakes, QUIC/WebSocket headers) added
-/// on top of the +10% transport/AEAD overhead factor (matches ADR 0027).
+/// on top of the +10% transport/AEAD overhead factor
+/// (`docs/protocol-v0.1-notes.md` item 28).
 const PADDED_WIRE_FIXED_OVERHEAD: u64 = 64 * 1024;
 
 /// Conservative upper bound on the ciphertext bytes a padded transfer will
@@ -1762,24 +1765,42 @@ mod tests {
         let onion_relay =
             "ws://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaam2dqd.onion/v0/relay";
 
-        // Even with relay_only = false, proxy: Some(..) enforces effective_relay_only() == true
-        // and emits zero local or public hints (and never touches STUN or portmap).
+        // Even with relay_only = false and real local UDP/STUN/gateway targets,
+        // proxy: Some(..) enforces effective_relay_only() == true, emits zero
+        // local or public hints, and sends zero STUN or gateway packets.
+        let stun_sink = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        stun_sink.set_nonblocking(true).unwrap();
+        let gateway_sink = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        gateway_sink.set_nonblocking(true).unwrap();
+        let client_udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
         let proxied = PathOptions {
             relay: onion_relay.into(),
-            stun: "127.0.0.1:1".into(),
+            stun: stun_sink.local_addr().unwrap().to_string(),
             relay_only: false,
-            gateway: portmap::Gateway::Auto,
+            gateway: portmap::Gateway::At(gateway_sink.local_addr().unwrap()),
+            network_change: None,
             proxy: Some(proxy.clone()),
             pad_sizes: false,
         };
         assert!(proxied.effective_relay_only());
 
         let key = transport::EndpointKey::generate().unwrap();
-        let (h, mapping) = own_hints(None, &key, &proxied).await.unwrap();
+        let (h, mapping) = own_hints(Some(&client_udp), &key, &proxied).await.unwrap();
         assert!(h.local.is_empty());
         assert!(h.public.is_empty());
         assert!(mapping.is_none());
         assert_eq!(h.relay.as_deref(), Some(onion_relay));
+        let mut buf = [0u8; 64];
+        assert_eq!(
+            stun_sink.recv_from(&mut buf).unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock,
+            "own_hints must not send STUN packets when a SOCKS5h proxy is configured"
+        );
+        assert_eq!(
+            gateway_sink.recv_from(&mut buf).unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock,
+            "own_hints must not send gateway port-mapping packets when a SOCKS5h proxy is configured"
+        );
 
         // Onion relay matches when proxied, fails when unproxied.
         let peer_hints = with_address(hints(Some(onion_relay)));

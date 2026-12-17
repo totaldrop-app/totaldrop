@@ -209,35 +209,35 @@
   "crates/totaldrop-core/src/lib.rs:52": [
     "pub enum Event {"
   ],
-  "crates/totaldrop-core/src/lib.rs:546": [
+  "crates/totaldrop-core/src/lib.rs:549": [
     "pub async fn new(opts: &SendOptions, paths: Vec<PathBuf>) -> Result<Self> {"
   ],
-  "crates/totaldrop-core/src/lib.rs:557": [
+  "crates/totaldrop-core/src/lib.rs:560": [
     "pub async fn text(opts: &SendOptions, text: &str, name: &str) -> Result<Self> {"
   ],
-  "crates/totaldrop-core/src/lib.rs:562-576": [
+  "crates/totaldrop-core/src/lib.rs:565-579": [
     "async fn ready(",
     ".await?;"
   ],
-  "crates/totaldrop-core/src/lib.rs:625": [
+  "crates/totaldrop-core/src/lib.rs:628": [
     "pub async fn run_with(self, events: Events, stop: Stop) -> Result<SendReport> {"
   ],
-  "crates/totaldrop-core/src/lib.rs:787": [
+  "crates/totaldrop-core/src/lib.rs:790": [
     "pub struct ReceiveOptions {"
   ],
-  "crates/totaldrop-core/src/lib.rs:806": [
+  "crates/totaldrop-core/src/lib.rs:809": [
     "pub struct IncomingOffer {"
   ],
-  "crates/totaldrop-core/src/lib.rs:830": [
+  "crates/totaldrop-core/src/lib.rs:833": [
     "pub async fn connect_with(opts: &ReceiveOptions, code: &str, stop: &Stop) -> Result<Self> {"
   ],
-  "crates/totaldrop-core/src/lib.rs:866": [
+  "crates/totaldrop-core/src/lib.rs:869": [
     "pub async fn connect(opts: &ReceiveOptions, code: &str) -> Result<Self> {"
   ],
-  "crates/totaldrop-core/src/lib.rs:869": [
+  "crates/totaldrop-core/src/lib.rs:872": [
     "let mailbox = rendezvous::Mailbox::claim_via("
   ],
-  "crates/totaldrop-core/src/lib.rs:962": [
+  "crates/totaldrop-core/src/lib.rs:965": [
     "pub async fn accept_with("
   ],
   "crates/totaldrop-core/src/pairing.rs:178": [
@@ -412,7 +412,7 @@
   "crates/totaldrop-proto/src/relay.rs:157": [
     "pub struct Batch {"
   ],
-  "crates/totaldrop-proto/src/wire.rs:1354": [
+  "crates/totaldrop-proto/src/wire.rs:1359": [
     "pub struct DataHeader {"
   ],
   "crates/totaldrop-proto/src/wire.rs:200": [
@@ -433,7 +433,7 @@
   "crates/totaldrop-proto/src/wire.rs:86": [
     "pub enum ClientMessage {"
   ],
-  "crates/totaldrop-proto/src/wire.rs:979": [
+  "crates/totaldrop-proto/src/wire.rs:984": [
     "pub enum Control {"
   ],
   "fuzz/Cargo.toml:13-16": [
