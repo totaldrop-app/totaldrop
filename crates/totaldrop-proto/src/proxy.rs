@@ -904,10 +904,21 @@ mod tests {
 
     #[test]
     fn onion_v3_validation_accepts_official_and_deterministic_vectors() {
-        // Official Tor Project v3 onion address.
+        // External fixed vector from Tor rend-spec-v3 (section 6 example).
+        let rend_spec_v3 = "pg6mmjiyjmcrsslvykfwnntlaru7p5svn6y2ymmju6nubxndf4pscryd.onion";
+        assert!(is_onion_host(rend_spec_v3));
+        assert_eq!(
+            validate_onion_v3(rend_spec_v3).map(|pk| to_hex(&pk)),
+            Ok("79bcc625184b05194975c28b66b66b0469f7f6556fb1ac3189a79b40dda32f1f".into())
+        );
+
+        // External fixed vector: official Tor Project v3 onion address.
         let tor_project = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion";
         assert!(is_onion_host(tor_project));
-        assert!(validate_onion_v3(tor_project).is_ok());
+        assert_eq!(
+            validate_onion_v3(tor_project).map(|pk| to_hex(&pk)),
+            Ok("d1b38b83a83b3ed918c5bb69dd444ad56bc8d5835a914de73447474e5f02591b".into())
+        );
 
         // Deterministic pubkey = 0..32.
         let seq_pk: [u8; 32] = core::array::from_fn(|i| u8::try_from(i).unwrap());
