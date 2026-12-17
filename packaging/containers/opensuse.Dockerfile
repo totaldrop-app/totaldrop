@@ -10,6 +10,7 @@ RUN set -eu; \
       /etc/zypp/repos.d/repo-oss.repo /etc/zypp/repos.d/repo-update.repo; \
     for attempt in 1 2 3; do \
       zypper --non-interactive refresh && \
+      zypper --non-interactive dup --no-recommends && \
       zypper --non-interactive install --no-recommends -y \
         rpm-build cpio gcc-c++ lld pkgconf pkgconf-pkg-config curl git tar gzip findutils \
         ca-certificates ca-certificates-mozilla \
