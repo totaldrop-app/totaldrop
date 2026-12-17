@@ -1,6 +1,6 @@
 # 0029: Post-quantum TLS 1.3 hardening and CNSA 2.0 alignment
 
-- **Status:** Accepted, 6 December 2026 (#723)
+- **Status:** Proposed (#723)
 - **References:**
   - [NSA Cybersecurity Advisory PP-26-4956 (December 2026 Ver 1.0), *Immediate Actions to Push Toward Post-Quantum*](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF)
   - CNSS Policy 15 (CNSA 2.0 / CNSA 1.0)
