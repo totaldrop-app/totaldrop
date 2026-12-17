@@ -157,14 +157,20 @@ export async function verifySignature(
   }
 }
 
+/** Upper bound on `SESSION_TIME_MS` overrides (365 days), matching
+ * `server/totaldrop-relay/src/lib.rs` so both relay servers enforce the exact
+ * same boundary and fall back to the 6-hour default above it (ADR 0027). */
+export const MAX_SESSION_TIME_MS = 365 * 24 * 60 * 60 * 1_000;
+
 /** Parse a positive base-10 safe integer from an env string, falling back on
- * missing, empty, zero, negative, non-digit, or unsafe values (ADR 0027). */
-export function parsePositiveInt(raw: string | undefined, fallback: number): number {
+ * missing, empty, zero, negative, non-digit, out-of-range, or unsafe values
+ * (ADR 0027). */
+export function parsePositiveInt(raw: string | undefined, fallback: number, max?: number): number {
   if (raw === undefined) return fallback;
   const trimmed = raw.trim();
   if (!/^\d+$/.test(trimmed)) return fallback;
   const n = Number(trimmed);
-  if (!Number.isSafeInteger(n) || n <= 0) return fallback;
+  if (!Number.isSafeInteger(n) || n <= 0 || (max !== undefined && n > max)) return fallback;
   return n;
 }
 
@@ -198,7 +204,11 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
     this.host = host;
     this.totals = new PairTotals(host.storage.kv);
     this.maxSessionBytes = parsePositiveInt(host.env.SESSION_BYTES, SESSION_BYTES);
-    this.maxSessionTime = parsePositiveInt(host.env.SESSION_TIME_MS, SESSION_TIME);
+    this.maxSessionTime = parsePositiveInt(
+      host.env.SESSION_TIME_MS,
+      SESSION_TIME,
+      MAX_SESSION_TIME_MS,
+    );
   }
 
   sessionBytes(): number {
