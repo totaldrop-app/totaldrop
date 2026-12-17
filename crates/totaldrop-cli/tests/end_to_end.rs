@@ -2234,6 +2234,7 @@ async fn near_cap_transfer_over_capped_relay_matches_wire_estimate() {
         stun,
         relay_only: true,
         gateway: totaldrop_core::portmap::Gateway::Off,
+        network_change: None,
     };
 
     let src = scratch("near-cap-src");

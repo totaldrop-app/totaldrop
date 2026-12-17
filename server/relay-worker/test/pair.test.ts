@@ -11,6 +11,7 @@ import { test } from "node:test";
 import {
   AUTH_CONTEXT,
   MAGIC,
+  MAX_SESSION_TIME_MS,
   OK,
   OPEN,
   PairCore,
@@ -544,7 +545,24 @@ test("SESSION_BYTES and SESSION_TIME_MS default to 32 GiB / 6 h, validate strict
 
   for (const bad of ["", "  ", "0", "-5", "1.5", "0x10", "1e6", "2GiB", "999999999999999999999"]) {
     assert.equal(parsePositiveInt(bad, SESSION_BYTES), SESSION_BYTES, `bytes: ${bad}`);
-    assert.equal(parsePositiveInt(bad, SESSION_TIME), SESSION_TIME, `time: ${bad}`);
+    assert.equal(parsePositiveInt(bad, SESSION_TIME, MAX_SESSION_TIME_MS), SESSION_TIME, `time: ${bad}`);
   }
+
+  // Exact 365-day upper bound matches server/totaldrop-relay: MAX is accepted, MAX + 1 falls back.
+  assert.equal(MAX_SESSION_TIME_MS, 365 * 24 * 60 * 60 * 1_000);
+  assert.equal(
+    parsePositiveInt(String(MAX_SESSION_TIME_MS), SESSION_TIME, MAX_SESSION_TIME_MS),
+    MAX_SESSION_TIME_MS,
+  );
+  assert.equal(
+    parsePositiveInt(String(MAX_SESSION_TIME_MS + 1), SESSION_TIME, MAX_SESSION_TIME_MS),
+    SESSION_TIME,
+  );
+  const atMax = new FakeDurableObjectEnv({ SESSION_TIME_MS: String(MAX_SESSION_TIME_MS) }).wake().core;
+  assert.equal(atMax.sessionTime(), MAX_SESSION_TIME_MS);
+  const aboveMax = new FakeDurableObjectEnv({
+    SESSION_TIME_MS: String(MAX_SESSION_TIME_MS + 1),
+  }).wake().core;
+  assert.equal(aboveMax.sessionTime(), SESSION_TIME);
 });
 
