@@ -146,6 +146,21 @@ pub fn new_transfer_id() -> Result<[u8; 16], Error> {
 /// nonce    = prefix_i || u32be(chunk_index) || last_flag
 /// AAD      = transfer_id || u64be(i) || u32be(chunk_index)
 /// ```
+///
+/// # Single-use invariant (nonce-reuse safety)
+///
+/// Both `k_i` and `prefix_i` are derived deterministically from `(ck, transfer_id, entry)`.
+/// Callers MUST ensure every `(ck, transfer_id)` pair is used for **at most one**
+/// immutable transfer or offline upload and MUST NEVER re-encrypt modified
+/// plaintext chunks for the same `(entry, chunk_index)` under the same
+/// `(ck, transfer_id)`: doing so would reuse the ChaCha20 keystream and the
+/// Poly1305 one-time authenticator key, breaking confidentiality and integrity.
+///
+/// - For live transfers, `ContentKey` and `transfer_id` are generated freshly
+///   per transfer session.
+/// - For offline containers (#36), every send, retry, or edit MUST generate a
+///   fresh random `LinkKey` and allocate a new `container_id` (and the store
+///   enforces immutability by refusing duplicate chunk writes with HTTP `409 Conflict`).
 pub struct EntryCipher {
     cipher: ChaCha20Poly1305,
     prefix: [u8; 7],
@@ -155,6 +170,10 @@ pub struct EntryCipher {
 
 impl EntryCipher {
     /// Set up the cipher for entry `entry` of the transfer `transfer_id`.
+    ///
+    /// Callers MUST uphold the single-use `(ck, transfer_id)` invariant
+    /// documented on [`EntryCipher`]: never encrypt different plaintext for the
+    /// same `(ck, transfer_id, entry, chunk_index)` tuple.
     pub fn new(ck: &ContentKey, transfer_id: &[u8; 16], entry: u64) -> Self {
         let mut material = [0u8; 32 + 16 + 8];
         let (ck_part, rest) = material.split_at_mut(32);

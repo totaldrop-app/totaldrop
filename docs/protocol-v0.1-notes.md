@@ -742,6 +742,16 @@ pre-code human cryptography review package lives in
       using the same no-clobber path-confinement rules as section 8.
     - Each entry's file chunks are sealed with `EntryCipher::new(&K_content, container_id, entry_index)`
       using the same 1 MiB STREAM construction as section 8.
+      **Single-use `(K_content, container_id)` invariant (MUST):** because
+      `EntryCipher` derives both the per-entry ChaCha20-Poly1305 key and the
+      7-byte nonce prefix deterministically from `(K_content, container_id, entry_index)`,
+      one `(K_content, container_id)` pair MUST be used for at most one
+      immutable upload and MUST NEVER be used to re-encrypt modified plaintext
+      chunks (doing so would reuse the ChaCha20 keystream and Poly1305 one-time
+      key). Any retry, resume-from-scratch, or content edit MUST generate a
+      fresh random `link_key` and allocate a new `container_id`; the store
+      server also enforces immutability by refusing duplicate `PUT …/manifest`
+      or `PUT …/chunk/<entry>/<idx>` writes with HTTP `409 Conflict` (item 29).
 
 29. **Store HTTP API, stateless HMAC-SHA-256 / SHA-256 PoW, expiry,
     revocation and abuse reporting** (#36 — *pending ADR 0027/0028; wire

@@ -324,9 +324,10 @@ impl core::fmt::Debug for ContainerId {
 /// A parsed offline delivery link carrying an opaque [`ContainerId`] and the
 /// 32-byte secret key from the `#` fragment. Wiped from memory on drop.
 ///
-/// Deliberately does not implement `PartialEq`/`Eq` so callers cannot compare
-/// secret link keys in non-constant time.
-#[derive(Clone, Zeroize, ZeroizeOnDrop)]
+/// Deliberately does not implement `Clone` or `PartialEq`/`Eq` so callers
+/// cannot accidentally duplicate secret link keys or compare them in
+/// non-constant time.
+#[derive(Zeroize, ZeroizeOnDrop)]
 pub struct OfflineLink {
     #[zeroize(skip)]
     container_id: ContainerId,
