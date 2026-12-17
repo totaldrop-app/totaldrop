@@ -546,14 +546,14 @@
     "try {",
     "return await crypto.subtle.verify({ name: \"Ed25519\" }, k, signature, message);"
   ],
-  "server/relay-worker/src/pair-core.ts:171": [
+  "server/relay-worker/src/pair-core.ts:177": [
     "export class PairCore<S extends RelaySocket = RelaySocket> {"
   ],
-  "server/relay-worker/src/pair-core.ts:200-201": [
+  "server/relay-worker/src/pair-core.ts:206-211": [
     "this.maxSessionBytes = parsePositiveInt(host.env.SESSION_BYTES, SESSION_BYTES);",
-    "this.maxSessionTime = parsePositiveInt(host.env.SESSION_TIME_MS, SESSION_TIME);"
+    ");"
   ],
-  "server/relay-worker/src/pair-core.ts:571": [
+  "server/relay-worker/src/pair-core.ts:581": [
     "async alarm(now: number = Date.now()): Promise<void> {"
   ],
   "server/relay-worker/src/pair-core.ts:59-83": [

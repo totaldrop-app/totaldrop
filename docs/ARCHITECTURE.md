@@ -329,7 +329,7 @@ into their own UI state: Qt properties on Linux
    → `Pair.fetch` (`server/relay-worker/src/pair.ts:34`),
    `webSocketMessage` (`server/relay-worker/src/pair.ts:46`),
    `alarm` (`server/relay-worker/src/pair.ts:58`); the state machine lives in
-   `PairCore` (`server/relay-worker/src/pair-core.ts:171`).
+   `PairCore` (`server/relay-worker/src/pair-core.ts:177`).
 
 The Rust servers are the second implementation of the same protocol:
 `server/totaldrop-rendezvous/src/lib.rs:446` `serve`,
@@ -394,7 +394,7 @@ unanswered pings); across reconnections the pair's start time and per-key
 sent byte totals live in `ctx.storage.kv` under `"totals"` (`PairTotals`,
 `server/relay-worker/src/totals.ts:56`) alongside the alarm that wipes
 storage once the 6-hour window ends
-(`server/relay-worker/src/pair-core.ts:571`). Verification: `sql.exec` does
+(`server/relay-worker/src/pair-core.ts:581`). Verification: `sql.exec` does
 not appear in `pair.ts`, `pair-core.ts`, or `totals.ts` (checked with grep).
 
 ### 3.3 Where state lives
@@ -425,7 +425,7 @@ not counted.
 | `XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID` | Linux single window (`linux/src/instance.rs:528`, `linux/src/instance.rs:532`) | Brings the existing window to the front on a second launch |
 | `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LC_NUMERIC`, `LANG` | `totaldrop-l10n` (`crates/totaldrop-l10n/src/locale.rs:91-109`) | Interface language and number formatting (gettext order) |
 | `TOTALDROP_TEST_SERVER`, `TOTALDROP_TEST_SERVER_LIMITED`, `TOTALDROP_TEST_RELAY`, `TOTALDROP_TEST_RELAY_LIMITED` | End-to-end tests (`crates/totaldrop-cli/tests/end_to_end.rs:28`, `crates/totaldrop-cli/tests/end_to_end.rs:49`, `crates/totaldrop-cli/tests/end_to_end.rs:80`, `crates/totaldrop-cli/tests/end_to_end.rs:95`) | Runs tests against Workers (`wrangler dev`) instead of the Rust servers (`.github/workflows/server.yml:112-115`) |
-| `SESSION_BYTES`, `SESSION_TIME_MS` | Relay Worker vars (`server/relay-worker/src/pair-core.ts:200-201`) and `totaldrop-relay` (`server/totaldrop-relay/src/lib.rs:104-116`) | Per-key byte limit and per-pair time limit (code defaults 32 GiB / 6 h); unset in production `wrangler.jsonc` until a pre-flight client ships (ADR 0027), CI passes low values to local `wrangler dev --var` (`.github/workflows/server.yml:98`) |
+| `SESSION_BYTES`, `SESSION_TIME_MS` | Relay Worker vars (`server/relay-worker/src/pair-core.ts:206-211`) and `totaldrop-relay` (`server/totaldrop-relay/src/lib.rs:104-116`) | Per-key byte limit and per-pair time limit (code defaults 32 GiB / 6 h, time capped at 365 days); unset in production `wrangler.jsonc` until a pre-flight client ships (ADR 0027), CI passes low values to local `wrangler dev --var` (`.github/workflows/server.yml:98`) |
 | `TOTALDROP_REQUIRE_IPV6` | Core tests (`crates/totaldrop-core/src/transport.rs:1134`) | Fails the test instead of skipping on machines without IPv6 |
 | `CI` | Linux tests (`linux/src/instance.rs:644`, `linux/src/sleep.rs:203`) | Adjusts checks that require a desktop session in CI |
 | `ANDROID_UPLOAD_STORE_FILE`, `ANDROID_UPLOAD_PASSWORD`, `ANDROID_UPLOAD_ALIAS`, `TOTALDROP_REQUIRE_RELEASE_KEY` | Android build (`app/android/app/build.gradle.kts:22-61`) | Upload key from CI environment secrets only; with `REQUIRE` set, an unsigned build fails |
