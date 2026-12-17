@@ -558,6 +558,10 @@
     "desktop: var(\"XDG_CURRENT_DESKTOP\"),",
     "omarchy: omarchy::theme_dir().is_some(),"
   ],
+  "server/mail-worker/wrangler.jsonc:6-9": [
+    "// Mail is personal data. Workers Logs keep only what the Worker writes",
+    "\"observability\": { \"enabled\": true, \"logs\": { \"enabled\": true, \"invocation_logs\": false } },"
+  ],
   "server/relay-worker/src/count.ts:36": [
     "export function noteGiven(att: Counted, after: number): boolean {"
   ],

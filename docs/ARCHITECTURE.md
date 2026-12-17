@@ -501,7 +501,8 @@ not counted.
 | `Cargo.toml` (root) | Workspace, shared lints (`unsafe_code = "forbid"`, `unwrap_used`, etc.), release profile |
 | `rust-toolchain.toml` | Pinned Rust version |
 | `deny.toml`, `osv-scanner.toml` | Dependency licence and advisory checks |
-| `server/*-worker/wrangler.jsonc` | Worker names, custom domains, Durable Object bindings, SQLite migrations, `"observability": { "enabled": false }` (no logs). No `vars`; rate-limit variables use their defaults (4.1) |
+| `server/rendezvous-worker/wrangler.jsonc`, `server/relay-worker/wrangler.jsonc` | Worker names, custom domains, Durable Object bindings, SQLite migrations, `"observability": { "enabled": false }` (no logs). No `vars`; rate-limit variables use their defaults (4.1) |
+| `server/mail-worker/wrangler.jsonc` | Email Routing Worker (`workers_dev: false`, no HTTP address); intentionally enables `"observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } }` (`server/mail-worker/wrangler.jsonc:6-9`) so only failed-destination counts are logged while invocation logs (sender, recipient, timing) stay off |
 | `site/wrangler.toml` | Pages output directory |
 | `app/pubspec.yaml`, `app/l10n.yaml`, `app/flutter_rust_bridge.yaml` | Flutter dependencies, translation codegen, bridge codegen |
 | `packaging/` | Linux package recipes (deb, rpm, Arch, Flatpak, AppImage, Snap) |
@@ -552,7 +553,7 @@ CI is the binding check; the local mirror is `.pre-commit-config-extra.yaml`
 | Android | `flutter analyze`, `flutter test` (`app/test/`, 30 files) | `.github/workflows/android.yml:38`, `.github/workflows/android.yml:48` |
 | Workers | `npm run check` (`tsc`), `npm run --if-present test` | `.github/workflows/server.yml:40-42` |
 | Both server implementations, same tests | `cargo test -p totaldrop-cli --test end_to_end` first against the Rust servers, then against the Workers under `wrangler dev` | `.github/workflows/server.yml:49-124` |
-| Fuzz | `cargo fuzz run <target>` (9 targets: `code`, `crypto_inputs`, `hybrid_certificate`, `message`, `path`, `portmap`, `relay`, `relay_directory`, `wire`) | `.github/workflows/fuzz.yml` (scheduled) |
+| Fuzz | `cargo fuzz run <target>` (10 targets: `code`, `crypto_inputs`, `hybrid_certificate`, `message`, `path`, `portmap`, `relay`, `relay_directory`, `web_url`, `wire`) | `.github/workflows/fuzz.yml` (scheduled) |
 | Formal model | Tamarin (`formal/check.sh`) and TLA+ (`tlc2.TLC` on `formal/GhostRingTiming.tla`; see `formal/README.md:41-47`, #251) | `.github/workflows/formal.yml` |
 | Site | `site/tools/*.mjs` checks and page generation (`build.mjs`) | `.github/workflows/site.yml:27-51` |
 | Layers | `node --test tools/test-check-layers.mjs && node tools/check-layers.mjs` | `.github/workflows/ci.yml` `Crate layers` |
@@ -573,7 +574,7 @@ same job on every run; only the relatively weaker spots are listed here.
 | `crates/totaldrop-core/src/rendezvous.rs` | 83.3% | Lowest-coverage library file; WebSocket error and close paths |
 | `crates/totaldrop-cli/src/main.rs` | 86.8% | Interactive prompts and error paths are tested out-of-process (`crates/totaldrop-cli/tests/program.rs`, `crates/totaldrop-cli/tests/end_to_end.rs`); llvm-cov measures those processes too |
 | `crates/totaldrop-core/src/error.rs` | 88.1% | |
-| `crates/totaldrop-core/src/transfer.rs` | 90.8% | Largest file (1,494 measured lines); most of the 137 uncovered lines are error paths (not sure; not inspected line by line) |
+| `crates/totaldrop-core/src/transfer.rs` | 90.8% | Largest file (1,494 measured lines; 137 uncovered lines in that run) |
 | `crates/totaldrop-core/src/pairing.rs` | 91.5% | |
 
 Not measured at all (no coverage in CI):
