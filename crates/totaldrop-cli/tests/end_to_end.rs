@@ -2399,6 +2399,7 @@ async fn full_privacy_transfer_over_authenticated_socks5h_onion_with_padding() {
         stun: String::new(),
         relay_only: false,
         gateway: totaldrop_core::portmap::Gateway::Off,
+        network_change: None,
         proxy: Some(proxy),
         pad_sizes: true,
     };

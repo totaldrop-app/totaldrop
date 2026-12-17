@@ -913,11 +913,16 @@ impl PartialEq<[u8; 32]> for WireKey {
 /// Granularity for privacy-mode `offer` padding (4 KiB, spec section 6, #39).
 pub const MANIFEST_PAD_BYTES: usize = 4096;
 
-/// Minimum bucket size for opt-in chunk padding (64 KiB, ADR 0027 / #39).
-/// Padded final chunks round `want` up to the next power of two in
-/// `[MIN_PADDED_CHUNK, CHUNK_SIZE]` (`64 KiB`, `128 KiB`, `256 KiB`, `512 KiB`,
-/// `1 MiB`), preventing 10x amplification on folders of small files while hiding
-/// exact file lengths.
+/// Minimum bucket size for opt-in final-chunk padding (64 KiB,
+/// `docs/protocol-v0.1-notes.md` item 28, #39).
+///
+/// Only the **final chunk** of each entry is rounded up to the next power of
+/// two in `[MIN_PADDED_CHUNK, CHUNK_SIZE]` (`64 KiB`, `128 KiB`, `256 KiB`,
+/// `512 KiB`, `1 MiB`), preventing 10x amplification on folders of small files.
+/// Entries `<= 64 KiB` hide exact lengths within the `64 KiB` bucket and
+/// single-chunk entries `64 KiB..=1 MiB` reveal only their bucket class,
+/// whereas multi-chunk entries (`> 1 MiB`) still reveal their total length to
+/// `1 MiB` granularity (and the relay observes the frame count).
 pub const MIN_PADDED_CHUNK: usize = 64 * 1024;
 
 /// Deterministic padded wire length for a chunk whose plaintext length is

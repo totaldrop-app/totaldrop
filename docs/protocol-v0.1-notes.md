@@ -855,10 +855,14 @@ pre-code human cryptography review package lives in
 
 31. **Offer and final-chunk size padding** (#39). Opt-in CLI size padding
     (`--pad` / `--full-privacy`; detached from the app "Hide my address"
-    setting) hides exact manifest sizes and hides exact entry sizes up to
-    64 KiB (entries between 64 KiB and 1 MiB still reveal their power-of-two
-    bucket class: `128 KiB`, `256 KiB`, `512 KiB`, or `1 MiB`) without
-    breaking older peers or inflating small-file folders by 10×.
+    setting) hides exact manifest sizes (to 4 KiB multiples) and hides exact
+    entry sizes up to 64 KiB (single-chunk entries between 64 KiB and 1 MiB
+    reveal only their power-of-two bucket class: `128 KiB`, `256 KiB`,
+    `512 KiB`, or `1 MiB`) without breaking older peers or inflating
+    small-file folders by 10×. Because only the **final chunk** of each
+    entry is bucketed, multi-chunk entries (`> 1 MiB`) still reveal their
+    total size to 1 MiB granularity through their full 1 MiB chunks, and
+    the relay server observes the frame count.
     - `offer` field 9 (`padding`): optional byte string of all `0x00`
       bytes, outside the signed manifest fields 1–4 and protected by the
       session keys. When enabled, the sender chooses the length so the
@@ -884,6 +888,14 @@ pre-code human cryptography review package lives in
       byte after the entry's real remaining length is `0x00` (failing closed
       with a protocol error and discarding any `.part` file otherwise), and
       hashes and writes only the real payload slice.
+    - Upfront hosted-relay padded cap: when sending with `pad_sizes` over
+      the default hosted relay (`relay.totaldrop.app`) without a direct path,
+      `totaldrop-core` estimates padded wire bytes (`sum` of full `1 MiB`
+      chunks + `padded_chunk_len(rem)` per file, plus `+10% + 64 KiB`
+      transport/AEAD/WebSocket overhead) and fails fast above `2 GiB` so a
+      folder of tens of thousands of tiny files does not burn gigabytes of
+      hosted relay bandwidth (broader transfer size limits are tracked
+      separately in #753).
     - Older versions: an old receiver ignores `offer` fields 9 and 10
       (signature verification over fields 1–4 is unaffected) and omits
       `accept` field 4, so the sender falls back to unpadded chunks while
