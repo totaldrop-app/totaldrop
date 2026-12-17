@@ -209,11 +209,17 @@
               "-p"
               "totaldrop-proto"
             ];
-            # buildRustPackage runs cargo test in release mode, where loopback
-            # QUIC throughput exceeds sender_stops_mid_folder's mid-stream byte
-            # budget before the stop fires; Core CI covers it in debug mode.
+            # buildRustPackage runs cargo test in release mode, where:
+            # - loopback QUIC throughput exceeds sender_stops_mid_folder's
+            #   mid-stream byte budget before the stop fires; and
+            # - TOTALDROP_TEST_GATEWAY is gated on #[cfg(debug_assertions)] in
+            #   crates/totaldrop-cli/src/main.rs, so the two unix_signals PCP
+            #   mock-gateway tests cannot reach a local stub router in release
+            #   builds. Core CI covers all three in debug mode.
             checkFlags = [
               "--skip=sender_stops_mid_folder"
+              "--skip=unix_signals::sigterm_and_sighup_stop_send_and_release_router_port"
+              "--skip=unix_signals::sighup_at_the_offer_declines_and_releases_router_port"
             ];
 
             preCheck = ''
