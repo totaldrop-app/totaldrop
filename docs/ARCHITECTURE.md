@@ -286,7 +286,7 @@ Step by step:
 | Entry point | Sending | Receiving |
 | --- | --- | --- |
 | CLI | `crates/totaldrop-cli/src/main.rs:652`, `crates/totaldrop-cli/src/main.rs:679` | `crates/totaldrop-cli/src/main.rs:757`, `crates/totaldrop-cli/src/main.rs:840` |
-| Linux (QML → CXX-Qt) | `linux/src/bridge/transfer.rs:649` `start_send` → `linux/src/bridge/transfer.rs:666`, `linux/src/bridge/transfer.rs:702` | `linux/src/bridge/transfer.rs:720` `receive` → `linux/src/bridge/transfer.rs:731`, `linux/src/bridge/transfer.rs:807` |
+| Linux (QML → CXX-Qt) | `linux/src/bridge/transfer.rs:668` `start_send` → `linux/src/bridge/transfer.rs:685`, `linux/src/bridge/transfer.rs:721` | `linux/src/bridge/transfer.rs:739` `receive` → `linux/src/bridge/transfer.rs:750`, `linux/src/bridge/transfer.rs:826` |
 | Android (Dart → flutter_rust_bridge) | `app/rust/src/api/transfer.rs:392` `prepare_send` → `app/rust/src/api/transfer.rs:411`; `app/rust/src/api/transfer.rs:465` `run_send` → `app/rust/src/api/transfer.rs:478` | `app/rust/src/api/transfer.rs:558` `connect_receive` |
 
 The apps translate events (`Event`, `crates/totaldrop-core/src/lib.rs:51`)
@@ -639,5 +639,5 @@ document:
 | #424 | Fixed: ping has a timeout (`crates/totaldrop-core/src/relay.rs:612` `ping_within`) | 2.1 (relay fallback) |
 | #425 | Fixed: the losing mapping in the race is also closed (`crates/totaldrop-core/src/portmap.rs:331`) | 2.1 (`own_hints`) |
 | #426 | Fixed: counting in `server/relay-worker/src/count.ts:36` `noteGiven` | 3.2 (`Pair`), 5.2 |
-| #427 | Fixed: folder is opened via URL (`linux/qml/ResultPanel.qml:135`) | — (interface) |
+| #427 | Fixed: folder is opened via URL (`linux/qml/ResultPanel.qml:183`) | — (interface) |
 | #428 | Fixed: STUN error loop (`crates/totaldrop-core/src/relay.rs:244` `collect_stun_replies`), Rust rendezvous token (`server/totaldrop-rendezvous/src/lib.rs:130` `token_matches`); open: `snow` | 2.1, 2.4, 7.5 |
