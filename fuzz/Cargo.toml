@@ -84,3 +84,10 @@ path = "fuzz_targets/web_url.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "quic_short_header"
+path = "fuzz_targets/quic_short_header.rs"
+test = false
+doc = false
+bench = false
