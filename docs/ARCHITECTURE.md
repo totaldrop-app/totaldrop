@@ -310,7 +310,7 @@ Step by step:
    - `transfer::send_files` (`crates/totaldrop-core/src/transfer.rs:969`):
      manifest, 4 parallel streams
      (`crates/totaldrop-core/src/transfer.rs:611`), chunks encrypted with
-     STREAM (`crates/totaldrop-crypto/src/lib.rs:149` `EntryCipher`).
+     STREAM (`crates/totaldrop-crypto/src/lib.rs:164` `EntryCipher`).
 5. Exit: `main` maps the result to an exit code
    (`crates/totaldrop-cli/src/main.rs:1056-1081`): 0 on success, 130 on
    cancellation, 1 on error, 2 on usage error (invalid code, privacy mode
@@ -411,7 +411,7 @@ The Rust servers are the second implementation of the same protocol:
 | `Manifest`, `Entry`, `Control`, `DataHeader` | `crates/totaldrop-proto/src/wire.rs:789`, `crates/totaldrop-proto/src/wire.rs:658`, `crates/totaldrop-proto/src/wire.rs:916`, `crates/totaldrop-proto/src/wire.rs:1230` | Offer, entries, control messages, data stream header |
 | `Batch` | `crates/totaldrop-proto/src/relay.rs:157` | Relay frames (custom binary format) |
 | `DeviceKeys` | `crates/totaldrop-crypto/src/identity.rs:66` | Ed25519 + ML-DSA-65 + X25519 + ML-KEM-768 keys regenerated for every transfer |
-| `Cpace`, `MailboxCipher`, `Sealer`/`Opener`, `EntryCipher` | `crates/totaldrop-crypto/src/cpace.rs:144`, `crates/totaldrop-crypto/src/channel.rs:32`, `crates/totaldrop-crypto/src/channel.rs:166`/`crates/totaldrop-crypto/src/channel.rs:172`, `crates/totaldrop-crypto/src/lib.rs:149` | Key agreement and encryption states |
+| `Cpace`, `MailboxCipher`, `Sealer`/`Opener`, `EntryCipher` | `crates/totaldrop-crypto/src/cpace.rs:144`, `crates/totaldrop-crypto/src/channel.rs:32`, `crates/totaldrop-crypto/src/channel.rs:166`/`crates/totaldrop-crypto/src/channel.rs:172`, `crates/totaldrop-crypto/src/lib.rs:164` | Key agreement and encryption states |
 | `SendOptions`, `ReceiveOptions`, `PathOptions` | `crates/totaldrop-core/src/lib.rs:417`, `crates/totaldrop-core/src/lib.rs:674`, `crates/totaldrop-core/src/lib.rs:155` | Inputs to the client engine |
 | `PreparedSend`, `IncomingOffer` | `crates/totaldrop-core/src/lib.rs:437`, `crates/totaldrop-core/src/lib.rs:693` | Two-stage objects of the public API |
 | `Event` | `crates/totaldrop-core/src/lib.rs:51` | Events sent to the UI (`Waiting`, `Connected`, `Progress`, …) |

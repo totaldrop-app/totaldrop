@@ -405,7 +405,7 @@
     "pub struct DeviceKeys {",
     "}"
   ],
-  "crates/totaldrop-crypto/src/lib.rs:149": [
+  "crates/totaldrop-crypto/src/lib.rs:164": [
     "pub struct EntryCipher {"
   ],
   "crates/totaldrop-crypto/src/lib.rs:29-52": [
