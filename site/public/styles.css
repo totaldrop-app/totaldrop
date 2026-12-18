@@ -799,6 +799,7 @@ pre.cmd {
 /* Phase anchor jump rail (works with 0 JS) + platform filter toolbar (JS enhanced). */
 .rm-controls { display: flex; flex-direction: column; gap: var(--s16); padding-block: var(--s24); }
 .rm-jump, .rm-filters { display: flex; flex-wrap: wrap; gap: var(--s8); }
+.rm-filters[hidden] { display: none; }
 .rm-jump a {
   display: inline-flex; align-items: center; min-height: 44px; padding: 0.45rem 0.95rem;
   border: 1px solid var(--rule); border-radius: 999px; background: var(--surface);
