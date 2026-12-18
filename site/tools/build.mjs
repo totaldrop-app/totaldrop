@@ -29,7 +29,7 @@ import vm from "node:vm";
 const here = dirname(fileURLToPath(import.meta.url));
 const siteRoot = realpathSync(resolve(here, ".."));
 export const pub = join(siteRoot, "public");
-const PROTECTED = ["public", "tools", "functions", "privacy", "team", "README.md", "wrangler.toml", ".wrangler"].map((p) => {
+const PROTECTED = ["public", "tools", "functions", "privacy", "team", "roadmap", "README.md", "wrangler.toml", ".wrangler"].map((p) => {
   const full = join(siteRoot, p);
   return existsSync(full) ? realpathSync(full) : full;
 });
