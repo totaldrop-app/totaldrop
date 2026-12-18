@@ -51,7 +51,8 @@ exceptions = [
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
-# Required by fuzz/ path dependencies (local workspace crates without version numbers).
+# Applies workspace-wide (cargo-deny only honours it for unpublished crates with
+# local path dependencies); required by fuzz/ path dependencies without version numbers.
 allow-wildcard-paths = true
 
 [sources]
