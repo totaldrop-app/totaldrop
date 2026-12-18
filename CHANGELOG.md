@@ -24,7 +24,7 @@ per change, and move here when it is released (docs/process.md).
 - **Formal model:** Add Tamarin model for Ghost Ring fork resolution,
   phrase rotation, policy transitions, and late forks with six mutation
   checks, add TLA+ timing-bound evaluation, and write the settled rules
-  into docs/hesap.md (#251).
+  into docs/account.md (#251).
 - **Android:** At first start TotalDrop asks you to let it run without
   battery restrictions, so that a transfer keeps going when you switch
   apps or lock the screen. It opens TotalDrop's app info, where battery
@@ -111,7 +111,7 @@ per change, and move here when it is released (docs/process.md).
   contributor figures through 2026-12-03 (#729).
 - **Site:** Add the November 2026 ledger row (`0 USD` in / `0 USD` out,
   noting maintainer-covered top-tier Google AI Ultra and Claude
-  subscriptions) to `/donate/` and `docs/bagis-dokumu.md`, update the
+  subscriptions) to `/donate/` and `docs/donations.md`, update the
   `/donate/` and `/roadmap/` headers to December 2026, and refresh
   `/roadmap/` item statuses for Linux 0.3.0-beta.7 and late-November
   milestones across all 35 languages (#738).
