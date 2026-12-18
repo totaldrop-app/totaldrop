@@ -638,7 +638,7 @@
   "rm.state.in_review": "На проверке",
   "rm.state.not_planned": "Не планируется",
   "rm.state.planned": "Запланировано",
-  "rm.state.prod": "В работе",
+  "rm.state.prod": "В эксплуатации",
   "rm.state.split": "Перенос",
   "rm.timeline.heading": "Хронология разработки",
   "rm.title": "Что ждёт TotalDrop",
