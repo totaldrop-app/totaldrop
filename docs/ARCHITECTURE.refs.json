@@ -1,7 +1,7 @@
 {
-  ".github/workflows/android-release.yml:99-120": [
-    "- name: Sign the release bundle",
-    "build/app/outputs/bundle/release/app-release.aab"
+  ".github/workflows/android-release.yml:104-151": [
+    "sign:",
+    "unsigned/app-release.aab"
   ],
   ".github/workflows/android.yml:38": [
     "- run: flutter analyze"

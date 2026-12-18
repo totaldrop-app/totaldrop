@@ -11,27 +11,100 @@ import test from "node:test";
 const ROOT = path.resolve(import.meta.dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
 
-test("android-release.yml isolates upload keystore from Flutter/Gradle build and checks main ancestry", () => {
+function parseJobs(yamlText) {
+  const jobsIdx = yamlText.search(/^jobs:\s*$/m);
+  assert.ok(jobsIdx >= 0, "workflow must define jobs:");
+  const afterJobs = yamlText.slice(jobsIdx).split("\n").slice(1);
+  const jobs = new Map();
+  let current = null;
+  let buf = [];
+  for (const line of afterJobs) {
+    const m = /^  ([A-Za-z0-9_-]+):\s*$/.exec(line);
+    if (m) {
+      if (current) jobs.set(current, buf.join("\n"));
+      current = m[1];
+      buf = [];
+    } else if (current) {
+      buf.push(line);
+    }
+  }
+  if (current) jobs.set(current, buf.join("\n"));
+  return jobs;
+}
+
+function stripComments(yamlText) {
+  return yamlText
+    .split("\n")
+    .filter((line) => !/^\s*#/.test(line))
+    .join("\n");
+}
+
+test("android-release.yml isolates upload keystore in a dedicated sign job with zero checkout/build steps", () => {
   const wf = read(".github/workflows/android-release.yml");
-  assert.match(wf, /git merge-base --is-ancestor "\$GITHUB_SHA" origin\/main/);
+  const jobs = parseJobs(wf);
 
-  const buildIdx = wf.indexOf("name: Build the unsigned bundle");
-  const signIdx = wf.indexOf("name: Sign the release bundle");
-  assert.ok(buildIdx > 0 && signIdx > buildIdx, "unsigned build must precede isolated signing");
+  const buildJob = jobs.get("build");
+  const signJob = jobs.get("sign");
+  const uploadJob = jobs.get("upload");
+  assert.ok(buildJob, "android-release.yml must define a secret-free build job");
+  assert.ok(signJob, "android-release.yml must define an isolated sign job");
+  assert.ok(uploadJob, "android-release.yml must define a separate upload job");
 
-  const buildBlock = wf.slice(buildIdx, signIdx);
-  assert.match(buildBlock, /TOTALDROP_UNSIGNED_RELEASE:\s*"1"/);
-  assert.doesNotMatch(buildBlock, /ANDROID_UPLOAD_KEYSTORE|ANDROID_UPLOAD_PASSWORD/);
+  const buildCode = stripComments(buildJob);
+  const signCode = stripComments(signJob);
+  const uploadCode = stripComments(uploadJob);
 
-  const signBlock = wf.slice(signIdx);
-  assert.match(signBlock, /umask 077/);
-  assert.match(signBlock, /trap 'rm -f "\$RUNNER_TEMP\/upload\.jks"' EXIT/);
-  assert.match(signBlock, /unset KEYSTORE/);
-  assert.match(signBlock, /jarsigner -digestalg SHA-256[\s\S]*-storepass:env ANDROID_UPLOAD_PASSWORD/);
+  // `build` job: no environment, zero secrets, unsigned release + main ancestry + digest.
+  assert.doesNotMatch(buildCode, /^\s*environment:/m);
+  assert.doesNotMatch(buildCode, /secrets\.|ANDROID_UPLOAD_|GOOGLE_PLAY_/);
+  assert.match(buildCode, /git merge-base --is-ancestor "\$GITHUB_SHA" origin\/main/);
+  assert.match(buildCode, /TOTALDROP_UNSIGNED_RELEASE:\s*"1"/);
+  assert.match(buildCode, /sha256sum app-release\.aab > SHA256SUMS\.unsigned/);
+  assert.match(buildCode, /name:\s*unsigned-play-bundle/);
+
+  // `sign` job: needs build, play-release environment, zero checkout/Flutter/Cargo/Gradle/Play secrets.
+  assert.match(signCode, /^\s*needs:\s*build\b/m);
+  assert.match(signCode, /^\s*environment:\s*play-release\b/m);
+  assert.doesNotMatch(
+    signCode,
+    /actions\/checkout|flutter-action|\bflutter\b|\brustup\b|\bcargo\b|\bgradle\b|GOOGLE_PLAY_SERVICE_ACCOUNT_JSON/i,
+  );
+  assert.match(signCode, /actions\/download-artifact@/);
+  assert.match(signCode, /name:\s*unsigned-play-bundle/);
+  assert.match(signCode, /sha256sum -c SHA256SUMS\.unsigned/);
+  assert.match(signCode, /umask 077/);
+  assert.match(signCode, /trap 'rm -f "\$RUNNER_TEMP\/upload\.jks"' EXIT/);
+  assert.match(signCode, /unset KEYSTORE/);
+  assert.match(signCode, /jarsigner -digestalg SHA-256[\s\S]*-storepass:env ANDROID_UPLOAD_PASSWORD/);
   assert.match(
-    signBlock,
+    signCode,
     /jarsigner -verify -strict[\s\S]*-keystore "\$RUNNER_TEMP\/upload\.jks"[\s\S]*-storepass:env ANDROID_UPLOAD_PASSWORD/,
   );
+  assert.match(signCode, /keytool -printcert -jarfile unsigned\/app-release\.aab/);
+  assert.match(signCode, /actions\/attest-build-provenance@/);
+  assert.match(signCode, /name:\s*play-bundle/);
+
+  // `upload` job: needs sign, play-release environment, zero upload keystore secrets or build tools.
+  assert.match(uploadCode, /^\s*needs:\s*sign\b/m);
+  assert.match(uploadCode, /^\s*environment:\s*play-release\b/m);
+  assert.doesNotMatch(
+    uploadCode,
+    /ANDROID_UPLOAD_|flutter-action|\bflutter\b|\brustup\b|\bcargo\b|\bgradle\b/i,
+  );
+  assert.match(uploadCode, /name:\s*play-bundle/);
+  assert.match(uploadCode, /sha256sum -c SHA256SUMS/);
+  assert.match(uploadCode, /--bundle "dist\/TotalDrop-\$\{TAG#android-v\}\.aab"/);
+
+  // Across every job in the workflow, ANDROID_UPLOAD_* may appear only in `sign`.
+  for (const [name, body] of jobs.entries()) {
+    if (name !== "sign") {
+      assert.doesNotMatch(
+        stripComments(body),
+        /ANDROID_UPLOAD_/,
+        `job '${name}' must never reference ANDROID_UPLOAD_*`,
+      );
+    }
+  }
 
   const gradle = read("app/android/app/build.gradle.kts");
   assert.match(gradle, /System\.getenv\("TOTALDROP_UNSIGNED_RELEASE"\)\s*==\s*"1"/);
