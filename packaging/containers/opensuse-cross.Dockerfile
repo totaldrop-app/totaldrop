@@ -90,6 +90,7 @@ RUN set -eu; \
       fi; \
       libz_cap="libz.so.1()(64bit)"; \
       [ "$libdir" = "lib" ] && libz_cap="libz.so.1"; \
+      rm -rf "$S/var/cache/zypp/packages"; \
       ZYPP_CONF="$S/etc/zypp/zypp.conf" zypper --root "$S" --non-interactive refresh && \
       ZYPP_CONF="$S/etc/zypp/zypp.conf" zypper --root "$S" --non-interactive install --no-recommends --download-only -y \
         glibc-devel libstdc++-devel gcc-c++ qt6-base-devel qt6-declarative-devel \

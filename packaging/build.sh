@@ -101,17 +101,27 @@ case $format in
   *) echo "deb, rpm, opensuse, arch, appimage or cli" >&2; exit 2 ;;
 esac
 
+run_docker_build() {
+  build_log="$work/docker-build.log"
+  if ! docker build --progress=plain "$@" >"$build_log" 2>&1; then
+    cat "$build_log" >&2
+    rm -f "$build_log"
+    exit 1
+  fi
+  rm -f "$build_log"
+}
+
 if [ "$format" = appimage ] && [ -n "$target_arch" ] && [ "$target_arch" != "$host_arch" ]; then
-  docker build -q --build-arg "TARGET_ARCH=$target_arch" -t "$image" \
-    -f "$root/packaging/containers/$df.Dockerfile" "$root/packaging/containers" >/dev/null
+  run_docker_build --build-arg "TARGET_ARCH=$target_arch" -t "$image" \
+    -f "$root/packaging/containers/$df.Dockerfile" "$root/packaging/containers"
 elif [ "$format" = deb ] && [ "$deb_cross" -eq 1 ]; then
-  docker build -q --build-arg "DEB_ARCH=$deb_arch" -t "$image" \
-    -f "$root/packaging/containers/debian-cross.Dockerfile" "$root/packaging/containers" >/dev/null
+  run_docker_build --build-arg "DEB_ARCH=$deb_arch" -t "$image" \
+    -f "$root/packaging/containers/debian-cross.Dockerfile" "$root/packaging/containers"
 elif [ "$rpm_cross" -eq 1 ]; then
-  docker build -q --build-arg "RPM_ARCH=$rpm_arch" -t "$image" \
-    -f "$root/packaging/containers/$df-cross.Dockerfile" "$root/packaging/containers" >/dev/null
+  run_docker_build --build-arg "RPM_ARCH=$rpm_arch" -t "$image" \
+    -f "$root/packaging/containers/$df-cross.Dockerfile" "$root/packaging/containers"
 else
-  docker build -q -t "$image" -f "$root/packaging/containers/$df.Dockerfile" "$root/packaging/containers" >/dev/null
+  run_docker_build -t "$image" -f "$root/packaging/containers/$df.Dockerfile" "$root/packaging/containers"
 fi
 tar -C "$root" --exclude=./target --exclude=./dist --exclude=./.git --exclude=./app/build \
     --exclude=./app/.dart_tool --exclude=./fuzz/target \
