@@ -31,4 +31,8 @@ if [ "$prefix" != /app ]; then
   install -Dm644 "$fm/$id.send.desktop" "$dest$prefix/share/kio/servicemenus/$id.send.desktop"
   install -Dm644 "$fm/$id.nemo_action" "$dest$prefix/share/nemo/actions/$id.nemo_action"
   install -Dm644 "$fm/totaldrop_nautilus.py" "$dest$prefix/share/nautilus-python/extensions/totaldrop_nautilus.py"
+  install -Dm644 "$fm/$id.thunar-sendto.desktop" "$dest$prefix/share/Thunar/sendto/$id.thunar-sendto.desktop"
+  install -Dm644 "$fm/$id.pcmanfm-action.desktop" "$dest$prefix/share/file-manager/actions/$id.pcmanfm-action.desktop"
+  install -Dm644 "$fm/$id.contract" "$dest$prefix/share/contractor/$id.contract"
+  install -Dm644 "$fm/totaldrop_caja.py" "$dest$prefix/share/caja-python/extensions/totaldrop_caja.py"
 fi

@@ -56,7 +56,7 @@ ApplicationWindow {
         p.disabled.highlightedText = Theme.muted
     }
     readonly property string paletteKey: [Theme.system, Theme.background, Theme.raised, Theme.ink,
-        Theme.muted, Theme.rule, Theme.accent, Theme.accentText].join()
+        Theme.muted, Theme.rule, Theme.accent, Theme.accentText, Theme.highContrast].join()
     onPaletteKeyChanged: applyPalette()
     Component.onCompleted: applyPalette()
 

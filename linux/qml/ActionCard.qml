@@ -45,6 +45,8 @@ AbstractButton {
             if (card.hovered) return Qt.tint(base, Qt.alpha(card.fg, 0.08))
             return base
         }
+        border.width: Theme.highContrast ? 2 : 0
+        border.color: Theme.highContrast ? (card.primary ? Theme.accentText : Theme.rule) : "transparent"
         // Focus ring: 3 px of the accent, set off by the background.
         Rectangle {
             visible: card.visualFocus
@@ -52,7 +54,7 @@ AbstractButton {
             anchors.margins: -4
             radius: Theme.radius > 0 ? Theme.radius + 4 : 0
             color: "transparent"
-            border.width: 3
+            border.width: Theme.highContrast ? 4 : 3
             border.color: card.primary ? Theme.ink : Theme.accent
         }
     }

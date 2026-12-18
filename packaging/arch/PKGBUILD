@@ -22,7 +22,8 @@ optdepends=('qqc2-desktop-style: Breeze controls under KDE Plasma'
             'xdg-desktop-portal-hyprland: Hyprland integration'
             'noto-fonts: Arabic, Hebrew, Devanagari, Bengali, Thai and other scripts'
             'noto-fonts-cjk: Chinese, Japanese and Korean'
-            'nautilus-python: "Send with TotalDrop" in the Nautilus menu')
+            'nautilus-python: "Send with TotalDrop" in the Nautilus menu'
+            'python-caja: "Send with TotalDrop" in the Caja menu')
 options=('!lto' '!debug')
 source=("$pkgname-$_ver.tar.gz::https://github.com/totaldrop-app/totaldrop/archive/refs/tags/linux-v$_ver.tar.gz")
 sha256sums=('SKIP')
