@@ -85,6 +85,14 @@ test("validateSnapshot rejects untrusted repos, invalid enums, XSS payloads, and
   const badDate = validSnapshotFixture();
   badDate.generated_at = "yesterday";
   assert.ok(validateSnapshot(badDate, config).some((e) => e.includes("generated_at")));
+
+  const badCalendarDate = validSnapshotFixture();
+  badCalendarDate.generated_at = "2026-02-30T12:00:00Z";
+  assert.ok(validateSnapshot(badCalendarDate, config).some((e) => e.includes("generated_at")));
+
+  const badRangeDate = validSnapshotFixture();
+  badRangeDate.generated_at = "2026-99-99T99:99:99Z";
+  assert.ok(validateSnapshot(badRangeDate, config).some((e) => e.includes("generated_at")));
 });
 
 test("deriveItemStatus prioritizes closed issues, then ready PRs, then draft PRs", () => {
@@ -108,6 +116,8 @@ test("renderRoadmapPage produces strict-CSP, zero-inline-style, valid timeline H
   assert.match(html, /<details class="rm-archive">/, "groups older shipped items in accessible disclosure");
   assert.match(html, /id="platforms"/, "includes platform status matrix");
   assert.match(html, /id="phase-no"/, "includes separate not-planned scope boundaries");
+  assert.match(html, /data-i18n="rm\.state\.hold"/, "emits localized hold status label");
+  assert.match(html, /data-i18n="rm\.state\.not_planned"/, "emits localized not_planned status label");
   assert.match(html, /ADR 0018/, "links canonical ADRs");
   assert.match(html, /PR #815/, "links active PRs");
 });
@@ -136,17 +146,24 @@ test("Pages Function /roadmap/live.json serves KV when valid, falls back to stat
   assert.equal(kvRes.headers.get("X-Robots-Tag"), "noindex");
   assert.equal(await kvRes.text(), validJson);
 
-  // 2. Corrupted KV falls back cleanly to static ASSETS snapshot
-  const fbRes = await onRequest({
-    request: new Request("https://totaldrop.app/roadmap/live.json", { method: "GET" }),
-    env: {
-      ROADMAP_KV: { get: async () => "{corrupted" },
-      ASSETS: { fetch: async () => new Response(validJson, { status: 200 }) },
-    },
-  });
-  assert.equal(fbRes.status, 200);
-  assert.equal(fbRes.headers.get("X-TotalDrop-Roadmap-Source"), "static");
-  assert.equal(await fbRes.text(), validJson);
+  // 2. Corrupted or partial/malformed KV payloads fall back cleanly to static ASSETS snapshot
+  for (const badKv of [
+    "{corrupted",
+    '{"schema":1,"generated_at":"2026-12-18T14:00:00Z","kanban":{},"milestones":{}}',
+    '{"schema":1,"generated_at":"2026-12-18T14:00:00Z","kanban":[],"milestones":[]}',
+    JSON.stringify({ ...validSnapshotFixture(), generated_at: "2026-02-30T12:00:00Z" }),
+  ]) {
+    const fbRes = await onRequest({
+      request: new Request("https://totaldrop.app/roadmap/live.json", { method: "GET" }),
+      env: {
+        ROADMAP_KV: { get: async () => badKv },
+        ASSETS: { fetch: async () => new Response(validJson, { status: 200 }) },
+      },
+    });
+    assert.equal(fbRes.status, 200);
+    assert.equal(fbRes.headers.get("X-TotalDrop-Roadmap-Source"), "static");
+    assert.equal(await fbRes.text(), validJson);
+  }
 
   // 3. HEAD returns 200 with empty body
   const headRes = await onRequest({

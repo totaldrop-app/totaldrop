@@ -86,14 +86,34 @@ export function allowedReposFromConfig(config) {
   return repos;
 }
 
+function isValidIsoUtc(val) {
+  if (typeof val !== "string" || !ISO_UTC_RE.test(val)) return false;
+  const y = Number(val.slice(0, 4));
+  const mo = Number(val.slice(5, 7));
+  const d = Number(val.slice(8, 10));
+  const h = Number(val.slice(11, 13));
+  const mi = Number(val.slice(14, 16));
+  const s = Number(val.slice(17, 19));
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || s > 59) return false;
+  const dt = new Date(Date.UTC(y, mo - 1, d, h, mi, s));
+  return (
+    dt.getUTCFullYear() === y
+    && dt.getUTCMonth() === mo - 1
+    && dt.getUTCDate() === d
+    && dt.getUTCHours() === h
+    && dt.getUTCMinutes() === mi
+    && dt.getUTCSeconds() === s
+  );
+}
+
 export function validateSnapshot(snap, config) {
   const errors = [];
   if (!snap || typeof snap !== "object" || Array.isArray(snap)) {
     return ["snapshot must be a JSON object"];
   }
   if (snap.schema !== 1) errors.push(`schema must be 1, got ${JSON.stringify(snap.schema)}`);
-  if (typeof snap.generated_at !== "string" || !ISO_UTC_RE.test(snap.generated_at)) {
-    errors.push(`generated_at must be UTC ISO-8601 (YYYY-MM-DDTHH:MM:SSZ), got ${JSON.stringify(snap.generated_at)}`);
+  if (!isValidIsoUtc(snap.generated_at)) {
+    errors.push(`generated_at must be a valid UTC ISO-8601 timestamp (YYYY-MM-DDTHH:MM:SSZ), got ${JSON.stringify(snap.generated_at)}`);
   }
 
   const allowedRepos = allowedReposFromConfig(config);
@@ -610,6 +630,9 @@ ${renderNotPlanned(config, enDict)}
         <a class="btn btn-quiet" href="https://github.com/orgs/${esc(org)}/projects/${config.project_number}" data-i18n="rm.open.kanban">${esc(txt(enDict, "rm.open.kanban"))}</a>
       </div>
     </section>
+    <div class="rm-state-labels" hidden aria-hidden="true">
+${[...new Set([...ALLOWED_ITEM_STATUSES, ...ALLOWED_PLATFORM_STATUSES])].map((st) => `      <span data-i18n="rm.state.${st}">${esc(txt(enDict, `rm.state.${st}`))}</span>`).join("\n")}
+    </div>
   </main>
 
   <footer class="foot">
