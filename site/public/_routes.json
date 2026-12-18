@@ -9,6 +9,7 @@
     "/brand/files/*",
     "/team/avatars/*",
     "/i18n/*",
+    "/roadmap/snapshot.json",
     "/styles.css",
     "/app.js",
     "/lang.js",

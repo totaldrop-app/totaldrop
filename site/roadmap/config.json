@@ -1,0 +1,465 @@
+{
+  "schema": 1,
+  "org": "totaldrop-app",
+  "main_repo": "totaldrop",
+  "project_number": 1,
+  "phases": [
+    {
+      "id": "done",
+      "state_key": "rm.done.state",
+      "when_key": "rm.done.when",
+      "tone": "done",
+      "milestone": null,
+      "collapsible_after": 4,
+      "items": [
+        {
+          "id": "rm.d1",
+          "platforms": ["all"],
+          "filter_tags": ["core"],
+          "default_status": "done",
+          "issues": [],
+          "adrs": [
+            { "id": "0002", "path": "0002-protocol-v0.md" }
+          ]
+        },
+        {
+          "id": "rm.n1",
+          "platforms": ["all"],
+          "filter_tags": ["core", "servers"],
+          "default_status": "done",
+          "issues": [],
+          "adrs": [
+            { "id": "0003", "path": "0003-cloudflare-infrastructure.md" }
+          ]
+        },
+        {
+          "id": "rm.d4",
+          "platforms": ["linux"],
+          "filter_tags": ["linux"],
+          "default_status": "done",
+          "issues": [],
+          "adrs": [
+            { "id": "0006", "path": "0006-linux-qt.md" }
+          ]
+        },
+        {
+          "id": "rm.d3",
+          "platforms": ["android"],
+          "filter_tags": ["android"],
+          "default_status": "done",
+          "issues": [],
+          "adrs": [
+            { "id": "0011", "path": "0011-android-material-3-expressive.md" }
+          ]
+        },
+        {
+          "id": "rm.d2",
+          "platforms": ["linux"],
+          "filter_tags": ["cli"],
+          "default_status": "done",
+          "issues": [],
+          "adrs": []
+        },
+        {
+          "id": "rm.d5",
+          "platforms": ["all"],
+          "filter_tags": ["core"],
+          "default_status": "done",
+          "issues": [],
+          "adrs": []
+        },
+        {
+          "id": "rm.n2",
+          "platforms": ["linux"],
+          "filter_tags": ["cli"],
+          "default_status": "done",
+          "issues": [
+            { "repo": "totaldrop", "n": 68 }
+          ],
+          "adrs": []
+        },
+        {
+          "id": "rm.x7",
+          "platforms": ["android", "linux"],
+          "filter_tags": ["android", "linux"],
+          "default_status": "done",
+          "issues": [
+            { "repo": "totaldrop", "n": 124 }
+          ],
+          "adrs": []
+        },
+        {
+          "id": "rm.x8",
+          "platforms": ["linux"],
+          "filter_tags": ["linux"],
+          "default_status": "done",
+          "issues": [
+            { "repo": "totaldrop", "n": 86 }
+          ],
+          "adrs": []
+        },
+        {
+          "id": "rm.x9",
+          "platforms": ["all"],
+          "filter_tags": ["core", "android", "linux"],
+          "default_status": "done",
+          "issues": [
+            { "repo": "totaldrop", "n": 52 },
+            { "repo": "totaldrop", "n": 127 }
+          ],
+          "adrs": [
+            { "id": "0008", "path": "0008-languages-and-regions.md" }
+          ]
+        },
+        {
+          "id": "rm.d6",
+          "platforms": ["android", "linux"],
+          "filter_tags": ["android", "linux"],
+          "default_status": "done",
+          "issues": [
+            { "repo": "totaldrop", "n": 313 },
+            { "repo": "totaldrop", "n": 326 }
+          ],
+          "adrs": []
+        }
+      ]
+    },
+    {
+      "id": "now",
+      "state_key": "rm.now.state",
+      "when_key": "rm.now.when",
+      "tone": "now",
+      "milestone": 1,
+      "items": [
+        {
+          "id": "rm.s1",
+          "platforms": ["all"],
+          "filter_tags": ["core", "android", "linux"],
+          "status_key": "rm.s1.s",
+          "default_status": "in_progress",
+          "issues": [
+            { "repo": "totaldrop", "n": 340 },
+            { "repo": "totaldrop", "n": 185 }
+          ],
+          "adrs": [
+            { "id": "0010", "path": "0010-android-background-transfer.md" }
+          ]
+        },
+        {
+          "id": "rm.d8",
+          "platforms": ["all"],
+          "filter_tags": ["core", "android", "linux"],
+          "status_key": "rm.d8.s",
+          "default_status": "in_progress",
+          "issues": [
+            { "repo": "totaldrop", "n": 403 },
+            { "repo": "totaldrop", "n": 406 }
+          ],
+          "adrs": [
+            { "id": "0018", "path": "0018-connectivity-roadmap.md" }
+          ]
+        },
+        {
+          "id": "rm.f1",
+          "platforms": ["android", "linux"],
+          "filter_tags": ["android", "linux"],
+          "status_key": "rm.f1.s",
+          "default_status": "in_review",
+          "issues": [
+            { "repo": "totaldrop", "n": 53 },
+            { "repo": "totaldrop", "n": 54 }
+          ],
+          "adrs": []
+        },
+        {
+          "id": "rm.x1",
+          "platforms": ["android"],
+          "filter_tags": ["android"],
+          "status_key": "rm.x1.s",
+          "default_status": "done",
+          "issues": [
+            { "repo": "totaldrop", "n": 29 }
+          ],
+          "adrs": []
+        }
+      ]
+    },
+    {
+      "id": "next",
+      "state_key": "rm.next.state",
+      "when_key": "rm.next.when",
+      "tone": "next",
+      "milestone": 2,
+      "items": [
+        {
+          "id": "rm.x3",
+          "platforms": ["all"],
+          "filter_tags": ["core"],
+          "default_status": "in_progress",
+          "issues": [
+            { "repo": "totaldrop", "n": 31 }
+          ],
+          "adrs": []
+        },
+        {
+          "id": "rm.x4",
+          "platforms": ["all"],
+          "filter_tags": ["core"],
+          "default_status": "in_review",
+          "issues": [
+            { "repo": "totaldrop", "n": 32 }
+          ],
+          "adrs": [
+            { "id": "0018", "path": "0018-connectivity-roadmap.md" }
+          ]
+        },
+        {
+          "id": "rm.c1",
+          "platforms": ["all"],
+          "filter_tags": ["core"],
+          "status_key": "rm.c1.s",
+          "default_status": "done",
+          "issues": [
+            { "repo": "totaldrop", "n": 47 }
+          ],
+          "adrs": []
+        },
+        {
+          "id": "rm.f2",
+          "platforms": ["linux", "steam_deck"],
+          "filter_tags": ["linux"],
+          "status_key": "rm.f2.s",
+          "default_status": "in_progress",
+          "issues": [
+            { "repo": "totaldrop", "n": 295 }
+          ],
+          "adrs": [
+            { "id": "0014", "path": "0014-steam-deck.md" }
+          ]
+        },
+        {
+          "id": "rm.x6",
+          "platforms": ["linux", "macos", "windows"],
+          "filter_tags": ["linux", "cli", "windows", "apple"],
+          "status_key": "rm.x6.s",
+          "default_status": "in_review",
+          "issues": [
+            { "repo": "totaldrop", "n": 34 },
+            { "repo": "totaldrop", "n": 344 }
+          ],
+          "adrs": [
+            { "id": "0015", "path": "0015-package-managers.md" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "later",
+      "state_key": "rm.later.state",
+      "when_key": "rm.later.when",
+      "tone": "later",
+      "milestone": 3,
+      "items": [
+        {
+          "id": "rm.l3",
+          "platforms": ["all"],
+          "filter_tags": ["core"],
+          "status_key": "rm.l3.s",
+          "default_status": "planned",
+          "issues": [
+            { "repo": "totaldrop", "n": 37 },
+            { "repo": "totaldrop", "n": 251 }
+          ],
+          "adrs": [
+            { "id": "0013", "path": "0013-ghost-ring-accounts.md" }
+          ]
+        },
+        {
+          "id": "rm.l4",
+          "platforms": ["all"],
+          "filter_tags": ["core"],
+          "default_status": "in_progress",
+          "issues": [
+            { "repo": "totaldrop", "n": 38 }
+          ],
+          "adrs": []
+        },
+        {
+          "id": "rm.x5",
+          "platforms": ["windows"],
+          "filter_tags": ["windows"],
+          "status_key": "rm.x5.s",
+          "default_status": "in_review",
+          "tracking_repo": "totaldrop-windows",
+          "issues": [
+            { "repo": "totaldrop", "n": 33 },
+            { "repo": "totaldrop-windows", "n": 18 }
+          ],
+          "adrs": [
+            { "id": "0016", "path": "0016-windows-microsoft-store.md" }
+          ]
+        },
+        {
+          "id": "rm.l1",
+          "platforms": ["ios", "macos"],
+          "filter_tags": ["apple"],
+          "default_status": "in_review",
+          "tracking_repo": "totaldrop-macos",
+          "issues": [
+            { "repo": "totaldrop", "n": 35 },
+            { "repo": "totaldrop-macos", "n": 15 },
+            { "repo": "totaldrop-ios-tvos", "n": 22 }
+          ],
+          "adrs": [
+            { "id": "0009", "path": "0009-ios-macos.md" }
+          ]
+        },
+        {
+          "id": "rm.l2",
+          "platforms": ["all"],
+          "filter_tags": ["core", "servers"],
+          "default_status": "in_review",
+          "issues": [
+            { "repo": "totaldrop", "n": 36 }
+          ],
+          "adrs": []
+        },
+        {
+          "id": "rm.c2",
+          "platforms": ["all"],
+          "filter_tags": ["core"],
+          "default_status": "planned",
+          "issues": [
+            { "repo": "totaldrop", "n": 401 }
+          ],
+          "adrs": [
+            { "id": "0018", "path": "0018-connectivity-roadmap.md" }
+          ]
+        },
+        {
+          "id": "rm.l5",
+          "platforms": ["all"],
+          "filter_tags": ["core"],
+          "default_status": "in_review",
+          "issues": [
+            { "repo": "totaldrop", "n": 39 }
+          ],
+          "adrs": []
+        }
+      ]
+    },
+    {
+      "id": "v1",
+      "state_key": "rm.v1.state",
+      "when_key": "rm.v1.when",
+      "tone": "v1",
+      "milestone": 4,
+      "items": [
+        {
+          "id": "rm.v1",
+          "platforms": ["all"],
+          "filter_tags": ["core"],
+          "default_status": "planned",
+          "issues": [
+            { "repo": "totaldrop", "n": 40 }
+          ],
+          "adrs": [
+            { "id": "0005", "path": "0005-donations.md" }
+          ]
+        },
+        {
+          "id": "rm.v2",
+          "platforms": ["all"],
+          "filter_tags": ["core"],
+          "status_key": "rm.v2.s",
+          "default_status": "done",
+          "issues": [
+            { "repo": "totaldrop", "n": 41 }
+          ],
+          "adrs": []
+        },
+        {
+          "id": "rm.v3",
+          "platforms": ["all"],
+          "filter_tags": ["core"],
+          "status_key": "rm.v3.s",
+          "default_status": "in_progress",
+          "issues": [
+            { "repo": "totaldrop", "n": 42 }
+          ],
+          "adrs": []
+        },
+        {
+          "id": "rm.v4",
+          "platforms": ["all"],
+          "filter_tags": ["core", "servers"],
+          "status_key": "rm.v4.s",
+          "default_status": "done",
+          "issues": [
+            { "repo": "totaldrop", "n": 43 }
+          ],
+          "adrs": []
+        }
+      ]
+    }
+  ],
+  "not_planned": [
+    {
+      "id": "rm.no1",
+      "issues": [
+        { "repo": "totaldrop", "n": 221 },
+        { "repo": "totaldrop", "n": 30 }
+      ]
+    },
+    {
+      "id": "rm.no2",
+      "issues": [
+        { "repo": "totaldrop", "n": 505 }
+      ]
+    },
+    {
+      "id": "rm.no3",
+      "issues": [
+        { "repo": "totaldrop", "n": 506 }
+      ]
+    }
+  ],
+  "home_summary": [
+    { "state_key": "road.done", "text_key": "road.p0", "tone": "done", "milestone": null },
+    { "state_key": "road.done", "text_key": "road.p1", "tone": "done", "milestone": null },
+    { "state_key": "road.now", "text_key": "road.p2", "tone": "now", "milestone": 1 },
+    { "state_key": "road.next", "text_key": "road.p3", "tone": "next", "milestone": 2 },
+    { "state_key": "road.later", "text_key": "road.p4", "tone": "later", "milestone": 3 },
+    { "state_key": "road.later", "text_key": "road.p5", "tone": "v1", "milestone": 4 }
+  ],
+  "platform_groups": [
+    { "id": "core", "label_key": "rm.matrix.g.core" },
+    { "id": "desktop", "label_key": "rm.matrix.g.desktop" },
+    { "id": "mobile", "label_key": "rm.matrix.g.mobile" },
+    { "id": "edge", "label_key": "rm.matrix.g.edge" }
+  ],
+  "platforms": [
+    { "id": "core", "group": "core", "filter_tag": "core", "repo": "totaldrop-core", "name": "Rust Core & L10n", "stack": "Rust (unsafe forbidden) · 35 langs", "default_status": "beta", "version_component": "core" },
+    { "id": "servers", "group": "core", "filter_tag": "servers", "repo": "totaldrop-servers", "name": "Rendezvous & Relay", "stack": "Cloudflare Workers · Rust OCI", "default_status": "prod", "version_component": "server" },
+    { "id": "formal", "group": "core", "filter_tag": "core", "repo": "totaldrop-formal", "name": "Formal Proofs", "stack": "Tamarin Prover", "default_status": "split" },
+    { "id": "fuzz", "group": "core", "filter_tag": "core", "repo": "totaldrop-fuzz", "name": "Continuous Fuzzing", "stack": "cargo-fuzz · libFuzzer", "default_status": "split" },
+    { "id": "site", "group": "core", "filter_tag": "servers", "repo": "totaldrop-site", "name": "Website (totaldrop.app)", "stack": "Cloudflare Pages · 35 langs", "default_status": "prod" },
+
+    { "id": "linux", "group": "desktop", "filter_tag": "linux", "repo": "totaldrop-linux", "name": "Linux & SteamOS", "stack": "Qt 6 · QML · Wayland", "default_status": "beta", "version_component": "linux" },
+    { "id": "windows", "group": "desktop", "filter_tag": "windows", "repo": "totaldrop-windows", "name": "Windows 11", "stack": "WinUI 3 · .NET Native AOT", "default_status": "in_review" },
+    { "id": "macos", "group": "desktop", "filter_tag": "apple", "repo": "totaldrop-macos", "name": "macOS", "stack": "Swift 6 · SwiftUI · AppKit", "default_status": "in_review" },
+    { "id": "cli", "group": "desktop", "filter_tag": "cli", "repo": "totaldrop-cli", "name": "Command-Line (CLI)", "stack": "Rust · Linux / macOS / Windows", "default_status": "beta" },
+    { "id": "freebsd", "group": "desktop", "filter_tag": "cli", "repo": "totaldrop-freebsd", "name": "FreeBSD", "stack": "Ports · pkg", "default_status": "split" },
+    { "id": "openbsd", "group": "desktop", "filter_tag": "cli", "repo": "totaldrop-openbsd", "name": "OpenBSD", "stack": "Ports · pkg", "default_status": "split" },
+
+    { "id": "android", "group": "mobile", "filter_tag": "android", "repo": "totaldrop-android", "name": "Android", "stack": "Material 3 Expressive · Flutter", "default_status": "closed_beta", "version_component": "android" },
+    { "id": "ios", "group": "mobile", "filter_tag": "apple", "repo": "totaldrop-ios", "name": "iOS (iPhone)", "stack": "Swift 6 · SwiftUI · XCFramework", "default_status": "in_review" },
+    { "id": "ipados", "group": "mobile", "filter_tag": "apple", "repo": "totaldrop-ipados", "name": "iPadOS", "stack": "Swift 6 · Stage Manager · Split View", "default_status": "in_review" },
+
+    { "id": "wearos", "group": "edge", "filter_tag": "edge", "repo": "totaldrop-wearos", "name": "Wear OS", "stack": "Jetpack Compose · Rust JNI", "default_status": "in_progress" },
+    { "id": "tvos", "group": "edge", "filter_tag": "edge", "repo": "totaldrop-tvos", "name": "Apple tvOS", "stack": "Swift 6 · SwiftUI", "default_status": "in_progress" },
+    { "id": "android-tv", "group": "edge", "filter_tag": "edge", "repo": "totaldrop-android-tv", "name": "Android TV", "stack": "Jetpack Compose for TV", "default_status": "split" },
+    { "id": "watchos", "group": "edge", "filter_tag": "edge", "repo": "totaldrop-watchos", "name": "Apple watchOS", "stack": "Swift 6 · SwiftUI", "default_status": "planned" },
+    { "id": "visionos", "group": "edge", "filter_tag": "edge", "repo": "totaldrop-visionos", "name": "Apple visionOS", "stack": "Swift 6 · Spatial SwiftUI", "default_status": "planned" }
+  ]
+}

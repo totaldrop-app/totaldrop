@@ -6,6 +6,10 @@ name: "Sync Project #1 Kanban"
 on:
   issues:
     types: [opened, closed, reopened, transferred]
+  milestone:
+    types: [created, closed, opened, edited]
+  release:
+    types: [published, edited]
   push:
     branches: [main]
 
