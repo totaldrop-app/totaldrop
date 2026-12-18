@@ -86,9 +86,13 @@ jobs:
 
   # Native x86_64 and ARM64 packages plus Debian 13 multiarch cross-builds
   # (armhf, riscv64, ppc64el, s390x; #86, #727), Fedora 44 cross-builds
-  # (ppc64le, s390x) and openSUSE Tumbleweed builds (x86_64, aarch64, armv7hl,
-  # ppc64le, riscv64, s390x; #758), Universal .AppImage (x86_64, aarch64,
-  # armhf), and Portable Desktop .tar.gz bundles (6 arches; #761).
+  # (ppc64le, s390x) and openSUSE Tumbleweed builds (x86_64, aarch64, ppc64le,
+  # riscv64, s390x; #758), Universal .AppImage (x86_64, aarch64, armhf), and
+  # Portable Desktop .tar.gz bundles (6 arches; #761).
+  # openSUSE armv7hl is temporarily deferred in CI (#886) while upstream
+  # openSUSE:Factory:LegacyARM has qt6-base unresolvable (libQt6Core6 requires
+  # removed libicuuc.so.78 after libicu79 upgrade and harfbuzz is failing);
+  # the cross-build recipe stays ready in packaging/containers/opensuse-cross.Dockerfile.
   # Debian i386 and openSUSE i586 Qt 6 GUI builds are deferred because upstream
   # cxx-qt-lib 0.10.0 fails static_assert on QVariant size (20 vs 16 bytes)
   # under Linux i386 SysV ABI (alignof(double)==4); 32-bit x86 Linux users are
@@ -115,7 +119,6 @@ jobs:
           - { format: rpm, arch: s390x, target_arch: s390x, runner: ubuntu-latest }
           - { format: opensuse, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
           - { format: opensuse, arch: aarch64, target_arch: aarch64, runner: ubuntu-24.04-arm }
-          - { format: opensuse, arch: armv7hl, target_arch: armv7hl, runner: ubuntu-latest }
           - { format: opensuse, arch: ppc64le, target_arch: ppc64le, runner: ubuntu-latest }
           - { format: opensuse, arch: riscv64, target_arch: riscv64, runner: ubuntu-latest }
           - { format: opensuse, arch: s390x, target_arch: s390x, runner: ubuntu-latest }

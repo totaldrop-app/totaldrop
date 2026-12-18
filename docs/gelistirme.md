@@ -150,7 +150,7 @@ Each format is built from a separate recipe and in a separate container:
 | Arch | `packaging/arch/PKGBUILD` | `archlinux:latest` | Arch, Omarchy, EndeavourOS, Manjaro; AUR |
 | Debian | `packaging/debian/` | `debian:trixie` (Qt 6.8) | Debian 13+, Ubuntu 25.04+ and derivatives (`amd64`, `arm64`, `armhf`, `ppc64el`, `riscv64`, `s390x`) |
 | RPM (Fedora) | `packaging/rpm/totaldrop.spec` | `fedora:44` (Qt 6.11) + `fedora-cross` | Fedora 44+ (`x86_64`, `aarch64`, `ppc64le`, `s390x`) |
-| RPM (openSUSE) | `packaging/rpm/totaldrop-opensuse.spec` | `opensuse/tumbleweed` (Qt 6.12) + `opensuse-cross` | openSUSE Tumbleweed (`x86_64`, `aarch64`, `armv7hl`, `ppc64le`, `riscv64`, `s390x`) |
+| RPM (openSUSE) | `packaging/rpm/totaldrop-opensuse.spec` | `opensuse/tumbleweed` (Qt 6.12) + `opensuse-cross` | openSUSE Tumbleweed (`x86_64`, `aarch64`, `ppc64le`, `riscv64`, `s390x`; `armv7hl` deferred pending upstream OBS rebuild, #886) |
 | AppImage / Portable | `packaging/appimage/` | `debian:trixie` (bundled Qt 6.8) | Universal `.AppImage` (`x86_64`, `aarch64`, `armhf`) and portable `.tar.gz` (`x86_64`, `aarch64`, `armhf`, `ppc64le`, `riscv64`, `s390x`) for Ubuntu 22.04/24.04 LTS, Debian 12+, Mint, openSUSE Leap, Rocky/Alma, and other distros |
 | Standalone CLI | `packaging/cli/` | `debian:trixie` (musl / s390x glibc) | Standalone `.tar.gz` CLI archives across 8 architectures (`x86_64`, `aarch64`, `i686`, `armv7`, `riscv64gc`, `powerpc64le`, `loongarch64` static musl; `s390x` glibc) |
 
