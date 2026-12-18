@@ -11,7 +11,19 @@
 #   QMLTESTRUNNER=/path/to/qmltestrunner linux/tests/qml/run.sh
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-runner=${QMLTESTRUNNER:-/usr/lib/qt6/bin/qmltestrunner}
+runner=${QMLTESTRUNNER:-}
+if [ -z "$runner" ]; then
+  for candidate in /usr/lib/qt6/bin/qmltestrunner qmltestrunner /usr/lib/x86_64-linux-gnu/qt6/bin/qmltestrunner /usr/lib/aarch64-linux-gnu/qt6/bin/qmltestrunner; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+      runner=$candidate
+      break
+    fi
+  done
+fi
+if [ -z "$runner" ]; then
+  echo "qmltestrunner not found (install qt6-declarative-dev-tools or qt6-declarative)" >&2
+  exit 1
+fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mod="$tmp/app/totaldrop"
@@ -27,7 +39,7 @@ for f in ActionCard Divider Field FocusScroller IconButton Mark PageHeader \
          SendPage StageHeading Toggle TransferProgress VerificationWords; do
   cp "$here/../../qml/$f.qml" "$mod/"
 done
-# The platform theme decides which keys press a button; the caller's
-# (QT_QPA_PLATFORMTHEME) would make the results differ from CI's.
-QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_QUICK_BACKEND=software \
-  "$runner" -import "$tmp" -input "$here"
+# The platform theme and Controls style decide which keys press a button and
+# how popups transition; pinning them keeps local runs identical to CI.
+QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_QUICK_CONTROLS_STYLE=Basic \
+  QT_QUICK_BACKEND=software "$runner" -import "$tmp" -input "$here"

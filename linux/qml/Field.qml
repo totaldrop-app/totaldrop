@@ -25,8 +25,9 @@ TextField {
             implicitHeight: 36
             radius: Theme.controlRadius
             color: Theme.raised
-            border.width: f.activeFocus ? 2 : 1
+            border.width: f.activeFocus ? (Theme.highContrast ? 3 : 2) : (Theme.highContrast ? 2 : 1)
             border.color: f.activeFocus ? Theme.accent
+                        : Theme.highContrast ? Theme.ink
                         : f.hovered ? Qt.tint(Theme.rule, Qt.alpha(Theme.ink, 0.2))
                         : Theme.rule
             opacity: f.enabled ? 1 : 0.6
