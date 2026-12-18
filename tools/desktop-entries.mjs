@@ -19,9 +19,18 @@
 //       Dolphin's right-click menu (a KIO service menu).
 //   packaging/linux/file-managers/app.totaldrop.TotalDrop.nemo_action
 //       Nemo's right-click menu.
+//   packaging/linux/file-managers/app.totaldrop.TotalDrop.thunar-sendto.desktop
+//       Thunar's Send To menu (Xfce).
+//   packaging/linux/file-managers/app.totaldrop.TotalDrop.pcmanfm-action.desktop
+//       PCManFM-Qt / LXQt context menu action (DES-EMA standard).
+//   packaging/linux/file-managers/app.totaldrop.TotalDrop.contract
+//       Contractor service menu (elementary OS / Pantheon Files).
 //   packaging/linux/file-managers/totaldrop_nautilus.py
 //       Only the block between its GENERATED lines: the menu text of the
 //       hand-written Nautilus extension.
+//   packaging/linux/file-managers/totaldrop_caja.py
+//       Only the block between its GENERATED lines: the menu text of the
+//       hand-written Caja extension.
 //   packaging/linux/app.totaldrop.TotalDrop.metainfo.xml
 //       Only the block between its GENERATED comments: the summary and
 //       description that software centres show (#324). The release notes
@@ -256,6 +265,61 @@ export function nemoAction(catalog) {
   ].join("\n");
 }
 
+export function thunarSendTo(catalog) {
+  return [
+    HEADER.trimEnd(),
+    "#",
+    "# Thunar's Send To menu (Xfce), for any selection of local files and folders.",
+    "[Desktop Entry]",
+    "Type=Application",
+    "Version=1.0",
+    ...entryLines(catalog, "Name", "desktopSendWith", text),
+    ...entryLines(catalog, "Comment", "desktopComment", text),
+    `Icon=${ID}`,
+    "Exec=totaldrop-desktop %U",
+    "Terminal=false",
+    "StartupNotify=true",
+    "",
+  ].join("\n");
+}
+
+export function pcmanfmAction(catalog) {
+  return [
+    HEADER.trimEnd(),
+    "#",
+    "# PCManFM-Qt / LXQt context menu action (DES-EMA standard), for any",
+    "# selection of local files and folders.",
+    "[Desktop Entry]",
+    "Type=Action",
+    ...entryLines(catalog, "Name", "desktopSendWith", text),
+    ...entryLines(catalog, "Comment", "desktopComment", text),
+    `Icon=${ID}`,
+    "Profiles=send;",
+    "",
+    "[X-Action-Profile send]",
+    "MimeTypes=all/all;",
+    "Exec=totaldrop-desktop %U",
+    "SelectionCount=>0",
+    "",
+  ].join("\n");
+}
+
+export function pantheonContract(catalog) {
+  return [
+    HEADER.trimEnd(),
+    "#",
+    "# Contractor service menu (elementary OS / Pantheon Files), for any",
+    "# selection of local files and folders.",
+    "[Contractor Entry]",
+    ...entryLines(catalog, "Name", "desktopSendWith", text),
+    ...entryLines(catalog, "Description", "desktopComment", text),
+    `Icon=${ID}`,
+    "MimeType=all/all;",
+    "Exec=totaldrop-desktop %U",
+    "",
+  ].join("\n");
+}
+
 /// The GENERATED block of the Nautilus extension: the English label and a
 /// dict of the others, keyed by the names GLib.get_language_names() gives.
 export function nautilusBlock(catalog) {
@@ -271,6 +335,10 @@ export function nautilusBlock(catalog) {
   // JSON string literals are Python string literals too.
   const lines = entries.map(([loc, t]) => `    ${JSON.stringify(loc)}: ${JSON.stringify(t)},`);
   return `${BEGIN}LABEL = ${JSON.stringify(en)}\nLABELS = {\n${lines.join("\n")}\n}\n${END}`;
+}
+
+export function cajaBlock(catalog) {
+  return nautilusBlock(catalog);
 }
 
 export function withBlock(source, block, begin = BEGIN, end = END) {
@@ -355,12 +423,17 @@ export function metainfoBlock(catalog) {
 function outputs() {
   const catalog = readCatalog();
   const nautilus = join(fm, "totaldrop_nautilus.py");
+  const caja = join(fm, "totaldrop_caja.py");
   const metainfo = join(linux, `${ID}.metainfo.xml`);
   return [
     [join(linux, `${ID}.desktop`), appEntry(catalog)],
     [join(fm, `${ID}.send.desktop`), dolphinMenu(catalog)],
     [join(fm, `${ID}.nemo_action`), nemoAction(catalog)],
+    [join(fm, `${ID}.thunar-sendto.desktop`), thunarSendTo(catalog)],
+    [join(fm, `${ID}.pcmanfm-action.desktop`), pcmanfmAction(catalog)],
+    [join(fm, `${ID}.contract`), pantheonContract(catalog)],
     [nautilus, withBlock(readFileSync(nautilus, "utf8"), nautilusBlock(catalog))],
+    [caja, withBlock(readFileSync(caja, "utf8"), cajaBlock(catalog))],
     [
       metainfo,
       withBlock(readFileSync(metainfo, "utf8"), metainfoBlock(catalog), XML_BEGIN, XML_END),

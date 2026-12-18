@@ -85,7 +85,10 @@ pub fn running() -> bool {
         // pass it on; the socket itself is not in the sandbox. Do not stat
         // the host config file here because SystemTheme calls running() before
         // its bounded startup timeout; rounding() reads it off-thread.
-        return host::env().hyprland_instance_signature.is_some();
+        return host::env()
+            .hyprland_instance_signature
+            .as_ref()
+            .is_some_and(valid_signature);
     }
     socket_dir().is_some_and(|d| d.join(".socket.sock").exists())
 }
@@ -111,6 +114,11 @@ async fn rounding_at(socket: &Path) -> Option<i32> {
 }
 
 /// `decoration:rounding`, in pixels.
+///
+/// Outside Flatpak this queries Hyprland's IPC socket; inside Flatpak (where
+/// `xdg-run/hypr` is intentionally never mounted because `:ro` does not block
+/// Unix socket `connect()`/`write()`), it parses the read-only
+/// `hyprland.conf` and confined Omarchy `source =` files (#770).
 pub async fn rounding() -> Option<i32> {
     if host::sandboxed() {
         let file = config_file()?;
@@ -1038,14 +1046,15 @@ mod tests {
                 "--socket=fallback-x11",
                 "--device=dri",
                 "--filesystem=xdg-download/TotalDrop:create",
-                "--filesystem=xdg-config/kdeglobals:ro",
+                "--filesystem=xdg-config/hypr:ro",
+                "--filesystem=xdg-config/niri:ro",
                 "--filesystem=xdg-config/omarchy:ro",
                 "--filesystem=xdg-data/omarchy:ro",
                 "--filesystem=~/.local/state/omarchy:ro",
                 "--filesystem=xdg-config/gtk-3.0:ro",
                 "--filesystem=xdg-config/gtk-4.0:ro",
+                "--filesystem=xdg-config/cosmic:ro",
                 "--filesystem=xdg-data/themes:ro",
-                "--filesystem=xdg-config/hypr:ro",
             ]
         );
         let with_col0_comment = "finish-args:\n  - --share=network\n# note\n  - --filesystem=xdg-run/hypr:ro\nmodules:\n";

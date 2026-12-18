@@ -10,10 +10,12 @@
 //! report into one [`Look`]. Only the mark keeps its own colours.
 
 pub mod color;
+pub mod cosmic;
 pub mod gtk;
 pub mod host;
 pub mod hyprland;
 pub mod kde;
+pub mod niri;
 pub mod omarchy;
 pub mod portal;
 
@@ -74,13 +76,15 @@ pub enum Source {
     /// The active Omarchy theme's `colors.toml`.
     Omarchy,
     /// The Qt palette the platform theme hands every application: Plasma,
-    /// qt6ct or hyprqt6engine. The interface reads it directly.
+    /// qt6ct, hyprqt6engine, LXQt, Deepin or UKUI. The interface reads it directly.
     System,
     /// The GTK theme's colours (Adwaita on GNOME), with the portal's colour
     /// scheme and accent.
     Portal,
     /// Aurora only (forced with `TOTALDROP_THEME=aurora`).
     Aurora,
+    /// The active COSMIC desktop RON theme.
+    Cosmic,
 }
 
 impl Source {
@@ -91,6 +95,7 @@ impl Source {
             Source::System => "system",
             Source::Portal => "portal",
             Source::Aurora => "aurora",
+            Source::Cosmic => "cosmic",
         }
     }
 }
@@ -120,11 +125,19 @@ impl Session {
         }
     }
 
-    /// A GNOME session: libadwaita's palette, whatever `gtk-theme` says.
+    /// Whether Budgie is running (does not override GTK theme with libadwaita).
+    pub fn is_budgie(&self) -> bool {
+        self.desktop
+            .split(':')
+            .any(|d| d.eq_ignore_ascii_case("budgie"))
+    }
+
+    /// A GNOME session: libadwaita's palette, whatever `gtk-theme` says (except Budgie).
     pub fn is_gnome(&self) -> bool {
         self.desktop
             .split(':')
             .any(|d| d.eq_ignore_ascii_case("gnome"))
+            && !self.is_budgie()
     }
 
     /// A KDE Plasma session.
@@ -134,12 +147,34 @@ impl Session {
             .any(|d| d.eq_ignore_ascii_case("kde"))
     }
 
+    /// A COSMIC desktop session.
+    pub fn is_cosmic(&self) -> bool {
+        self.desktop
+            .split(':')
+            .any(|d| d.eq_ignore_ascii_case("cosmic"))
+    }
+
     /// A platform theme that sets the Qt palette for every application.
     pub fn has_qt_palette(&self) -> bool {
         let t = self.platform_theme.to_ascii_lowercase();
-        ["kde", "qt6ct", "qt5ct", "hyprqt6engine"]
+        let known_themes = [
+            "kde",
+            "qt6ct",
+            "qt5ct",
+            "hyprqt6engine",
+            "lxqt",
+            "deepin",
+            "dde",
+            "ukui",
+        ];
+        let has_theme = known_themes
             .iter()
-            .any(|known| t.split(';').any(|p| p.trim() == *known))
+            .any(|known| t.split(';').any(|p| p.trim() == *known));
+        let d = self.desktop.to_ascii_lowercase();
+        let is_qt_desktop = ["lxqt", "deepin", "dde", "ukui"]
+            .iter()
+            .any(|known| d.split(':').any(|p| p.trim() == *known));
+        has_theme || is_qt_desktop
     }
 
     /// Decide the source.
@@ -149,10 +184,13 @@ impl Session {
             Some("system" | "kde") => return Source::System,
             Some("portal" | "hyprland") => return Source::Portal,
             Some("aurora") => return Source::Aurora,
+            Some("cosmic") => return Source::Cosmic,
             _ => {}
         }
         if self.is_kde() {
             Source::System
+        } else if self.is_cosmic() {
+            Source::Cosmic
         } else if self.omarchy {
             Source::Omarchy
         } else if self.has_qt_palette() {
@@ -171,8 +209,12 @@ pub struct Look {
     /// The colours. With [`Source::System`] the interface takes the Qt
     /// palette instead; success and error still come from here.
     pub palette: Palette,
-    /// Corner radius for cards and fields, in pixels.
+    /// Corner radius for cards and windows, in pixels.
     pub radius: i32,
+    /// Corner radius for buttons and fields, in pixels.
+    pub control_radius: i32,
+    /// High-contrast theme accessibility toggle (WCAG AAA).
+    pub high_contrast: bool,
     /// Animations should stop.
     pub reduced_motion: bool,
     /// Ask for `-symbolic` icons: freedesktop themes (Adwaita, Yaru,
@@ -190,6 +232,8 @@ pub struct Inputs {
     pub kde: bool,
     /// Last Omarchy theme read.
     pub omarchy: Option<Palette>,
+    /// Last COSMIC theme read.
+    pub cosmic: Option<cosmic::CosmicTheme>,
     /// The GTK palettes, light and dark, last read (portal source only).
     pub gtk: Option<[gtk::Gtk; 2]>,
     /// The GTK theme's name the portal last gave.
@@ -200,6 +244,8 @@ pub struct Inputs {
     pub kde_globals: kde::Globals,
     /// Hyprland's rounding, if Hyprland runs.
     pub hyprland_rounding: Option<i32>,
+    /// Niri's corner rounding, if Niri runs.
+    pub niri_rounding: Option<i32>,
 }
 
 /// The GTK palettes for `session`, light then dark. `theme` is the GTK
@@ -227,6 +273,11 @@ impl Inputs {
             } else {
                 None
             },
+            cosmic: if source == Source::Cosmic {
+                cosmic::read()
+            } else {
+                None
+            },
             gtk: (source == Source::Portal).then(|| gtk_palettes(session, None)),
             gtk_theme: None,
             portal: portal::Appearance::default(),
@@ -236,13 +287,35 @@ impl Inputs {
                 kde::Globals::default()
             },
             hyprland_rounding: None,
+            niri_rounding: if niri::running() {
+                niri::read_rounding()
+            } else {
+                None
+            },
         }
     }
 
     /// Combine the inputs.
     pub fn look(&self) -> Look {
         let portal_dark = self.portal.dark;
+        let mut high_contrast = self.portal.high_contrast;
+
         let mut palette = match self.source {
+            Source::Cosmic => match &self.cosmic {
+                Some(c) => {
+                    if c.is_high_contrast {
+                        high_contrast = true;
+                    }
+                    c.palette()
+                }
+                None => {
+                    let dark = portal_dark.unwrap_or(true);
+                    match self.portal.accent {
+                        Some(a) => Palette::aurora(dark).with_accent(a),
+                        None => Palette::aurora(dark),
+                    }
+                }
+            },
             Source::Omarchy => self
                 .omarchy
                 .unwrap_or_else(|| Palette::aurora(portal_dark.unwrap_or(true))),
@@ -274,15 +347,36 @@ impl Inputs {
                 palette.error = n;
             }
         }
-        let radius = match (self.hyprland_rounding, self.kde) {
-            (_, true) => BREEZE_RADIUS,
-            (Some(r), false) => r,
-            (None, false) => DEFAULT_RADIUS,
+        if high_contrast {
+            palette = palette.with_high_contrast();
+        }
+
+        let (radius, control_radius) = match (
+            self.source,
+            self.kde,
+            self.hyprland_rounding,
+            self.niri_rounding,
+        ) {
+            (Source::Cosmic, _, _, _) => {
+                let radii = self
+                    .cosmic
+                    .as_ref()
+                    .map(|c| c.corner_radii)
+                    .unwrap_or_default();
+                (radii.radius_m, radii.radius_s)
+            }
+            (_, true, _, _) => (BREEZE_RADIUS, BREEZE_RADIUS),
+            (_, false, Some(r), _) => (r, r.min(6)),
+            (_, false, None, Some(r)) => (r, r.min(6)),
+            (_, false, None, None) => (DEFAULT_RADIUS, 6),
         };
+
         Look {
             source: self.source,
             palette,
             radius,
+            control_radius,
+            high_contrast,
             reduced_motion: self.portal.reduced_motion || self.kde_globals.animations_off,
             symbolic_icons: !self.kde,
         }
@@ -312,6 +406,11 @@ mod tests {
         );
         assert_eq!(session("Hyprland", "", false).source(), Source::Portal);
         assert_eq!(session("GNOME", "", false).source(), Source::Portal);
+        assert_eq!(session("COSMIC", "", false).source(), Source::Cosmic);
+        assert_eq!(session("LXQt", "", false).source(), Source::System);
+        assert_eq!(session("Budgie:GNOME", "", false).source(), Source::Portal);
+        assert!(!session("Budgie:GNOME", "", false).is_gnome());
+        assert!(session("GNOME", "", false).is_gnome());
         let mut s = session("Hyprland", "", true);
         s.forced = Some("portal".into());
         assert_eq!(s.source(), Source::Portal);
@@ -371,12 +470,24 @@ mod tests {
         i.portal = portal::Appearance {
             dark: Some(true),
             accent: Some(color::Rgb(53, 132, 228)),
+            high_contrast: false,
             reduced_motion: true,
         };
         let look = i.look();
         assert!(look.palette.dark);
         assert_eq!(look.palette.accent.hex(), "#3584e4");
         assert!(look.reduced_motion);
+    }
+
+    #[test]
+    fn cosmic_missing_files_fall_back_to_portal_scheme_and_accent() {
+        let mut i = Inputs::new(&session("COSMIC", "", false));
+        i.cosmic = None;
+        i.portal.dark = Some(false);
+        i.portal.accent = Some(color::Rgb(0xe0, 0x1b, 0x24));
+        let look = i.look();
+        assert!(!look.palette.dark);
+        assert_eq!(look.palette.accent.hex(), "#e01b24");
     }
 
     #[test]
