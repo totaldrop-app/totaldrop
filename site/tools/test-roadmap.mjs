@@ -54,7 +54,9 @@ function validSnapshotFixture() {
 }
 
 test("validateSnapshot accepts a clean snapshot and the committed snapshot.json", () => {
-  assert.deepEqual(validateSnapshot(validSnapshotFixture(), config), []);
+  const clean = validSnapshotFixture();
+  clean.items["rm.x4"].prs.push({ repo: ".github", n: 28, state: "ready" });
+  assert.deepEqual(validateSnapshot(clean, config), []);
   const committed = JSON.parse(readFileSync(SNAPSHOT_PATH, "utf8"));
   assert.deepEqual(validateSnapshot(committed, config), []);
 });
