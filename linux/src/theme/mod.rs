@@ -419,7 +419,10 @@ mod tests {
     #[test]
     fn radius_follows_the_desktop() {
         let mut i = Inputs::new(&session("Hyprland", "", false));
+        i.niri_rounding = None;
         assert_eq!(i.look().radius, DEFAULT_RADIUS);
+        i.niri_rounding = Some(14);
+        assert_eq!(i.look().radius, 14);
         i.hyprland_rounding = Some(0);
         assert_eq!(i.look().radius, 0);
         i.kde = true;

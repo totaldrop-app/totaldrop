@@ -260,7 +260,7 @@
     <control>touch</control>
   </supports>
   <requires>
-    <display_length compare="ge">360</display_length>
+    <display_length compare="ge">400</display_length>
     <internet>always</internet>
   </requires>
   <content_rating type="oars-1.1"/>

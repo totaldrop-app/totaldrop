@@ -131,13 +131,12 @@ test("a translation that the desktop would fall back to is left out", () => {
   ]);
 });
 
-test("the menus open the app with URIs, not with paths in a shell", () => {
+test("the menus open the app with URIs or local paths, never in a shell", () => {
   const c = catalog({ en });
   for (const file of [
     appEntry(c),
     dolphinMenu(c),
     nemoAction(c),
-    thunarSendTo(c),
     pcmanfmAction(c),
     pantheonContract(c),
   ]) {
@@ -155,11 +154,13 @@ test("the menus open the app with URIs, not with paths in a shell", () => {
   assert.match(appEntry(c), /^MimeType=x-scheme-handler\/totaldrop;$/m);
   assert.match(thunarSendTo(c), /^Type=Application$/m);
   assert.match(thunarSendTo(c), /^Icon=app\.totaldrop\.TotalDrop$/m);
+  assert.match(thunarSendTo(c), /^Exec=totaldrop-desktop %F$/m);
   assert.match(pcmanfmAction(c), /^Type=Action$/m);
   assert.match(pcmanfmAction(c), /^MimeTypes=all\/all;$/m);
+  assert.match(pcmanfmAction(c), /^Schemes=file;$/m);
   assert.match(pcmanfmAction(c), /^SelectionCount=>0$/m);
   assert.match(pantheonContract(c), /^\[Contractor Entry\]$/m);
-  assert.match(pantheonContract(c), /^MimeType=all\/all;$/m);
+  assert.match(pantheonContract(c), /^MimeType=application\/octet-stream;inode\/directory;$/m);
 });
 
 test("the Nautilus and Caja blocks are Python dicts of every desktop locale", () => {
