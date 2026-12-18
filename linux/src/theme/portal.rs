@@ -103,7 +103,7 @@ pub fn is_kde_globals_change(namespace: &str, key: &str) -> bool {
             "ForegroundPositive" | "ForegroundNegative"
         ) | (KDE_GROUP, "AnimationDurationFactor")
             | (KDE_GENERAL, "ColorScheme")
-            | (APPEARANCE_NAMESPACE, "color-scheme")
+            | (APPEARANCE_NAMESPACE, "color-scheme" | "reduced-motion")
     )
 }
 
@@ -156,11 +156,12 @@ pub async fn kde_globals() -> Option<kde::Globals> {
 /// portal is missing or goes away.
 pub async fn watch_kde_globals(mut on_change: impl FnMut(kde::Globals)) {
     let Ok(s) = Settings::new().await else { return };
+    let changes = s.receive_setting_changed().await;
     let mut last = read_kde_globals(&s).await;
     if let Some(g) = last {
         on_change(g);
     }
-    let Ok(mut changes) = s.receive_setting_changed().await else {
+    let Ok(mut changes) = changes else {
         return;
     };
     while let Some(setting) = changes.next().await {
@@ -264,6 +265,10 @@ mod tests {
             "ColorScheme"
         ));
         assert!(is_kde_globals_change(APPEARANCE_NAMESPACE, "color-scheme"));
+        assert!(is_kde_globals_change(
+            APPEARANCE_NAMESPACE,
+            "reduced-motion"
+        ));
         assert!(!is_kde_globals_change(
             "org.kde.kdeglobals.Colors:View",
             "ForegroundPositive"
