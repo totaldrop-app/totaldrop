@@ -88,16 +88,17 @@ jobs:
   # (armhf, riscv64, ppc64el, s390x; #86, #727), zero-QEMU Arch Linux
   # cross-builds for Arch Linux ARM (aarch64, armv7h) and Arch RISC-V
   # (riscv64; #86, #782), Fedora 44 cross-builds (ppc64le, s390x), openSUSE
-  # Tumbleweed builds (x86_64, aarch64, armv7hl, ppc64le, riscv64, s390x;
-  # #758), Universal .AppImage (x86_64, aarch64, armhf), Portable Desktop
-  # .tar.gz bundles (6 arches; #761), and Alpine 3.23 (musl + Qt 6.10, #783)
-  # built natively on x86_64/aarch64 and cross-compiled on armv7, ppc64le,
-  # riscv64, and loongarch64 with offline qemu-user loopback verification
-  # (s390x has no upstream Rust musl target). Debian i386, Alpine x86, and
-  # openSUSE i586 Qt 6 GUI builds are deferred because upstream cxx-qt-lib
-  # 0.10.0 fails static_assert on QVariant size (20 vs 16 bytes) under Linux
-  # i386 SysV ABI (alignof(double)==4); 32-bit x86 Linux users are served by
-  # the i686-unknown-linux-musl CLI job below.
+  # (riscv64; #86, #782), Fedora 44 cross-builds (ppc64le, s390x), openSUSE
+  # Tumbleweed builds (x86_64, aarch64, ppc64le, riscv64, s390x; armv7hl is
+  # deferred in #886 pending upstream OBS rebuild; #758), Universal .AppImage
+  # (x86_64, aarch64, armhf), Portable Desktop .tar.gz bundles (6 arches; #761),
+  # and Alpine 3.23 (musl + Qt 6.10, #783) built natively on x86_64/aarch64 and
+  # cross-compiled on armv7, ppc64le, riscv64, and loongarch64 with offline
+  # qemu-user loopback verification (s390x has no upstream Rust musl target).
+  # Debian i386, Alpine x86, and openSUSE i586 Qt 6 GUI builds are deferred
+  # because upstream cxx-qt-lib 0.10.0 fails static_assert on QVariant size
+  # (20 vs 16 bytes) under Linux i386 SysV ABI (alignof(double)==4); 32-bit x86
+  # Linux users are served by the i686-unknown-linux-musl CLI job below.
   package:
     name: Package (${{ matrix.format }}, ${{ matrix.arch }})
     needs: check
@@ -124,7 +125,6 @@ jobs:
           - { format: rpm, arch: s390x, target_arch: s390x, runner: ubuntu-latest }
           - { format: opensuse, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
           - { format: opensuse, arch: aarch64, target_arch: aarch64, runner: ubuntu-24.04-arm }
-          - { format: opensuse, arch: armv7hl, target_arch: armv7hl, runner: ubuntu-latest }
           - { format: opensuse, arch: ppc64le, target_arch: ppc64le, runner: ubuntu-latest }
           - { format: opensuse, arch: riscv64, target_arch: riscv64, runner: ubuntu-latest }
           - { format: opensuse, arch: s390x, target_arch: s390x, runner: ubuntu-latest }
