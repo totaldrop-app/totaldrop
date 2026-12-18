@@ -82,8 +82,10 @@ functions/
                       Same-origin GET /roadmap/live.json backed by optional Cloudflare
                       KV binding ROADMAP_KV (key: live_v1), falling back transparently
                       to static /roadmap/snapshot.json when unbound
-wrangler.toml         Cloudflare Pages project "totaldrop" with ROADMAP_KV binding
-                      (totaldrop-roadmap-kv) for zero-touch live roadmap sync
+wrangler.toml         Cloudflare Pages project "totaldrop" with optional ROADMAP_KV
+                      reader binding (totaldrop-roadmap-kv); falls back to static
+                      /roadmap/snapshot.json until the companion writer workflow in
+                      totaldrop-app/.github (tools/sync_roadmap_kv.py) populates live_v1
 ```
 
 ## Deployment

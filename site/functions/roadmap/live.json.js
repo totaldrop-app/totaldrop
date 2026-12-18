@@ -11,7 +11,8 @@
 // strict connect-src 'self', zero cookies).
 
 const LIVE_KEY = "live_v1";
-const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+const ISO_UTC_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$/;
+const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[a-z0-9]+(?:\.[a-z0-9]+)*)?$/;
 
 const BASE_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -23,22 +24,77 @@ const BASE_HEADERS = {
   "X-Robots-Tag": "noindex",
 };
 
+function isPlainObject(val) {
+  return Boolean(val) && typeof val === "object" && !Array.isArray(val);
+}
+
+function isNonNegInt(val) {
+  return typeof val === "number" && Number.isInteger(val) && val >= 0 && val <= 1_000_000;
+}
+
+function isValidIsoUtc(val) {
+  if (typeof val !== "string") return false;
+  const m = ISO_UTC_RE.exec(val);
+  if (!m) return false;
+  const [, yStr, moStr, dStr, hStr, miStr, sStr] = m;
+  const y = Number(yStr);
+  const mo = Number(moStr);
+  const d = Number(dStr);
+  const h = Number(hStr);
+  const mi = Number(miStr);
+  const s = Number(sStr);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || s > 59) return false;
+  const dt = new Date(Date.UTC(y, mo - 1, d, h, mi, s));
+  return (
+    dt.getUTCFullYear() === y
+    && dt.getUTCMonth() === mo - 1
+    && dt.getUTCDate() === d
+    && dt.getUTCHours() === h
+    && dt.getUTCMinutes() === mi
+    && dt.getUTCSeconds() === s
+  );
+}
+
 function isValidLivePayload(raw) {
   if (typeof raw !== "string" || raw.length === 0 || raw.length > 262144) return false;
   try {
     const parsed = JSON.parse(raw);
-    return Boolean(
-      parsed
-      && typeof parsed === "object"
-      && !Array.isArray(parsed)
-      && parsed.schema === 1
-      && typeof parsed.generated_at === "string"
-      && ISO_UTC_RE.test(parsed.generated_at)
-      && parsed.kanban
-      && typeof parsed.kanban === "object"
-      && parsed.milestones
-      && typeof parsed.milestones === "object",
-    );
+    if (!isPlainObject(parsed) || parsed.schema !== 1 || !isValidIsoUtc(parsed.generated_at)) {
+      return false;
+    }
+    if (!isPlainObject(parsed.versions)) return false;
+    for (const k of ["core", "android", "linux", "server"]) {
+      if (typeof parsed.versions[k] !== "string" || !SEMVER_RE.test(parsed.versions[k])) {
+        return false;
+      }
+    }
+    if (!isPlainObject(parsed.kanban)) return false;
+    for (const k of ["total", "done", "in_review", "in_progress", "backlog"]) {
+      if (!isNonNegInt(parsed.kanban[k])) return false;
+    }
+    if (parsed.kanban.done > parsed.kanban.total) return false;
+    if (
+      !isPlainObject(parsed.org_prs)
+      || !isNonNegInt(parsed.org_prs.ready)
+      || !isNonNegInt(parsed.org_prs.draft)
+    ) {
+      return false;
+    }
+    if (!isPlainObject(parsed.milestones)) return false;
+    for (const [num, ms] of Object.entries(parsed.milestones)) {
+      if (
+        !/^\d+$/.test(num)
+        || !isPlainObject(ms)
+        || !isNonNegInt(ms.open)
+        || !isNonNegInt(ms.closed)
+        || !isNonNegInt(ms.pct)
+        || ms.pct > 100
+      ) {
+        return false;
+      }
+    }
+    if (!isPlainObject(parsed.items) || !Array.isArray(parsed.platforms)) return false;
+    return true;
   } catch {
     return false;
   }

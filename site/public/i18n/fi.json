@@ -564,7 +564,7 @@
   "rm.stat.prs": "Avoimet PR:t",
   "rm.stat.ready": "arvioinnissa",
   "rm.stat.shipped": "Julkaistut betat",
-  "rm.stat.stage": "1.0-esibeta",
+  "rm.stat.stage": "Betaversio ennen versiota 1.0",
   "rm.state.beta": "Beta",
   "rm.state.closed_beta": "Suljettu beta",
   "rm.state.done": "Valmis",
