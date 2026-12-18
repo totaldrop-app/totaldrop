@@ -823,7 +823,7 @@
       });
     }
 
-    if (typeof fetch === "function" && location.protocol.startsWith("http")) {
+    if (typeof fetch === "function" && typeof location === "object" && location && typeof location.protocol === "string" && location.protocol.startsWith("http")) {
       fetch("/roadmap/live.json", { cache: "no-cache" })
         .then((res) => (res.ok ? res.json() : null))
         .then((snap) => {
