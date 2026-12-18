@@ -5,31 +5,33 @@ and "Send with TotalDrop" appears (#303, the first step of #54). TotalDrop
 opens, or its open window comes to the front; the selection is listed on
 the Send screen. If the app is open, no second window opens; the selection
 is added to the open window (`linux/src/instance.rs`), which uses the
-launch's activation token on Wayland (`XDG_ACTIVATION_TOKEN`) and finishes
-its startup notification and user timestamp on X11 (`DESKTOP_STARTUP_ID`,
-`linux/src/bridge/launcher.h`, #184).
+launch's activation token on Wayland (`XDG_ACTIVATION_TOKEN`).
 
 | File manager | How | Comes with the package |
 | --- | --- | --- |
 | Dolphin (KDE Plasma) | A KIO service menu, `/usr/share/kio/servicemenus/app.totaldrop.TotalDrop.send.desktop` | Yes |
 | Nautilus / Files (GNOME, Omarchy) | A nautilus-python extension, `/usr/share/nautilus-python/extensions/totaldrop_nautilus.py` | Yes; `nautilus-python` (Arch, Fedora) or `python3-nautilus` (Debian) must be installed |
 | Nemo (Cinnamon) | `/usr/share/nemo/actions/app.totaldrop.TotalDrop.nemo_action` | Yes |
-| Thunar (Xfce) | The user's own custom action (below) | No |
+| Thunar (Xfce) | A Send To desktop entry, `/usr/share/Thunar/sendto/app.totaldrop.TotalDrop.thunar-sendto.desktop` | Yes |
+| PCManFM / PCManFM-Qt (LXQt, LXDE) | A DES-EMA action, `/usr/share/file-manager/actions/app.totaldrop.TotalDrop.pcmanfm-action.desktop` | Yes |
+| Pantheon Files (elementary OS) | A Contractor service menu, `/usr/share/contractor/app.totaldrop.TotalDrop.contract` | Yes |
+| Caja (MATE) | A caja-python extension, `/usr/share/caja-python/extensions/totaldrop_caja.py` | Yes; `python-caja` (Arch) or `python3-caja` (Debian, Fedora) must be installed |
 | All | "Open with → Other application" and drag and drop onto the window | Yes |
 
 The menus appear only for local files; they do not appear for network
 locations (SFTP, SMB) or items in the Trash, because TotalDrop reads the
 file from disk.
 
-The selection reaches the app without running a shell: Dolphin and
-Nautilus use the desktop entry's path (`%U`), and Nemo gives every address
-in double quotes (`Quote=double`; GLib does not encode the characters `'`,
-`$`, `&`, `(`, `)` in file addresses). Files whose names start with `-` or
-contain spaces, quotes or `;` are not split and are not mistaken for
-options; the tests in `linux/src/instance.rs` and the generator's test of
-the Nemo file check this. In Dolphin the item appears in the menu itself,
-not in the "Actions" submenu (`X-KDE-Priority=TopLevel`). In Nautilus,
-items in the "Recent" view can be sent too.
+The selection reaches the app without running a shell: Dolphin, Nautilus,
+PCManFM, Pantheon Files and Caja pass the desktop entry's URIs (`%U`),
+Thunar passes local paths (`%F`), and Nemo gives every address in double
+quotes (`Quote=double`; GLib does not encode the characters `'`, `$`, `&`,
+`(`, `)` in file addresses). Files whose names start with `-` or contain
+spaces, quotes or `;` are not split and are not mistaken for options; the
+tests in `linux/src/instance.rs` and the generator's tests check this. In
+Dolphin the item appears in the menu itself, not in the "Actions" submenu
+(`X-KDE-Priority=TopLevel`). In Nautilus and Caja, items in the "Recent"
+view can be sent too.
 
 ## Why "every file type" is not registered
 
@@ -59,15 +61,17 @@ Flatpak release only "Open with" and drag and drop work.
 `packaging/linux/install.sh` does not install the menu files under the
 `/app` prefix. When both packages are installed and the Flatpak window is
 already open, a file-manager menu from the distribution package hands its
-paths over to that window (#351); if the Flatpak sandbox cannot read one,
-the Send screen says so and points to "Add files" or closing the window
-(#357).
+paths over to that window (#351); if the Flatpak sandbox cannot read one of
+those paths, use **Add files** inside the Flatpak window (which grants
+portal access) or close the Flatpak window and launch the distribution
+package instead.
 
-## Thunar
+## Thunar custom actions
 
-Thunar's custom actions are kept in a file per user
-(`~/.config/Thunar/uca.xml`), and a package cannot install them. To add it
-by hand: Edit → Configure custom actions → +
+TotalDrop ships a **Send To** entry (`/usr/share/Thunar/sendto/app.totaldrop.TotalDrop.thunar-sendto.desktop`)
+that works out of the box with no per-user configuration. If you also want
+a top-level custom action in Thunar's right-click menu (`~/.config/Thunar/uca.xml`),
+add it via Edit → Configure custom actions → +:
 
 - Name: Send with TotalDrop
 - Command: `totaldrop-desktop %F` (Thunar quotes every path; because the
@@ -78,32 +82,10 @@ by hand: Edit → Configure custom actions → +
 
 ## Keyboard shortcut
 
-Settings → **Keyboard shortcut** registers a desktop-wide `send-clipboard`
-action through `org.freedesktop.portal.GlobalShortcuts`
-(`linux/src/shortcuts.rs`, #54). At startup TotalDrop opens a portal session
-and reads `ListShortcuts` without opening any system dialog; clicking **Set
-shortcut** or **Change shortcut** binds `send-clipboard` and opens the
-desktop's shortcut configuration dialog (such as KDE Plasma System Settings
-or GNOME Settings). Pressing the assigned shortcut brings TotalDrop to the
-front on the Send screen with the clipboard's text filled in (waiting for
-Wayland focus before reading the clipboard when needed); nothing is sent
-until the user clicks **Create code**. Trigger descriptions returned by the
-portal are sanitized with `totaldrop_l10n::reveal_controls` and rendered
-left to right. If the desktop portal closes the session (for example during a
-portal restart or update), TotalDrop automatically recreates the session with
-bounded exponential backoff (1 s to 30 s) without requiring an app restart.
-
-On desktops whose `GlobalShortcuts` portal has no interactive shortcut
-picker (`xdg-desktop-portal-hyprland` on Hyprland and Omarchy, which
-exposes portal version 1) or where no `GlobalShortcuts` portal is running
-(such as Sway or Xfce), Settings immediately shows the command to bind in
-the desktop or window manager (`totaldrop-desktop --screen=clipboard`, or
-`flatpak run app.totaldrop.TotalDrop --screen=clipboard` for the Flatpak).
-Binding `exec` also launches TotalDrop when closed, whereas Hyprland's
-`global, app.totaldrop.TotalDrop:send-clipboard` portal shortcut only
-reaches an already-running window (TotalDrop keeps its portal session open
-so live `ShortcutsChanged` and `Activated` signals still work if a `global`
-shortcut is configured).
+You can bind a desktop or window-manager shortcut to launch TotalDrop on
+the Send screen with your clipboard ready (`totaldrop-desktop --screen=clipboard`,
+or `flatpak run app.totaldrop.TotalDrop --screen=clipboard` for the
+Flatpak):
 
 **Hyprland** (`~/.config/hypr/hyprland.conf`):
 

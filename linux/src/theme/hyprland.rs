@@ -289,7 +289,7 @@ fn rounding_from_config() -> Option<i32> {
     let config = super::host::config_dir();
     let data = super::host::data_dir();
     let state = super::host::state_dir();
-    let home = super::host::home_dir();
+    let home = super::host::host_home_dir();
     rounding_from_config_in(
         config.as_deref(),
         data.as_deref(),

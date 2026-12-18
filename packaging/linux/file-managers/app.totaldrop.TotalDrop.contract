@@ -81,5 +81,5 @@ Description[zh_HK]=將檔案直接傳送到另一台裝置，端對端加密
 Description[zh_MO]=將檔案直接傳送到另一台裝置，端對端加密
 Description[zh_TW]=將檔案直接傳送到另一台裝置，端對端加密
 Icon=app.totaldrop.TotalDrop
-MimeType=all/all;
+MimeType=application/octet-stream;inode/directory;
 Exec=totaldrop-desktop %U

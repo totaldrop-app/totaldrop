@@ -228,28 +228,37 @@ impl cxx_qt::Initialize for qobject::SystemTheme {
         {
             let (s, t) = (shared.clone(), thread.clone());
             RUNTIME.spawn(async move {
-                use notify::{RecursiveMode, Watcher};
+                use notify::{EventKind, RecursiveMode, Watcher};
                 let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
                 let watcher =
                     notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
                         if let Ok(event) = res
-                            && event
-                                .paths
-                                .iter()
-                                .any(|p| p.file_name().is_some_and(|n| n == "config.kdl"))
+                            && !matches!(event.kind, EventKind::Access(_))
+                            && event.paths.iter().any(|p| {
+                                p.file_name()
+                                    .is_some_and(|n| n == "config.kdl" || n == "niri")
+                            })
                         {
                             let _ = tx.try_send(());
                         }
                     });
                 if let Ok(mut watcher) = watcher {
-                    if let Some(parent) = cfg.parent()
-                        && parent.exists()
-                    {
-                        let _ = watcher.watch(parent, RecursiveMode::NonRecursive);
+                    let parent = cfg.parent().map(Path::to_path_buf);
+                    if let Some(ref p) = parent {
+                        if p.exists() {
+                            let _ = watcher.watch(p, RecursiveMode::NonRecursive);
+                        } else if let Some(grand) = p.parent().filter(|g| g.exists()) {
+                            let _ = watcher.watch(grand, RecursiveMode::NonRecursive);
+                        }
                     }
                     while rx.recv().await.is_some() {
                         tokio::time::sleep(Duration::from_millis(150)).await;
                         while rx.try_recv().is_ok() {}
+                        if let Some(ref p) = parent
+                            && p.exists()
+                        {
+                            let _ = watcher.watch(p, RecursiveMode::NonRecursive);
+                        }
                         let r = niri::read_rounding();
                         push(&s, &t, |i| i.niri_rounding = r);
                     }
@@ -261,7 +270,13 @@ impl cxx_qt::Initialize for qobject::SystemTheme {
         // KDE (outside Flatpak): kdeglobals fallback; GTK: the person's gtk.css and settings.ini.
         let watched = match source {
             Source::Cosmic => cosmic::cosmic_dir()
-                .filter(|d| d.exists())
+                .and_then(|d| {
+                    if d.exists() {
+                        Some(d)
+                    } else {
+                        d.parent().filter(|p| p.exists()).map(Path::to_path_buf)
+                    }
+                })
                 .map(|d| vec![d])
                 .unwrap_or_default(),
             Source::Omarchy => omarchy::roots()
@@ -312,11 +327,13 @@ fn watch_files(
     thread: Thread,
     session: Session,
 ) {
-    use notify::{RecursiveMode, Watcher};
+    use notify::{EventKind, RecursiveMode, Watcher};
 
     let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
     let watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
-        if let Ok(event) = res {
+        if let Ok(event) = res
+            && !matches!(event.kind, EventKind::Access(_))
+        {
             let relevant = match source {
                 Source::Cosmic => event.paths.iter().any(|p| {
                     p.to_string_lossy().contains("cosmic")
@@ -339,11 +356,14 @@ fn watch_files(
         }
     });
     let Ok(mut watcher) = watcher else { return };
-    let mode = match source {
-        Source::Cosmic | Source::Omarchy => RecursiveMode::Recursive,
-        _ => RecursiveMode::NonRecursive,
-    };
     for d in &dirs {
+        let mode = match source {
+            Source::Cosmic if cosmic::cosmic_dir().as_deref() == Some(d.as_path()) => {
+                RecursiveMode::Recursive
+            }
+            Source::Omarchy => RecursiveMode::Recursive,
+            _ => RecursiveMode::NonRecursive,
+        };
         let _ = watcher.watch(d, mode);
     }
 
@@ -355,6 +375,9 @@ fn watch_files(
             while rx.try_recv().is_ok() {}
             match source {
                 Source::Cosmic => {
+                    if let Some(d) = cosmic::cosmic_dir().filter(|d| d.exists()) {
+                        let _ = watcher.watch(&d, RecursiveMode::Recursive);
+                    }
                     let c = cosmic::read();
                     push(&shared, &thread, |i| i.cosmic = c);
                 }

@@ -507,12 +507,46 @@ pub fn read_is_dark(cosmic_dir: &Path) -> bool {
 }
 
 /// Read the active COSMIC theme from `$HOST_XDG_CONFIG_HOME/cosmic/`.
+///
+/// Returns `None` when the COSMIC config directory does not exist or contains
+/// neither a mode file nor a Dark/Light theme directory, letting the caller
+/// fall back to the desktop portal's color-scheme and accent.
 pub fn read() -> Option<CosmicTheme> {
     let dir = cosmic_dir()?;
-    if !dir.exists() {
+    read_opt_from_dir(&dir)
+}
+
+fn read_opt_from_dir(dir: &Path) -> Option<CosmicTheme> {
+    if !dir.is_dir() {
         return None;
     }
-    Some(read_from_dir(&dir))
+    let has_mode = dir
+        .join("com.system76.CosmicTheme.Mode/v1/is_dark")
+        .is_file();
+    let is_dark = read_is_dark(dir);
+    let sub = if is_dark {
+        "com.system76.CosmicTheme.Dark/v1"
+    } else {
+        "com.system76.CosmicTheme.Light/v1"
+    };
+    let theme_dir = dir.join(sub);
+    let has_theme_files = [
+        "is_high_contrast",
+        "corner_radii",
+        "accent",
+        "background",
+        "primary",
+        "secondary",
+        "destructive",
+        "success",
+        "warning",
+    ]
+    .iter()
+    .any(|k| theme_dir.join(k).is_file());
+    if !has_mode && !has_theme_files {
+        return None;
+    }
+    Some(read_from_dir(dir))
 }
 
 /// Read the theme from the given COSMIC configuration directory.
@@ -766,18 +800,21 @@ mod tests {
         let temp =
             std::env::temp_dir().join(format!("totaldrop-cosmic-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&temp);
+        std::fs::create_dir_all(&temp).unwrap();
+        assert!(read_opt_from_dir(&temp).is_none());
 
         let mode_dir = temp.join("com.system76.CosmicTheme.Mode/v1");
         let dark_dir = temp.join("com.system76.CosmicTheme.Dark/v1");
         std::fs::create_dir_all(&mode_dir).unwrap();
         std::fs::create_dir_all(&dark_dir).unwrap();
+        assert!(read_opt_from_dir(&temp).is_none());
 
         std::fs::write(mode_dir.join("is_dark"), "true").unwrap();
         std::fs::write(dark_dir.join("accent"), "(red: 0.2, green: 0.6, blue: 0.9)").unwrap();
         std::fs::write(dark_dir.join("corner_radii"), "(radius_s: 6, radius_m: 14)").unwrap();
         std::fs::write(dark_dir.join("is_high_contrast"), "true").unwrap();
 
-        let theme = read_from_dir(&temp);
+        let theme = read_opt_from_dir(&temp).expect("theme should be readable");
         assert!(theme.is_dark);
         assert!(theme.is_high_contrast);
         assert_eq!(theme.corner_radii.radius_s, 6);
