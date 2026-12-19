@@ -218,6 +218,20 @@ export const ALLOWLIST = [
     reason:
       "Sleeps halfway through the 900 ms relay pair lifetime before reconnecting to prove the original session deadline is kept (#190).",
   },
+  {
+    file: "server/totaldrop-relay/src/lib.rs",
+    test: "session_over_closes_both_signed_in_peers_simultaneously",
+    rule: "sleep-before-assert",
+    reason:
+      "Staggers the second peer's sign-in 250 ms into the 600 ms pair lifetime to prove both peers close together at the first peer's original deadline (#78).",
+  },
+  {
+    file: "crates/totaldrop-cli/tests/end_to_end.rs",
+    test: "session_over_closes_both_signed_in_peers_together",
+    rule: "sleep-before-assert",
+    reason:
+      "Staggers the second peer's sign-in one-third into TEST_RELAY_TIME (6 s) to prove both peers close together at the pair's original deadline (#78).",
+  },
 ];
 
 // Backslash plus Unicode control (Cc), format/Bidi (Cf), and line/paragraph separators (Zl, Zp).

@@ -2306,7 +2306,9 @@ mod tests {
             .expect("Ed25519 upgrade signature must verify");
 
         // The TDR0 challenge -> hello -> ok handshake remains intact.
-        let nonce = [0x42u8; 32];
+        use ring::rand::SecureRandom as _;
+        let mut nonce = [0u8; 32];
+        ring::rand::SystemRandom::new().fill(&mut nonce).unwrap();
         ws.send(Message::Binary(wire::challenge(&nonce).into()))
             .await
             .unwrap();
