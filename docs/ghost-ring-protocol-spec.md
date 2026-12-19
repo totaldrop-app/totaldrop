@@ -1,13 +1,13 @@
 # Ghost Ring Stage 2 Protocol Specification (Byte-Level Wire & Crypto Formats)
 
 - **Status:** Draft Stage 2 protocol specification aligned with
-  [ADR 0013](kararlar/0013-hayalet-halka-hesap.md) (superseding obsolete
-  [ADR 0004](kararlar/0004-mullvad-tarzi-hesap.md)),
-  [Ghost Ring design](hesap.md), formal verification suite
+  [ADR 0013](decisions/0013-ghost-ring-account.md) (superseding obsolete
+  [ADR 0004](decisions/0004-mullvad-style-account.md)),
+  [Ghost Ring design](account.md), formal verification suite
   [formal/](../formal/README.md) (`#251`; pieces `A1`–`A4b` on `main`,
   `A4c`/`A5` pending PR `#620`), and hybrid signing baseline (`#42`,
   pending PR `#721`).
-- **Code:** none. Per ADR 0013 and `docs/hesap.md`, no production Rust,
+- **Code:** none. Per ADR 0013 and `docs/account.md`, no production Rust,
   Cloudflare Worker, or app code for Ghost Ring may be written until the
   mandatory independent human cryptography review signs off on this
   specification and its companion
@@ -85,7 +85,7 @@ Ring signatures can never collide with transfer certificate signatures
 
 ## 2. Length-Prefixed `HKDF-SHA-256` & Canonical Hash Registry
 
-Per `docs/hesap.md`, all Ghost Ring internal key derivations and structured
+Per `docs/account.md`, all Ghost Ring internal key derivations and structured
 hashes use **`HKDF-SHA-256`** (RFC 5869) and **`SHA-256`** with unambiguous
 length-prefixed tuple framing and fixed-width numeric fields.
 
@@ -121,7 +121,7 @@ length-prefixed tuple framing and fixed-width numeric fields.
 
 ### 2.2 Complete Domain Label Registry
 
-Every label below preserves the canonical labels from `docs/hesap.md` and
+Every label below preserves the canonical labels from `docs/account.md` and
 PR `#620` (pending `#620`) verbatim:
 
 | Derived Object | Exact Formula | Output Size | Notes |
@@ -491,7 +491,7 @@ session nonces — **NEVER** a file content key (`CK`):
 
 ## 6. All 11 Chain Operations (`op = 1..=11`)
 
-Every chain operation is governed by the exact rules settled in `docs/hesap.md`
+Every chain operation is governed by the exact rules settled in `docs/account.md`
 and formally verified in `formal/` (`A1`–`A4b` on `main`; `A4c` pending PR `#620`):
 
 | `op` | Name | Required Signer(s) | Transparency Log Key | Default Mode Semantics | Strict Mode Semantics |
@@ -552,7 +552,7 @@ under `H("log prop", m)` / `H("log recovery proposal", m)` / `H("log resolve",
 forked_head_digest)`) failing CBOR decoding, signature verification, Merkle
 proof verification, policy checks, or `AK` bound-root window checks is ignored
 (prevents garbage-write DoS). All valid continuations are evaluated under the
-eight fork rules from `docs/hesap.md`:
+eight fork rules from `docs/account.md`:
 
 1. **Rule 1 — Priority (`AK` beats `rotate`):** Any valid `AK`-signed record
    (`add`, `remove`, `policy`, `change_phrase`) under `L_{e+1}` takes priority

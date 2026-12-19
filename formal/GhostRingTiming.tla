@@ -3,7 +3,7 @@
 
 --------------------------- MODULE GhostRingTiming ---------------------------
 (*
- * Ghost ring (docs/hesap.md, decision 0013), part A5 of the formal model
+ * Ghost ring (docs/account.md, decision 0013), part A5 of the formal model
  * (#251): bounded timing, clock-skew, settling, and freshness evaluation.
  *
  * The Tamarin models (A1-A4c) abstract time to ordering events (Old,

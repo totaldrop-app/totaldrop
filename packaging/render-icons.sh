@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # Render the Android launcher icons from the mark's geometry (ADR 0030,
-# docs/tasarim.md, "The mark: Beam Drop"). Run after changing the mark;
+# docs/design.md, "The mark: Beam Drop"). Run after changing the mark;
 # commit the PNGs it writes.
 #
 #   packaging/render-icons.sh

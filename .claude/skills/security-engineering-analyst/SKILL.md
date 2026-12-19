@@ -11,7 +11,7 @@ feature. Apply `software-engineering-discipline` for process and
 
 ## Read first
 
-- `docs/tehdit-modeli.md`: assets, attackers (1–7), trust boundaries,
+- `docs/threat-model.md`: assets, attackers (1–7), trust boundaries,
   threats T1… with their countermeasures and status. Servers are untrusted;
   trust between devices comes only from CPace and the Noise handshake.
 - `SECURITY.md`: reports come privately (GitHub private reporting or
@@ -19,7 +19,7 @@ feature. Apply `software-engineering-discipline` for process and
   draft security advisory or private fork, with a test that fails before
   it; its changelog file is `ghsa-<id>-<slug>.security.md`
   (`changelog.d/README.md`).
-- `docs/surec.md`, "Güvenlik" and "Gizli bilgiler".
+- `docs/process.md`, "Güvenlik" and "Gizli bilgiler".
 
 ## Method
 

@@ -103,7 +103,7 @@ function escapeCodePoint(ch) {
 
 // Make control, format/bidi, lone-surrogate, and line-separator characters
 // visible and bound length by code point before including external text in
-// terminal error messages (docs/surec.md, security rules).
+// terminal error messages (docs/process.md, security rules).
 export function safeText(value, maxLen = 160) {
   const chars = [...String(value)];
   const sliced =

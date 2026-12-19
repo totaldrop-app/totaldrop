@@ -3239,7 +3239,7 @@ mod tests {
             .await
             .unwrap();
         // Fixed bounded window (unavoidable when checking packet absence;
-        // docs/surec.md): let any pre-win loopback datagram already in flight
+        // docs/process.md): let any pre-win loopback datagram already in flight
         // arrive before asserting that zero post-win packets follow.
         let before_win = seen_until(&mut seen1, Duration::from_millis(30)).await;
         assert!(
@@ -3248,7 +3248,7 @@ mod tests {
         );
         let _ = addr_go_tx.send(());
         // Fixed bounded window (unavoidable when proving absence;
-        // docs/surec.md): no condition fires when nothing is sent, so observe
+        // docs/process.md): no condition fires when nothing is sent, so observe
         // across two `RESEND` intervals for spurious retries or `NAT-PMP MAP`.
         let after_win = seen_until(&mut seen1, RESEND.saturating_mul(2)).await;
         assert!(
@@ -3324,7 +3324,7 @@ mod tests {
         let closed = seen_when(&mut seen2, &mut post, LIMIT, |a| releases(a, 0) >= 2).await;
         assert!(closed, "in-flight NAT-PMP loser was not closed: {post:?}");
         // Fixed bounded window (unavoidable when proving absence;
-        // docs/surec.md): observe one more `RESEND` interval after both
+        // docs/process.md): observe one more `RESEND` interval after both
         // releases to confirm no post-win `MAP` retry was sent.
         post.extend(seen_until(&mut seen2, RESEND).await);
         assert!(

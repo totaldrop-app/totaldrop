@@ -45,7 +45,7 @@ EOF
 chmod +x "$tmp/tamarin-loop"
 
 : >"$tmp/calls-check.log"
-out_check=$(CALLS_LOG="$tmp/calls-check.log" FORMAL_MODELS=hayalet-halka-gunluk.spthy \
+out_check=$(CALLS_LOG="$tmp/calls-check.log" FORMAL_MODELS=ghost-ring-log.spthy \
   ./check.sh "$tmp/tamarin-loop" 2>&1)
 echo "$out_check" | grep -q "retrying with +RTS -N1 -M8G -RTS"
 grep -q -- "+RTS -M8G -RTS$" "$tmp/calls-check.log"
@@ -63,7 +63,7 @@ EOF
 chmod +x "$tmp/tamarin-real-fail"
 
 : >"$tmp/calls-check-fail.log"
-if out_fail=$(CALLS_LOG="$tmp/calls-check-fail.log" FORMAL_MODELS=hayalet-halka-gunluk.spthy \
+if out_fail=$(CALLS_LOG="$tmp/calls-check-fail.log" FORMAL_MODELS=ghost-ring-log.spthy \
     ./check.sh "$tmp/tamarin-real-fail" 2>&1); then
   echo "expected check.sh to fail on a genuine tamarin error" >&2
   exit 1
@@ -341,7 +341,7 @@ EOF
 chmod +x "$tmp/tamarin-mutant-loop"
 
 : >"$tmp/calls-mutants.log"
-out_mut=$(CALLS_LOG="$tmp/calls-mutants.log" FORMAL_MODELS=hayalet-halka-tazelik.spthy \
+out_mut=$(CALLS_LOG="$tmp/calls-mutants.log" FORMAL_MODELS=ghost-ring-freshness.spthy \
   python3 ./mutants.py "$tmp/tamarin-mutant-loop" 2>&1)
 echo "$out_mut" | grep -q "retrying with +RTS -N1 -M8G -RTS"
 echo "$out_mut" | grep -q "attack found"
@@ -358,7 +358,7 @@ EOF
 chmod +x "$tmp/tamarin-mutant-miss"
 
 : >"$tmp/calls-mutants-miss.log"
-if out_miss=$(CALLS_LOG="$tmp/calls-mutants-miss.log" FORMAL_MODELS=hayalet-halka-tazelik.spthy \
+if out_miss=$(CALLS_LOG="$tmp/calls-mutants-miss.log" FORMAL_MODELS=ghost-ring-freshness.spthy \
     python3 ./mutants.py "$tmp/tamarin-mutant-miss" 2>&1); then
   echo "expected mutants.py to fail when no attack trace is found" >&2
   exit 1
@@ -390,7 +390,7 @@ EOF
 chmod +x "$tmp/tamarin-mutant-loop-falsified"
 
 : >"$tmp/calls-mutants-lf.log"
-if out_mlf=$(CALLS_LOG="$tmp/calls-mutants-lf.log" FORMAL_MODELS=hayalet-halka-tazelik.spthy \
+if out_mlf=$(CALLS_LOG="$tmp/calls-mutants-lf.log" FORMAL_MODELS=ghost-ring-freshness.spthy \
     python3 ./mutants.py "$tmp/tamarin-mutant-loop-falsified" 2>&1); then
   echo "expected mutants.py to fail when -N1 retry falsifies the attack" >&2
   exit 1
@@ -424,7 +424,7 @@ chmod +x "$tmp/tamarin-mutant-slow-loop"
 
 rm -f "$tmp/mutant-slow.done"
 if out_mslow=$(LEMMA_TIMEOUT=2 SLOW_DONE="$tmp/mutant-slow.done" \
-    FORMAL_MODELS=hayalet-halka-tazelik.spthy \
+    FORMAL_MODELS=ghost-ring-freshness.spthy \
     python3 ./mutants.py "$tmp/tamarin-mutant-slow-loop" 2>&1); then
   echo "expected mutants.py to time out when attempt 1 + retry exceed LEMMA_TIMEOUT" >&2
   exit 1
@@ -436,7 +436,7 @@ echo "$out_mslow" | grep -q "timed out"
 #      remaining <= 0 after attempt 1.
 : >"$tmp/calls-mutants-zero.log"
 out_mzero=$(CALLS_LOG="$tmp/calls-mutants-zero.log" \
-  FORMAL_MODELS=hayalet-halka-tazelik.spthy \
+  FORMAL_MODELS=ghost-ring-freshness.spthy \
   python3 - "$tmp/tamarin-mutant-loop" <<'PY' 2>&1
 import subprocess
 import sys
@@ -490,7 +490,7 @@ echo "  attack (exists-trace): verified (3 steps)"
 EOF
 chmod +x "$tmp/tamarin-mutant-wf-fail"
 
-if out_wf=$(FORMAL_MODELS=hayalet-halka-tazelik.spthy \
+if out_wf=$(FORMAL_MODELS=ghost-ring-freshness.spthy \
     python3 ./mutants.py "$tmp/tamarin-mutant-wf-fail" 2>&1); then
   echo "expected mutants.py to fail on Tamarin wellformedness check failure" >&2
   exit 1

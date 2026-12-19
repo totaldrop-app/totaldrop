@@ -5,10 +5,10 @@ description: "Use when changing the TotalDrop Android app (app/, Flutter with th
 
 # Android (TotalDrop)
 
-Apply `software-engineering-discipline` for process. Binding: `docs/tasarim.md`
+Apply `software-engineering-discipline` for process. Binding: `docs/design.md`
 (Android row of the table in section 1), decisions 0010 (background
 transfers), 0011 (Material 3 Expressive) and 0023 (QR camera scanner) in
-`docs/kararlar/`, and the rules in `app/README.md`.
+`docs/decisions/`, and the rules in `app/README.md`.
 
 ## Architecture rules
 
@@ -22,10 +22,10 @@ transfers), 0011 (Material 3 Expressive) and 0023 (QR camera scanner) in
   (`app/rust/src/api/transfer.rs`); no other raw error text reaches the UI.
 - The mark's transfer motion (`Beam Pulse`) matches the Linux desktop app
   with the same values (`mark.dart`, `MarkMotion`; `linux/qml/Mark.qml`;
-  `docs/tasarim.md`, "Motion"; decision 0030).
+  `docs/design.md`, "Motion"; decision 0030).
 - Transfer stages are an enum. After every `await`, check that generation and
   stage are unchanged before acting; an action runs only in the stage where
-  it is valid (`docs/surec.md`, "Örtük durum makinesi").
+  it is valid (`docs/process.md`, "Örtük durum makinesi").
 
 ## Platform
 
