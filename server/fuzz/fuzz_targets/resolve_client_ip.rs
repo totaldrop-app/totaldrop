@@ -238,6 +238,16 @@ fuzz_target!(|data: &[u8]| {
         }
         let exact_bytes = exact_parts.join(&b',');
         if let Ok(exact_val) = HeaderValue::from_bytes(&exact_bytes) {
+            if let Some(exact_req) = build_request(&[exact_val.clone()], &[])
+                && is_trusted(peer, &trusted)
+                && let Ok(client_addr) = client_ip.parse::<IpAddr>()
+                && !is_trusted(client_addr, &trusted)
+            {
+                assert_eq!(
+                    resolve_client_ip(peer, &exact_req, &trusted),
+                    normalize_ip(client_addr)
+                );
+            }
             let mut prefix_and_exact = Vec::new();
             if let Ok(prefix_val) = HeaderValue::from_bytes(&tail) {
                 prefix_and_exact.push(prefix_val);

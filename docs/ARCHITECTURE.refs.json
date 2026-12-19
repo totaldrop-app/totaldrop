@@ -96,7 +96,7 @@
     "arithmetic_side_effects = \"warn\""
   ],
   "Cargo.toml:4": [
-    "exclude = [\"fuzz\", \"server/fuzz\"]"
+    "exclude = [\"fuzz\"]"
   ],
   "crates/totaldrop-cli/Cargo.toml:20-22": [
     "totaldrop-core = { version = \"0.2.0-beta.6\", path = \"../totaldrop-core\" }",

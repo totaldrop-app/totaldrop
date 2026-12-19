@@ -56,6 +56,10 @@ jobs:
           if grep -q '^fuzzing *=' crates/totaldrop-core/Cargo.toml; then
             cargo clippy -p totaldrop-core --features fuzzing --all-targets --locked -- -D warnings
           fi
+      - name: Server fuzz targets
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        shell: bash
+        run: cargo check --manifest-path server/fuzz/Cargo.toml --bins --locked
 
   # Line coverage of the hand-written crates and the Rust servers, measured
   # with cargo-llvm-cov; below 90% fails (OpenSSF Best Practices
