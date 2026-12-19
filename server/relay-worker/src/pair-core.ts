@@ -256,7 +256,8 @@ export async function handleRelayRequest(
     return new Response("TotalDrop relay", { status: upgrade ? 404 : 200 });
   }
   const name = url.pathname.slice(RELAY_PREFIX.length);
-  if (!upgrade || !parsePairName(name)) return new Response(null, { status: 400 });
+  if (!upgrade) return new Response(null, { status: 400 });
+  if (!parsePairName(name)) return new Response("not found\n", { status: 404 });
   if (request.headers.has(AUTH_HEADER)) {
     const ok = await verifyConnectAuth(name, request.headers.get(AUTH_HEADER) ?? "", nowMs);
     if (!ok) return new Response(null, { status: 403 });
@@ -423,7 +424,10 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
           this.shut(o, 1000, "replaced");
         }
       }
-      if (this.host.getWebSockets().length >= MAX_SOCKETS) {
+      const liveUnsigned = this.live().filter(
+        (o) => attachment(o)?.key === null && attachment(o)?.preauth === undefined,
+      ).length;
+      if (liveUnsigned >= MAX_WAITING || this.host.getWebSockets().length >= MAX_SOCKETS) {
         let oldest: { ws: S; since: number } | null = null;
         for (const o of this.live()) {
           const att = attachment(o);

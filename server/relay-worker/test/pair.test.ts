@@ -106,6 +106,11 @@ class FakeDurableObjectEnv {
   alarmAt: number | null = null;
   deleteAlarmCalls = 0;
   deleteAllCalls = 0;
+  onDeleteAll?: () => Promise<void>;
+  onDeleteAllSync?: () => void;
+  onDeleteAlarm?: () => Promise<void>;
+  onKvDelete?: (key: string) => void;
+  onGetWebSockets?: () => void;
   env: PairEnv;
 
   readonly kv: TotalsKv = {
@@ -116,7 +121,10 @@ class FakeDurableObjectEnv {
     put: <T>(key: string, value: T): void => {
       this.kvMap.set(key, structuredClone(value));
     },
-    delete: (key: string): boolean => this.kvMap.delete(key),
+    delete: (key: string): boolean => {
+      if (this.onKvDelete) this.onKvDelete(key);
+      return this.kvMap.delete(key);
+    },
   };
 
   constructor(env: PairEnv = {}) {
@@ -136,6 +144,7 @@ class FakeDurableObjectEnv {
     this.socketBackings.push(ws.backing);
     this.currentSockets.set(ws.backing, ws);
   }
+
   private wrap(b: StoredSocketState): FakeSocket {
     let s = this.currentSockets.get(b);
     if (!s) {
@@ -151,8 +160,10 @@ class FakeDurableObjectEnv {
   wake(): { core: PairCore<FakeSocket>; socketOf: (b: StoredSocketState) => FakeSocket } {
     this.currentSockets = new Map();
     const host: PairHost<FakeSocket> = {
-      getWebSockets: () =>
-        this.socketBackings.filter((b) => b.readyState !== CLOSED).map((b) => this.wrap(b)),
+      getWebSockets: () => {
+        if (this.onGetWebSockets) this.onGetWebSockets();
+        return this.socketBackings.filter((b) => b.readyState !== CLOSED).map((b) => this.wrap(b));
+      },
       acceptWebSocket: (ws, tags) => {
         ws.backing.tags = [...tags];
         this.socketBackings.push(ws.backing);
@@ -165,12 +176,17 @@ class FakeDurableObjectEnv {
           this.alarmAt = t;
         },
         deleteAlarm: async () => {
+          if (this.onDeleteAlarm) await this.onDeleteAlarm();
           this.deleteAlarmCalls++;
           this.alarmAt = null;
         },
-        deleteAll: async () => {
-          this.deleteAllCalls++;
-          this.kvMap.clear();
+        deleteAll: (): Promise<void> => {
+          if (this.onDeleteAllSync) this.onDeleteAllSync();
+          return (async () => {
+            if (this.onDeleteAll) await this.onDeleteAll();
+            this.deleteAllCalls++;
+            this.kvMap.clear();
+          })();
         },
       },
       env: this.env,
@@ -691,7 +707,7 @@ test("edge handler rejects bad X-TotalDrop-Auth with 403 before touching Pair DO
         nowMs,
       )
     ).status,
-    400,
+    404,
   );
   assert.equal(lookups, 0);
 
@@ -1565,7 +1581,7 @@ test("client-initiated CLOSING or CLOSED Session 1 socket before or during expir
   }
 });
 
-test("pipelined concurrent hello frames emit strictly one OK and never corrupt byKey or kill an already signed-in socket (#78)", async () => {
+test("pipelined concurrent hello frames are rejected by signingIn with zero OK frames and leave peer intact (#78, #768)", async () => {
   const [a, b, pairName] = await generatePairIdentities();
 
   // Case 1: duplicate valid hello(A) frames pipelined on the same socket.
@@ -1580,10 +1596,10 @@ test("pipelined concurrent hello frames emit strictly one OK and never corrupt b
       core.onMessage(sA, helloA, 1_010),
       core.onMessage(sA, helloA, 1_010),
     ]);
-    assert.equal(sA.readyState, OPEN);
-    assert.equal(sA.backing.sent.length, 2, "must send strictly 1 challenge + 1 OK");
-    assert.deepEqual(sA.backing.sent[1], OK);
-    assert.equal(core.socketFor(a.hex), sA);
+    assert.equal(sA.readyState, CLOSING);
+    assert.deepEqual(sA.backing.closeCalls[0], { code: 1008, reason: "bad hello" });
+    assert.equal(sA.backing.sent.length, 1, "must send only the challenge, zero OK frames");
+    assert.equal(core.socketFor(a.hex), undefined);
   }
 
   // Case 2: unsigned socket pipelining valid hello(A) and valid hello(B) concurrently.
@@ -1599,16 +1615,14 @@ test("pipelined concurrent hello frames emit strictly one OK and never corrupt b
       core.onMessage(ws, helloA, 1_010),
       core.onMessage(ws, helloB, 1_010),
     ]);
-    assert.equal(ws.readyState, OPEN);
-    assert.equal(ws.backing.sent.length, 2, "must send strictly 1 OK");
-    assert.deepEqual(ws.backing.sent[1], OK);
-    const aMapped = core.socketFor(a.hex) === ws;
-    const bMapped = core.socketFor(b.hex) === ws;
-    assert.notEqual(aMapped, bMapped, "socket must map to strictly one key in byKey");
+    assert.equal(ws.readyState, CLOSING);
+    assert.deepEqual(ws.backing.closeCalls[0], { code: 1008, reason: "bad hello" });
+    assert.equal(ws.backing.sent.length, 1, "must send only the challenge, zero OK frames");
+    assert.equal(core.socketFor(a.hex), undefined);
+    assert.equal(core.socketFor(b.hex), undefined);
   }
 
-  // Case 3: valid hello(A) completes while a pipelined bad-signature hello(A) is still in flight
-  // (deterministically ordered so the trailing bad hello finishes strictly after sA has signed in).
+  // Case 3: pipelined valid hello(A) + bad-signature hello(A) while peer sB is already signed in.
   {
     const doEnv = new FakeDurableObjectEnv();
     const { core } = doEnv.wake();
@@ -1622,40 +1636,15 @@ test("pipelined concurrent hello frames emit strictly one OK and never corrupt b
     const badBytes = new Uint8Array(goodHello.slice(0));
     badBytes[badBytes.length - 1] = (badBytes[badBytes.length - 1] ?? 0) ^ 0xff;
 
-    let releaseBadVerify!: () => void;
-    const badVerifyGate = new Promise<void>((r) => {
-      releaseBadVerify = r;
-    });
-    const origVerify = crypto.subtle.verify;
-    let verifyCall = 0;
-    crypto.subtle.verify = async function (
-      this: typeof crypto.subtle,
-      algorithm: Parameters<typeof origVerify>[0],
-      key: Parameters<typeof origVerify>[1],
-      signature: Parameters<typeof origVerify>[2],
-      data: Parameters<typeof origVerify>[3],
-    ): Promise<boolean> {
-      verifyCall++;
-      const result = await origVerify.call(this, algorithm, key, signature, data);
-      if (!result) await badVerifyGate;
-      return result;
-    };
-
-    try {
-      const pGood = core.onMessage(sA, goodHello, 1_010);
-      const pBad = core.onMessage(sA, badBytes.buffer, 1_010);
-      await pGood;
-      releaseBadVerify();
-      await pBad;
-      assert.equal(verifyCall, 2, "both pipelined hello frames must have invoked verify()");
-      assert.equal(sA.readyState, OPEN, "trailing bad hello must not kill already signed-in sA");
-      assert.equal(sA.backing.sent.length, 2);
-      assert.deepEqual(sA.backing.sent[1], OK);
-      assert.equal(sA.backing.closeCalls.length, 0);
-      assert.equal(core.socketFor(a.hex), sA);
-      assert.equal(sB.readyState, OPEN);
-    } finally {
-      crypto.subtle.verify = origVerify;
-    }
+    await Promise.all([
+      core.onMessage(sA, goodHello, 1_010),
+      core.onMessage(sA, badBytes.buffer, 1_010),
+    ]);
+    assert.equal(sA.readyState, CLOSING);
+    assert.deepEqual(sA.backing.closeCalls[0], { code: 1008, reason: "bad hello" });
+    assert.equal(sA.backing.sent.length, 1, "must send only the challenge, zero OK frames");
+    assert.equal(core.socketFor(a.hex), undefined);
+    assert.equal(sB.readyState, OPEN);
+    assert.equal(sB.backing.closeCalls.length, 0);
   }
 });
