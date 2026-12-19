@@ -347,12 +347,12 @@ jobs:
           set -- dist/packages/*.pkg.tar.zst
           [ $# -eq 1 ] && [ -f "$1" ] || { echo "expected one Arch package" >&2; exit 1; }
           packaging/smoke-package.sh arch "$TARGET_ARCH" "$1"
-      # Cross-built RPMs cannot run cargo test in %check, so execute the
-      # packaged CLI (loopback encrypted transfer against a local rendezvous
-      # server) and totaldrop-desktop --version under qemu-user in a
-      # --network none container against the target sysroot (#758).
-      - name: Smoke test RPM under QEMU (loopback transfer)
-        if: ${{ (matrix.format == 'rpm' && (matrix.arch == 'ppc64le' || matrix.arch == 's390x')) || (matrix.format == 'opensuse' && (matrix.arch == 'armv7hl' || matrix.arch == 'ppc64le' || matrix.arch == 'riscv64' || matrix.arch == 's390x')) }}
+      # Execute the packaged CLI (loopback encrypted transfer against a local
+      # rendezvous server) and totaldrop-desktop --version in a --network none
+      # container (native on x86_64/aarch64; qemu-user against the target
+      # sysroot on cross builds, #758).
+      - name: Smoke test RPM (loopback transfer)
+        if: ${{ matrix.format == 'rpm' || matrix.format == 'opensuse' }}
         env:
           FORMAT: ${{ matrix.format }}
           TARGET_ARCH: ${{ matrix.target_arch }}

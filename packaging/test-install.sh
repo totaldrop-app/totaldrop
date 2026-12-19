@@ -18,6 +18,8 @@ case $pkg in
   install="pacman -Sy --noconfirm >/dev/null && pacman -U --noconfirm /pkg/$(basename "$pkg") >/dev/null && pacman -S --noconfirm --needed desktop-file-utils appstream >/dev/null" ;;
 *.deb) image=${2:-debian:trixie}
   install="apt-get update >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y /pkg/$(basename "$pkg") desktop-file-utils appstream >/dev/null" ;;
+*.opensuse.*.rpm) image=${2:-opensuse/tumbleweed}
+  install="zypper --non-interactive refresh >/dev/null && zypper --non-interactive dup --no-recommends -y >/dev/null && zypper --non-interactive --no-gpg-checks install --no-recommends -y /pkg/$(basename "$pkg") desktop-file-utils AppStream >/dev/null" ;;
 *.rpm) image=${2:-fedora:44}
   install="dnf install -y /pkg/$(basename "$pkg") desktop-file-utils appstream >/dev/null" ;;
 *) echo "unknown package type" >&2; exit 2 ;;
