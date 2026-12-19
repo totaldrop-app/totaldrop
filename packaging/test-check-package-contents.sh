@@ -32,7 +32,11 @@ deb_files='./
 ./usr/bin/totaldrop
 ./usr/share/kio/servicemenus/app.totaldrop.TotalDrop.send.desktop
 ./usr/share/nemo/actions/app.totaldrop.TotalDrop.nemo_action
-./usr/share/nautilus-python/extensions/totaldrop_nautilus.py'
+./usr/share/nautilus-python/extensions/totaldrop_nautilus.py
+./usr/share/Thunar/sendto/app.totaldrop.TotalDrop.thunar-sendto.desktop
+./usr/share/file-manager/actions/app.totaldrop.TotalDrop.pcmanfm-action.desktop
+./usr/share/contractor/app.totaldrop.TotalDrop.contract
+./usr/share/caja-python/extensions/totaldrop_caja.py'
 rpm_files=$(printf '%s\n' "$deb_files" | sed -n 's,^\./usr,/usr,p')
 arch_files='.BUILDINFO
 .MTREE
@@ -41,20 +45,26 @@ usr/
 usr/bin/totaldrop
 usr/share/kio/servicemenus/app.totaldrop.TotalDrop.send.desktop
 usr/share/nemo/actions/app.totaldrop.TotalDrop.nemo_action
-usr/share/nautilus-python/extensions/totaldrop_nautilus.py'
+usr/share/nautilus-python/extensions/totaldrop_nautilus.py
+usr/share/Thunar/sendto/app.totaldrop.TotalDrop.thunar-sendto.desktop
+usr/share/file-manager/actions/app.totaldrop.TotalDrop.pcmanfm-action.desktop
+usr/share/contractor/app.totaldrop.TotalDrop.contract
+usr/share/caja-python/extensions/totaldrop_caja.py'
 
 deb_deps='Depends: libc6 (>= 2.38), qt6-base-dev (>= 6.8) | libqt6core6t64, hicolor-icon-theme
 Recommends: xdg-desktop-portal-gtk | xdg-desktop-portal-kde, fonts-noto-core
-Suggests: fonts-noto-cjk, qml6-module-org-kde-desktop, python3-nautilus'
+Suggests: fonts-noto-cjk, qml6-module-org-kde-desktop, python3-nautilus, python3-caja'
 rpm_deps='depends: libc.so.6()(64bit)
 depends: qt6-qtbase >= 6.8
 recommends: (kf6-qqc2-desktop-style if plasma-workspace)
 recommends: (nautilus-python if nautilus)
+recommends: (python3-caja if caja)
 suggests: google-noto-sans-cjk-fonts'
 arch_deps='depend: qt6-base
 depend: qt6-declarative
 optdepend: qqc2-desktop-style: Breeze controls under KDE Plasma
-optdepend: nautilus-python: "Send with TotalDrop" in the Nautilus menu'
+optdepend: nautilus-python: "Send with TotalDrop" in the Nautilus menu
+optdepend: python-caja: "Send with TotalDrop" in the Caja menu'
 
 # Each format as it is built today.
 expect pass "deb as built" deb "$deb_files" "$deb_deps"
@@ -64,7 +74,11 @@ expect pass "arch as built" arch "$arch_files" "$arch_deps"
 # A menu dropped from the package.
 for m in kio/servicemenus/app.totaldrop.TotalDrop.send.desktop \
   nemo/actions/app.totaldrop.TotalDrop.nemo_action \
-  nautilus-python/extensions/totaldrop_nautilus.py; do
+  nautilus-python/extensions/totaldrop_nautilus.py \
+  Thunar/sendto/app.totaldrop.TotalDrop.thunar-sendto.desktop \
+  file-manager/actions/app.totaldrop.TotalDrop.pcmanfm-action.desktop \
+  contractor/app.totaldrop.TotalDrop.contract \
+  caja-python/extensions/totaldrop_caja.py; do
   expect fail "deb without $m" deb "$(printf '%s\n' "$deb_files" | grep -vF "$m")" "$deb_deps"
   expect fail "rpm without $m" rpm "$(printf '%s\n' "$rpm_files" | grep -vF "$m")" "$rpm_deps"
   expect fail "arch without $m" arch "$(printf '%s\n' "$arch_files" | grep -vF "$m")" "$arch_deps"
@@ -74,26 +88,38 @@ expect fail "menu in the wrong folder" rpm \
   "$(printf '%s\n' "$rpm_files" | sed 's,/usr/share/nemo/,/usr/lib/nemo/,')" "$rpm_deps"
 
 # The bindings no longer suggested.
-expect fail "deb without the suggestion" deb "$deb_files" \
-  "$(printf '%s\n' "$deb_deps" | sed 's/, python3-nautilus//')"
-expect fail "rpm without the suggestion" rpm "$rpm_files" \
+expect fail "deb without python3-nautilus suggestion" deb "$deb_files" \
+  "$(printf '%s\n' "$deb_deps" | sed 's/python3-nautilus, //')"
+expect fail "deb without python3-caja suggestion" deb "$deb_files" \
+  "$(printf '%s\n' "$deb_deps" | sed 's/, python3-caja//')"
+expect fail "rpm without nautilus-python suggestion" rpm "$rpm_files" \
   "$(printf '%s\n' "$rpm_deps" | grep -v nautilus-python)"
-expect fail "arch without the suggestion" arch "$arch_files" \
+expect fail "rpm without python3-caja suggestion" rpm "$rpm_files" \
+  "$(printf '%s\n' "$rpm_deps" | grep -v python3-caja)"
+expect fail "arch without nautilus-python suggestion" arch "$arch_files" \
   "$(printf '%s\n' "$arch_deps" | grep -v nautilus-python)"
+expect fail "arch without python-caja suggestion" arch "$arch_files" \
+  "$(printf '%s\n' "$arch_deps" | grep -v python-caja)"
 # A longer name that only starts with the bindings' name is not them.
 expect fail "deb suggests only a longer name" deb "$deb_files" \
   "$(printf '%s\n' "$deb_deps" | sed 's/python3-nautilus/python3-nautilus-extra/')"
 expect fail "rpm recommends only a longer name" rpm "$rpm_files" \
   "$(printf '%s\n' "$rpm_deps" | sed 's/(nautilus-python if/(nautilus-python3 if/')"
 
-# The bindings required: Dolphin and Nemo users would have to install
-# Nautilus's Python bindings.
-expect fail "deb depends on the bindings" deb "$deb_files" \
+# The bindings required: Dolphin, Thunar, and PCManFM users would have to
+# install Nautilus's or Caja's Python bindings.
+expect fail "deb depends on python3-nautilus" deb "$deb_files" \
   "$(printf '%s\n' "$deb_deps" | sed 's/^Depends: /Depends: python3-nautilus, /')"
-expect fail "rpm requires the bindings" rpm "$rpm_files" \
+expect fail "deb depends on python3-caja" deb "$deb_files" \
+  "$(printf '%s\n' "$deb_deps" | sed 's/^Depends: /Depends: python3-caja, /')"
+expect fail "rpm requires nautilus-python" rpm "$rpm_files" \
   "$(printf '%s\ndepends: nautilus-python\n' "$rpm_deps")"
-expect fail "arch depends on the bindings" arch "$arch_files" \
+expect fail "rpm requires python3-caja" rpm "$rpm_files" \
+  "$(printf '%s\ndepends: python3-caja\n' "$rpm_deps")"
+expect fail "arch depends on nautilus-python" arch "$arch_files" \
   "$(printf '%s\ndepend: nautilus-python\n' "$arch_deps")"
+expect fail "arch depends on python-caja" arch "$arch_files" \
+  "$(printf '%s\ndepend: python-caja\n' "$arch_deps")"
 
 # No hard dependency read: the fields were not read at all, and the
 # "required" check would pass on nothing.
@@ -113,6 +139,14 @@ expect fail "flatpak with a service menu" flatpak \
   "$(printf '%s\n./share/kio/servicemenus/app.totaldrop.TotalDrop.send.desktop\n' "$flatpak_files")" ""
 expect fail "flatpak with the Nautilus extension" flatpak \
   "$(printf '%s\n./share/nautilus-python/extensions/totaldrop_nautilus.py\n' "$flatpak_files")" ""
+expect fail "flatpak with Thunar sendto" flatpak \
+  "$(printf '%s\n./share/Thunar/sendto/app.totaldrop.TotalDrop.thunar-sendto.desktop\n' "$flatpak_files")" ""
+expect fail "flatpak with PCManFM action" flatpak \
+  "$(printf '%s\n./share/file-manager/actions/app.totaldrop.TotalDrop.pcmanfm-action.desktop\n' "$flatpak_files")" ""
+expect fail "flatpak with Contractor file" flatpak \
+  "$(printf '%s\n./share/contractor/app.totaldrop.TotalDrop.contract\n' "$flatpak_files")" ""
+expect fail "flatpak with Caja extension" flatpak \
+  "$(printf '%s\n./share/caja-python/extensions/totaldrop_caja.py\n' "$flatpak_files")" ""
 
 # --flatpak reads a real folder, and only TotalDrop's: an empty or wrong
 # folder has no menus either, and must not pass.
@@ -153,6 +187,10 @@ usr/share/metainfo/app.totaldrop.TotalDrop.metainfo.xml
 usr/share/kio/servicemenus/app.totaldrop.TotalDrop.send.desktop
 usr/share/nemo/actions/app.totaldrop.TotalDrop.nemo_action
 usr/share/nautilus-python/extensions/totaldrop_nautilus.py
+usr/share/Thunar/sendto/app.totaldrop.TotalDrop.thunar-sendto.desktop
+usr/share/file-manager/actions/app.totaldrop.TotalDrop.pcmanfm-action.desktop
+usr/share/contractor/app.totaldrop.TotalDrop.contract
+usr/share/caja-python/extensions/totaldrop_caja.py
 usr/lib/libQt6Core.so.6
 usr/lib/libQt6Qml.so.6
 usr/lib/libQt6QuickControls2.so.6
@@ -241,6 +279,14 @@ expect fail "snap with a Nemo action" snap \
   "$(printf '%s\nsquashfs-root/usr/share/nemo/actions/app.totaldrop.TotalDrop.nemo_action\n' "$snap_files")" ""
 expect fail "snap with the Nautilus extension" snap \
   "$(printf '%s\nsquashfs-root/usr/share/nautilus-python/extensions/totaldrop_nautilus.py\n' "$snap_files")" ""
+expect fail "snap with Thunar sendto" snap \
+  "$(printf '%s\nsquashfs-root/usr/share/Thunar/sendto/app.totaldrop.TotalDrop.thunar-sendto.desktop\n' "$snap_files")" ""
+expect fail "snap with PCManFM action" snap \
+  "$(printf '%s\nsquashfs-root/usr/share/file-manager/actions/app.totaldrop.TotalDrop.pcmanfm-action.desktop\n' "$snap_files")" ""
+expect fail "snap with Contractor file" snap \
+  "$(printf '%s\nsquashfs-root/usr/share/contractor/app.totaldrop.TotalDrop.contract\n' "$snap_files")" ""
+expect fail "snap with Caja extension" snap \
+  "$(printf '%s\nsquashfs-root/usr/share/caja-python/extensions/totaldrop_caja.py\n' "$snap_files")" ""
 expect fail "snap with leaked opt/rust toolchain" snap \
   "$(printf '%s\nsquashfs-root/opt/rust/bin/rustc\n' "$snap_files")" ""
 

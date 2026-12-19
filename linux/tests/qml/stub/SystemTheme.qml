@@ -19,6 +19,8 @@ QtObject {
     readonly property color success: "#2e7d32"
     readonly property color error: "#c62828"
     readonly property int radius: 8
+    readonly property int controlRadius: 6
+    readonly property bool highContrast: false
     readonly property bool reducedMotion: true
     readonly property string iconSuffix: ""
     readonly property string controlStyle: ""

@@ -24,6 +24,8 @@ Switch {
             y: s.topPadding + (s.availableHeight - height) / 2
             radius: height / 2
             color: s.checked ? Theme.accent : Qt.tint(Theme.raised, Qt.alpha(Theme.ink, 0.16))
+            border.width: Theme.highContrast ? 2 : 0
+            border.color: Theme.highContrast ? Theme.ink : "transparent"
             opacity: s.enabled ? 1 : 0.6
             Rectangle {
                 width: 20
@@ -34,8 +36,8 @@ Switch {
                 // GTK draws the knob white, on or off.
                 color: "#ffffff"
                 // GTK shades its edge so it shows on a light track.
-                border.width: 1
-                border.color: Qt.rgba(0, 0, 0, 0.15)
+                border.width: Theme.highContrast ? 2 : 1
+                border.color: Theme.highContrast ? Theme.ink : Qt.rgba(0, 0, 0, 0.15)
                 Behavior on x { enabled: !Theme.reducedMotion; NumberAnimation { duration: 120 } }
             }
             Rectangle {
@@ -44,7 +46,7 @@ Switch {
                 anchors.margins: -3
                 radius: height / 2
                 color: "transparent"
-                border.width: 2
+                border.width: Theme.highContrast ? 3 : 2
                 border.color: Theme.accent
             }
         }

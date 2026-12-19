@@ -11,10 +11,95 @@
 //! the host's own `XDG_*_HOME` on as `HOST_XDG_*_HOME` when the host set
 //! them; otherwise they are the XDG defaults under `$HOME`.
 //!
-//! Outside Flatpak these are the usual XDG directories.
+//! Inside Snap, `snapd` redirects `HOME` to `$SNAP_USER_DATA` and exposes the
+//! user's real home directory in `SNAP_REAL_HOME`; read-only `personal-files`
+//! plugs mount host theme files under `$SNAP_REAL_HOME`.
+//!
+//! Outside sandboxes these are the usual XDG directories.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+/// Startup snapshot of every environment variable and XDG directory read by
+/// `totaldrop-linux` after single-threaded startup (#770).
+///
+/// Populated once in `main()` via [`init_env`] before Tokio worker threads or
+/// Qt start so that Wayland `qputenv("XDG_ACTIVATION_TOKEN", ...)` on the Qt
+/// GUI thread never races with Rust `std::env::var_os` reads.
+#[derive(Clone, Debug)]
+pub struct Env {
+    /// `HOST_XDG_CONFIG_HOME` passed by Flatpak.
+    pub host_xdg_config_home: Option<OsString>,
+    /// `HOST_XDG_DATA_HOME` passed by Flatpak.
+    pub host_xdg_data_home: Option<OsString>,
+    /// `XDG_RUNTIME_DIR`.
+    pub xdg_runtime_dir: Option<OsString>,
+    /// `HYPRLAND_INSTANCE_SIGNATURE`.
+    pub hyprland_instance_signature: Option<OsString>,
+    /// `TOTALDROP_THEME`, when non-empty.
+    pub totaldrop_theme: Option<String>,
+    /// `XDG_CURRENT_DESKTOP`.
+    pub xdg_current_desktop: String,
+    /// `QT_QPA_PLATFORMTHEME`.
+    pub qt_qpa_platformtheme: String,
+    /// `dirs::home_dir()`.
+    pub home_dir: Option<PathBuf>,
+    /// `dirs::config_dir()`.
+    pub config_dir: Option<PathBuf>,
+    /// `dirs::data_dir()`.
+    pub data_dir: Option<PathBuf>,
+    /// `dirs::state_dir()`.
+    pub state_dir: Option<PathBuf>,
+    /// Whether `SNAP` is present.
+    pub is_snap: bool,
+    /// `SNAP_REAL_HOME` when inside Snap.
+    pub snap_real_home: Option<OsString>,
+    /// `NIRI_SOCKET`, when running under the Niri Wayland compositor.
+    pub niri_socket: Option<OsString>,
+    /// `XDG_DATA_DIRS`, used to locate GTK themes without racing env reads.
+    pub xdg_data_dirs: Option<OsString>,
+}
+
+static ENV: OnceLock<Env> = OnceLock::new();
+
+impl Env {
+    fn read_now() -> Self {
+        let is_snap = std::env::var_os("SNAP").is_some();
+        let snap_real_home = is_snap
+            .then(|| std::env::var_os("SNAP_REAL_HOME"))
+            .flatten();
+        Self {
+            host_xdg_config_home: std::env::var_os("HOST_XDG_CONFIG_HOME"),
+            host_xdg_data_home: std::env::var_os("HOST_XDG_DATA_HOME"),
+            xdg_runtime_dir: std::env::var_os("XDG_RUNTIME_DIR"),
+            hyprland_instance_signature: std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE"),
+            totaldrop_theme: std::env::var("TOTALDROP_THEME")
+                .ok()
+                .filter(|s| !s.is_empty()),
+            xdg_current_desktop: std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default(),
+            qt_qpa_platformtheme: std::env::var("QT_QPA_PLATFORMTHEME").unwrap_or_default(),
+            home_dir: dirs::home_dir(),
+            config_dir: dirs::config_dir(),
+            data_dir: dirs::data_dir(),
+            state_dir: dirs::state_dir(),
+            is_snap,
+            snap_real_home,
+            niri_socket: std::env::var_os("NIRI_SOCKET"),
+            xdg_data_dirs: std::env::var_os("XDG_DATA_DIRS"),
+        }
+    }
+}
+
+/// Capture the process environment once before spawning worker threads (#770).
+pub fn init_env() {
+    let _ = ENV.get_or_init(Env::read_now);
+}
+
+/// The snapshotted startup environment.
+pub fn env() -> &'static Env {
+    ENV.get_or_init(Env::read_now)
+}
 
 /// Whether TotalDrop runs inside a Flatpak sandbox.
 pub fn is_flatpak() -> bool {
@@ -23,7 +108,7 @@ pub fn is_flatpak() -> bool {
 
 /// Whether TotalDrop runs inside a Snap sandbox.
 pub fn is_snap() -> bool {
-    std::env::var_os("SNAP").is_some()
+    env().is_snap
 }
 
 /// Whether TotalDrop runs inside a sandboxed package (Flatpak or Snap).
@@ -37,11 +122,8 @@ pub fn sandboxed() -> bool {
 /// real home directory in `SNAP_REAL_HOME`; read-only `personal-files` plugs
 /// mount host theme files under `$SNAP_REAL_HOME`.
 pub fn host_home_dir() -> Option<PathBuf> {
-    resolve_host_home(
-        is_snap(),
-        std::env::var_os("SNAP_REAL_HOME"),
-        dirs::home_dir(),
-    )
+    let e = env();
+    resolve_host_home(e.is_snap, e.snap_real_home.clone(), e.home_dir.clone())
 }
 
 fn resolve_host_home(
@@ -59,29 +141,34 @@ fn resolve_host_home(
     home
 }
 
+/// The person's home directory, from the startup snapshot.
+pub fn home_dir() -> Option<PathBuf> {
+    env().home_dir.clone()
+}
+
 /// The desktop's configuration folder, usually `~/.config`.
 pub fn config_dir() -> Option<PathBuf> {
+    let e = env();
     pick(
         sandboxed(),
         is_flatpak()
-            .then(|| std::env::var_os("HOST_XDG_CONFIG_HOME"))
+            .then(|| e.host_xdg_config_home.clone())
             .flatten(),
         host_home_dir(),
         ".config",
-        dirs::config_dir,
+        || e.config_dir.clone(),
     )
 }
 
 /// The desktop's data folder, usually `~/.local/share`.
 pub fn data_dir() -> Option<PathBuf> {
+    let e = env();
     pick(
         sandboxed(),
-        is_flatpak()
-            .then(|| std::env::var_os("HOST_XDG_DATA_HOME"))
-            .flatten(),
+        is_flatpak().then(|| e.host_xdg_data_home.clone()).flatten(),
         host_home_dir(),
         ".local/share",
-        dirs::data_dir,
+        || e.data_dir.clone(),
     )
 }
 
@@ -91,13 +178,10 @@ pub fn data_dir() -> Option<PathBuf> {
 /// default `~/.local/state/omarchy`: inside the sandbox the host's
 /// `XDG_STATE_HOME` is not followed, since that folder would not be visible.
 pub fn state_dir() -> Option<PathBuf> {
-    pick(
-        sandboxed(),
-        None,
-        host_home_dir(),
-        ".local/state",
-        dirs::state_dir,
-    )
+    let e = env();
+    pick(sandboxed(), None, host_home_dir(), ".local/state", || {
+        e.state_dir.clone()
+    })
 }
 
 /// Outside the sandbox, `outside`. Inside, the host's value when it is an

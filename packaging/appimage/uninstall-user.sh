@@ -17,7 +17,11 @@ rm -f -- \
   "$DATA_HOME/icons/hicolor/symbolic/apps/$ID-symbolic.svg" \
   "$DATA_HOME/kio/servicemenus/$ID.send.desktop" \
   "$DATA_HOME/nemo/actions/$ID.nemo_action" \
-  "$DATA_HOME/nautilus-python/extensions/totaldrop_nautilus.py"
+  "$DATA_HOME/nautilus-python/extensions/totaldrop_nautilus.py" \
+  "$DATA_HOME/Thunar/sendto/$ID.thunar-sendto.desktop" \
+  "$DATA_HOME/file-manager/actions/$ID.pcmanfm-action.desktop" \
+  "$DATA_HOME/contractor/$ID.contract" \
+  "$DATA_HOME/caja-python/extensions/totaldrop_caja.py"
 
 case "$DATA_HOME" in
   -*) cache_data_home="./$DATA_HOME" ;;

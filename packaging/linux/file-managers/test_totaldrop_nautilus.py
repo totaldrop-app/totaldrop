@@ -128,6 +128,7 @@ class Extension(unittest.TestCase):
         uris = [
             "file:///home/a/-rf%20%22x%22.txt",
             "file:///home/a/Belgeler/%C3%A7i%C3%A7ek",
+            "file:///home/a/;%20rm%20-rf%20/",
         ]
         items = m.TotalDropMenu().get_file_items([FakeFile(u) for u in uris])
         self.assertEqual(len(items), 1)
@@ -153,6 +154,9 @@ class Extension(unittest.TestCase):
         menu = m.TotalDropMenu()
         self.assertEqual(menu.get_file_items([]), [])
         self.assertEqual(menu.get_file_items([FakeFile("file:///a"), FakeFile("sftp://host/b")]), [])
+        self.assertEqual(menu.get_file_items([FakeFile("smb://host/share/file.txt")]), [])
+        self.assertEqual(menu.get_file_items([FakeFile("http://evil.example/payload")]), [])
+        self.assertEqual(menu.get_file_items([FakeFile("")]), [])
         self.assertEqual(menu.get_file_items([FakeFile("trash:///c")]), [])
 
     def test_launch_failures_are_reported_not_raised(self):

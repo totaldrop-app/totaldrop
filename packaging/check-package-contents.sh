@@ -25,7 +25,11 @@ set -eu
 
 menus="usr/share/kio/servicemenus/app.totaldrop.TotalDrop.send.desktop
 usr/share/nemo/actions/app.totaldrop.TotalDrop.nemo_action
-usr/share/nautilus-python/extensions/totaldrop_nautilus.py"
+usr/share/nautilus-python/extensions/totaldrop_nautilus.py
+usr/share/Thunar/sendto/app.totaldrop.TotalDrop.thunar-sendto.desktop
+usr/share/file-manager/actions/app.totaldrop.TotalDrop.pcmanfm-action.desktop
+usr/share/contractor/app.totaldrop.TotalDrop.contract
+usr/share/caja-python/extensions/totaldrop_caja.py"
 snap_required="usr/bin/totaldrop-desktop
 usr/bin/totaldrop
 meta/gui/totaldrop.desktop
@@ -147,7 +151,7 @@ EOF
         echo "missing /$r in Snap" >&2; bad=1
       fi
     done
-    if printf '%s\n' "$paths" | grep -qE '^usr/share/(kio|nemo|nautilus-python)(/|$)'; then
+    if printf '%s\n' "$paths" | grep -qE '^usr/share/(kio|nemo|nautilus-python|Thunar|file-manager|contractor|caja-python)(/|$)'; then
       echo "the Snap must not carry host file-manager menus" >&2; bad=1
     fi
     if printf '%s\n' "$paths" | grep -qE '(^|/)opt/rust(/|$)'; then
@@ -155,9 +159,9 @@ EOF
     fi
   fi
   case $format in
-  deb) bindings=python3-nautilus; weak='recommends|suggests'; hard=depends ;;
-  rpm) bindings=nautilus-python; weak='recommends|suggests'; hard=depends ;;
-  arch) bindings=nautilus-python; weak=optdepend; hard=depend ;;
+  deb) bindings='python3-nautilus python3-caja'; weak='recommends|suggests'; hard=depends ;;
+  rpm) bindings='nautilus-python python3-caja'; weak='recommends|suggests'; hard=depends ;;
+  arch) bindings='nautilus-python python-caja'; weak=optdepend; hard=depend ;;
   flatpak) [ "$bad" = 0 ] && echo "no file-manager menus, as expected"; return "$bad" ;;
   appimage)
     for req in $appimage_required; do
@@ -183,17 +187,19 @@ EOF
   esac
   # The package name as a whole word: python3-nautilus must not match
   # python3-nautilus-extra, nor nautilus-python match nautilus-python3.
-  word="(^|[^A-Za-z0-9_.+-])$bindings([^A-Za-z0-9_.+-]|\$)"
-  if ! grep -Ei "^($weak):" "$deps" | grep -Eq "$word"; then
-    echo "$bindings is not suggested ($(echo "$weak" | tr '|' '/'))" >&2; bad=1
-  fi
+  for b in $bindings; do
+    word="(^|[^A-Za-z0-9_.+-])$b([^A-Za-z0-9_.+-]|\$)"
+    if ! grep -Ei "^($weak):" "$deps" | grep -Eq "$word"; then
+      echo "$b is not suggested ($(echo "$weak" | tr '|' '/'))" >&2; bad=1
+    fi
+    if grep -Ei "^($hard):" "$deps" | grep -Eq "$word"; then
+      echo "$b is required ($hard); it must only be suggested" >&2; bad=1
+    fi
+  done
   # Every real package has hard dependencies (Qt at least): none read means
   # the fields were not read, and the check below would pass on nothing.
   if ! grep -Eqi "^($hard):" "$deps"; then
     echo "no $hard field was read from the package" >&2; bad=1
-  fi
-  if grep -Ei "^($hard):" "$deps" | grep -Eq "$word"; then
-    echo "$bindings is required ($hard); it must only be suggested" >&2; bad=1
   fi
   [ "$bad" = 0 ] && echo "file-manager menus installed, $bindings suggested"
   return "$bad"
