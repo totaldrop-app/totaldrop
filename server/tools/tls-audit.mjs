@@ -567,12 +567,8 @@ export async function auditTlsEndpoint(opts) {
       }
     }
     // Node 22 + OpenSSL 3.5 leaves socket.getEphemeralKeyInfo() empty for KEM
-    // hybrids (status === "unknown"). Only promote to `pqc` in that case so an
-    // isolated PQC probe never masks a server that actually negotiated a weak
-    // or classical curve (e.g. P-256 or P-384) on the primary handshake.
-    if (keyExchange.status === "unknown" && pqcGroupsSupported.length > 0) {
-      keyExchange = classifyKeyExchange({ type: "KEM", name: pqcGroupsSupported[0] });
-    }
+    // Keep `keyExchange` strictly tied to the primary handshake: do not
+    // substitute an isolated PQC probe result into the primary group field.
   }
 
   const certificates = inspectCertificateChain(conn.peerCert);
@@ -586,6 +582,12 @@ export async function auditTlsEndpoint(opts) {
   }
   if (keyExchange.status === "weak") {
     findings.push({ severity: "error", code: "WEAK_KEY_EXCHANGE", message: keyExchange.detail });
+  } else if (keyExchange.status === "unknown" && pqcGroupsSupported.length > 0) {
+    findings.push({
+      severity: "warn",
+      code: "PRIMARY_KX_UNREPORTED",
+      message: `${keyExchange.detail}; isolated PQC probes succeeded for ${pqcGroupsSupported.join(", ")}`,
+    });
   } else if (keyExchange.status !== "pqc") {
     findings.push({
       severity: requirePqc ? "error" : "warn",
@@ -620,8 +622,9 @@ export async function auditTlsEndpoint(opts) {
     }
   }
 
+  const tls12Checked = Boolean(opts.checkTls12Rejection);
   let tls12Rejected = null;
-  if (opts.checkTls12Rejection) {
+  if (tls12Checked) {
     tls12Rejected = await probeTls12Rejected({
       host,
       port,
@@ -655,6 +658,7 @@ export async function auditTlsEndpoint(opts) {
     keyExchange,
     pqcGroupsSupported,
     authPostQuantum,
+    tls12Checked,
     tls12Rejected,
     certificates,
     findings,
@@ -672,7 +676,9 @@ export function formatSummary(report) {
       ? " tls12=rejected"
       : report.tls12Rejected === false
         ? " tls12=accepted"
-        : "";
+        : report.tls12Checked || report.findings.some((f) => f.code === "TLS_1_2_PROBE_INDETERMINATE")
+          ? " tls12=indeterminate"
+          : "";
   const warnings = report.findings.filter((f) => f.severity === "warn").map((f) => f.code);
   const warnText = warnings.length ? ` warnings=[${warnings.join(",")}]` : "";
   return `${report.target} tls=${report.protocol.protocol} cipher=${report.cipher.cipher} kx=${report.keyExchange.group} cert=${leaf}${tls12Text}${warnText}`;

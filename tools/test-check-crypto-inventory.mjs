@@ -4,7 +4,8 @@
 // Unit tests for tools/check-crypto-inventory.mjs.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -13,6 +14,7 @@ import {
   checkAll,
   loadCargoMetadata,
   loadCoreSources,
+  maskRustLiterals,
   stripRustComments,
   stripTestModule,
 } from "./check-crypto-inventory.mjs";
@@ -104,12 +106,52 @@ test("catches tls.rs regressions, comment-injected #[cfg(test)] tricks, and buil
   });
   assert.ok(checkAll(serverBuilder).some((e) => e.includes("ServerConfig::builder_with_provider")));
 
-  // 6. Commented-out Caddyfile directives must NOT pass
+  // 6. Diagnostic string literals must NOT trigger false-positive provider errors
+  const withStrings = realInputs();
+  withStrings.coreSources.push({
+    path: "crates/totaldrop-core/src/doc_msg.rs",
+    src: 'pub const MSG: &str = "never call ClientConfig::builder(), ServerConfig::builder(), or default_provider()";\n',
+  });
+  assert.deepEqual(checkAll(withStrings), []);
+  assert.ok(!maskRustLiterals('let s = r#"ClientConfig::builder()"#;').includes("ClientConfig"));
+
+  // 7. Commented-out Caddyfile directives must NOT pass
   const commentedCaddy = realInputs();
   commentedCaddy.caddyfile = "RELAY_HOST {\n\t# protocols tls1.3\n\t# key_type p384\n\treverse_proxy 127.0.0.1:4100\n}\n";
   const caddyErrors = checkAll(commentedCaddy);
   assert.ok(caddyErrors.some((e) => e.includes("protocols tls1.3")));
   assert.ok(caddyErrors.some((e) => e.includes("key_type p384")));
+
+  // 8. Directives placed in a sibling site block must NOT satisfy RELAY_HOST
+  const otherSiteCaddy = realInputs();
+  otherSiteCaddy.caddyfile =
+    "OTHER_HOST {\n\ttls {\n\t\tprotocols tls1.3\n\t\tkey_type p384\n\t}\n}\nRELAY_HOST {\n\treverse_proxy 127.0.0.1:4100\n}\n";
+  const otherSiteErrors = checkAll(otherSiteCaddy);
+  assert.ok(otherSiteErrors.some((e) => e.includes("protocols tls1.3")));
+  assert.ok(otherSiteErrors.some((e) => e.includes("key_type p384")));
+});
+
+test("loadCoreSources walks nested modules while excluding only top-level tls.rs", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "td-core-src-"));
+  try {
+    const srcDir = join(tmp, "crates/totaldrop-core/src");
+    mkdirSync(join(srcDir, "sub"), { recursive: true });
+    writeFileSync(join(srcDir, "tls.rs"), "fn skip_me() {}\n");
+    writeFileSync(join(srcDir, "sub/tls.rs"), "fn scan_me() { default_provider(); }\n");
+    writeFileSync(join(srcDir, "sub/mod.rs"), "fn nested() { rustls::ClientConfig::builder(); }\n");
+    const found = loadCoreSources(tmp);
+    assert.deepEqual(
+      found.map((f) => f.path),
+      ["crates/totaldrop-core/src/sub/mod.rs", "crates/totaldrop-core/src/sub/tls.rs"],
+    );
+    const nestedCheck = realInputs();
+    nestedCheck.coreSources = found;
+    const errs = checkAll(nestedCheck);
+    assert.ok(errs.some((e) => e.includes("sub/mod.rs") && e.includes("ClientConfig::builder_with_provider")));
+    assert.ok(errs.some((e) => e.includes("sub/tls.rs") && e.includes("default_provider()")));
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 test("catches missing inventory crate, unknown direct deps, malformed system algorithms, and incomplete POA&M entries", () => {

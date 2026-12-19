@@ -218,7 +218,7 @@ mod tests {
         // Verified against IETF draft-liu-sshm-kem-userauth-00 Appendix A
         // and Go 1.24 crypto/mlkem (LAMPS kyber-certificates).
         let seed: [u8; 64] = core::array::from_fn(|i| u8::try_from(i).unwrap());
-        let m_bytes: [u8; 32] = core::array::from_fn(|i| u8::try_from(0x40 + i).unwrap());
+        let m_bytes: [u8; 32] = core::array::from_fn(|i| u8::try_from(0x40 | i).unwrap());
 
         let kp = MlKem768KeyPair::from_seed_for_test(seed);
         assert_eq!(
@@ -250,7 +250,7 @@ mod tests {
         // Go 1.24 crypto/mlkem; ciphertext and shared secret cross-verified with
         // Go 1.24 crypto/mlkem DecapsulationKey1024::Decapsulate.
         let seed: [u8; 64] = core::array::from_fn(|i| u8::try_from(i).unwrap());
-        let m_bytes: [u8; 32] = core::array::from_fn(|i| u8::try_from(0x40 + i).unwrap());
+        let m_bytes: [u8; 32] = core::array::from_fn(|i| u8::try_from(0x40 | i).unwrap());
 
         let kp = MlKem1024KeyPair::from_seed_for_test(seed);
         assert_eq!(
