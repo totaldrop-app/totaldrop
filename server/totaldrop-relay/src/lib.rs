@@ -2158,14 +2158,19 @@ mod tests {
         // Closing u2 cleans the waiting queues via WaitingGuard while wa/wb stay tracked in sockets.
         let _ = u2.close(None).await;
         drop(u2);
-        let deadline = Instant::now().checked_add(Duration::from_secs(2)).unwrap();
-        while {
-            let w = lock_waiting(&relay.waiting);
-            !(w.unsigned.is_empty() && w.preauth.is_empty())
-        } && Instant::now() < deadline
-        {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
+        let _ = tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                let empty = {
+                    let w = lock_waiting(&relay.waiting);
+                    w.unsigned.is_empty() && w.preauth.is_empty()
+                };
+                if empty {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await;
         {
             let w = lock_waiting(&relay.waiting);
             assert!(
@@ -2385,7 +2390,7 @@ mod tests {
             session_time: Duration::from_millis(300),
             ..Config::default()
         };
-        let (url, _stun, _relay, _task) = spawn_local(config).await.unwrap();
+        let (url, _stun, relay, _task) = spawn_local(config).await.unwrap();
         let (ka, a) = keypair();
         let (_kb, b) = keypair();
         let (_kc, c) = keypair();
@@ -2410,17 +2415,32 @@ mod tests {
         // After A disconnects from (A, B) within session_time: still 403 without evicting.
         wa.close(None).await.unwrap();
         drop(wa);
-        tokio::time::sleep(Duration::from_millis(40)).await;
+        tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                if lock_waiting(&relay.waiting).sockets.len() == 1 {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("(A, B) socket guard should drop after close");
         let req = connect_request_with_auth(&ac, &ac_str, &ka, &a);
         assert_eq!(expect_http_status(req).await, StatusCode::FORBIDDEN);
         assert!(!closed(&mut cu1, Duration::from_millis(80)).await);
         assert!(!closed(&mut cu2, Duration::from_millis(80)).await);
 
         // Once (A, B)'s 300 ms window expires, A may connect to (A, C) and evicts cu1.
-        tokio::time::sleep(Duration::from_millis(250)).await;
-        let _wa_ac = sign_in_preauth(&ac, &ac_str, &ka, &a)
-            .await
-            .expect("key A must be allowed on (A, C) after (A, B) expires");
+        let _wa_ac = tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                if let Some(ws) = sign_in_preauth(&ac, &ac_str, &ka, &a).await {
+                    return ws;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("key A must be allowed on (A, C) after (A, B) expires");
         let evict_frame = next_close_frame(&mut cu1, Duration::from_secs(2))
             .await
             .expect("expected CloseFrame on evicted waiter cu1");

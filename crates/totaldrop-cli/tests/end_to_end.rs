@@ -2051,6 +2051,32 @@ async fn relay_enforces_per_key_and_total_socket_ceilings() {
     let pair = wire::pair_name(&a.public(), &b.public());
     let url = format!("{relay}/{pair}");
 
+    async fn send_bad_hello_and_wait_server_close(ws: &mut RelayWs, bad: Vec<u8>) {
+        use tokio::io::AsyncReadExt as _;
+        ws.send(Message::Binary(bad.into())).await.unwrap();
+        // Read raw TCP bytes so we observe the server's Close frame (proving
+        // `waiting_guard` was dropped) without sending a client Close reply.
+        let mut buf = [0u8; 64];
+        let mut read = 0usize;
+        while read < 2 {
+            let n = tokio::time::timeout(
+                Duration::from_secs(5),
+                ws.get_mut().read(buf.get_mut(read..).unwrap()),
+            )
+            .await
+            .expect("expected server Close frame bytes")
+            .unwrap();
+            assert!(n > 0, "unexpected EOF waiting for server Close frame");
+            read = read.saturating_add(n);
+        }
+        assert_eq!(
+            buf[0],
+            0x88,
+            "expected WS Close frame (0x88), got {:02x?}",
+            buf.get(..read).unwrap()
+        );
+    }
+
     let mut held = Vec::new();
 
     // 32 unsigned sockets left open in CLOSING (malformed hello, no Close reply).
@@ -2061,9 +2087,7 @@ async fn relay_enforces_per_key_and_total_socket_ceilings() {
             .expect("expected challenge")
             .unwrap()
             .unwrap();
-        ws.send(Message::Binary(vec![1, 2, 3].into()))
-            .await
-            .unwrap();
+        send_bad_hello_and_wait_server_close(&mut ws, vec![1, 2, 3]).await;
         held.push(ws);
     }
 
@@ -2083,7 +2107,7 @@ async fn relay_enforces_per_key_and_total_socket_ceilings() {
             .expect("expected challenge")
             .unwrap()
             .unwrap();
-        ws.send(Message::Binary(vec![0].into())).await.unwrap();
+        send_bad_hello_and_wait_server_close(&mut ws, vec![0]).await;
         held.push(ws);
     }
     let (mut wa_wait, _) = tokio_tungstenite::connect_async(auth_req(&url, &pair, &a))
@@ -2113,7 +2137,7 @@ async fn relay_enforces_per_key_and_total_socket_ceilings() {
             .expect("expected challenge")
             .unwrap()
             .unwrap();
-        ws.send(Message::Binary(vec![0].into())).await.unwrap();
+        send_bad_hello_and_wait_server_close(&mut ws, vec![0]).await;
         held.push(ws);
     }
 
