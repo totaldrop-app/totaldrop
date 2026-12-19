@@ -14,27 +14,39 @@ here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# 1. test-install.sh rejects non-numeric LIFE before touching docker.
-touch "$tmp/fake.deb"
-if LIFE="6; touch $tmp/pwned" sh "$here/test-install.sh" "$tmp/fake.deb" >/dev/null 2>&1; then
-  echo "FAIL: test-install.sh accepted shell metacharacters in LIFE" >&2
-  exit 1
-fi
-test ! -e "$tmp/pwned"
-
-# 2. test-install.sh fails fast when WAYLAND=1 and no wayland-* socket exists.
-# Put a fake docker binary ahead of PATH that would fail the test if called.
-mkdir -p "$tmp/bin"
+# Install a fake docker binary ahead of PATH before all rejection tests so
+# any unexpected docker invocation records a marker and fails immediately.
+mkdir -p "$tmp/bin" "$tmp/empty-xdg"
 cat > "$tmp/bin/docker" <<'EOF'
 #!/bin/sh
-echo "FAIL: docker was invoked despite invalid inputs: $*" >&2
+echo "FAIL: docker was invoked despite invalid inputs: $*" > "$DOCKER_CALLED"
 exit 99
 EOF
 chmod +x "$tmp/bin/docker"
-if PATH="$tmp/bin:$PATH" WAYLAND=1 sh "$here/test-install.sh" "$tmp/fake.deb" >/dev/null 2>&1; then
-  echo "FAIL: test-install.sh did not reject missing Wayland socket" >&2
+
+# 1. test-install.sh rejects non-numeric LIFE before touching docker.
+touch "$tmp/fake.deb"
+rm -f "$tmp/docker-called"
+rc=0
+DOCKER_CALLED="$tmp/docker-called" PATH="$tmp/bin:$PATH" LIFE="6; touch $tmp/pwned" \
+  sh "$here/test-install.sh" "$tmp/fake.deb" >/dev/null 2>&1 || rc=$?
+if [ "$rc" -ne 2 ]; then
+  echo "FAIL: test-install.sh returned $rc instead of 2 for non-numeric LIFE" >&2
   exit 1
 fi
+test ! -e "$tmp/pwned"
+test ! -e "$tmp/docker-called"
+
+# 2. test-install.sh fails fast when WAYLAND=1 and no wayland-* socket exists.
+rm -f "$tmp/docker-called"
+rc=0
+DOCKER_CALLED="$tmp/docker-called" PATH="$tmp/bin:$PATH" XDG_RUNTIME_DIR="$tmp/empty-xdg" WAYLAND=1 \
+  sh "$here/test-install.sh" "$tmp/fake.deb" >/dev/null 2>&1 || rc=$?
+if [ "$rc" -ne 1 ]; then
+  echo "FAIL: test-install.sh returned $rc instead of 1 for missing Wayland socket" >&2
+  exit 1
+fi
+test ! -e "$tmp/docker-called"
 
 # 3. test-install.sh passes filenames with shell metacharacters safely via -e
 #    and a single-quoted container script (no command substitution expansion).
@@ -86,10 +98,21 @@ EOF
 fi
 
 # 5. test-install.sh rejects LIFE=0 (which would disable timeout).
-if LIFE="0" sh "$here/test-install.sh" "$tmp/fake.deb" >/dev/null 2>&1; then
-  echo "FAIL: test-install.sh accepted LIFE=0" >&2
+cat > "$tmp/bin/docker" <<'EOF'
+#!/bin/sh
+echo "FAIL: docker was invoked despite LIFE=0: $*" > "$DOCKER_CALLED"
+exit 99
+EOF
+chmod +x "$tmp/bin/docker"
+rm -f "$tmp/docker-called"
+rc=0
+DOCKER_CALLED="$tmp/docker-called" PATH="$tmp/bin:$PATH" LIFE="0" \
+  sh "$here/test-install.sh" "$tmp/fake.deb" >/dev/null 2>&1 || rc=$?
+if [ "$rc" -ne 2 ]; then
+  echo "FAIL: test-install.sh returned $rc instead of 2 for LIFE=0" >&2
   exit 1
 fi
+test ! -e "$tmp/docker-called"
 
 # 6. build.sh excludes app/android and app/ios, passes CARGO_HOME=/tmp/cargo
 #    for all containers, and Dockerfiles never leave /opt/rustup or /opt/cargo

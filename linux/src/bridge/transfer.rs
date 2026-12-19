@@ -19,7 +19,7 @@ use totaldrop_core::{
     Event, IncomingOffer, PathOptions, PreparedSend, ReceiveOptions, SendOptions, Stop,
 };
 
-use totaldrop_l10n::reveal_text;
+use totaldrop_l10n::{is_hidden, reveal_text};
 
 use crate::bridge::stage::{Role, Stage};
 use crate::desktop;
@@ -198,10 +198,16 @@ pub mod qobject {
         #[cxx_name = "savePrivacyMode"]
         fn save_privacy_mode(self: Pin<&mut Transfer>, on: bool) -> bool;
 
-        /// Back to the default server.
+        /// Whether the configured rendezvous server passes validation (#770).
+        #[qinvokable]
+        #[cxx_name = "serverValid"]
+        fn server_valid(self: &Transfer) -> bool;
+
+        /// Back to the default server. Returns `""` on success or `"storage"`
+        /// if writing failed.
         #[qinvokable]
         #[cxx_name = "resetServer"]
-        fn reset_server(self: Pin<&mut Transfer>);
+        fn reset_server(self: Pin<&mut Transfer>) -> QString;
 
         /// A desktop notification, for when the window is in the background.
         #[qinvokable]
@@ -361,8 +367,16 @@ struct Shown {
 }
 
 fn text_has_hidden_chars(text: &str) -> bool {
-    // Only named characters make it differ; \r\n is shown as \n.
-    reveal_text(text) != text.replace("\r\n", "\n")
+    let bytes = text.as_bytes();
+    for (i, c) in text.char_indices() {
+        match c {
+            '\n' | '\t' => {}
+            '\r' if bytes.get(i + 1) == Some(&b'\n') => {}
+            c if is_hidden(c) => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 fn shown(text: &str) -> Shown {
@@ -704,11 +718,17 @@ impl qobject::Transfer {
     }
 
     fn start_send(mut self: Pin<&mut Self>, source: Source, strong: bool) {
+        let server = self.opts_server();
         let g = self.as_mut().begin(Role::Send, Stage::Preparing);
         self.as_mut().set_is_text(matches!(source, Source::Text(_)));
+        if !Settings::valid_server(&server) {
+            self.as_mut()
+                .fail("BadServer", "invalid rendezvous server address", "");
+            return;
+        }
         let thread = self.qt_thread();
         let opts = SendOptions {
-            server: self.opts_server(),
+            server,
             words: if strong { 3 } else { 2 },
             paths: self.route(),
         };
@@ -776,10 +796,16 @@ impl qobject::Transfer {
 
     fn receive(mut self: Pin<&mut Self>, code: &QString) {
         let code = code.to_string();
+        let server = self.opts_server();
         let g = self.as_mut().begin(Role::Receive, Stage::Connecting);
+        if !Settings::valid_server(&server) {
+            self.as_mut()
+                .fail("BadServer", "invalid rendezvous server address", "");
+            return;
+        }
         let thread = self.qt_thread();
         let opts = ReceiveOptions {
-            server: self.opts_server(),
+            server,
             paths: self.route(),
         };
         let session = Arc::downgrade(&self.rust().session);
@@ -1051,14 +1077,19 @@ impl qobject::Transfer {
         QString::from("")
     }
 
-    fn reset_server(mut self: Pin<&mut Self>) {
+    fn server_valid(&self) -> bool {
+        Settings::valid_server(&self.server().to_string())
+    }
+
+    fn reset_server(mut self: Pin<&mut Self>) -> QString {
         let mut s = Settings::load();
         s.server = None;
         if !s.save() {
-            return;
+            return QString::from("storage");
         }
         self.as_mut()
             .set_server(QString::from(totaldrop_core::rendezvous::DEFAULT_SERVER));
+        QString::from("")
     }
 
     fn notify(&self, title: &QString, body: &QString) {
@@ -1078,7 +1109,7 @@ impl cxx_qt::Initialize for qobject::Transfer {
         let server = s
             .server
             .as_deref()
-            .filter(|u| Settings::valid_server(u))
+            .filter(|u| !u.is_empty())
             .unwrap_or(default);
         self.as_mut().set_default_server(QString::from(default));
         self.as_mut().set_server(QString::from(server));
@@ -1650,9 +1681,25 @@ mod tests {
 
     #[test]
     fn detects_hidden_characters_in_outgoing_text() {
+        for s in [
+            "",
+            "hello\r\nworld\t!",
+            "trailing\r",
+            "double\r\r\nline",
+            "mid\rcr",
+            "zwnj\u{200C}zwj\u{200D}ok",
+            "safe\u{202E}txt",
+            "zero\u{200B}width",
+            "ctrl\x07bell",
+            "line\u{2028}sep",
+        ] {
+            let expected = totaldrop_l10n::reveal_text(s) != s.replace("\r\n", "\n");
+            assert_eq!(super::text_has_hidden_chars(s), expected, "for {s:?}");
+        }
         assert!(!super::text_has_hidden_chars("hello\r\nworld\t!"));
         assert!(super::text_has_hidden_chars("safe\u{202E}txt"));
         assert!(super::text_has_hidden_chars("zero\u{200B}width"));
         assert!(super::text_has_hidden_chars("ctrl\x07bell"));
+        assert!(super::text_has_hidden_chars("trailing\r"));
     }
 }

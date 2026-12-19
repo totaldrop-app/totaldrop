@@ -323,31 +323,27 @@ const MAX_CSS_TOTAL: usize = 2 * 1024 * 1024;
 
 /// The text of a `gtk.css`, with the files it imports from its own folder
 /// put in place of the `@import`, as many themes keep their colours in
-/// `gtk-contained.css`. Imports of GResources, absolute paths, symlinks
-/// escaping the folder, repeated files, and oversized trees are left out.
+/// `gtk-contained.css`. Imports are resolved from the importing file's
+/// lexical parent so symlinked `gtk.css` or `colors.css` files from dotfile
+/// managers keep working, while GResources, non-relative targets, repeated
+/// files, depth-limited imports, and oversized trees are omitted.
 pub fn read_css(path: &Path) -> String {
-    let Ok(canon) = std::fs::canonicalize(path) else {
-        return String::new();
-    };
-    let Some(root) = canon.parent().map(Path::to_path_buf) else {
-        return String::new();
-    };
     let mut visited = HashSet::new();
     let mut remaining = MAX_CSS_TOTAL;
-    read_css_at(&canon, &root, IMPORT_DEPTH, &mut visited, &mut remaining)
+    read_css_at(path, IMPORT_DEPTH, &mut visited, &mut remaining)
 }
 
 fn read_css_at(
     path: &Path,
-    root: &Path,
     depth: u8,
     visited: &mut HashSet<PathBuf>,
     remaining: &mut usize,
 ) -> String {
     let Ok(canon) = std::fs::canonicalize(path) else {
+        *remaining = remaining.saturating_sub(64);
         return String::new();
     };
-    if !canon.starts_with(root) || !visited.insert(canon.clone()) {
+    if !visited.insert(canon.clone()) {
         return String::new();
     }
     let file_limit =
@@ -355,29 +351,31 @@ fn read_css_at(
     if file_limit == 0 {
         return String::new();
     }
-    let Some(text) = super::read_bounded(&canon, file_limit) else {
+    let (text, consumed) = super::read_bounded_counted(&canon, file_limit);
+    *remaining = remaining.saturating_sub(consumed.max(64));
+    let Some(text) = text else {
         return String::new();
     };
-    *remaining = remaining.saturating_sub(text.len());
     let text = strip_comments(&text);
     let mut out = String::new();
+    let parent = path.parent();
     for statement in text.split(';') {
-        let import = statement
-            .trim()
-            .strip_prefix("@import")
-            .and_then(import_target)
-            .filter(|_| depth > 0)
-            .and_then(|t| canon.parent().map(|d| d.join(t)));
-        match import {
-            Some(child) => out.push_str(&read_css_at(
-                &child,
-                root,
-                depth.saturating_sub(1),
-                visited,
-                remaining,
-            )),
-            None => out.push_str(statement),
+        if let Some(rest) = statement.trim().strip_prefix("@import") {
+            if depth > 0
+                && let Some(t) = import_target(rest)
+                && let Some(dir) = parent
+            {
+                out.push_str(&read_css_at(
+                    &dir.join(t),
+                    depth.saturating_sub(1),
+                    visited,
+                    remaining,
+                ));
+                out.push(';');
+            }
+            continue;
         }
+        out.push_str(statement);
         out.push(';');
     }
     out
@@ -710,20 +708,48 @@ mod tests {
     }
 
     #[test]
-    fn rejects_symlink_escape_diamond_expansion_and_oversized_css() {
+    fn follows_symlinked_theme_files_drops_bad_imports_and_bounds_css() {
         let base = scratch("security");
         let outside = base.join("outside");
         let theme = base.join("theme");
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::create_dir_all(&theme).unwrap();
 
-        // Symlink inside theme pointing outside must not be read.
-        let secret = outside.join("secret.css");
-        std::fs::write(&secret, "@define-color theme_bg_color #123456;").unwrap();
-        std::os::unix::fs::symlink(&secret, theme.join("escape.css")).unwrap();
-        std::fs::write(theme.join("gtk.css"), "@import \"escape.css\";").unwrap();
+        // Dotfile-manager setup: symlinked gtk.css resolves @import from its
+        // lexical parent, and a symlinked colors.css pointing outside is read.
+        let external_gtk = outside.join("real-gtk.css");
+        std::fs::write(&external_gtk, "@import \"colors.css\";").unwrap();
+        let external_colors = outside.join("real-colors.css");
+        std::fs::write(&external_colors, "@define-color theme_bg_color #123456;").unwrap();
+        std::os::unix::fs::symlink(&external_gtk, theme.join("gtk.css")).unwrap();
+        std::os::unix::fs::symlink(&external_colors, theme.join("colors.css")).unwrap();
         let colors = define_colors(&read_css(&theme.join("gtk.css")), false);
-        assert!(!colors.contains_key("theme_bg_color"));
+        assert_eq!(
+            colors.get("theme_bg_color").map(|c| c.rgb.hex()),
+            Some("#123456".to_owned())
+        );
+
+        // Non-relative imports and depth-limited imports are dropped rather
+        // than emitted raw.
+        let bad_target = outside.join("secret.css");
+        std::fs::write(&bad_target, "@define-color leaked #654321;").unwrap();
+        std::fs::write(
+            theme.join("bad.css"),
+            "@import \"../outside/secret.css\"; @import url(\"resource:///org/gtk/theme.css\"); @define-color ok #010203;",
+        )
+        .unwrap();
+        let bad_expanded = read_css(&theme.join("bad.css"));
+        assert!(!bad_expanded.contains("@import"));
+        assert!(!bad_expanded.contains("#654321"));
+        assert!(bad_expanded.contains("#010203"));
+
+        std::fs::write(theme.join("d4.css"), "@define-color deep #999999;").unwrap();
+        std::fs::write(theme.join("d3.css"), "@import \"d4.css\";").unwrap();
+        let mut visited = HashSet::new();
+        let mut remaining = MAX_CSS_TOTAL;
+        let depth0 = read_css_at(&theme.join("d3.css"), 0, &mut visited, &mut remaining);
+        assert!(!depth0.contains("@import"));
+        assert!(!depth0.contains("#999999"));
 
         // Repeated/diamond imports are each read at most once.
         std::fs::write(theme.join("leaf.css"), "@define-color c1 #abcdef;").unwrap();
@@ -748,6 +774,17 @@ mod tests {
         );
         std::fs::write(&oversized, big).unwrap();
         assert!(read_css(&oversized).is_empty());
+
+        // Invalid UTF-8 reads and failed canonicalize calls charge the budget.
+        let bad_utf8 = theme.join("bad-utf8.css");
+        std::fs::write(&bad_utf8, vec![0xffu8; 180]).unwrap();
+        let mut visited = HashSet::new();
+        let mut remaining = 200usize;
+        assert!(read_css_at(&bad_utf8, IMPORT_DEPTH, &mut visited, &mut remaining).is_empty());
+        assert_eq!(remaining, 20);
+        let missing = theme.join("missing.css");
+        assert!(read_css_at(&missing, IMPORT_DEPTH, &mut visited, &mut remaining).is_empty());
+        assert_eq!(remaining, 0);
 
         let _ = std::fs::remove_dir_all(&base);
     }

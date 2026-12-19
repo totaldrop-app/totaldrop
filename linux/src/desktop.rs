@@ -16,7 +16,7 @@ use ashpd::desktop::notification::{Notification, NotificationProxy};
 
 /// Maximum dimensions and memory budget when decoding an untrusted QR image (#770).
 const MAX_QR_DIMENSION: u32 = 8192;
-const MAX_QR_ALLOC_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_QR_ALLOC_BYTES: u64 = 256 * 1024 * 1024;
 
 /// Where received files go: `~/Downloads/TotalDrop` (localized by XDG).
 /// Inside Snap, `snapd` redirects `HOME` to `$SNAP_USER_DATA`; use

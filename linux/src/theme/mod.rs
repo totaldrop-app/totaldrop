@@ -28,6 +28,12 @@ pub(crate) const THEME_FILE_MAX: u64 = 1024 * 1024;
 /// Read a regular UTF-8 file up to `limit` bytes, returning `None` for
 /// special files (FIFOs, devices, directories) or files exceeding `limit` (#770).
 pub(crate) fn read_bounded(path: &Path, limit: u64) -> Option<String> {
+    read_bounded_counted(path, limit).0
+}
+
+/// Like [`read_bounded`], also returning bytes read before UTF-8 validation or
+/// read failure so traversals can charge failed reads against their budget.
+pub(crate) fn read_bounded_counted(path: &Path, limit: u64) -> (Option<String>, usize) {
     // Open with O_NONBLOCK so a FIFO swapped in at `path` (TOCTOU) cannot
     // block the calling thread during open; then check file type and size
     // directly on the opened descriptor (#770).
@@ -38,19 +44,28 @@ pub(crate) fn read_bounded(path: &Path, limit: u64) -> Option<String> {
         use std::os::unix::fs::OpenOptionsExt;
         opts.custom_flags(libc::O_NONBLOCK);
     }
-    let file = opts.open(path).ok()?;
-    let meta = file.metadata().ok()?;
+    let Ok(file) = opts.open(path) else {
+        return (None, 0);
+    };
+    let Ok(meta) = file.metadata() else {
+        return (None, 0);
+    };
     if !meta.is_file() || meta.len() > limit {
-        return None;
+        return (None, 0);
     }
     let mut buf = Vec::with_capacity(usize::try_from(meta.len().min(limit)).unwrap_or(0));
-    file.take(limit.saturating_add(1))
+    if file
+        .take(limit.saturating_add(1))
         .read_to_end(&mut buf)
-        .ok()?;
-    if u64::try_from(buf.len()).unwrap_or(u64::MAX) > limit {
-        return None;
+        .is_err()
+    {
+        return (None, buf.len());
     }
-    String::from_utf8(buf).ok()
+    let consumed = buf.len();
+    if u64::try_from(consumed).unwrap_or(u64::MAX) > limit {
+        return (None, consumed);
+    }
+    (String::from_utf8(buf).ok(), consumed)
 }
 
 /// Which facility gives the colours.

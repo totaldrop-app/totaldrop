@@ -82,12 +82,9 @@ QtObject {
     function localPaths(urls) { return [] }
     function pickFiles(title) { pickFilesCalls += 1 }
     function readQrImage(title) {}
-    function saveServer(url) {
-        if (!url.startsWith("wss://")) return false
-        server = url
-        return true
-    }
+    function serverValid() { return server.startsWith("wss://") }
+    function saveServer(url) { server = url; return "" }
     function savePrivacyMode(on) { privacyMode = on; return true }
-    function resetServer() { server = defaultServer }
+    function resetServer() { server = defaultServer; return "" }
     function notify(title, body) {}
 }
