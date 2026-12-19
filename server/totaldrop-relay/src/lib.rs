@@ -43,16 +43,22 @@ const ACCEPT_BACKOFF: Duration = Duration::from_millis(50);
 /// Time to let the writer task send its RFC 6455 Close frame after `leave()`.
 const CLOSE_FLUSH: Duration = Duration::from_millis(500);
 
-/// Parse `/v0/relay/<key A>-<key B>` strictly during the WebSocket handshake (#768).
-fn parse_relay_path(path: &str) -> Option<Pair> {
-    path.strip_prefix(PATH)
-        .and_then(|rest| rest.strip_prefix('/'))
-        .and_then(wire::parse_pair_name)
-}
-
 /// Open sockets on one pair waiting to sign in without `X-TotalDrop-Auth`
 /// (matches `MAX_WAITING` in `server/relay-worker`, #78).
 const MAX_WAITING: usize = 2;
+/// Maximum authenticated sockets (signed-in or pre-authenticated) per key on
+/// one pair (matches `MAX_SOCKETS_PER_KEY` in `server/relay-worker`, #78).
+const MAX_SOCKETS_PER_KEY: usize = 16;
+/// Maximum authenticated sockets (or unsigned sockets) on one pair (matches
+/// `MAX_SOCKETS` in `server/relay-worker`, #78).
+const MAX_SOCKETS: usize = 32;
+/// Hard total ceiling of all open/CLOSING sockets on one pair (matches
+/// `MAX_TOTAL_SOCKETS` in `server/relay-worker`, #78).
+const MAX_TOTAL_SOCKETS: usize = 64;
+/// Bounded wait for a client's Close reply or TCP EOF after a server-initiated
+/// Close frame so lingering sockets remain counted against ceilings without
+/// pinning tasks indefinitely (#78).
+const CLOSE_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Limits. The defaults suit one small server.
 #[derive(Debug, Clone)]
@@ -310,16 +316,100 @@ impl State {
 }
 
 #[derive(Debug, Default)]
+struct PairSockets {
+    total: usize,
+    auth_total: usize,
+    by_key: HashMap<Tag, usize>,
+}
+
+#[derive(Debug, Default)]
 struct WaitingState {
     unsigned: HashMap<Tag, VecDeque<(u64, Arc<Notify>)>>,
     preauth: HashMap<(Tag, Tag), (u64, Arc<Notify>)>,
+    sockets: HashMap<Tag, PairSockets>,
 }
 
 impl WaitingState {
     #[cfg(test)]
     fn is_empty(&self) -> bool {
-        self.unsigned.is_empty() && self.preauth.is_empty()
+        self.unsigned.is_empty() && self.preauth.is_empty() && self.sockets.is_empty()
     }
+}
+
+/// Tracks one open (or lingering `CLOSING`) WebSocket against per-pair and
+/// per-key ceilings matching `server/relay-worker` (#78).
+struct PairSocketGuard {
+    waiting: Arc<std::sync::Mutex<WaitingState>>,
+    ptag: Tag,
+    auth_key: Option<Tag>,
+}
+
+impl PairSocketGuard {
+    /// Marks an unsigned socket as authenticated once it passes `TDR0` sign-in.
+    fn promote_auth(&mut self, ktag: Tag) {
+        if self.auth_key.is_some() {
+            return;
+        }
+        let mut state = lock_waiting(&self.waiting);
+        let entry = state.sockets.entry(self.ptag).or_default();
+        entry.auth_total = entry.auth_total.saturating_add(1);
+        let count = entry.by_key.entry(ktag).or_insert(0);
+        *count = count.saturating_add(1);
+        self.auth_key = Some(ktag);
+    }
+}
+
+impl Drop for PairSocketGuard {
+    fn drop(&mut self) {
+        let mut state = lock_waiting(&self.waiting);
+        let remove_pair = if let Some(entry) = state.sockets.get_mut(&self.ptag) {
+            entry.total = entry.total.saturating_sub(1);
+            if let Some(ktag) = self.auth_key {
+                entry.auth_total = entry.auth_total.saturating_sub(1);
+                let remove_key = if let Some(count) = entry.by_key.get_mut(&ktag) {
+                    *count = count.saturating_sub(1);
+                    *count == 0
+                } else {
+                    false
+                };
+                if remove_key {
+                    entry.by_key.remove(&ktag);
+                }
+            }
+            entry.total == 0
+        } else {
+            false
+        };
+        if remove_pair {
+            state.sockets.remove(&self.ptag);
+        }
+    }
+}
+
+/// Sends an RFC 6455 Close frame and waits (bounded by `CLOSE_HANDSHAKE_TIMEOUT`)
+/// for the peer's Close reply or TCP EOF so lingering `CLOSING` sockets remain
+/// counted against the per-pair ceilings just like Durable Object `getWebSockets()`.
+async fn close_and_wait(
+    ws: &mut tokio_tungstenite::WebSocketStream<TcpStream>,
+    code: CloseCode,
+    reason: &'static str,
+) {
+    let _ = tokio::time::timeout(
+        Duration::from_secs(1),
+        ws.send(Message::Close(Some(CloseFrame {
+            code,
+            reason: reason.into(),
+        }))),
+    )
+    .await;
+    let _ = tokio::time::timeout(CLOSE_HANDSHAKE_TIMEOUT, async {
+        while let Some(Ok(msg)) = ws.next().await {
+            if matches!(msg, Message::Close(_)) {
+                break;
+            }
+        }
+    })
+    .await;
 }
 
 fn lock_state(state: &std::sync::Mutex<State>) -> std::sync::MutexGuard<'_, State> {
@@ -494,6 +584,7 @@ impl Relay {
         let mut parsed_pair: Option<Pair> = None;
         let mut preauth_key: Option<[u8; 32]> = None;
         let mut waiting_guard: Option<WaitingGuard> = None;
+        let mut socket_guard: Option<PairSocketGuard> = None;
         let mut wait_evict: Option<(Arc<Notify>, CloseCode, &'static str)> = None;
         let callback = |req: &Request, resp: Response| {
             let resp = refuse_browsers(req, resp)?;
@@ -507,7 +598,7 @@ impl Relay {
                 .and_then(|rest| rest.strip_prefix('/'))
                 .and_then(|s| wire::parse_pair_name(s).map(|p| (s, p)))
             else {
-                return Err(http_error(StatusCode::NOT_FOUND, Some("not found\n".to_owned())));
+                return Err(http_error(StatusCode::NOT_FOUND, Some("not found\n")));
             };
             let ptag = pair_tag(&self.secret, &pair);
             let mut auth_headers = req.headers().get_all(wire::AUTH_HEADER).iter();
@@ -546,18 +637,45 @@ impl Relay {
                             return Err(http_error(StatusCode::FORBIDDEN, None));
                         }
                     }
+                    let mut waiting = lock_waiting(&self.waiting);
+                    let (total, auth_total, own_auth) =
+                        waiting.sockets.get(&ptag).map_or((0, 0, 0), |s| {
+                            (
+                                s.total,
+                                s.auth_total,
+                                s.by_key.get(&ktag).copied().unwrap_or(0),
+                            )
+                        });
+                    // Enforce per-key fairness and hard pair ceilings before
+                    // closing any live waiter so a 409 never disrupts one (#78).
+                    if own_auth >= MAX_SOCKETS_PER_KEY
+                        || auth_total >= MAX_SOCKETS
+                        || total >= MAX_TOTAL_SOCKETS
+                    {
+                        return Err(http_error(StatusCode::CONFLICT, None));
+                    }
+                    let entry = waiting.sockets.entry(ptag).or_default();
+                    entry.total = entry.total.saturating_add(1);
+                    entry.auth_total = entry.auth_total.saturating_add(1);
+                    let count = entry.by_key.entry(ktag).or_insert(0);
+                    *count = count.saturating_add(1);
+                    socket_guard = Some(PairSocketGuard {
+                        waiting: Arc::clone(&self.waiting),
+                        ptag,
+                        auth_key: Some(ktag),
+                    });
                     preauth_key = Some(key);
                     let wait_id = self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     let evict = Arc::new(Notify::new());
-                    let mut waiting = lock_waiting(&self.waiting);
                     if let Some((_, prev_evict)) = waiting
                         .preauth
                         .insert((ptag, ktag), (wait_id, Arc::clone(&evict)))
                     {
                         prev_evict.notify_one();
                     }
-                    if let Some(queue) = waiting.unsigned.get_mut(&ptag)
-                        && queue.len() >= MAX_WAITING
+                    let live_unsigned = waiting.unsigned.get(&ptag).map_or(0, VecDeque::len);
+                    if (live_unsigned >= MAX_WAITING || total >= MAX_SOCKETS)
+                        && let Some(queue) = waiting.unsigned.get_mut(&ptag)
                         && let Some((_, victim)) = queue.pop_front()
                     {
                         victim.notify_one();
@@ -571,13 +689,24 @@ impl Relay {
                 }
                 (None, _) => {
                     let mut waiting = lock_waiting(&self.waiting);
-                    let queue = waiting.unsigned.entry(ptag).or_default();
-                    if queue.len() >= MAX_WAITING {
+                    let total = waiting.sockets.get(&ptag).map_or(0, |s| s.total);
+                    let live_unsigned = waiting.unsigned.get(&ptag).map_or(0, VecDeque::len);
+                    if live_unsigned >= MAX_WAITING || total >= MAX_SOCKETS {
                         return Err(http_error(StatusCode::CONFLICT, None));
                     }
+                    waiting.sockets.entry(ptag).or_default().total = total.saturating_add(1);
+                    socket_guard = Some(PairSocketGuard {
+                        waiting: Arc::clone(&self.waiting),
+                        ptag,
+                        auth_key: None,
+                    });
                     let wait_id = self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     let evict = Arc::new(Notify::new());
-                    queue.push_back((wait_id, Arc::clone(&evict)));
+                    waiting
+                        .unsigned
+                        .entry(ptag)
+                        .or_default()
+                        .push_back((wait_id, Arc::clone(&evict)));
                     waiting_guard = Some(WaitingGuard {
                         waiting: Arc::clone(&self.waiting),
                         slot: WaitingSlot::Unsigned { ptag },
@@ -609,6 +738,7 @@ impl Relay {
         enum SignIn {
             Ok([u8; 32]),
             Mismatch,
+            BadHello,
             Failed,
         }
         let sign_in = async {
@@ -622,13 +752,14 @@ impl Relay {
             let hello = match ws.next().await {
                 Some(Ok(Message::Binary(b))) => match wire::parse_hello(&b) {
                     Some(h) => h,
-                    None => return SignIn::Failed,
+                    None => return SignIn::BadHello,
                 },
-                _ => return SignIn::Failed,
+                Some(Ok(Message::Close(_))) | Some(Err(_)) | None => return SignIn::Failed,
+                Some(Ok(_)) => return SignIn::BadHello,
             };
             let (key, signature) = hello;
             if key != pair.0 && key != pair.1 {
-                return SignIn::Failed;
+                return SignIn::Mismatch;
             }
             if preauth_key.is_some_and(|k| k != key) {
                 return SignIn::Mismatch;
@@ -637,21 +768,15 @@ impl Relay {
                 .verify(&wire::signed_bytes(&challenge), &signature)
                 .is_err()
             {
-                return SignIn::Failed;
+                return SignIn::BadHello;
             }
             SignIn::Ok(key)
         };
         let signed_in = if let Some((evict, code, reason)) = wait_evict.as_ref() {
             tokio::select! {
                 () = evict.notified() => {
-                    let _ = tokio::time::timeout(
-                        Duration::from_secs(1),
-                        ws.close(Some(CloseFrame {
-                            code: *code,
-                            reason: (*reason).into(),
-                        })),
-                    )
-                    .await;
+                    drop(waiting_guard);
+                    close_and_wait(&mut ws, *code, reason).await;
                     return;
                 }
                 res = tokio::time::timeout(IO_TIMEOUT, sign_in) => res,
@@ -663,14 +788,11 @@ impl Relay {
         let key = match signed_in {
             Ok(SignIn::Ok(key)) => key,
             Ok(SignIn::Mismatch) => {
-                let _ = tokio::time::timeout(
-                    Duration::from_secs(1),
-                    ws.close(Some(CloseFrame {
-                        code: CloseCode::Policy,
-                        reason: "not this pair".into(),
-                    })),
-                )
-                .await;
+                close_and_wait(&mut ws, CloseCode::Policy, "not this pair").await;
+                return;
+            }
+            Ok(SignIn::BadHello) => {
+                close_and_wait(&mut ws, CloseCode::Policy, "bad hello").await;
                 return;
             }
             _ => return,
@@ -687,6 +809,9 @@ impl Relay {
             key_tag(&self.secret, &pair.1),
         );
         let ktag = if second_side { ktags.1 } else { ktags.0 };
+        if let Some(guard) = socket_guard.as_mut() {
+            guard.promote_auth(ktag);
+        }
 
         let admitted = {
             let now = Instant::now();
@@ -2030,16 +2155,35 @@ mod tests {
         assert_eq!(from, a);
         assert_eq!(datagrams, vec![&b"through"[..]]);
 
-        // Closing u2 cleans the waiting map completely via WaitingGuard.
+        // Closing u2 cleans the waiting queues via WaitingGuard while wa/wb stay tracked in sockets.
         let _ = u2.close(None).await;
         drop(u2);
+        let deadline = Instant::now().checked_add(Duration::from_secs(2)).unwrap();
+        while {
+            let w = lock_waiting(&relay.waiting);
+            !(w.unsigned.is_empty() && w.preauth.is_empty())
+        } && Instant::now() < deadline
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        {
+            let w = lock_waiting(&relay.waiting);
+            assert!(
+                w.unsigned.is_empty() && w.preauth.is_empty(),
+                "waiting map leaked entries"
+            );
+        }
+        // Dropping the evicted waiter and both signed-in peers cleans sockets too.
+        drop(u1);
+        drop(wa);
+        drop(wb);
         let deadline = Instant::now().checked_add(Duration::from_secs(2)).unwrap();
         while !lock_waiting(&relay.waiting).is_empty() && Instant::now() < deadline {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         assert!(
             lock_waiting(&relay.waiting).is_empty(),
-            "waiting map leaked entries"
+            "waiting/sockets map leaked entries"
         );
     }
 
@@ -2395,5 +2539,88 @@ mod tests {
             .await
             .expect("timestamp inside skew window must be admitted");
         assert!(next_frame(&mut ws, Duration::from_secs(2)).await.is_some());
+    }
+
+    /// #78: Rust relay enforces the same `MAX_SOCKETS_PER_KEY` (16),
+    /// `MAX_SOCKETS` (32), and `MAX_TOTAL_SOCKETS` (64) HTTP 409 ceilings as
+    /// `server/relay-worker` without closing live waiters on 409.
+    #[tokio::test]
+    async fn per_key_and_total_socket_ceilings_match_worker_and_do_not_evict_on_409() {
+        let (url, _stun, relay, _task) = spawn_local(Config::default()).await.unwrap();
+        let (ka, a) = keypair();
+        let (kb, b) = keypair();
+        let pair_str = wire::pair_name(&a, &b);
+        let ab = format!("{url}/{pair_str}");
+
+        let mut held: Vec<Ws> = Vec::new();
+
+        // Fill MAX_SOCKETS (32) with unsigned sockets left open in CLOSING
+        // (malformed hello without reading Close reply).
+        for _ in 0..MAX_SOCKETS {
+            let (mut ws, _) = tokio_tungstenite::connect_async(&ab).await.unwrap();
+            assert!(next_frame(&mut ws, Duration::from_secs(2)).await.is_some());
+            ws.send(Message::Binary(vec![1, 2, 3].into()))
+                .await
+                .unwrap();
+            held.push(ws);
+        }
+
+        // Another unsigned upgrade gets 409 Conflict.
+        let unsigned_req = connect_request_with_auth_at(&ab, &pair_str, &ka, &a, 0);
+        let mut unsigned_only = unsigned_req;
+        unsigned_only.headers_mut().remove(wire::AUTH_HEADER);
+        assert_eq!(
+            expect_http_status(unsigned_only).await,
+            StatusCode::CONFLICT
+        );
+
+        // Hold 15 lingering pre-auth sockets + 1 live pre-auth waiter for key A (= 16).
+        for _ in 0..(MAX_SOCKETS_PER_KEY - 1) {
+            let req = connect_request_with_auth(&ab, &pair_str, &ka, &a);
+            let (mut ws, _) = tokio_tungstenite::connect_async(req).await.unwrap();
+            assert!(next_frame(&mut ws, Duration::from_secs(2)).await.is_some());
+            ws.send(Message::Binary(vec![0].into())).await.unwrap();
+            held.push(ws);
+        }
+        let req_a_wait = connect_request_with_auth(&ab, &pair_str, &ka, &a);
+        let (mut wa_wait, _) = tokio_tungstenite::connect_async(req_a_wait).await.unwrap();
+        assert!(
+            next_frame(&mut wa_wait, Duration::from_secs(2))
+                .await
+                .is_some()
+        );
+
+        // 17th pre-auth socket for key A gets 409 AND must leave wa_wait open.
+        assert_eq!(
+            expect_http_status(connect_request_with_auth(&ab, &pair_str, &ka, &a)).await,
+            StatusCode::CONFLICT
+        );
+        assert!(!closed(&mut wa_wait, Duration::from_millis(120)).await);
+        held.push(wa_wait);
+
+        // Key B still gets its full MAX_SOCKETS_PER_KEY (16) allowance -> 64 total.
+        for _ in 0..MAX_SOCKETS_PER_KEY {
+            let req = connect_request_with_auth(&ab, &pair_str, &kb, &b);
+            let (mut ws, _) = tokio_tungstenite::connect_async(req).await.unwrap();
+            assert!(next_frame(&mut ws, Duration::from_secs(2)).await.is_some());
+            ws.send(Message::Binary(vec![0].into())).await.unwrap();
+            held.push(ws);
+        }
+
+        // At MAX_TOTAL_SOCKETS (64), key B also gets 409.
+        assert_eq!(
+            expect_http_status(connect_request_with_auth(&ab, &pair_str, &kb, &b)).await,
+            StatusCode::CONFLICT
+        );
+
+        drop(held);
+        let deadline = Instant::now().checked_add(Duration::from_secs(5)).unwrap();
+        while !lock_waiting(&relay.waiting).is_empty() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(
+            lock_waiting(&relay.waiting).is_empty(),
+            "waiting/sockets state leaked entries after closing all held sockets"
+        );
     }
 }
