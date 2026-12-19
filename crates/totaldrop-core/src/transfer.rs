@@ -387,9 +387,13 @@ type PlacementHook = Arc<dyn Fn() -> Result<()> + Send + Sync>;
 
 /// Coordinates blocking file placements and `.part` unlinks with stopping or
 /// aborting a receive:
-/// - normal placements check `halted` via an atomic load without acquiring any
-///   blocking lock, so all `PARALLEL_STREAMS` streams place files concurrently;
+/// - normal placements check `halted` via an atomic load before running hooks
+///   and take `tasks.lock()` / `state.lock()` only briefly, so all
+///   `PARALLEL_STREAMS` streams run `pre_publish` and place files concurrently;
 /// - once `stop` fires or `signal_halt` runs, no new placement may begin;
+/// - `pre_publish` runs synchronously before `state.lock()` and
+///   `place_no_clobber`; returning an error skips placement and unlinks `.part`
+///   when dropped;
 /// - every placement and `.part` unlink `JoinHandle` is tracked (pruning
 ///   finished handles via `retain(|h| !h.is_finished())`), and `shutdown`
 ///   awaits all of them before `accept` removes created directories or returns.
@@ -397,6 +401,7 @@ struct PlacementGate {
     halted: std::sync::atomic::AtomicBool,
     tasks: std::sync::Mutex<PlacementTasks>,
     hook: Option<PlacementHook>,
+    pre_publish: Option<PrePublishHook>,
 }
 
 struct PlacementTasks {
@@ -405,7 +410,7 @@ struct PlacementTasks {
 }
 
 impl PlacementGate {
-    fn new(hook: Option<PlacementHook>) -> Self {
+    fn with_hooks(hook: Option<PlacementHook>, pre_publish: Option<PrePublishHook>) -> Self {
         Self {
             halted: std::sync::atomic::AtomicBool::new(false),
             tasks: std::sync::Mutex::new(PlacementTasks {
@@ -413,6 +418,7 @@ impl PlacementGate {
                 handles: Vec::new(),
             }),
             hook,
+            pre_publish,
         }
     }
 
@@ -525,8 +531,9 @@ impl PlacementGate {
         let gate = Arc::clone(self);
         let stop_check = stop.clone();
         let handle = tokio::task::spawn_blocking(move || {
-            // Run any test hook before taking `state.lock()` so concurrent
-            // placements never deadlock against abort cleanup (#528, #613).
+            // Run any test hook and `pre_publish` before taking `state.lock()`
+            // so concurrent placements never deadlock against abort cleanup
+            // (#528, #613, #891).
             let pre = if gate.halted.load(Ordering::SeqCst)
                 || stop_check.is_stopped()
                 || part.state.is_abandoned()
@@ -537,6 +544,24 @@ impl PlacementGate {
             } else {
                 Ok(())
             };
+            let pre = pre.and_then(|()| {
+                if let Some(pre_publish) = &gate.pre_publish {
+                    if gate.halted.load(Ordering::SeqCst)
+                        || stop_check.is_stopped()
+                        || part.state.is_abandoned()
+                    {
+                        return Err(Error::Stopped);
+                    }
+                    pre_publish(&part.path).map_err(Error::Io)?;
+                    if gate.halted.load(Ordering::SeqCst)
+                        || stop_check.is_stopped()
+                        || part.state.is_abandoned()
+                    {
+                        return Err(Error::Stopped);
+                    }
+                }
+                Ok(())
+            });
             let res = pre.and_then(|()| {
                 let mut st = part.state.lock();
                 if st.cleaned {
@@ -577,6 +602,11 @@ const PARALLEL_STREAMS: usize = 4;
 
 /// Called with `(bytes done, bytes total)` as a transfer moves.
 pub type Progress = Arc<dyn Fn(u64, u64) + Send + Sync>;
+
+/// Optional hook invoked on every newly created destination directory and on
+/// every verified staged `.part` file *before* atomic placement at its final
+/// path. Returning an error aborts publishing without exposing an untagged file.
+pub type PrePublishHook = Arc<dyn Fn(&Path) -> std::io::Result<()> + Send + Sync>;
 
 // ---------------------------------------------------------------------------
 // Sender side
@@ -1260,6 +1290,27 @@ pub struct VerifiedOffer {
 }
 
 impl VerifiedOffer {
+    #[cfg(test)]
+    pub(crate) fn empty_for_test() -> Self {
+        Self {
+            manifest: Manifest {
+                transfer_id: [9; 16],
+                entries: Vec::new(),
+                total_size: 0,
+                chunk_size: limits::CHUNK_SIZE,
+            },
+            content_key: ContentKey::from_bytes([4; 32]),
+            paths: Vec::new(),
+            reports: false,
+            summary: OfferSummary {
+                top_level: Vec::new(),
+                files: 0,
+                dirs: 0,
+                total_size: 0,
+                text: false,
+            },
+        }
+    }
     /// The transfer this offer starts.
     pub(crate) fn transfer_id(&self) -> [u8; 16] {
         self.manifest.transfer_id
@@ -1900,6 +1951,24 @@ pub async fn accept(
     accept_on(conn, chan, offer, dest, progress, stop, None).await
 }
 
+/// Like [`accept`], invoking `pre_publish` on every newly created destination
+/// directory and every verified staged `.part` file *before* atomic placement.
+///
+/// [`ReceiveReport::placed`] is populated strictly from successful placements
+/// using the actual paths returned by no-clobber placement (never planned names
+/// or failed entries).
+pub async fn accept_with_hook(
+    conn: &quinn::Connection,
+    chan: SecureChannel,
+    offer: VerifiedOffer,
+    dest: &Path,
+    progress: Progress,
+    stop: &Stop,
+    pre_publish: Option<PrePublishHook>,
+) -> Result<ReceiveReport> {
+    accept_on_with_hook(conn, chan, offer, dest, progress, stop, None, pre_publish).await
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn accept_on(
     conn: &quinn::Connection,
@@ -1910,7 +1979,21 @@ pub(crate) async fn accept_on(
     stop: &Stop,
     fallback: Option<&crate::path::Fallback>,
 ) -> Result<ReceiveReport> {
-    accept_with_hooks(
+    accept_on_with_hook(conn, chan, offer, dest, progress, stop, fallback, None).await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn accept_on_with_hook(
+    conn: &quinn::Connection,
+    chan: SecureChannel,
+    offer: VerifiedOffer,
+    dest: &Path,
+    progress: Progress,
+    stop: &Stop,
+    fallback: Option<&crate::path::Fallback>,
+    pre_publish: Option<PrePublishHook>,
+) -> Result<ReceiveReport> {
+    accept_with_all_and_pre_publish_hooks(
         conn,
         chan,
         offer,
@@ -1921,6 +2004,8 @@ pub(crate) async fn accept_on(
         |p| fs4::available_space(p),
         probe_destination_writable,
         |_| {},
+        None,
+        pre_publish,
     )
     .await
 }
@@ -1953,18 +2038,25 @@ async fn reject_no_space(
     Error::Io(io_err)
 }
 
+struct PreparedReceive {
+    offer: VerifiedOffer,
+    canonical_dir: PathBuf,
+    renames: Vec<(String, String)>,
+    top_file_slots: std::collections::HashMap<u64, usize>,
+    top_dir_file_slots: std::collections::HashMap<u64, usize>,
+    top_dirs_with_files: HashSet<usize>,
+    top_dirs_present: HashSet<usize>,
+    targets: Vec<Option<Target>>,
+    wanted: Vec<(u64, Vec<u8>)>,
+}
+
 enum PrepareOutcome {
-    Ready {
-        offer: Box<VerifiedOffer>,
-        renames: Vec<(String, String)>,
-        top_file_slots: std::collections::HashMap<u64, usize>,
-        targets: Vec<Option<Target>>,
-        wanted: Vec<(u64, Vec<u8>)>,
-    },
+    Ready(Box<PreparedReceive>),
     NoSpace(std::io::Error),
     Stopped,
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 async fn accept_with_hooks<S, P, D>(
     conn: &quinn::Connection,
@@ -1983,14 +2075,41 @@ where
     P: FnOnce(&Path) -> Result<()> + Send + 'static,
     D: FnMut(&Path) + Send + 'static,
 {
-    accept_with_all_hooks(
-        conn, chan, offer, dest, progress, stop, fallback, space_fn, probe_fn, on_dir, None,
+    accept_with_all_and_pre_publish_hooks(
+        conn, chan, offer, dest, progress, stop, fallback, space_fn, probe_fn, on_dir, None, None,
+    )
+    .await
+}
+
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
+async fn accept_with_all_hooks<S, P, D>(
+    conn: &quinn::Connection,
+    chan: SecureChannel,
+    offer: VerifiedOffer,
+    dest: &Path,
+    progress: Progress,
+    stop: &Stop,
+    fallback: Option<&crate::path::Fallback>,
+    space_fn: S,
+    probe_fn: P,
+    on_dir: D,
+    place_hook: Option<PlacementHook>,
+) -> Result<ReceiveReport>
+where
+    S: FnOnce(&Path) -> std::io::Result<u64> + Send + 'static,
+    P: FnOnce(&Path) -> Result<()> + Send + 'static,
+    D: FnMut(&Path) + Send + 'static,
+{
+    accept_with_all_and_pre_publish_hooks(
+        conn, chan, offer, dest, progress, stop, fallback, space_fn, probe_fn, on_dir, place_hook,
+        None,
     )
     .await
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn accept_with_all_hooks<S, P, D>(
+async fn accept_with_all_and_pre_publish_hooks<S, P, D>(
     conn: &quinn::Connection,
     mut chan: SecureChannel,
     offer: VerifiedOffer,
@@ -2002,6 +2121,7 @@ async fn accept_with_all_hooks<S, P, D>(
     probe_fn: P,
     mut on_dir: D,
     place_hook: Option<PlacementHook>,
+    pre_publish: Option<PrePublishHook>,
 ) -> Result<ReceiveReport>
 where
     S: FnOnce(&Path) -> std::io::Result<u64> + Send + 'static,
@@ -2021,7 +2141,7 @@ where
     }
 
     let state = Arc::new(ReceiveShared::default());
-    let gate = Arc::new(PlacementGate::new(place_hook));
+    let gate = Arc::new(PlacementGate::with_hooks(place_hook, pre_publish.clone()));
     let mut cleanup = ReceiveCleanup::with_gate(Arc::clone(&state), Arc::clone(&gate));
 
     let dest_owned = dest.to_path_buf();
@@ -2110,12 +2230,19 @@ where
         };
 
         let mut top_file_slots = std::collections::HashMap::new();
+        let mut top_dir_file_slots = std::collections::HashMap::new();
+        let mut top_dirs_with_files = HashSet::new();
+        let mut top_dirs_present = HashSet::new();
         let mut targets: Vec<Option<Target>> = Vec::with_capacity(offer.paths.len());
         let mut wanted = Vec::new();
         for (i, (entry, safe)) in offer.manifest.entries.iter().zip(&offer.paths).enumerate() {
             if stop_prep.is_stopped() {
                 return Ok(PrepareOutcome::Stopped);
             }
+            let top_slot = safe
+                .segments()
+                .first()
+                .and_then(|first| top_slot_by_name.get(first.as_str()).copied());
             let mut path = canonical_dir.clone();
             for (n, seg) in safe.segments().iter().enumerate() {
                 if n == 0 {
@@ -2141,16 +2268,25 @@ where
                     };
                     if created_dir {
                         on_dir(&path);
+                        if let Some(ref hook) = pre_publish {
+                            hook(&path).map_err(Error::Io)?;
+                        }
+                        if stop_prep.is_stopped() {
+                            return Ok(PrepareOutcome::Stopped);
+                        }
                     }
                 }
             }
             if entry.kind == EntryKind::File {
                 let entry_idx = i as u64;
-                if safe.segments().len() == 1
-                    && let Some(first) = safe.segments().first()
-                    && let Some(&slot) = top_slot_by_name.get(first.as_str())
-                {
-                    top_file_slots.insert(entry_idx, slot);
+                if let Some(slot) = top_slot {
+                    if safe.segments().len() == 1 {
+                        top_file_slots.insert(entry_idx, slot);
+                    } else {
+                        top_dir_file_slots.insert(entry_idx, slot);
+                        top_dirs_with_files.insert(slot);
+                        top_dirs_present.insert(slot);
+                    }
                 }
                 wanted.push((entry_idx, Vec::new()));
                 targets.push(Some(Target {
@@ -2158,6 +2294,9 @@ where
                     final_path: path,
                 }));
             } else {
+                if let Some(slot) = top_slot {
+                    top_dirs_present.insert(slot);
+                }
                 targets.push(None);
             }
         }
@@ -2165,13 +2304,17 @@ where
             return Ok(PrepareOutcome::Stopped);
         }
         prep_cleanup.keep = true;
-        Ok(PrepareOutcome::Ready {
-            offer: Box::new(offer),
+        Ok(PrepareOutcome::Ready(Box::new(PreparedReceive {
+            offer,
+            canonical_dir,
             renames,
             top_file_slots,
+            top_dir_file_slots,
+            top_dirs_with_files,
+            top_dirs_present,
             targets,
             wanted,
-        })
+        })))
     });
 
     let prep = tokio::select! {
@@ -2184,10 +2327,29 @@ where
             cleanup.clean_blocking().await;
             return Err(e);
         }
-        res = &mut prep => res.map_err(|_| Error::Protocol("preparation task failed"))??,
+        res = &mut prep => match res.map_err(|_| Error::Protocol("preparation task failed"))? {
+            Ok(outcome) => outcome,
+            Err(e) => {
+                cleanup.clean_blocking().await;
+                if !peer_closed(conn) {
+                    conn.close(0u32.into(), b"done");
+                }
+                return Err(e);
+            }
+        },
     };
 
-    let (offer, renames, top_file_slots, targets, wanted) = match prep {
+    let PreparedReceive {
+        offer,
+        canonical_dir,
+        renames,
+        top_file_slots,
+        top_dir_file_slots,
+        top_dirs_with_files,
+        top_dirs_present,
+        targets,
+        wanted,
+    } = match prep {
         PrepareOutcome::Stopped => {
             cleanup.clean_blocking().await;
             return Err(tell_stopped(
@@ -2203,13 +2365,7 @@ where
             cleanup.clean_blocking().await;
             return Err(reject_no_space(conn, &mut chan, transfer_id, io_err).await);
         }
-        PrepareOutcome::Ready {
-            offer,
-            renames,
-            top_file_slots,
-            targets,
-            wanted,
-        } => (*offer, renames, top_file_slots, targets, wanted),
+        PrepareOutcome::Ready(prepared) => *prepared,
     };
     let dest = dest_owned.as_path();
 
@@ -2249,17 +2405,8 @@ where
     let mut streams = tokio::task::JoinSet::new();
 
     let top_file_slots_set: HashSet<usize> = top_file_slots.values().copied().collect();
-    let mut top_placed: Vec<Option<PathBuf>> = renames
-        .iter()
-        .enumerate()
-        .map(|(slot, (_, to))| {
-            if top_file_slots_set.contains(&slot) {
-                None
-            } else {
-                Some(dest.join(to))
-            }
-        })
-        .collect();
+    let mut top_placed: Vec<Option<PathBuf>> = vec![None; renames.len()];
+    let mut top_dirs_with_ok_files: HashSet<usize> = HashSet::new();
 
     let mut report = ReceiveReport::default();
     let mut pending = wanted.len();
@@ -2313,6 +2460,10 @@ where
                             streams.abort_all();
                             return Err(e);
                         }
+                        // Local I/O errors (including `pre_publish` rejections)
+                        // must fail immediately without waiting on or being
+                        // masked by a concurrent peer cancel (#891).
+                        Err(e @ Error::Io(_)) => return Err(e),
                         // A stream can break because the sender stopped; its
                         // cancel may still be on the way on the control stream.
                         Err(e) => return Err(cancel_or(e, &mut ctl_rx, conn).await),
@@ -2325,6 +2476,8 @@ where
                             if let Some(out_slot) = top_placed.get_mut(slot) {
                                 *out_slot = Some(dest.join(name));
                             }
+                        } else if let Some(&slot) = top_dir_file_slots.get(&index) {
+                            top_dirs_with_ok_files.insert(slot);
                         }
                         report.files_ok = report.files_ok.saturating_add(1);
                         true
@@ -2406,6 +2559,45 @@ where
         return Err(e);
     }
     gate.shutdown().await;
+    let created_top_dirs: HashSet<PathBuf> = state
+        .lock()
+        .dirs
+        .iter()
+        .filter(|dir| dir.parent() == Some(canonical_dir.as_path()))
+        .cloned()
+        .collect();
+    let mut failed_dir_roots: Vec<PathBuf> = Vec::new();
+    for (slot, (_, to)) in renames.iter().enumerate() {
+        if top_file_slots_set.contains(&slot) {
+            continue;
+        }
+        let canonical_top = canonical_dir.join(to);
+        if top_dirs_present.contains(&slot)
+            && created_top_dirs.contains(&canonical_top)
+            && (!top_dirs_with_files.contains(&slot) || top_dirs_with_ok_files.contains(&slot))
+        {
+            if let Some(out_slot) = top_placed.get_mut(slot) {
+                *out_slot = Some(dest.join(to));
+            }
+        } else if top_dirs_with_files.contains(&slot) {
+            failed_dir_roots.push(canonical_top);
+        }
+    }
+    if !failed_dir_roots.is_empty() {
+        let dirs_to_remove: Vec<PathBuf> = state
+            .lock()
+            .dirs
+            .iter()
+            .filter(|dir| failed_dir_roots.iter().any(|root| dir.starts_with(root)))
+            .cloned()
+            .collect();
+        if !dirs_to_remove.is_empty() {
+            let _ = tokio::task::spawn_blocking(move || {
+                remove_created_dirs(&dirs_to_remove);
+            })
+            .await;
+        }
+    }
     cleanup.keep = true;
     report.placed = top_placed.into_iter().flatten().collect();
     report.bytes = done.load(Ordering::Relaxed);
@@ -5714,5 +5906,405 @@ mod tests {
             "stop during premature EntryDone drain must return Err(Stopped), got {send_res:?}"
         );
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[tokio::test]
+    async fn pre_publish_hook_runs_on_created_dirs_and_staged_part_before_final_path_and_tracks_actual_placed()
+     {
+        let (sender, receiver) =
+            crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+        let (schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
+        let dest = std::env::temp_dir().join(format!(
+            "td-891-order-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&dest);
+        std::fs::create_dir_all(&dest).unwrap();
+
+        let top_payload = b"top-level-file";
+        let nested_payload = b"nested-file";
+        let entries = vec![
+            bytes_entry(
+                &["report.txt"],
+                top_payload,
+                *blake3::hash(top_payload).as_bytes(),
+            ),
+            bytes_entry(
+                &["Nested", "sub", "item.txt"],
+                nested_payload,
+                *blake3::hash(nested_payload).as_bytes(),
+            ),
+        ];
+        let send = {
+            let sender = sender.clone();
+            tokio::spawn(async move {
+                send_files(
+                    &sender,
+                    schan,
+                    &skeys,
+                    entries,
+                    false,
+                    Arc::new(|_, _| {}),
+                    &Stop::new(),
+                )
+                .await
+            })
+        };
+
+        let offer = receive_offer(&mut rchan, &scert).await.unwrap();
+        let events = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let events_hook = Arc::clone(&events);
+        let dest_hook = std::fs::canonicalize(&dest).unwrap();
+        let hook: PrePublishHook = Arc::new(move |p: &Path| {
+            let name = p
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default()
+                .to_owned();
+            if p.is_dir() {
+                events_hook.lock().unwrap().push(format!("dir:{name}"));
+            } else {
+                assert!(
+                    name.starts_with(".totaldrop-") && name.ends_with(".part"),
+                    "pre_publish must run on staged .part file, got {p:?}"
+                );
+                if p.parent() == Some(dest_hook.as_path()) {
+                    assert!(
+                        !dest_hook.join("report.txt").exists(),
+                        "final path must not exist before pre_publish finishes"
+                    );
+                    // Simulate another process claiming report.txt right before
+                    // placement so no-clobber places report (2).txt.
+                    std::fs::write(dest_hook.join("report.txt"), b"existing")?;
+                    events_hook.lock().unwrap().push("part:top".to_owned());
+                } else {
+                    events_hook.lock().unwrap().push("part:nested".to_owned());
+                }
+            }
+            Ok(())
+        });
+
+        let report = accept_with_hook(
+            &receiver,
+            rchan,
+            offer,
+            &dest,
+            Arc::new(|_, _| {}),
+            &Stop::new(),
+            Some(hook),
+        )
+        .await
+        .unwrap();
+        let _ = send.await.unwrap().unwrap();
+        let seen = events.lock().unwrap().clone();
+        assert_eq!(
+            seen.get(0..2),
+            Some(["dir:Nested".to_owned(), "dir:sub".to_owned()].as_slice())
+        );
+        assert!(seen.contains(&"part:top".to_owned()));
+        assert!(seen.contains(&"part:nested".to_owned()));
+        assert_eq!(report.files_ok, 2);
+        assert_eq!(report.files_failed, 0);
+        assert_eq!(
+            report.placed,
+            vec![dest.join("report (2).txt"), dest.join("Nested")]
+        );
+        let _ = std::fs::remove_dir_all(&dest);
+    }
+
+    #[tokio::test]
+    async fn pre_publish_hook_error_on_part_or_dir_fails_closed_and_cleans_up() {
+        // 1. Fail on newly created directory during prep.
+        let (sender, receiver) =
+            crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+        let (schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
+        let dest = std::env::temp_dir().join(format!(
+            "td-891-dir-err-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&dest);
+        std::fs::create_dir_all(&dest).unwrap();
+
+        let payload = b"dir-hook-fail";
+        let entries = vec![bytes_entry(
+            &["Outer", "inner", "file.bin"],
+            payload,
+            *blake3::hash(payload).as_bytes(),
+        )];
+        let send = {
+            let sender = sender.clone();
+            tokio::spawn(async move {
+                send_files(
+                    &sender,
+                    schan,
+                    &skeys,
+                    entries,
+                    false,
+                    Arc::new(|_, _| {}),
+                    &Stop::new(),
+                )
+                .await
+            })
+        };
+        let offer = receive_offer(&mut rchan, &scert).await.unwrap();
+        let dir_hook: PrePublishHook = Arc::new(|p: &Path| {
+            if p.file_name().and_then(|n| n.to_str()) == Some("inner") {
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "simulated dir tag error",
+                ))
+            } else {
+                Ok(())
+            }
+        });
+        let err = accept_with_hook(
+            &receiver,
+            rchan,
+            offer,
+            &dest,
+            Arc::new(|_, _| {}),
+            &Stop::new(),
+            Some(dir_hook),
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            matches!(err, Error::Io(ref e) if e.kind() == std::io::ErrorKind::PermissionDenied),
+            "expected PermissionDenied, got {err:?}"
+        );
+        let _ = send.await;
+        assert_eq!(std::fs::read_dir(&dest).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&dest);
+
+        // 2. Fail on verified staged .part file before placement.
+        let (sender2, receiver2) =
+            crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+        let (schan2, mut rchan2, skeys2, scert2) = secure_pair(&sender2, &receiver2).await;
+        let dest2 = std::env::temp_dir().join(format!(
+            "td-891-part-err-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&dest2);
+        std::fs::create_dir_all(&dest2).unwrap();
+
+        let payload2 = b"part-hook-fail";
+        let entries2 = vec![bytes_entry(
+            &["secret.bin"],
+            payload2,
+            *blake3::hash(payload2).as_bytes(),
+        )];
+        let send2 = {
+            let sender = sender2.clone();
+            tokio::spawn(async move {
+                send_files(
+                    &sender,
+                    schan2,
+                    &skeys2,
+                    entries2,
+                    false,
+                    Arc::new(|_, _| {}),
+                    &Stop::new(),
+                )
+                .await
+            })
+        };
+        let offer2 = receive_offer(&mut rchan2, &scert2).await.unwrap();
+        let part_hook: PrePublishHook = Arc::new(|_p: &Path| {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "simulated ENOTSUP",
+            ))
+        });
+        let err2 = accept_with_hook(
+            &receiver2,
+            rchan2,
+            offer2,
+            &dest2,
+            Arc::new(|_, _| {}),
+            &Stop::new(),
+            Some(part_hook),
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            matches!(err2, Error::Io(ref e) if e.kind() == std::io::ErrorKind::Unsupported),
+            "expected Unsupported, got {err2:?}"
+        );
+        let _ = send2.await;
+        assert_eq!(std::fs::read_dir(&dest2).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&dest2);
+    }
+
+    #[tokio::test]
+    async fn placed_excludes_failed_top_level_files_and_all_failed_directories() {
+        let (sender, receiver) =
+            crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+        let (schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
+        let base = std::env::temp_dir().join(format!(
+            "td-891-failed-placed-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        let real_dest = base.join("real");
+        std::fs::create_dir_all(&real_dest).unwrap();
+        #[cfg(unix)]
+        let dest = {
+            let link = base.join("link");
+            std::os::unix::fs::symlink(&real_dest, &link).unwrap();
+            link
+        };
+        #[cfg(not(unix))]
+        let dest = real_dest.clone();
+
+        let good = b"good-bytes";
+        let bad = b"bad-bytes";
+        let good_hash = *blake3::hash(good).as_bytes();
+        let bad_hash = *blake3::hash(b"different").as_bytes();
+        let entries = vec![
+            bytes_entry(&["good.txt"], good, good_hash),
+            bytes_entry(&["bad.txt"], bad, bad_hash),
+            bytes_entry(&["Bad", "nested", "bad.bin"], bad, bad_hash),
+            bytes_entry(&["Bad2", "ok.bin"], good, good_hash),
+            bytes_entry(&["Mixed", "ok.txt"], good, good_hash),
+            bytes_entry(&["Mixed", "bad.txt"], bad, bad_hash),
+            SourceEntry {
+                entry: Entry {
+                    path: vec!["OnlyDir".to_owned()],
+                    kind: EntryKind::Dir,
+                    size: 0,
+                    hash: None,
+                    mtime: None,
+                },
+                source: None,
+            },
+        ];
+        let send = {
+            let sender = sender.clone();
+            tokio::spawn(async move {
+                send_files(
+                    &sender,
+                    schan,
+                    &skeys,
+                    entries,
+                    false,
+                    Arc::new(|_, _| {}),
+                    &Stop::new(),
+                )
+                .await
+            })
+        };
+
+        let offer = receive_offer(&mut rchan, &scert).await.unwrap();
+        let report = accept_with_hook(
+            &receiver,
+            rchan,
+            offer,
+            &dest,
+            Arc::new(|_, _| {}),
+            &Stop::new(),
+            None,
+        )
+        .await
+        .unwrap();
+        let _ = send.await;
+        assert_eq!((report.files_ok, report.files_failed), (3, 3));
+        assert_eq!(
+            report.placed,
+            vec![
+                dest.join("good.txt"),
+                dest.join("Bad2"),
+                dest.join("Mixed"),
+                dest.join("OnlyDir"),
+            ]
+        );
+        assert!(real_dest.join("good.txt").is_file());
+        assert!(!real_dest.join("bad.txt").exists());
+        assert!(!real_dest.join("Bad").exists());
+        assert!(real_dest.join("Bad2").join("ok.bin").is_file());
+        assert!(real_dest.join("Mixed").join("ok.txt").is_file());
+        assert!(!real_dest.join("Mixed").join("bad.txt").exists());
+        assert!(real_dest.join("OnlyDir").is_dir());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[tokio::test]
+    async fn pre_publish_stop_on_part_aborts_without_placing_file() {
+        let (sender, receiver) =
+            crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+        let (schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
+        let dest = std::env::temp_dir().join(format!(
+            "td-891-stop-part-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&dest);
+        std::fs::create_dir_all(&dest).unwrap();
+
+        let payload = b"stop-during-part-hook";
+        let entries = vec![bytes_entry(
+            &["stopped.bin"],
+            payload,
+            *blake3::hash(payload).as_bytes(),
+        )];
+        let send = {
+            let sender = sender.clone();
+            tokio::spawn(async move {
+                send_files(
+                    &sender,
+                    schan,
+                    &skeys,
+                    entries,
+                    false,
+                    Arc::new(|_, _| {}),
+                    &Stop::new(),
+                )
+                .await
+            })
+        };
+
+        let offer = receive_offer(&mut rchan, &scert).await.unwrap();
+        let stop = Stop::new();
+        let stop_hook = stop.clone();
+        let hook: PrePublishHook = Arc::new(move |_p: &Path| {
+            stop_hook.stop();
+            Ok(())
+        });
+        let err = accept_with_hook(
+            &receiver,
+            rchan,
+            offer,
+            &dest,
+            Arc::new(|_, _| {}),
+            &stop,
+            Some(hook),
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            matches!(err, Error::Stopped),
+            "expected Error::Stopped, got {err:?}"
+        );
+        let _ = send.await;
+        assert_eq!(std::fs::read_dir(&dest).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&dest);
     }
 }

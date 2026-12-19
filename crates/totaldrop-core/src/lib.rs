@@ -43,7 +43,7 @@ use totaldrop_proto::wire::{Certificate, Hints};
 pub use error::{Cause, Error, Result};
 pub use stop::Stop;
 pub use transfer::{
-    MAX_TEXT, OfferSummary, ReceiveReport, SendReport, TEXT_FILE, check_destination,
+    MAX_TEXT, OfferSummary, PrePublishHook, ReceiveReport, SendReport, TEXT_FILE, check_destination,
 };
 
 /// Something worth telling the person while a transfer runs.
@@ -820,6 +820,15 @@ impl IncomingOffer {
         &self.words
     }
 
+    /// Waits until the sender closes or loses the QUIC connection while this
+    /// offer is awaiting a local accept or decline decision.
+    ///
+    /// Cancel-safe: dropping this future does not disturb the control stream
+    /// or the connection.
+    pub async fn closed(&self) -> Error {
+        Error::from(self.conn.closed().await)
+    }
+
     /// Accept and write everything beneath `dest`.
     pub async fn accept(self, dest: &Path, events: Events) -> Result<ReceiveReport> {
         self.accept_with(dest, events, &Stop::new()).await
@@ -834,7 +843,26 @@ impl IncomingOffer {
         events: Events,
         stop: &Stop,
     ) -> Result<ReceiveReport> {
-        let report = transfer::accept_on(
+        self.accept_with_hook(dest, events, stop, None).await
+    }
+
+    /// Like [`IncomingOffer::accept_with`], invoking `pre_publish` on each
+    /// newly created destination directory and each verified staged `.part`
+    /// file before it is published at its final path.
+    ///
+    /// Returning an error from `pre_publish` fails closed with [`Error::Io`]
+    /// without publishing the file and cleans up unplaced partials and empty
+    /// created directories. [`ReceiveReport::placed`] contains the actual
+    /// placed paths (preserving `dest` spelling) and excludes failed files and
+    /// directories whose inner files all failed.
+    pub async fn accept_with_hook(
+        self,
+        dest: &Path,
+        events: Events,
+        stop: &Stop,
+        pre_publish: Option<PrePublishHook>,
+    ) -> Result<ReceiveReport> {
+        let report = transfer::accept_on_with_hook(
             &self.conn,
             self.chan,
             self.offer,
@@ -842,6 +870,7 @@ impl IncomingOffer {
             progress_from(&events),
             stop,
             Some(&self.fallback),
+            pre_publish,
         )
         .await;
         let drained = transfer::peer_closed(&self.conn);
@@ -1623,5 +1652,45 @@ mod tests {
             elapsed >= Duration::from_millis(300) && elapsed < Duration::from_secs(1),
             "post-stop flush wait should stay near STOP_CLOSE_WAIT ({STOP_CLOSE_WAIT:?}), got {elapsed:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn incoming_offer_closed_is_cancel_safe_and_detects_sender_drop() {
+        let (sender_ep, sconn, mut schan, receiver_ep, rconn, rchan, _silent) =
+            delayed_endpoints(Duration::from_millis(5)).await;
+        let offer = transfer::VerifiedOffer::empty_for_test();
+        let (relay_tx, _relay_rx) = tokio::sync::mpsc::channel(1);
+        let fallback = path::Fallback::new(relay_tx);
+        let incoming = IncomingOffer {
+            endpoint: receiver_ep,
+            conn: rconn,
+            chan: rchan,
+            offer,
+            words: Vec::new(),
+            _peer: pairing::issue_certificate(&DeviceKeys::generate().unwrap()),
+            _link: Standby::Nothing,
+            fallback,
+            _mapping: None,
+        };
+
+        // Cancel a pending closed() poll without affecting the connection.
+        let cancelled = tokio::select! {
+            _ = incoming.closed() => false,
+            () = tokio::time::sleep(Duration::from_millis(20)) => true,
+        };
+        assert!(cancelled, "closed() should stay pending while peer is open");
+
+        // Close sender and verify incoming.closed() resolves.
+        sconn.close(0u32.into(), b"sender left");
+        let _ = schan.send.finish();
+        let closed_err = tokio::time::timeout(Duration::from_secs(2), incoming.closed())
+            .await
+            .expect("incoming.closed() must resolve when sender closes");
+        assert!(
+            matches!(closed_err, Error::Connect(_) | Error::Cancelled(_)),
+            "unexpected closed error variant: {closed_err:?}"
+        );
+        drop(sender_ep);
+        drop(incoming);
     }
 }
