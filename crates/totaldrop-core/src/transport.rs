@@ -877,10 +877,9 @@ mod migration {
     /// relay after `silence`. All four markers
     /// start with `'T'` (`0x54`), so an older peer's `framing::read_frame` (16 MiB
     /// cap) can never accept them as a transfer control frame.
-    pub(super) const MIGRATE_REQ: [u8; 4] = *b"TDM0";
-    pub(super) const MIGRATE_ACK: [u8; 4] = *b"TDA0";
-    pub(super) const MIGRATE_GO: [u8; 4] = *b"TDG0";
-    pub(super) const MIGRATE_OK: [u8; 4] = *b"TDO0";
+    pub(super) use totaldrop_proto::quic::{
+        MIGRATE_ACK, MIGRATE_BINDING_LEN, MIGRATE_GO, MIGRATE_HEADER_LEN, MIGRATE_OK, MIGRATE_REQ,
+    };
 
     /// RFC 8446 / RFC 5705 TLS 1.3 exporter labels binding a direct migration
     /// probe to the exact relayed `main_conn` session via
@@ -889,8 +888,6 @@ mod migration {
     pub(super) const MIGRATE_MAIN_EXPORTER_LABEL: &[u8] = b"EXPORTER-totaldrop-td0-migrate-main-v0";
     pub(super) const MIGRATE_PROBE_EXPORTER_LABEL: &[u8] =
         b"EXPORTER-totaldrop-td0-migrate-probe-v0";
-    pub(super) const MIGRATE_BINDING_LEN: usize = 32;
-    pub(super) const MIGRATE_HEADER_LEN: usize = 4 + MIGRATE_BINDING_LEN + 1;
 
     pub(super) fn migrate_binding(
         main_conn: &quinn::Connection,
@@ -912,20 +909,8 @@ mod migration {
         tag: [u8; 4],
         binding: &[u8; MIGRATE_BINDING_LEN],
         dcids: &crate::path::MainDcids,
-    ) -> Vec<u8> {
-        let slice = dcids.as_slice();
-        let count = u8::try_from(slice.len()).unwrap_or(0);
-        let mut out = Vec::with_capacity(
-            MIGRATE_HEADER_LEN
-                .saturating_add(slice.len().saturating_mul(crate::path::QUIC_CID_LEN)),
-        );
-        out.extend_from_slice(&tag);
-        out.extend_from_slice(binding);
-        out.push(count);
-        for id in slice {
-            out.extend_from_slice(id);
-        }
-        out
+    ) -> std::result::Result<Vec<u8>, totaldrop_proto::quic::MigrateCodecError> {
+        totaldrop_proto::quic::encode_migrate_dcids(tag, binding, dcids.as_slice())
     }
 
     pub(super) fn decode_migrate_dcids_header(
@@ -933,32 +918,21 @@ mod migration {
         expected_tag: [u8; 4],
         expected_binding: &[u8; MIGRATE_BINDING_LEN],
     ) -> Option<usize> {
-        let (tag, rest) = hdr.split_at_checked(4)?;
-        if tag != expected_tag {
-            return None;
-        }
-        let (binding_slice, count_slice) = rest.split_at_checked(MIGRATE_BINDING_LEN)?;
-        let received_binding: [u8; MIGRATE_BINDING_LEN] = binding_slice.try_into().ok()?;
+        let parsed = totaldrop_proto::quic::decode_migrate_dcids_header(hdr, expected_tag).ok()?;
         // Constant-time comparison via `blake3::Hash::PartialEq`.
-        if blake3::Hash::from(received_binding) != blake3::Hash::from(*expected_binding) {
+        if blake3::Hash::from(parsed.binding) != blake3::Hash::from(*expected_binding) {
             return None;
         }
-        let count = usize::from(*count_slice.first()?);
-        (1..=crate::path::MAX_RELAY_TX_DCIDS)
-            .contains(&count)
-            .then_some(count)
+        Some(parsed.count)
     }
 
     pub(super) fn decode_migrate_dcids_body(
         body: &[u8],
         expected_count: usize,
     ) -> Option<crate::path::MainDcids> {
-        let (chunks, rem) = body.as_chunks::<{ crate::path::QUIC_CID_LEN }>();
-        if !rem.is_empty() || chunks.len() != expected_count {
-            return None;
-        }
+        let parsed = totaldrop_proto::quic::decode_migrate_dcids_body(body, expected_count).ok()?;
         let mut out = crate::path::MainDcids::empty();
-        for &id in chunks {
+        for id in parsed {
             out.insert(id);
         }
         (!out.is_empty()).then_some(out)
@@ -1278,7 +1252,9 @@ mod migration {
         ) else {
             return CommitOutcome::Failed(b"failed");
         };
-        let req_msg = encode_migrate_dcids(MIGRATE_REQ, &req_binding, &my_dcids);
+        let Ok(req_msg) = encode_migrate_dcids(MIGRATE_REQ, &req_binding, &my_dcids) else {
+            return CommitOutcome::Failed(b"failed");
+        };
 
         let step1 = tokio::time::timeout(ctx.schedule.sync, async {
             let (mut send, mut recv) = probe.open_bi().await.map_err(|_| &b"failed"[..])?;
@@ -1441,7 +1417,10 @@ mod migration {
                 probe.close(0u32.into(), b"failed");
                 continue;
             };
-            let ack_msg = encode_migrate_dcids(MIGRATE_ACK, &ack_binding, &my_dcids);
+            let Ok(ack_msg) = encode_migrate_dcids(MIGRATE_ACK, &ack_binding, &my_dcids) else {
+                probe.close(0u32.into(), b"failed");
+                continue;
+            };
 
             let Some(guard) = AcceptGuard::enter(ctx.fallback, peer, peer_dcids) else {
                 probe.close(0u32.into(), b"failed");
@@ -4306,7 +4285,7 @@ mod tests {
             .unwrap();
             let payload = match kind {
                 0 => b"NOPE".to_vec(),
-                1 => encode_migrate_dcids(*b"NOPE", &req_binding, &dummy_dcids),
+                1 => encode_migrate_dcids(*b"NOPE", &req_binding, &dummy_dcids).unwrap(),
                 2 => {
                     let mut p = Vec::with_capacity(MIGRATE_HEADER_LEN);
                     p.extend_from_slice(&MIGRATE_REQ);
@@ -4365,7 +4344,8 @@ mod tests {
             totaldrop_crypto::Purpose::MigrateAck,
         )
         .unwrap();
-        let req_msg = encode_migrate_dcids(MIGRATE_REQ, &half_req_binding, &receiver_dcids);
+        let req_msg =
+            encode_migrate_dcids(MIGRATE_REQ, &half_req_binding, &receiver_dcids).unwrap();
         half_send.write_all(&req_msg).await.unwrap();
         let ack_dcids = tokio::time::timeout(
             Duration::from_secs(5),
@@ -4522,7 +4502,8 @@ mod tests {
             *b"BAD!",
             &p1_ack_binding,
             &crate::path::MainDcids::from_slice(&[[0x11; 8], [0x22; 8]]),
-        );
+        )
+        .unwrap();
         p1_send.write_all(&bad_ack).await.unwrap();
         let closed1 = tokio::time::timeout(Duration::from_secs(5), p1.closed())
             .await
@@ -4558,7 +4539,8 @@ mod tests {
         read_migrate_dcids(&mut p2_recv, MIGRATE_REQ, &p2_req_binding, b"failed")
             .await
             .unwrap();
-        let valid_ack_p2 = encode_migrate_dcids(MIGRATE_ACK, &p2_ack_binding, &sender_dcids);
+        let valid_ack_p2 =
+            encode_migrate_dcids(MIGRATE_ACK, &p2_ack_binding, &sender_dcids).unwrap();
         p2_send.write_all(&valid_ack_p2).await.unwrap();
         let mut go = [0u8; 4];
         p2_recv.read_exact(&mut go).await.unwrap();
@@ -4591,7 +4573,8 @@ mod tests {
             2,
             "initiator parked its relay link after responder rejected commit"
         );
-        let valid_ack_p3 = encode_migrate_dcids(MIGRATE_ACK, &p3_ack_binding, &sender_dcids);
+        let valid_ack_p3 =
+            encode_migrate_dcids(MIGRATE_ACK, &p3_ack_binding, &sender_dcids).unwrap();
         p3_send.write_all(&valid_ack_p3).await.unwrap();
         p3_recv.read_exact(&mut go).await.unwrap();
         assert_eq!(go, MIGRATE_GO);
@@ -4760,7 +4743,7 @@ mod tests {
                 .expect("valid TDM0 + DCIDs");
             let my_dcids = sender_fallback.relay_tx_dcids().unwrap();
             assert!(sender_fallback.accept_direct_upgrade(peer, peer_dcids));
-            let ack = encode_migrate_dcids(MIGRATE_ACK, &ack_binding, &my_dcids);
+            let ack = encode_migrate_dcids(MIGRATE_ACK, &ack_binding, &my_dcids).unwrap();
             p_send.write_all(&ack).await.unwrap();
             let mut go = [0u8; 4];
             p_recv.read_exact(&mut go).await.unwrap();
@@ -4907,7 +4890,7 @@ mod tests {
                 totaldrop_crypto::Purpose::MigrateAck,
             )
             .unwrap();
-            let req = encode_migrate_dcids(MIGRATE_REQ, &req_binding, &my_dcids);
+            let req = encode_migrate_dcids(MIGRATE_REQ, &req_binding, &my_dcids).unwrap();
             p_send.write_all(&req).await.unwrap();
             let peer_dcids = read_migrate_dcids(&mut p_recv, MIGRATE_ACK, &ack_binding, b"failed")
                 .await
@@ -5061,7 +5044,7 @@ mod tests {
             totaldrop_crypto::Purpose::MigrateAck,
         )
         .unwrap();
-        let req = encode_migrate_dcids(MIGRATE_REQ, &req_binding, &my_dcids);
+        let req = encode_migrate_dcids(MIGRATE_REQ, &req_binding, &my_dcids).unwrap();
         p_send.write_all(&req).await.unwrap();
         let peer_dcids = read_migrate_dcids(&mut p_recv, MIGRATE_ACK, &ack_binding, b"failed")
             .await
@@ -5235,7 +5218,11 @@ mod tests {
         let mut wrong_binding = binding;
         wrong_binding[0] ^= 0x01;
 
-        let encoded = encode_migrate_dcids(MIGRATE_REQ, &binding, &full);
+        assert_eq!(
+            encode_migrate_dcids(MIGRATE_REQ, &binding, &crate::path::MainDcids::empty()),
+            Err(totaldrop_proto::quic::MigrateCodecError::InvalidCount)
+        );
+        let encoded = encode_migrate_dcids(MIGRATE_REQ, &binding, &full).unwrap();
         assert_eq!(
             encoded.len(),
             MIGRATE_HEADER_LEN + crate::path::MAX_RELAY_TX_DCIDS * crate::path::QUIC_CID_LEN
@@ -5285,6 +5272,62 @@ mod tests {
             None
         );
         assert_eq!(decode_migrate_dcids_body(&[], 0), None);
+    }
+
+    /// #32 / #858: `read_migrate_dcids` rejects both truncated header streams
+    /// and truncated body streams over a real QUIC stream without panicking.
+    #[tokio::test]
+    async fn read_migrate_dcids_rejects_truncated_header_and_body_streams() {
+        let (ka, kb) = (
+            Arc::new(EndpointKey::generate().unwrap()),
+            Arc::new(EndpointKey::generate().unwrap()),
+        );
+        let sa = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let sb = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let addr_a = sa.local_addr().unwrap();
+        let (ep_a, _pa, _fa) = endpoint(sa, &ka, &kb.public()).unwrap();
+        let (ep_b, _pb, _fb) = endpoint(sb, &kb, &ka.public()).unwrap();
+
+        let (conn_a, conn_b) = tokio::join!(
+            async { ep_a.accept().await.unwrap().await.unwrap() },
+            async { ep_b.connect(addr_a, SERVER_NAME).unwrap().await.unwrap() },
+        );
+
+        let binding = [0x5Au8; MIGRATE_BINDING_LEN];
+        let mut dcids = crate::path::MainDcids::empty();
+        assert!(dcids.insert([0x11u8; crate::path::QUIC_CID_LEN]));
+        assert!(dcids.insert([0x22u8; crate::path::QUIC_CID_LEN]));
+        let full_frame = encode_migrate_dcids(MIGRATE_REQ, &binding, &dcids).unwrap();
+
+        // Case 1: stream closes mid-header.
+        let (mut send1, _) = conn_b.open_bi().await.unwrap();
+        send1
+            .write_all(full_frame.get(..MIGRATE_HEADER_LEN - 3).unwrap())
+            .await
+            .unwrap();
+        send1.finish().unwrap();
+        let (_, mut recv1) = conn_a.accept_bi().await.unwrap();
+        assert_eq!(
+            read_migrate_dcids(&mut recv1, MIGRATE_REQ, &binding, b"failed").await,
+            Err(&b"failed"[..])
+        );
+
+        // Case 2: header completes with count=2, stream closes mid-body.
+        let (mut send2, _) = conn_b.open_bi().await.unwrap();
+        send2
+            .write_all(
+                full_frame
+                    .get(..MIGRATE_HEADER_LEN + crate::path::QUIC_CID_LEN + 3)
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        send2.finish().unwrap();
+        let (_, mut recv2) = conn_a.accept_bi().await.unwrap();
+        assert_eq!(
+            read_migrate_dcids(&mut recv2, MIGRATE_REQ, &binding, b"failed").await,
+            Err(&b"failed"[..])
+        );
     }
 
     /// #32 (P3-B1, P3-B2): `dialable` excludes RFC 1112 `240.0.0.0/4`
@@ -5579,7 +5622,7 @@ mod tests {
                     _ => cross_probe_binding,
                 };
                 let (mut send, _recv) = bad_probe.open_bi().await.unwrap();
-                let req = encode_migrate_dcids(MIGRATE_REQ, &bad_binding, &receiver_dcids);
+                let req = encode_migrate_dcids(MIGRATE_REQ, &bad_binding, &receiver_dcids).unwrap();
                 send.write_all(&req).await.unwrap();
                 let _ = send.finish();
                 let closed = tokio::time::timeout(Duration::from_secs(5), bad_probe.closed())
@@ -5719,7 +5762,8 @@ mod tests {
                     // Reflected initiator-direction binding sent in `TDA0`.
                     req_binding
                 };
-                let bad_ack = encode_migrate_dcids(MIGRATE_ACK, &bad_ack_binding, &sender_dcids);
+                let bad_ack =
+                    encode_migrate_dcids(MIGRATE_ACK, &bad_ack_binding, &sender_dcids).unwrap();
                 p_send.write_all(&bad_ack).await.unwrap();
                 let closed = tokio::time::timeout(Duration::from_secs(5), p.closed())
                     .await
