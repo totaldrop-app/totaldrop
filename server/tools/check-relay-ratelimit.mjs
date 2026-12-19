@@ -58,21 +58,56 @@ export function normalizeExpression(raw) {
   return collapseOutsideQuotes(s);
 }
 
-function collapseOutsideQuotes(s) {
-  let out = "";
-  let inQuotes = false;
-  let pendingSpace = false;
-  for (let i = 0; i < s.length; i++) {
-    const ch = s[i];
-    if (inQuotes) {
-      out += ch;
-      if (ch === "\\" && i + 1 < s.length) {
-        out += s[++i];
+function rawStringHeader(s, i) {
+  if (s[i] !== "r") return null;
+  if (i > 0 && /[A-Za-z0-9_.]/.test(s[i - 1])) return null;
+  let j = i + 1;
+  while (j < s.length && s[j] === "#") j++;
+  if (j < s.length && s[j] === '"') {
+    return { openEnd: j, hashes: j - i - 1 };
+  }
+  return null;
+}
+
+function findStringEnd(s, start) {
+  const raw = rawStringHeader(s, start);
+  if (raw) {
+    const close = '"' + "#".repeat(raw.hashes);
+    const idx = s.indexOf(close, raw.openEnd + 1);
+    return idx === -1 ? -1 : idx + close.length - 1;
+  }
+  if (s[start] === '"') {
+    for (let i = start + 1; i < s.length; i++) {
+      if (s[i] === "\\" && i + 1 < s.length) {
+        i++;
         continue;
       }
-      if (ch === '"') inQuotes = false;
+      if (s[i] === '"') return i;
+    }
+    return -1;
+  }
+  return null;
+}
+
+function collapseOutsideQuotes(s) {
+  let out = "";
+  let pendingSpace = false;
+  for (let i = 0; i < s.length; i++) {
+    const end = findStringEnd(s, i);
+    if (end !== null) {
+      if (pendingSpace) {
+        out += " ";
+        pendingSpace = false;
+      }
+      if (end === -1) {
+        out += s.slice(i);
+        break;
+      }
+      out += s.slice(i, end + 1);
+      i = end;
       continue;
     }
+    const ch = s[i];
     if (/\s/.test(ch)) {
       pendingSpace = out.length > 0;
       continue;
@@ -82,27 +117,21 @@ function collapseOutsideQuotes(s) {
       pendingSpace = false;
     }
     out += ch;
-    if (ch === '"') inQuotes = true;
   }
   return out;
 }
 
 function outerParensWrapAll(s) {
   let depth = 0;
-  let inQuotes = false;
   for (let i = 0; i < s.length; i++) {
-    const ch = s[i];
-    if (inQuotes) {
-      if (ch === "\\" && i + 1 < s.length) {
-        i++;
-        continue;
-      }
-      if (ch === '"') inQuotes = false;
+    const end = findStringEnd(s, i);
+    if (end !== null) {
+      if (end === -1) return false;
+      i = end;
       continue;
     }
-    if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === "(") {
+    const ch = s[i];
+    if (ch === "(") {
       depth++;
     } else if (ch === ")") {
       depth--;
@@ -110,7 +139,69 @@ function outerParensWrapAll(s) {
       if (depth < 0) return false;
     }
   }
-  return depth === 0 && !inQuotes;
+  return depth === 0;
+}
+
+function stripOuterParens(raw) {
+  let s = String(raw ?? "").trim();
+  while (s.startsWith("(") && s.endsWith(")") && outerParensWrapAll(s)) {
+    s = s.slice(1, -1).trim();
+  }
+  return s;
+}
+
+function splitTopLevelConjuncts(expression) {
+  const s = stripOuterParens(expression);
+  const parts = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < s.length; i++) {
+    const end = findStringEnd(s, i);
+    if (end !== null) {
+      if (end === -1) return null;
+      i = end;
+      continue;
+    }
+    const ch = s[i];
+    if (ch === "(") {
+      depth++;
+    } else if (ch === ")") {
+      depth--;
+      if (depth < 0) return null;
+    } else if (depth === 0) {
+      const rest = s.slice(i);
+      const prevOk = i === 0 || /[\s)]/.test(s[i - 1]);
+      if (
+        prevOk &&
+        (/^or(?=[\s(]|$)/.test(rest) || /^\|\|/.test(rest))
+      ) {
+        return null;
+      }
+      if (rest.startsWith("&&")) {
+        parts.push(s.slice(start, i).trim());
+        i += 1;
+        start = i + 1;
+      } else if (prevOk && /^and(?=[\s(]|$)/.test(rest)) {
+        parts.push(s.slice(start, i).trim());
+        i += 2;
+        start = i + 1;
+      }
+    }
+  }
+  if (depth !== 0) return null;
+  parts.push(s.slice(start).trim());
+  return parts;
+}
+
+const POSITIVE_RELAY_HOST_RE =
+  /^http\.host\s+(?:eq|==)\s+(?:"relay\.totaldrop\.app"|r(#*)"relay\.totaldrop\.app"\1)$/;
+
+function hasPositiveRelayHostConstraint(expression) {
+  const conjuncts = splitTopLevelConjuncts(expression);
+  if (!conjuncts || !conjuncts.length) return false;
+  return conjuncts.some((part) =>
+    POSITIVE_RELAY_HOST_RE.test(collapseOutsideQuotes(stripOuterParens(part))),
+  );
 }
 
 function stripInlineCode(cell) {
@@ -137,7 +228,7 @@ export function parseReadmeRule(markdown) {
     }
   }
 
-  const rows = new Map();
+  const tableRows = [];
   let inTable = false;
   for (let i = headingIdx + 1; i < endIdx; i++) {
     const line = lines[i].trim();
@@ -160,9 +251,32 @@ export function parseReadmeRule(markdown) {
       );
       continue;
     }
-    const [key, value] = cells;
-    if (key === "Setting" && value === "Value") continue;
-    if (/^-+$/.test(key) && /^-+$/.test(value)) continue;
+    tableRows.push(cells);
+  }
+
+  const rows = new Map();
+  let startRow = 0;
+  if (tableRows.length < 2) {
+    problems.push(
+      'rate-limit table must start with "| Setting | Value |" header and "| --- | --- |" delimiter',
+    );
+  } else {
+    const [hdrKey, hdrVal] = tableRows[0];
+    const [sepKey, sepVal] = tableRows[1];
+    if (hdrKey !== "Setting" || hdrVal !== "Value") {
+      problems.push(
+        `expected "| Setting | Value |" header row in rate-limit table, got: ${visible(`| ${hdrKey} | ${hdrVal} |`)}`,
+      );
+    }
+    if (!/^:?-{3,}:?$/.test(sepKey) || !/^:?-{3,}:?$/.test(sepVal)) {
+      problems.push(
+        `missing "| --- | --- |" delimiter row in rate-limit table, got: ${visible(`| ${sepKey} | ${sepVal} |`)}`,
+      );
+    }
+    startRow = 2;
+  }
+  for (let i = startRow; i < tableRows.length; i++) {
+    const [key, value] = tableRows[i];
     if (rows.has(key)) {
       problems.push(`duplicate "${visible(key)}" row in rate-limit table`);
       continue;
@@ -185,7 +299,7 @@ export function parseReadmeRule(markdown) {
   if (!name) problems.push("Name must not be empty");
 
   const expression = stripInlineCode(rows.get("Expression"));
-  if (!expression || !RELAY_HOST_RE.test(expression)) {
+  if (!expression || !hasPositiveRelayHostConstraint(expression)) {
     problems.push(
       `Expression must target "${RELAY_HOST}", got: ${visible(expression)}`,
     );
@@ -230,9 +344,14 @@ export function parseReadmeRule(markdown) {
   } else {
     requestsPerPeriod = Number(rateMatch[1]);
     period = Number(rateMatch[2]);
-    if (requestsPerPeriod <= 0 || period <= 0) {
+    if (
+      !Number.isSafeInteger(requestsPerPeriod) ||
+      requestsPerPeriod <= 0 ||
+      !Number.isSafeInteger(period) ||
+      period <= 0
+    ) {
       problems.push(
-        `Rate values must be positive integers, got: ${visible(rateText)}`,
+        `Rate values must be positive safe integers, got: ${visible(rateText)}`,
       );
     }
   }
@@ -250,9 +369,13 @@ export function parseReadmeRule(markdown) {
   } else {
     action = actionMatch[1].trim().toLowerCase().replace(/\s+/g, "_");
     mitigationTimeout = Number(actionMatch[2]);
-    if (action !== "block" || mitigationTimeout <= 0) {
+    if (
+      action !== "block" ||
+      !Number.isSafeInteger(mitigationTimeout) ||
+      mitigationTimeout <= 0
+    ) {
       problems.push(
-        `Action must be "Block" with a positive duration in seconds, got: ${visible(actionText)}`,
+        `Action must be "Block" with a positive safe integer duration in seconds, got: ${visible(actionText)}`,
       );
     }
   }
@@ -536,7 +659,7 @@ function usageError() {
   console.error(
     "usage: node server/tools/check-relay-ratelimit.mjs [--live] [--readme <path>]",
   );
-  process.exit(2);
+  process.exitCode = 2;
 }
 
 async function main() {
@@ -548,11 +671,15 @@ async function main() {
       live = true;
     } else if (args[i] === "--readme") {
       const next = args[i + 1];
-      if (!next || next.startsWith("-")) usageError();
+      if (!next || next.startsWith("-")) {
+        usageError();
+        return;
+      }
       readmePath = next;
       i++;
     } else {
       usageError();
+      return;
     }
   }
 
@@ -561,14 +688,16 @@ async function main() {
     markdown = readFileSync(readmePath, "utf8");
   } catch (e) {
     console.error(`${visible(readmePath)}: ${visible(e.message)}`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
 
   const { rule, problems } = parseReadmeRule(markdown);
   if (problems.length) {
     console.error(`${visible(readmePath)}: invalid Edge rate limit table:`);
     for (const p of problems) console.error(`  - ${p}`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
 
   if (!live) {
@@ -585,7 +714,8 @@ async function main() {
     console.error(
       `relay rate-limit API check failed: refusing CLOUDFLARE_API_BASE outside ${DEFAULT_API_BASE}`,
     );
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
 
   let ruleset;
@@ -598,7 +728,8 @@ async function main() {
     });
   } catch (e) {
     console.error(`relay rate-limit API check failed: ${visible(e.message)}`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
 
   const drift = compareRuleset(rule, ruleset);
@@ -607,7 +738,8 @@ async function main() {
       "relay rate-limit drift between live Cloudflare zone and server/relay-worker/README.md:",
     );
     for (const d of drift) console.error(`  - ${d}`);
-    process.exit(EXIT_DRIFT);
+    process.exitCode = EXIT_DRIFT;
+    return;
   }
   console.log(
     "relay rate-limit live ok: Cloudflare rule matches server/relay-worker/README.md",

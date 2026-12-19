@@ -504,3 +504,104 @@ test("CLI verifies exit codes 0 (ok), 1 (error or missing file), and 2 (bad flag
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("preserves spaces inside Cloudflare raw strings during expression normalization", () => {
+  const a = normalizeExpression(
+    '(http.host eq "relay.totaldrop.app" and http.request.uri.query contains r#"a"two  words"b"#)',
+  );
+  const b = normalizeExpression(
+    '(http.host eq "relay.totaldrop.app" and http.request.uri.query contains r#"a"two words"b"#)',
+  );
+  assert.notEqual(a, b);
+
+  // Embedded parens inside raw strings must not fool outerParensWrapAll.
+  assert.equal(
+    normalizeExpression('(http.request.uri.query contains r#"a)b"#) and (http.host eq "relay.totaldrop.app")'),
+    '(http.request.uri.query contains r#"a)b"#) and (http.host eq "relay.totaldrop.app")',
+  );
+  // Escaped quote inside raw string is literal text, not an escape.
+  const c = normalizeExpression(
+    '(http.host eq "relay.totaldrop.app" and http.request.uri.path contains r#"\\"  x"#)',
+  );
+  assert.ok(c.includes('r#"\\"  x"#'));
+});
+
+test("requires GFM table header and delimiter rows before settings", () => {
+  const noDelim = VALID_README.replace("| --- | --- |\n", "");
+  assert.match(parseReadmeRule(noDelim).problems.join("\n"), /delimiter/);
+
+  const noHeader = VALID_README.replace("| Setting | Value |\n| --- | --- |\n", "");
+  assert.match(parseReadmeRule(noHeader).problems.join("\n"), /header/);
+});
+
+test("requires a positive top-level relay host constraint", () => {
+  const replaceExpr = (expr) =>
+    VALID_README.replace(
+      '`(http.host eq "relay.totaldrop.app")`',
+      `\`${expr}\``,
+    );
+
+  for (const valid of [
+    '(http.host eq "relay.totaldrop.app")',
+    '(http.host == "relay.totaldrop.app")',
+    '(http.host eq "relay.totaldrop.app" and http.request.uri.path eq "/v1")',
+    '(http.host eq r#"relay.totaldrop.app"# && http.request.uri.path eq "/v1")',
+  ]) {
+    assert.deepEqual(parseReadmeRule(replaceExpr(valid)).problems, [], valid);
+  }
+
+  for (const invalid of [
+    '(http.host ne "relay.totaldrop.app")',
+    '(http.host != "relay.totaldrop.app")',
+    '(not (http.host eq "relay.totaldrop.app"))',
+    '(http.host eq "relay.totaldrop.app" or http.host eq "other.example")',
+    '(http.host eq "relay.totaldrop.app" or true)',
+    '(http.host eq "other.example" and http.request.uri.query contains "relay.totaldrop.app")',
+  ]) {
+    assert.match(
+      parseReadmeRule(replaceExpr(invalid)).problems.join("\n"),
+      /Expression must target "relay\.totaldrop\.app"/,
+      invalid,
+    );
+  }
+});
+
+test("rejects unsafe integer rate and action durations", () => {
+  const badCount = VALID_README.replace("30 requests in 10 seconds", "9007199254740993 requests in 10 seconds");
+  assert.match(parseReadmeRule(badCount).problems.join("\n"), /safe integers/);
+
+  const badPeriod = VALID_README.replace("30 requests in 10 seconds", "30 requests in 9007199254740993 seconds");
+  assert.match(parseReadmeRule(badPeriod).problems.join("\n"), /safe integers/);
+
+  const badAction = VALID_README.replace("Block for 10 seconds", "Block for 9007199254740993 seconds");
+  assert.match(parseReadmeRule(badAction).problems.join("\n"), /safe integer/);
+});
+
+test("drains large stderr diagnostics completely before exiting", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "td-ratelimit-stderr-"));
+  const readme = join(dir, "README.md");
+  const hugeRow = `| ${"x".repeat(250_000)}`;
+  writeFileSync(readme, `## Edge rate limit\n\n${hugeRow}\n`);
+  const execFileAsync = promisify(execFile);
+  try {
+    await assert.rejects(
+      () =>
+        execFileAsync(process.execPath, [scriptPath, "--readme", readme], {
+          encoding: "utf8",
+          maxBuffer: 2 * 1024 * 1024,
+        }),
+      (err) => {
+        assert.equal(err.code, 1);
+        assert.ok(
+          err.stderr.length > 250_000,
+          `expected full stderr >250k bytes, got ${err.stderr.length}`,
+        );
+        assert.ok(err.stderr.includes("missing \"Name\" row"));
+        return true;
+      },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
