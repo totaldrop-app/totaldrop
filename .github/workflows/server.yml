@@ -40,11 +40,14 @@ jobs:
       - run: npm run check
       # Unit tests on Node's own runner, for the Workers that have them.
       - run: npm run --if-present test
-      # The deploy health probe (deploy.yml) at least parses.
-      - run: node --check ../tools/probe.mjs
+      # The deploy health probe (deploy.yml) and TLS auditor parse and pass loopback tests.
+      - run: node --check ../tools/probe.mjs && node --check ../tools/tls-audit.mjs
       # Deploy triggers stay aligned with deployable Worker files (#706).
       - if: matrix.worker == 'rendezvous-worker'
         run: node --test ../tools/test-deploy-triggers.mjs
+      - name: TLS auditor loopback tests
+        if: matrix.worker == 'rendezvous-worker'
+        run: node --test ../tools/test-tls-audit.mjs
 
   end-to-end:
     name: End to end against both Workers
