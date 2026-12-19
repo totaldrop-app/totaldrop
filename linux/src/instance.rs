@@ -557,21 +557,30 @@ fn filter_for_window(mut req: Request, package: Package, mountinfo: Option<&str>
 /// readable regular file or folder, and not one of the memory-only parent
 /// folders (`~`, `~/Downloads`) bubblewrap makes on its own tmpfs.
 fn readable_in_sandbox(path: &Path, mountinfo: Option<&str>) -> bool {
-    let Ok(meta) = std::fs::metadata(path) else {
+    // Open with O_NONBLOCK first and check file type on the opened handle so a
+    // FIFO swapped in at `path` (TOCTOU) cannot block the hand-off worker (#357).
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(libc::O_NONBLOCK);
+    }
+    let Ok(file) = opts.open(path) else {
         return false;
     };
-    let ok = if meta.is_dir() {
-        std::fs::read_dir(path).is_ok()
-    } else if meta.is_file() {
-        std::fs::File::open(path).is_ok()
-    } else {
-        false
+    let Ok(meta) = file.metadata() else {
+        return false;
     };
-    if !ok {
+    if meta.is_dir() {
+        if std::fs::read_dir(path).is_err() {
+            return false;
+        }
+    } else if !meta.is_file() {
         return false;
     }
     if let Some(table) = mountinfo {
-        // `canonicalize` can still fail after `metadata` if a parent folder is
+        // `canonicalize` can still fail after `open` if a parent folder is
         // unlinked or loses execute permission concurrently; treat that as
         // unreadable rather than checking a non-canonical path against mountinfo.
         let Ok(resolved) = std::fs::canonicalize(path) else {
@@ -1367,11 +1376,11 @@ mod tests {
         assert!(filtered.unreadable_in_flatpak);
     }
 
-    /// `readable_in_sandbox` checks `metadata` before opening, so a named
-    /// pipe (FIFO) with no writer is dropped at once without blocking
-    /// `Open` (and even under `uid 0` in the CI container); also checks
-    /// [`Request::args`] order when both `unreadable_in_flatpak` and
-    /// `screen` are set.
+    /// `readable_in_sandbox` opens with `O_NONBLOCK` and checks `metadata` on
+    /// the opened handle, so a named pipe (FIFO) with no writer (or swapped in
+    /// after a stat) is dropped at once without blocking (even under `uid 0`
+    /// in the CI container); also checks [`Request::args`] order when both
+    /// `unreadable_in_flatpak` and `screen` are set.
     #[test]
     fn special_files_do_not_block_and_args_keep_screen() {
         let d = tmp();

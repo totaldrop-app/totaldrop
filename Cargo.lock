@@ -3081,6 +3081,7 @@ dependencies = [
  "dirs",
  "futures-util",
  "image",
+ "libc",
  "notify",
  "qrcode",
  "rqrr",
