@@ -30,15 +30,10 @@ jobs:
     needs: tag
     uses: ./.github/workflows/android.yml
 
-  release:
-    name: Signed Play bundle
+  build:
+    name: Unsigned Play bundle
     needs: verify
     runs-on: ubuntu-latest
-    environment: play-release
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
     defaults:
       run:
         working-directory: app
@@ -59,30 +54,27 @@ jobs:
       - name: Rust toolchain and Android targets
         working-directory: .
         run: rustup show active-toolchain || rustup toolchain install
-      # Defense in depth inside play-release: verify the tag and monotonic
-      # versionCode across all merged android-v* tags before signing.
+      # Verify the tag, monotonic versionCode, and main ancestry before
+      # producing the unsigned release bundle.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
       - name: Version and build number
         working-directory: .
         run: node tools/version.mjs check --tag "$GITHUB_REF_NAME"
+      - name: The tagged commit is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - run: flutter pub get --enforce-lockfile
-      # The upload key lives only in this environment's secrets and reaches
-      # Gradle through environment variables, so the password never touches
-      # disk. Without the key the build fails instead of using the debug key.
-      - name: Build the signed bundle
+      # Build the release bundle unsigned in a secret-free job (no environment)
+      # so Gradle, Dart, and Cargokit can never read signing secrets or tamper
+      # with the signing runner via $GITHUB_ENV / $GITHUB_PATH (#772).
+      - name: Build the unsigned bundle
         env:
           TAG: ${{ github.ref_name }}
-          KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
-          ANDROID_UPLOAD_PASSWORD: ${{ secrets.ANDROID_UPLOAD_PASSWORD }}
-          TOTALDROP_REQUIRE_RELEASE_KEY: "1"
-        run: |
-          [ -n "$KEYSTORE" ] && [ -n "$ANDROID_UPLOAD_PASSWORD" ] || { echo "upload key secrets missing"; exit 1; }
-          umask 077
-          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
-          ANDROID_UPLOAD_STORE_FILE="$RUNNER_TEMP/upload.jks" flutter build appbundle --release --dart-define="TOTALDROP_VERSION=${TAG#android-v}"
-          rm -f "$RUNNER_TEMP/upload.jks"
+          TOTALDROP_UNSIGNED_RELEASE: "1"
+        run: >-
+          flutter build appbundle --release
+          --dart-define="TOTALDROP_VERSION=${TAG#android-v}"
       # Verify ELF PT_LOAD >= 16 KB alignment inside the release AAB across all
       # 64-bit ABIs (including librust_lib_totaldrop.so and any third-party
       # native libraries such as libzxingcpp_android.so). Uncompressed APK
@@ -96,20 +88,83 @@ jobs:
           python3 tool/check_16kb_elf.py
           --require-lib librust_lib_totaldrop.so
           build/app/outputs/bundle/release/app-release.aab
+      - name: Stage unsigned bundle and digest
+        working-directory: .
+        run: |
+          set -euo pipefail
+          mkdir -p unsigned
+          cp app/build/app/outputs/bundle/release/app-release.aab unsigned/app-release.aab
+          (cd unsigned && sha256sum app-release.aab > SHA256SUMS.unsigned)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-play-bundle
+          path: unsigned/
+          retention-days: 1
+
+  sign:
+    name: Signed Play bundle
+    needs: build
+    runs-on: ubuntu-latest
+    environment: play-release
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-play-bundle
+          path: unsigned
+      - name: Verify unsigned bundle digest
+        run: |
+          set -euo pipefail
+          (cd unsigned && sha256sum -c SHA256SUMS.unsigned)
+      # Sign the already-built AAB in an isolated job with no checkout, Flutter,
+      # Cargo, or Gradle steps. The keystore file is written with 0600
+      # permissions, deleted via EXIT trap, and the password reaches jarsigner
+      # via -storepass:env only (#772).
+      - name: Sign the release bundle
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
+          ANDROID_UPLOAD_PASSWORD: ${{ secrets.ANDROID_UPLOAD_PASSWORD }}
+          ANDROID_UPLOAD_ALIAS: upload
+        run: |
+          set -euo pipefail
+          [ -n "$KEYSTORE" ] && [ -n "$ANDROID_UPLOAD_PASSWORD" ] || { echo "upload key secrets missing"; exit 1; }
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/upload.jks"' EXIT
+          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          unset KEYSTORE
+          jarsigner -digestalg SHA-256 \
+            -keystore "$RUNNER_TEMP/upload.jks" \
+            -storepass:env ANDROID_UPLOAD_PASSWORD \
+            -keypass:env ANDROID_UPLOAD_PASSWORD \
+            unsigned/app-release.aab \
+            "$ANDROID_UPLOAD_ALIAS"
+          jarsigner -verify -strict \
+            -keystore "$RUNNER_TEMP/upload.jks" \
+            -storepass:env ANDROID_UPLOAD_PASSWORD \
+            unsigned/app-release.aab
       - name: Signed with the upload key
         env:
           # SHA-256 of the upload certificate registered with Google Play.
           EXPECTED: "2C:65:4C:5A:FB:D0:E9:DC:83:05:FA:A8:37:80:A7:C7:48:B7:E3:C7:F0:CE:3D:A6:5B:64:7D:00:F5:A1:22:29"
         run: |
-          got=$(keytool -printcert -jarfile build/app/outputs/bundle/release/app-release.aab | sed -n 's/^\s*SHA256: //p' | head -1)
+          set -euo pipefail
+          got=$(keytool -printcert -jarfile unsigned/app-release.aab | sed -n 's/^\s*SHA256: //p' | head -1)
           [ "$got" = "$EXPECTED" ] || { echo "signed with $got"; exit 1; }
       - name: Name the bundle
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          mkdir -p ../dist
-          cp build/app/outputs/bundle/release/app-release.aab "../dist/TotalDrop-${TAG#android-v}.aab"
-          (cd ../dist && sha256sum -- *.aab > SHA256SUMS)
+          set -euo pipefail
+          mkdir -p dist
+          cp unsigned/app-release.aab "dist/TotalDrop-${TAG#android-v}.aab"
+          (cd dist && sha256sum -- *.aab > SHA256SUMS)
       - name: Remove the key
         if: always()
         run: rm -f "$RUNNER_TEMP/upload.jks"
@@ -121,14 +176,41 @@ jobs:
           name: play-bundle
           path: dist/
           retention-days: 30
+
+  upload:
+    name: Upload to Google Play
+    needs: sign
+    runs-on: ubuntu-latest
+    environment: play-release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            tools/play-upload.mjs
+            server/tools/probe.mjs
+            versions.json
+            app/pubspec.yaml
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: play-bundle
+          path: dist
+      - name: Verify signed bundle digest
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum -c SHA256SUMS)
       # When GOOGLE_PLAY_SERVICE_ACCOUNT_JSON is set in play-release (#581,
       # docs/play-release.md), probe totaldrop.app App Links (#445) and upload
       # the verified bundle as a draft release to Google Play Console so a
       # maintainer still reviews and presses Publish. Tag-triggered uploads
-      # allowlist `draft` only; upload keystore secrets are absent from this
-      # step's environment and upload.jks was removed above.
+      # allowlist `draft` only; upload keystore secrets never enter this job.
       - name: Upload to Google Play
-        working-directory: .
         env:
           GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           PLAY_TRACK: ${{ vars.GOOGLE_PLAY_TRACK }}

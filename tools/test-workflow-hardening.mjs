@@ -1,0 +1,163 @@
+// SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
+
+function parseJobs(yamlText) {
+  const jobsIdx = yamlText.search(/^jobs:\s*$/m);
+  assert.ok(jobsIdx >= 0, "workflow must define jobs:");
+  const afterJobs = yamlText.slice(jobsIdx).split("\n").slice(1);
+  const jobs = new Map();
+  let current = null;
+  let buf = [];
+  for (const line of afterJobs) {
+    const m = /^  ([A-Za-z0-9_-]+):\s*$/.exec(line);
+    if (m) {
+      if (current) jobs.set(current, buf.join("\n"));
+      current = m[1];
+      buf = [];
+    } else if (current) {
+      buf.push(line);
+    }
+  }
+  if (current) jobs.set(current, buf.join("\n"));
+  return jobs;
+}
+
+function stripComments(yamlText) {
+  return yamlText
+    .split("\n")
+    .filter((line) => !/^\s*#/.test(line))
+    .join("\n");
+}
+
+test("android-release.yml isolates upload keystore in a dedicated sign job with zero checkout/build steps", () => {
+  const wf = read(".github/workflows/android-release.yml");
+  const jobs = parseJobs(wf);
+
+  const buildJob = jobs.get("build");
+  const signJob = jobs.get("sign");
+  const uploadJob = jobs.get("upload");
+  assert.ok(buildJob, "android-release.yml must define a secret-free build job");
+  assert.ok(signJob, "android-release.yml must define an isolated sign job");
+  assert.ok(uploadJob, "android-release.yml must define a separate upload job");
+
+  const buildCode = stripComments(buildJob);
+  const signCode = stripComments(signJob);
+  const uploadCode = stripComments(uploadJob);
+
+  // `build` job: no environment, zero secrets, unsigned release + main ancestry + digest.
+  assert.doesNotMatch(buildCode, /^\s*environment:/m);
+  assert.doesNotMatch(buildCode, /secrets\.|ANDROID_UPLOAD_|GOOGLE_PLAY_/);
+  assert.match(buildCode, /git merge-base --is-ancestor "\$GITHUB_SHA" origin\/main/);
+  assert.match(buildCode, /TOTALDROP_UNSIGNED_RELEASE:\s*"1"/);
+  assert.match(buildCode, /sha256sum app-release\.aab > SHA256SUMS\.unsigned/);
+  assert.match(buildCode, /name:\s*unsigned-play-bundle/);
+
+  // `sign` job: needs build, play-release environment, zero checkout/Flutter/Cargo/Gradle/Play secrets.
+  assert.match(signCode, /^\s*needs:\s*build\b/m);
+  assert.match(signCode, /^\s*environment:\s*play-release\b/m);
+  assert.doesNotMatch(
+    signCode,
+    /actions\/checkout|flutter-action|\bflutter\b|\brustup\b|\bcargo\b|\bgradle\b|GOOGLE_PLAY_SERVICE_ACCOUNT_JSON/i,
+  );
+  assert.match(signCode, /actions\/download-artifact@/);
+  assert.match(signCode, /name:\s*unsigned-play-bundle/);
+  assert.match(signCode, /sha256sum -c SHA256SUMS\.unsigned/);
+  assert.match(signCode, /umask 077/);
+  assert.match(signCode, /trap 'rm -f "\$RUNNER_TEMP\/upload\.jks"' EXIT/);
+  assert.match(signCode, /unset KEYSTORE/);
+  assert.match(signCode, /jarsigner -digestalg SHA-256[\s\S]*-storepass:env ANDROID_UPLOAD_PASSWORD/);
+  assert.match(
+    signCode,
+    /jarsigner -verify -strict[\s\S]*-keystore "\$RUNNER_TEMP\/upload\.jks"[\s\S]*-storepass:env ANDROID_UPLOAD_PASSWORD/,
+  );
+  assert.match(signCode, /keytool -printcert -jarfile unsigned\/app-release\.aab/);
+  assert.match(signCode, /actions\/attest-build-provenance@/);
+  assert.match(signCode, /name:\s*play-bundle/);
+
+  // `upload` job: needs sign, play-release environment, zero upload keystore secrets or build tools.
+  assert.match(uploadCode, /^\s*needs:\s*sign\b/m);
+  assert.match(uploadCode, /^\s*environment:\s*play-release\b/m);
+  assert.doesNotMatch(
+    uploadCode,
+    /ANDROID_UPLOAD_|flutter-action|\bflutter\b|\brustup\b|\bcargo\b|\bgradle\b/i,
+  );
+  assert.match(uploadCode, /name:\s*play-bundle/);
+  assert.match(uploadCode, /sha256sum -c SHA256SUMS/);
+  assert.match(uploadCode, /--bundle "dist\/TotalDrop-\$\{TAG#android-v\}\.aab"/);
+
+  // Across every job in the workflow, ANDROID_UPLOAD_* may appear only in `sign`.
+  for (const [name, body] of jobs.entries()) {
+    if (name !== "sign") {
+      assert.doesNotMatch(
+        stripComments(body),
+        /ANDROID_UPLOAD_/,
+        `job '${name}' must never reference ANDROID_UPLOAD_*`,
+      );
+    }
+  }
+
+  const gradle = read("app/android/app/build.gradle.kts");
+  assert.match(gradle, /System\.getenv\("TOTALDROP_UNSIGNED_RELEASE"\)\s*==\s*"1"/);
+});
+
+test("project-board-sync.yml never runs on pull_request or pull_request_target", () => {
+  const wf = read(".github/workflows/project-board-sync.yml");
+  assert.doesNotMatch(wf, /^\s*pull_request(_target)?:/m);
+  assert.match(wf, /^\s*issues:/m);
+  assert.match(wf, /^\s*push:/m);
+});
+
+test("scorecard.yml restricts both analysis and reconcile jobs to refs/heads/main", () => {
+  const wf = read(".github/workflows/scorecard.yml");
+  const matches = wf.match(/if:\s*github\.ref == 'refs\/heads\/main'/g) || [];
+  assert.equal(matches.length, 2, "both analysis and reconcile jobs must guard refs/heads/main");
+});
+
+test("linux-release.yml handles stable package names without tilde under bash -euo pipefail", () => {
+  const wf = read(".github/workflows/linux-release.yml");
+  assert.match(wf, /shopt -s nullglob/);
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "td-linux-rel-"));
+  try {
+    fs.writeFileSync(path.join(tmp, "totaldrop_1.0.0-1_amd64.deb"), "deb");
+    execFileSync(
+      "bash",
+      [
+        "-euo",
+        "pipefail",
+        "-c",
+        'shopt -s nullglob; for f in *~*; do mv -- "$f" "${f//\\~/.}"; done; sha256sum -- * > SHA256SUMS',
+      ],
+      { cwd: tmp },
+    );
+    const sums = fs.readFileSync(path.join(tmp, "SHA256SUMS"), "utf8");
+    assert.match(sums, /totaldrop_1\.0\.0-1_amd64\.deb/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("core.yml audits fuzz/Cargo.toml with cargo-deny and fuzz.yml pins cargo-fuzz version", () => {
+  const core = read(".github/workflows/core.yml");
+  assert.match(core, /manifest-path:\s*\.\/fuzz\/Cargo\.toml/);
+  assert.match(core, /arguments:\s*--all-features --config \.\/deny\.toml/);
+
+  const fuzz = read(".github/workflows/fuzz.yml");
+  assert.match(fuzz, /cargo install cargo-fuzz --version \d+\.\d+\.\d+ --locked/);
+});
+
+test("ci.yml secrets job uses pipefail and scans merge commits", () => {
+  const ci = read(".github/workflows/ci.yml");
+  assert.match(ci, /git -c core\.quotePath=false log -m --format= --name-only -z/);
+  assert.match(ci, /--log-opts="--diff-merges=first-parent --text \$RANGE"/);
+});

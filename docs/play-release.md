@@ -20,11 +20,12 @@ npm packages or actions. A maintainer always reviews the draft and presses
    non-`draft` value (`completed`, `inProgress`, `halted`) or if
    `GOOGLE_PLAY_USER_FRACTION` is set. No tag push can publish directly to users
    without a maintainer clicking **Publish** in Google Play Console.
-2. **Key isolation:** `Upload to Google Play` runs only **after**
-   `$RUNNER_TEMP/upload.jks` has been removed, Sigstore build provenance has
-   been attested, and the `play-bundle` workflow artifact has been uploaded.
-   `ANDROID_UPLOAD_KEYSTORE` and `ANDROID_UPLOAD_PASSWORD` are not in the
-   upload step's environment.
+2. **Key isolation:** The unsigned `.aab` is built in a secret-free `build`
+   job (no `environment`), signed and attested in an isolated `sign` job
+   (`needs: build`, `environment: play-release`, no repository checkout or
+   Flutter/Cargo/Gradle steps), and uploaded to Google Play in a separate
+   `upload` job (`needs: sign`, `environment: play-release`) that never
+   receives `ANDROID_UPLOAD_KEYSTORE` or `ANDROID_UPLOAD_PASSWORD`.
 3. **App Links preflight (`#445`):** Before uploading to Google Play, the
    workflow runs `node server/tools/probe.mjs site` to confirm that
    `https://totaldrop.app/.well-known/assetlinks.json` is live and declares
