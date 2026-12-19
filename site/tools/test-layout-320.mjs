@@ -87,18 +87,19 @@ function mediaDeclarations(query, selector) {
   return found;
 }
 
-test("buildChecks produces exact 35 x 9 = 315 checks covering all tags and pages (#481)", () => {
+test("buildChecks produces 35 x 10 localized checks plus English /news/ articles (#481, #793)", () => {
   assert.equal(TAGS.length, 35, "expected 35 languages in site/public/lang.js");
-  const checks = buildChecks(TAGS);
-  assert.equal(checks.length, 315, "expected 35 languages x 9 pages = 315 checks");
+  const slugs = ["2026-12-11-mineral-and-beam-drop", "2026-12-06-hybrid-handshake-tamarin"];
+  const checks = buildChecks(TAGS, slugs);
+  assert.equal(checks.length, 350 + slugs.length, "expected 35 languages x 10 pages + English articles");
 
-  const expectedPages = ["home", "download", "roadmap", "donate", "team", "brand", "privacy", "receive", "notfound"];
+  const expectedPages = ["home", "download", "news", "roadmap", "donate", "team", "brand", "privacy", "receive", "notfound"];
   for (const tag of TAGS) {
-    const forTag = checks.filter((c) => c.tag === tag);
+    const forTag = checks.filter((c) => c.tag === tag && !c.page.startsWith("news/"));
     assert.deepEqual(
       forTag.map((c) => c.page),
       expectedPages,
-      `${tag}: expected all 9 pages in order`,
+      `${tag}: expected all 10 localized pages in order`,
     );
     for (const c of forTag) {
       assert.equal(c.expectedLang, tag);
@@ -106,10 +107,18 @@ test("buildChecks produces exact 35 x 9 = 315 checks covering all tags and pages
     }
   }
 
-  const en = Object.fromEntries(checks.filter((c) => c.tag === "en").map((c) => [c.page, c.path]));
+  const enArticles = checks.filter((c) => c.page.startsWith("news/"));
+  assert.deepEqual(
+    enArticles.map((c) => ({ tag: c.tag, path: c.path, expectedLang: c.expectedLang, dynamic: c.dynamic })),
+    slugs.map((slug) => ({ tag: "en", path: `/news/${slug}/`, expectedLang: "en", dynamic: false })),
+  );
+  assert.equal(buildChecks(["tr"], slugs).length, 10, "non-English --lang run skips English-only articles");
+
+  const en = Object.fromEntries(checks.filter((c) => c.tag === "en" && !c.page.startsWith("news/")).map((c) => [c.page, c.path]));
   assert.deepEqual(en, {
     home: "/",
     download: "/download/",
+    news: "/news/",
     roadmap: "/roadmap/",
     donate: "/donate/",
     team: "/team/",
@@ -124,6 +133,12 @@ test("buildChecks produces exact 35 x 9 = 315 checks covering all tags and pages
   assert.equal(ptBr.privacy, "/privacy/pt-BR");
   assert.equal(ptBr.receive, "/r#7-harbor-rocket");
   assert.equal(ptBr.notfound, "/404.html");
+
+  for (const selector of [".post-head", ".prose ul", ".prose ol"]) {
+    const decls = declarations(selector);
+    assert.equal(decls["grid-template-columns"], "minmax(0, 1fr)", `${selector} must constrain grid tracks at 320 px`);
+    assert.equal(decls["min-width"], "0", `${selector} must allow shrinking at 320 px`);
+  }
 });
 
 test("evaluateOverflow catches scrollWidth, bodyScrollWidth, clientWidth, and lang mismatches", () => {

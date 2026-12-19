@@ -152,6 +152,13 @@ repos:
         files: ^site/(public/|tools/(build|privacy|test-theme)\.mjs$)|^REUSE\.toml$
         pass_filenames: false
 
+      - id: site-news
+        name: site /news/ engineering blog, articles, and Atom feed
+        language: system
+        entry: sh -c 'node --test site/tools/test-news.mjs && node site/tools/news.mjs'
+        files: ^site/(news/|public/(news/|index\.html|sitemap\.xml|styles\.css|lang\.js|app\.js|_headers|_routes\.json|i18n/)|tools/(news|test-news|build|asset-versions)\.mjs$)
+        pass_filenames: false
+
       # --- Every change (ci.yml) ---
       - id: changelog-tool
         name: the changelog tool works

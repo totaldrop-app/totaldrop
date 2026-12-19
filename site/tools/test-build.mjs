@@ -38,7 +38,7 @@ function fileOf(address) {
   return join(out, path, "index.html");
 }
 
-test("35 languages, six pages each", () => {
+test("35 languages, seven pages each", () => {
   assert.equal(TAGS.length, 35);
   assert.equal(built.written, 35 * PAGES.length);
   for (const tag of others) for (const page of PAGES) assert.ok(existsSync(join(out, tag, page)), `${tag}/${page}`);
@@ -194,6 +194,7 @@ test("the build refuses paths outside site/, tracked paths, symlinks, or non-emp
     join(siteDir, "functions"),
     join(siteDir, "privacy"),
     join(siteDir, "team"),
+    join(siteDir, "news"),
     join(siteDir, "README.md"),
     join(siteDir, "wrangler.toml"),
     join(siteDir, ".wrangler"),
@@ -260,10 +261,12 @@ test("the build refuses paths outside site/, tracked paths, symlinks, or non-emp
 test("links between the pages follow the language; files and other sites do not", () => {
   const html = read(out, "tr", "index.html");
   assert.ok(html.includes('href="/tr/roadmap/"'));
+  assert.ok(html.includes('href="/tr/news/"'));
   assert.ok(html.includes('href="https://download.totaldrop.app/tr/"'));
   assert.ok(html.includes('href="/privacy/tr"'));
   assert.ok(html.includes('href="#why"'));
-  assert.ok(!/href="(https:\/\/totaldrop\.app)?\/(roadmap|donate|team|brand)\/"/.test(html));
+  assert.ok(!/href="(https:\/\/totaldrop\.app)?\/(news|roadmap|donate|team|brand)\/"/.test(html));
+  assert.ok(html.includes('href="/news/feed.xml"'), "Atom feed stays at canonical /news/feed.xml");
   assert.ok(html.includes('href="https://github.com/totaldrop-app/totaldrop'));
   assert.match(html, /href="\/styles\.css\?v=[0-9a-f]{10}"/);
   const brand = read(out, "ja", "brand", "index.html");
@@ -410,6 +413,9 @@ test("middleware redirects /en/ and non-canonical language tags with 301 without
     ["https://totaldrop.app/en/roadmap/index.html", "https://totaldrop.app/roadmap/"],
     ["https://totaldrop.app/EN/donate/?s=1", "https://totaldrop.app/donate/?s=1"],
     ["https://totaldrop.app/en/download/", "https://totaldrop.app/download/"],
+    ["https://totaldrop.app/en/news", "https://totaldrop.app/news/"],
+    ["https://totaldrop.app/en/news/", "https://totaldrop.app/news/"],
+    ["https://totaldrop.app/TR/news", "https://totaldrop.app/tr/news/"],
     ["https://totaldrop.app/en/team/", "https://totaldrop.app/team/"],
     ["https://totaldrop.app/en/brand/", "https://totaldrop.app/brand/"],
     ["https://totaldrop.app/pt-br", "https://totaldrop.app/pt-BR/"],
@@ -437,6 +443,8 @@ test("middleware redirects /en/ and non-canonical language tags with 301 without
     "https://totaldrop.app/en/privacy",
     "https://totaldrop.app/pt-br/nope",
     "https://totaldrop.app/tr/nope",
+    "https://totaldrop.app/tr/news/2026-12-11-mineral-and-beam-drop/",
+    "https://totaldrop.app/tr/news/2026-12-11-mineral-and-beam-drop",
     "https://totaldrop.app//evil.example/",
     "https://totaldrop.app//en/",
     "https://totaldrop.app/en//roadmap/",
@@ -449,6 +457,8 @@ test("middleware redirects /en/ and non-canonical language tags with 301 without
     assert.equal(res.status, 200, `${url} falls through`);
     assert.equal(body, "next", `${url} body`);
   }
+  // English-only article paths have no localized generated output, so passthrough serves 404.
+  assert.equal(existsSync(fileOf("https://totaldrop.app/tr/news/2026-12-11-mineral-and-beam-drop/")), false);
 });
 
 test("middleware redirects /privacy/en and non-canonical /privacy/<tag> variants with 301 (#732)", async () => {
