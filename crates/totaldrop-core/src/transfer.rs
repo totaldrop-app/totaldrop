@@ -155,6 +155,8 @@ async fn stop_sending(
 ) -> Error {
     let e = tokio::select! {
         e = tell_stopped(conn, fallback, sealer, send, transfer_id) => e,
+        // Drain finished tasks in parallel without winning the select so
+        // `tell_stopped` always finishes and supplies the return error.
         () = async {
             while tasks.join_next().await.is_some() {}
             std::future::pending::<()>().await;
@@ -414,10 +416,11 @@ type PlacementHook = Arc<dyn Fn() -> Result<()> + Send + Sync>;
 ///   and take `tasks.lock()` / `state.lock()` only briefly, so all
 ///   `PARALLEL_STREAMS` streams run `pre_publish` and place files concurrently;
 /// - once `stop` fires or `signal_halt` runs, no new placement starts after
-///   stop; a placement whose in-task `halted`/`stop` check already passed just
-///   before `signal_halt` runs to completion and is awaited before `accept`
-///   returns `Err(Error::Stopped)` (leaving that single verified file in
-///   `dest`, documented in T7);
+///   stop; any placement(s) whose in-task `halted`/`stop` check already passed
+///   just before `signal_halt` (at most one per active stream in
+///   `PARALLEL_STREAMS`) run to completion and are awaited before `accept`
+///   returns `Err(Error::Stopped)` (leaving those verified files in `dest`,
+///   documented in T7);
 /// - `pre_publish` runs synchronously before `state.lock()` and
 ///   `place_no_clobber`; returning an error skips placement and unlinks `.part`
 ///   when dropped;

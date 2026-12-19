@@ -235,22 +235,22 @@
   "crates/totaldrop-core/src/lib.rs:575": [
     "pub async fn run_with(self, events: Events, stop: Stop) -> Result<SendReport> {"
   ],
-  "crates/totaldrop-core/src/lib.rs:735": [
+  "crates/totaldrop-core/src/lib.rs:742": [
     "pub struct ReceiveOptions {"
   ],
-  "crates/totaldrop-core/src/lib.rs:754": [
+  "crates/totaldrop-core/src/lib.rs:761": [
     "pub struct IncomingOffer {"
   ],
-  "crates/totaldrop-core/src/lib.rs:778": [
+  "crates/totaldrop-core/src/lib.rs:785": [
     "pub async fn connect_with(opts: &ReceiveOptions, code: &str, stop: &Stop) -> Result<Self> {"
   ],
-  "crates/totaldrop-core/src/lib.rs:814": [
+  "crates/totaldrop-core/src/lib.rs:821": [
     "pub async fn connect(opts: &ReceiveOptions, code: &str) -> Result<Self> {"
   ],
-  "crates/totaldrop-core/src/lib.rs:817": [
+  "crates/totaldrop-core/src/lib.rs:824": [
     "let mailbox = rendezvous::Mailbox::claim(&opts.server, code.nameplate(), None).await?;"
   ],
-  "crates/totaldrop-core/src/lib.rs:901": [
+  "crates/totaldrop-core/src/lib.rs:908": [
     "pub async fn accept_with("
   ],
   "crates/totaldrop-core/src/lib.rs:97": [
@@ -320,37 +320,37 @@
   "crates/totaldrop-core/src/secure.rs:16": [
     "const NOISE_XXPSK3: &str = \"Noise_XXpsk3_25519_ChaChaPoly_BLAKE2b\";"
   ],
-  "crates/totaldrop-core/src/transfer.rs:1355": [
+  "crates/totaldrop-core/src/transfer.rs:1367": [
     "pub async fn receive_offer(chan: &mut SecureChannel, peer: &Certificate) -> Result<VerifiedOffer> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:1425": [
+  "crates/totaldrop-core/src/transfer.rs:1437": [
     "pub async fn decline(chan: &mut SecureChannel, offer: &VerifiedOffer) -> Result<()> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:1503": [
+  "crates/totaldrop-core/src/transfer.rs:1515": [
     "fn place_no_clobber(tmp: &Path, dir: &Path, name: &str) -> Result<PathBuf> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:1535": [
+  "crates/totaldrop-core/src/transfer.rs:1547": [
     "fn check_beneath(dest: &Path, path: &Path) -> Result<()> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:1552": [
+  "crates/totaldrop-core/src/transfer.rs:1564": [
     "fn make_dir(path: &Path) -> Result<bool> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:1809": [
+  "crates/totaldrop-core/src/transfer.rs:1821": [
     "pub async fn accept_text("
   ],
-  "crates/totaldrop-core/src/transfer.rs:1953": [
+  "crates/totaldrop-core/src/transfer.rs:1965": [
     "pub async fn accept("
   ],
-  "crates/totaldrop-core/src/transfer.rs:611": [
+  "crates/totaldrop-core/src/transfer.rs:631": [
     "const PARALLEL_STREAMS: usize = 4;"
   ],
-  "crates/totaldrop-core/src/transfer.rs:652": [
+  "crates/totaldrop-core/src/transfer.rs:672": [
     "pub fn text_entry(text: &str, name: &str) -> Result<SourceEntry> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:763": [
+  "crates/totaldrop-core/src/transfer.rs:783": [
     "pub fn scan(paths: &[PathBuf]) -> Result<(Vec<SourceEntry>, usize)> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:969": [
+  "crates/totaldrop-core/src/transfer.rs:989": [
     "pub async fn send_files("
   ],
   "crates/totaldrop-core/src/transport.rs:1137": [
