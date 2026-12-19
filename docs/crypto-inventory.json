@@ -135,7 +135,7 @@
       "owner": "Core Maintainers (@ozdil, @sadikkuzu)",
       "location": "crates/totaldrop-crypto/src/channel.rs",
       "algorithms": {
-        "key_establishment": ["Derived from CPace ISK (wrapped inside PQ-hybrid wss:// TLS 1.3)"],
+        "key_establishment": ["Derived from CPace ISK (wrapped inside wss:// TLS 1.3: RFC 10024 PQ-hybrid when supported by the endpoint, with P-384/X25519 compatibility fallback under HybridPreferred)"],
         "signatures": [],
         "symmetric": ["ChaCha20-Poly1305 (256-bit)"],
         "hash_kdf": ["BLAKE3-derive_key"]
@@ -429,7 +429,7 @@
       "mission_criticality": "low",
       "owner": "Core Maintainers (@ozdil, @sadikkuzu)",
       "status": "monitored",
-      "mitigation": "CPace is strictly ephemeral and interactive (non-HNDL), and wrapped inside RFC 10024 PQ-hybrid TLS 1.3. Track IETF CFRG post-quantum PAKE standardization for future TD2.",
+      "mitigation": "CPace is strictly ephemeral and interactive (non-HNDL), and wrapped inside wss:// TLS 1.3 (RFC 10024 PQ-hybrid when supported by the endpoint, with P-384/X25519 compatibility fallback under HybridPreferred where transport lacks hybrid KX). Track IETF CFRG post-quantum PAKE standardization for future TD2.",
       "target_milestone": "ietf-pq-pake"
     },
     {

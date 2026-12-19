@@ -281,19 +281,72 @@ export function loadCargoMetadata(root) {
 }
 
 /**
- * Collect all `.rs` source files under `crates/totaldrop-core/src/` except `tls.rs`.
+ * Replace Rust string, raw-string, byte/c-string, and character literals with
+ * spaces (preserving newlines) so policy regexes never match literal text.
+ * @param {string} src
+ */
+export function maskRustLiterals(src) {
+  let out = "";
+  let i = 0;
+  while (i < src.length) {
+    const litEnd = skipRustLiteral(src, i);
+    if (litEnd !== -1) {
+      out += src.slice(i, litEnd).replace(/[^\n]/g, " ");
+      i = litEnd;
+      continue;
+    }
+    out += src[i];
+    i += 1;
+  }
+  return out;
+}
+
+/**
+ * Extract the inner body of the first balanced `{ ... }` block matching `headerRe`.
+ * @param {string} src
+ * @param {RegExp} headerRe
+ */
+function extractBracedBlock(src, headerRe) {
+  const m = headerRe.exec(src);
+  if (!m) return null;
+  let i = m.index + m[0].length - 1;
+  if (src[i] !== "{") return null;
+  let depth = 0;
+  const start = i + 1;
+  while (i < src.length) {
+    if (src[i] === "{") depth += 1;
+    else if (src[i] === "}") {
+      depth -= 1;
+      if (depth === 0) return src.slice(start, i);
+    }
+    i += 1;
+  }
+  return null;
+}
+
+/**
+ * Collect all `.rs` source files under `crates/totaldrop-core/src/` (including
+ * nested modules), excluding only the top-level `tls.rs`.
  * @param {string} root
  */
 export function loadCoreSources(root) {
-  const dir = join(root, "crates/totaldrop-core/src");
+  const baseDir = join(root, "crates/totaldrop-core/src");
   const out = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (!entry.isFile() || !entry.name.endsWith(".rs") || entry.name === "tls.rs") continue;
-    out.push({
-      path: `crates/totaldrop-core/src/${entry.name}`,
-      src: readFileSync(join(dir, entry.name), "utf8"),
-    });
-  }
+  const walk = (dir, relPrefix) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full, rel);
+      } else if (entry.isFile() && entry.name.endsWith(".rs") && rel !== "tls.rs") {
+        out.push({
+          path: `crates/totaldrop-core/src/${rel}`,
+          src: readFileSync(full, "utf8"),
+        });
+      }
+    }
+  };
+  walk(baseDir, "");
   out.sort((a, b) => a.path.localeCompare(b.path));
   return out;
 }
@@ -475,7 +528,7 @@ export function checkAll(inputs) {
   }
 
   // Validate hardened TLS provider implementation in crates/totaldrop-core/src/tls.rs.
-  const prodTls = stripTestModule(inputs.tlsRs);
+  const prodTls = maskRustLiterals(stripTestModule(inputs.tlsRs));
   for (const forbidden of ["SECP256R1", "ALL_KX_GROUPS", "DEFAULT_KX_GROUPS"]) {
     if (prodTls.includes(forbidden)) {
       errors.push(`crates/totaldrop-core/src/tls.rs: ${forbidden} must not be used in production TLS profile`);
@@ -508,7 +561,7 @@ export function checkAll(inputs) {
     errors.push("crates/totaldrop-core/src: coreSources list must be non-empty");
   } else {
     for (const { path, src } of inputs.coreSources) {
-      const prod = stripTestModule(src);
+      const prod = maskRustLiterals(stripTestModule(src));
       if (/\bdefault_provider\b/.test(prod)) {
         errors.push(`${path}: must use crate::tls hardened provider instead of default_provider()`);
       }
@@ -521,12 +574,15 @@ export function checkAll(inputs) {
     }
   }
 
-  // Validate self-hosted relay Caddyfile (ignoring `#` comments).
+  // Validate self-hosted relay Caddyfile (ignoring `#` comments) strictly
+  // within the `RELAY_HOST` site's `tls { ... }` block.
   const uncommentedCaddy = inputs.caddyfile.replace(/#[^\n]*/g, "");
-  if (!/^\s*protocols\s+tls1\.3\s*$/m.test(uncommentedCaddy)) {
+  const relaySite = extractBracedBlock(uncommentedCaddy, /^\s*RELAY_HOST\s*\{/m);
+  const relayTls = relaySite === null ? null : extractBracedBlock(relaySite, /^\s*tls\s*\{/m);
+  if (relayTls === null || !/^\s*protocols\s+tls1\.3\s*$/m.test(relayTls)) {
     errors.push("server/totaldrop-relay/deploy/Caddyfile: must enforce `protocols tls1.3`");
   }
-  if (!/^\s*key_type\s+p384\s*$/m.test(uncommentedCaddy)) {
+  if (relayTls === null || !/^\s*key_type\s+p384\s*$/m.test(relayTls)) {
     errors.push("server/totaldrop-relay/deploy/Caddyfile: must enforce `key_type p384`");
   }
 

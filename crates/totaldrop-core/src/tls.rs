@@ -178,9 +178,13 @@ impl NegotiatedTls {
         self.cipher_suite == "TLS13_AES_256_GCM_SHA384"
     }
 
-    /// True if the connection fell back to classical-only key exchange.
+    /// True if the connection is known to have fallen back to classical-only
+    /// key exchange (returns `false` when the peer group was not reported).
     pub const fn has_residual_classical_only_kx(&self) -> bool {
-        !self.is_post_quantum()
+        matches!(
+            self.key_exchange,
+            Some(TlsKeyExchange::SecP384r1 | TlsKeyExchange::X25519 | TlsKeyExchange::Other(_))
+        )
     }
 
     /// True if the negotiated protocol, cipher, or key exchange falls below
@@ -1025,6 +1029,17 @@ mod tests {
         assert_eq!(info.cipher_suite, "TLS13_AES_256_GCM_SHA384");
         assert!(info.has_residual_classical_only_kx());
         assert!(!info.is_weak_or_legacy());
+
+        // Unknown key exchange must not be reported as classical fallback,
+        // while policy checks still treat it as unapproved.
+        let unknown = NegotiatedTls {
+            protocol: "TLSv1.3",
+            cipher_suite: "TLS13_AES_256_GCM_SHA384",
+            key_exchange: None,
+        };
+        assert!(!unknown.is_post_quantum());
+        assert!(!unknown.has_residual_classical_only_kx());
+        assert!(unknown.is_weak_or_legacy());
 
         // PostQuantumOnly MUST fail closed against classical-only servers.
         assert!(

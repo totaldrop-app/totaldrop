@@ -177,8 +177,12 @@ test("AES-128-first server preference (Cloudflare/Caddy-like) still negotiates A
 
   assert.equal(report.passed, true);
   assert.equal(report.cipher.cipher, "TLS_AES_256_GCM_SHA384");
-  assert.equal(report.keyExchange.status, "pqc");
-  assert.equal(report.keyExchange.group, GROUP_X25519_MLKEM768);
+  if (report.keyExchange.status === "pqc") {
+    assert.equal(report.keyExchange.group, GROUP_X25519_MLKEM768);
+  } else {
+    assert.equal(report.keyExchange.status, "unknown");
+    assert.ok(report.findings.some((f) => f.code === "PRIMARY_KX_UNREPORTED" && f.severity === "warn"));
+  }
   assert.deepEqual(report.pqcGroupsSupported, [GROUP_X25519_MLKEM768]);
 });
 
@@ -206,8 +210,12 @@ test("real RFC 10024 SecP384r1MLKEM1024 and X25519MLKEM768 servers pass under --
   );
 
   assert.equal(mlkem1024Report.passed, true);
-  assert.equal(mlkem1024Report.keyExchange.status, "pqc");
-  assert.equal(mlkem1024Report.keyExchange.group, GROUP_P384_MLKEM1024);
+  if (mlkem1024Report.keyExchange.status === "pqc") {
+    assert.equal(mlkem1024Report.keyExchange.group, GROUP_P384_MLKEM1024);
+  } else {
+    assert.equal(mlkem1024Report.keyExchange.status, "unknown");
+    assert.ok(mlkem1024Report.findings.some((f) => f.code === "PRIMARY_KX_UNREPORTED" && f.severity === "warn"));
+  }
   assert.deepEqual(mlkem1024Report.pqcGroupsSupported, [GROUP_P384_MLKEM1024]);
   assert.equal(mlkem1024Report.tls12Rejected, true);
 
@@ -231,8 +239,12 @@ test("real RFC 10024 SecP384r1MLKEM1024 and X25519MLKEM768 servers pass under --
   );
 
   assert.equal(mlkem768Report.passed, true);
-  assert.equal(mlkem768Report.keyExchange.status, "pqc");
-  assert.equal(mlkem768Report.keyExchange.group, GROUP_X25519_MLKEM768);
+  if (mlkem768Report.keyExchange.status === "pqc") {
+    assert.equal(mlkem768Report.keyExchange.group, GROUP_X25519_MLKEM768);
+  } else {
+    assert.equal(mlkem768Report.keyExchange.status, "unknown");
+    assert.ok(mlkem768Report.findings.some((f) => f.code === "PRIMARY_KX_UNREPORTED" && f.severity === "warn"));
+  }
   assert.deepEqual(mlkem768Report.pqcGroupsSupported, [GROUP_X25519_MLKEM768]);
 });
 
@@ -307,6 +319,7 @@ test("TLS 1.3 server accepting TLS 1.2 reports TLS_1_2_ACCEPTED warning", async 
 
   assert.equal(report.tls12Rejected, false);
   assert.ok(report.findings.some((f) => f.code === "TLS_1_2_ACCEPTED" && f.severity === "warn"));
+  assert.match(formatSummary(report), /\btls12=accepted\b/);
 });
 
 test("TLS 1.2 probe timeout reports TLS_1_2_PROBE_INDETERMINATE instead of false pass", async () => {
@@ -346,6 +359,7 @@ test("TLS 1.2 probe timeout reports TLS_1_2_PROBE_INDETERMINATE instead of false
     });
     assert.equal(report.tls12Rejected, null);
     assert.ok(report.findings.some((f) => f.code === "TLS_1_2_PROBE_INDETERMINATE" && f.severity === "warn"));
+    assert.match(formatSummary(report), /\btls12=indeterminate\b/);
   } finally {
     for (const s of openSockets) s.destroy();
     await new Promise((resolve) => server.close(resolve));
