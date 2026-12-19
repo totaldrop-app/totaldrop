@@ -728,4 +728,8 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get openLinkFailed =>
       'لم يتمكن أي تطبيق على هذا الجهاز من فتح الرابط.';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'يتجاوز هذا النقل حد الحجم لخادم الترحيل المستضاف. أوقف وضع الخصوصية للاتصال المباشر أو استخدم خادم ترحيل مستضافًا ذاتيًا.';
 }

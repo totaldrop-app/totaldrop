@@ -712,4 +712,8 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get openLinkFailed =>
       'Tidak ada aplikasi di perangkat ini yang dapat membuka tautan.';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Transfer ini melebihi batas ukuran relai yang dihosting. Matikan mode privasi untuk transfer langsung, atau gunakan relai yang dihosting sendiri.';
 }

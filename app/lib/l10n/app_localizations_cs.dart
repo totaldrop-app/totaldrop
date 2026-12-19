@@ -733,4 +733,8 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get openLinkFailed =>
       'Žádná aplikace v tomto zařízení nedokázala odkaz otevřít.';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Tento přenos překračuje limit velikosti hostovaného přenašeče. Pro přímý přenos vypněte režim soukromí nebo použijte vlastní přenašeč.';
 }

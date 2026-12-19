@@ -196,5 +196,6 @@
   "openLinkTitle": "Aprire questo link?",
   "openLinkBody": "L'indirizzo qui sotto si aprirà nel browser.",
   "openLinkConfirm": "Apri",
-  "openLinkFailed": "Nessuna app su questo dispositivo ha potuto aprire il link."
+  "openLinkFailed": "Nessuna app su questo dispositivo ha potuto aprire il link.",
+  "errorRelayLimitExceeded": "Questo trasferimento supera il limite di dimensione del relay ospitato. Disattiva la modalità privacy per un trasferimento diretto o usa un relay ospitato in proprio."
 }

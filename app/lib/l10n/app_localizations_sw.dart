@@ -721,4 +721,8 @@ class AppLocalizationsSw extends AppLocalizations {
   @override
   String get openLinkFailed =>
       'Hakuna programu kwenye kifaa hiki iliyoweza kufungua kiungo.';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Uhamisho huu unazidi kikomo cha ukubwa cha kipokezi kilichopangishwa. Zima hali ya faragha kwa uhamisho wa moja kwa moja, au tumia kipokezi unachopangisha mwenyewe.';
 }

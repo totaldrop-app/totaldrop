@@ -196,5 +196,6 @@
   "openLinkTitle": "Otevřít tento odkaz?",
   "openLinkBody": "Adresa níže se otevře v prohlížeči.",
   "openLinkConfirm": "Otevřít",
-  "openLinkFailed": "Žádná aplikace v tomto zařízení nedokázala odkaz otevřít."
+  "openLinkFailed": "Žádná aplikace v tomto zařízení nedokázala odkaz otevřít.",
+  "errorRelayLimitExceeded": "Tento přenos překračuje limit velikosti hostovaného přenašeče. Pro přímý přenos vypněte režim soukromí nebo použijte vlastní přenašeč."
 }

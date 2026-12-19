@@ -735,4 +735,8 @@ class AppLocalizationsEl extends AppLocalizations {
   @override
   String get openLinkFailed =>
       'Καμία εφαρμογή σε αυτήν τη συσκευή δεν μπόρεσε να ανοίξει τον σύνδεσμο.';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Αυτή η μεταφορά υπερβαίνει το όριο μεγέθους του φιλοξενούμενου αναμεταδότη. Απενεργοποιήστε τη λειτουργία απορρήτου για απευθείας μεταφορά ή χρησιμοποιήστε δικό σας αναμεταδότη.';
 }

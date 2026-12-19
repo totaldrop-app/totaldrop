@@ -737,4 +737,8 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get openLinkFailed =>
       'Ninguna aplicación de este dispositivo pudo abrir el enlace.';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Esta transferencia supera el límite de tamaño del repetidor alojado. Desactiva el modo de privacidad para una transferencia directa o usa un repetidor propio.';
 }

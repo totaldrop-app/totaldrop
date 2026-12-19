@@ -722,4 +722,8 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get openLinkFailed =>
       'هیچ برنامه‌ای در این دستگاه نتوانست پیوند را باز کند.';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'این انتقال از سقف حجم سرور رلهٔ میزبانی‌شده بیشتر است. برای انتقال مستقیم حالت حریم خصوصی را خاموش کنید یا از رلهٔ خودمیزبان استفاده کنید.';
 }

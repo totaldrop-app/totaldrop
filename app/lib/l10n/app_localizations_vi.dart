@@ -708,4 +708,8 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get openLinkFailed =>
       'Không có ứng dụng nào trên thiết bị này mở được liên kết.';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Lần truyền này vượt quá giới hạn dung lượng của máy chủ chuyển tiếp được lưu trữ. Hãy tắt chế độ riêng tư để truyền trực tiếp hoặc dùng máy chủ chuyển tiếp tự lưu trữ.';
 }

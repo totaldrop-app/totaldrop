@@ -157,11 +157,31 @@ export async function verifySignature(
   }
 }
 
+/** Upper bound on `SESSION_TIME_MS` overrides (365 days), matching
+ * `server/totaldrop-relay/src/lib.rs` so both relay servers enforce the exact
+ * same boundary and fall back to the 6-hour default above it (ADR 0027). */
+export const MAX_SESSION_TIME_MS = 365 * 24 * 60 * 60 * 1_000;
+
+/** Parse a positive base-10 safe integer from an env string, falling back on
+ * missing, empty, zero, negative, non-digit, out-of-range, or unsafe values
+ * (ADR 0027). */
+export function parsePositiveInt(raw: string | undefined, fallback: number, max?: number): number {
+  if (raw === undefined) return fallback;
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return fallback;
+  const n = Number(trimmed);
+  if (!Number.isSafeInteger(n) || n <= 0 || (max !== undefined && n > max)) return fallback;
+  return n;
+}
+
 export class PairCore<S extends RelaySocket = RelaySocket> {
   private readonly host: PairHost<S>;
   /** Per-pair deadline and per-key sent byte counts across reconnects and
    * hibernation wakes (totals.ts, #190). */
   readonly totals: PairTotals;
+  /** Parsed once at construction so datagram forwarding never re-parses env strings. */
+  private readonly maxSessionBytes: number;
+  private readonly maxSessionTime: number;
   /** Sockets closed or replaced in this wake; mirrored in `att.closed` so
    * the flag survives hibernation as well. */
   private closed = new WeakSet<S>();
@@ -183,16 +203,20 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
   constructor(host: PairHost<S>) {
     this.host = host;
     this.totals = new PairTotals(host.storage.kv);
+    this.maxSessionBytes = parsePositiveInt(host.env.SESSION_BYTES, SESSION_BYTES);
+    this.maxSessionTime = parsePositiveInt(
+      host.env.SESSION_TIME_MS,
+      SESSION_TIME,
+      MAX_SESSION_TIME_MS,
+    );
   }
 
   sessionBytes(): number {
-    const n = Number(this.host.env.SESSION_BYTES);
-    return Number.isInteger(n) && n > 0 ? n : SESSION_BYTES;
+    return this.maxSessionBytes;
   }
 
   sessionTime(): number {
-    const n = Number(this.host.env.SESSION_TIME_MS);
-    return Number.isInteger(n) && n > 0 ? n : SESSION_TIME;
+    return this.maxSessionTime;
   }
 
   private isClosed(ws: S, att: Attachment | null = attachment(ws)): boolean {

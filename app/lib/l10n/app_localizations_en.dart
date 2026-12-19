@@ -722,4 +722,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get openLinkFailed => 'No app on this device could open the link.';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'This transfer is larger than the hosted relay limit. Turn off privacy mode for a direct transfer, or use a self-hosted relay.';
 }

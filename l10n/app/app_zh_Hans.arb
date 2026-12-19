@@ -196,5 +196,6 @@
   "openLinkTitle": "打开此链接？",
   "openLinkBody": "下方地址将在浏览器中打开。",
   "openLinkConfirm": "打开",
-  "openLinkFailed": "此设备上没有应用可以打开该链接。"
+  "openLinkFailed": "此设备上没有应用可以打开该链接。",
+  "errorRelayLimitExceeded": "此次传输超出了托管中继的大小限制。请关闭隐私模式以进行直连传输，或使用自建中继。"
 }

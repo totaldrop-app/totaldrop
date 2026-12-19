@@ -76,5 +76,6 @@
   "cliHelpRelayDirectory": "Chemin vers un annuaire CBOR signé de serveurs relais communautaires (désactivé par défaut).",
   "cliHelpRelayDirectoryKey": "Clé publique Ed25519 de 32 octets de confiance en hexadécimal (64 caractères ; répétable pour la rotation des clés).",
   "cliHelpCommunityRelay": "Choisir explicitement un identifiant de serveur relais dans l'annuaire communautaire vérifié.",
-  "cliHelpRelayDirectoryMinSequence": "Numéro de séquence minimal accepté pour l'annuaire contre le retour en arrière (par défaut : 0)."
+  "cliHelpRelayDirectoryMinSequence": "Numéro de séquence minimal accepté pour l'annuaire contre le retour en arrière (par défaut : 0).",
+  "cliErrRelayLimit": "Ce transfert dépasse la limite de taille du relais hébergé. Autorisez une connexion directe (sans --relay-only) ou utilisez un --relay auto-hébergé."
 }

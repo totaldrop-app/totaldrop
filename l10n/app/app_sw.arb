@@ -196,5 +196,6 @@
   "openLinkTitle": "Fungua kiungo hiki?",
   "openLinkBody": "Anwani iliyo hapa chini itafunguliwa kwenye kivinjari chako.",
   "openLinkConfirm": "Fungua",
-  "openLinkFailed": "Hakuna programu kwenye kifaa hiki iliyoweza kufungua kiungo."
+  "openLinkFailed": "Hakuna programu kwenye kifaa hiki iliyoweza kufungua kiungo.",
+  "errorRelayLimitExceeded": "Uhamisho huu unazidi kikomo cha ukubwa cha kipokezi kilichopangishwa. Zima hali ya faragha kwa uhamisho wa moja kwa moja, au tumia kipokezi unachopangisha mwenyewe."
 }

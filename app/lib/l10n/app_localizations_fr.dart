@@ -745,4 +745,8 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get openLinkFailed =>
       'Aucune application sur cet appareil n\'a pu ouvrir le lien.';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Ce transfert dépasse la limite de taille du relais hébergé. Désactivez le mode confidentialité pour un transfert direct ou utilisez un relais auto-hébergé.';
 }

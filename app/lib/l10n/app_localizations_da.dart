@@ -722,4 +722,8 @@ class AppLocalizationsDa extends AppLocalizations {
 
   @override
   String get openLinkFailed => 'Ingen app på denne enhed kunne åbne linket.';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Denne overførsel overstiger størrelsesgrænsen for den hostede relæserver. Slå privatlivstilstand fra for en direkte overførsel, eller brug en selvhostet relæserver.';
 }

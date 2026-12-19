@@ -715,4 +715,8 @@ class AppLocalizationsHu extends AppLocalizations {
   @override
   String get openLinkFailed =>
       'Egyetlen alkalmazás sem tudta megnyitni a hivatkozást ezen az eszközön.';
+
+  @override
+  String get errorRelayLimitExceeded =>
+      'Ez az átvitel meghaladja a hosztolt továbbító méretkorlátját. Közvetlen átvitelhez kapcsold ki az adatvédelmi módot, vagy használj saját továbbítót.';
 }

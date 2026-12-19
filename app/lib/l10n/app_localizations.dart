@@ -1291,6 +1291,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No app on this device could open the link.'**
   String get openLinkFailed;
+
+  /// Error shown when a transfer requires the hosted relay (e.g. privacy mode or no direct path) and exceeds the hosted relay size limit (ADR 0027)
+  ///
+  /// In en, this message translates to:
+  /// **'This transfer is larger than the hosted relay limit. Turn off privacy mode for a direct transfer, or use a self-hosted relay.'**
+  String get errorRelayLimitExceeded;
 }
 
 class _AppLocalizationsDelegate

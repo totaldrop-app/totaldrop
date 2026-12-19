@@ -196,5 +196,6 @@
   "openLinkTitle": "Avataanko tämä linkki?",
   "openLinkBody": "Alla oleva osoite avautuu selaimessasi.",
   "openLinkConfirm": "Avaa",
-  "openLinkFailed": "Mikään tämän laitteen sovellus ei voinut avata linkkiä."
+  "openLinkFailed": "Mikään tämän laitteen sovellus ei voinut avata linkkiä.",
+  "errorRelayLimitExceeded": "Tämä siirto ylittää ylläpidetyn välityspalvelimen kokorajan. Poista yksityisyystila käytöstä suoraa siirtoa varten tai käytä itse ylläpidettyä välityspalvelinta."
 }
