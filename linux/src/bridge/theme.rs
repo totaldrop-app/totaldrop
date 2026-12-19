@@ -8,6 +8,8 @@
 //! and Hyprland's event socket (in Flatpak, its configuration files). Every
 //! change is queued onto the Qt thread.
 
+#![allow(clippy::too_many_arguments)]
+
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -57,6 +59,90 @@ pub mod qobject {
         #[qproperty(QString, icon_suffix, cxx_name = "iconSuffix")]
         #[qproperty(QString, control_style, cxx_name = "controlStyle")]
         type SystemTheme = super::SystemThemeRust;
+
+        /// High-contrast adjusted window background for a Qt system palette.
+        #[qinvokable]
+        #[cxx_name = "hcBackground"]
+        fn hc_background(
+            self: &SystemTheme,
+            window: &QColor,
+            button: &QColor,
+            window_text: &QColor,
+            placeholder_text: &QColor,
+            rule: &QColor,
+            accent: &QColor,
+            highlighted_text: &QColor,
+        ) -> QColor;
+
+        /// High-contrast adjusted raised/button surface for a Qt system palette.
+        #[qinvokable]
+        #[cxx_name = "hcRaised"]
+        fn hc_raised(
+            self: &SystemTheme,
+            window: &QColor,
+            button: &QColor,
+            window_text: &QColor,
+            placeholder_text: &QColor,
+            rule: &QColor,
+            accent: &QColor,
+            highlighted_text: &QColor,
+        ) -> QColor;
+
+        /// High-contrast adjusted foreground text for a Qt system palette.
+        #[qinvokable]
+        #[cxx_name = "hcInk"]
+        fn hc_ink(
+            self: &SystemTheme,
+            window: &QColor,
+            button: &QColor,
+            window_text: &QColor,
+            placeholder_text: &QColor,
+            rule: &QColor,
+            accent: &QColor,
+            highlighted_text: &QColor,
+        ) -> QColor;
+
+        /// High-contrast adjusted muted/placeholder text for a Qt system palette.
+        #[qinvokable]
+        #[cxx_name = "hcMuted"]
+        fn hc_muted(
+            self: &SystemTheme,
+            window: &QColor,
+            button: &QColor,
+            window_text: &QColor,
+            placeholder_text: &QColor,
+            rule: &QColor,
+            accent: &QColor,
+            highlighted_text: &QColor,
+        ) -> QColor;
+
+        /// High-contrast adjusted rule/divider colour for a Qt system palette.
+        #[qinvokable]
+        #[cxx_name = "hcRule"]
+        fn hc_rule(
+            self: &SystemTheme,
+            window: &QColor,
+            button: &QColor,
+            window_text: &QColor,
+            placeholder_text: &QColor,
+            rule: &QColor,
+            accent: &QColor,
+            highlighted_text: &QColor,
+        ) -> QColor;
+
+        /// High-contrast adjusted highlighted/accent text for a Qt system palette.
+        #[qinvokable]
+        #[cxx_name = "hcAccentText"]
+        fn hc_accent_text(
+            self: &SystemTheme,
+            window: &QColor,
+            button: &QColor,
+            window_text: &QColor,
+            placeholder_text: &QColor,
+            rule: &QColor,
+            accent: &QColor,
+            highlighted_text: &QColor,
+        ) -> QColor;
     }
 
     impl cxx_qt::Threading for SystemTheme {}
@@ -90,7 +176,178 @@ fn q(c: Rgb) -> QColor {
     QColor::from_rgb(i32::from(c.0), i32::from(c.1), i32::from(c.2))
 }
 
+fn from_q(c: &QColor) -> Rgb {
+    Rgb(
+        c.red().clamp(0, 255) as u8,
+        c.green().clamp(0, 255) as u8,
+        c.blue().clamp(0, 255) as u8,
+    )
+}
+
+fn hc_palette_from_qt(
+    window: &QColor,
+    button: &QColor,
+    window_text: &QColor,
+    placeholder_text: &QColor,
+    rule: &QColor,
+    accent: &QColor,
+    highlighted_text: &QColor,
+) -> crate::theme::color::Palette {
+    let background = from_q(window);
+    crate::theme::color::Palette {
+        dark: background.is_dark(),
+        background,
+        raised: from_q(button),
+        ink: from_q(window_text),
+        muted: from_q(placeholder_text),
+        rule: from_q(rule),
+        accent: from_q(accent),
+        accent_text: from_q(highlighted_text),
+        success: Rgb::BLACK,
+        error: Rgb::BLACK,
+    }
+    .with_high_contrast()
+}
+
 impl qobject::SystemTheme {
+    #[allow(clippy::too_many_arguments)]
+    fn hc_background(
+        &self,
+        window: &QColor,
+        button: &QColor,
+        window_text: &QColor,
+        placeholder_text: &QColor,
+        rule: &QColor,
+        accent: &QColor,
+        highlighted_text: &QColor,
+    ) -> QColor {
+        q(hc_palette_from_qt(
+            window,
+            button,
+            window_text,
+            placeholder_text,
+            rule,
+            accent,
+            highlighted_text,
+        )
+        .background)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn hc_raised(
+        &self,
+        window: &QColor,
+        button: &QColor,
+        window_text: &QColor,
+        placeholder_text: &QColor,
+        rule: &QColor,
+        accent: &QColor,
+        highlighted_text: &QColor,
+    ) -> QColor {
+        q(hc_palette_from_qt(
+            window,
+            button,
+            window_text,
+            placeholder_text,
+            rule,
+            accent,
+            highlighted_text,
+        )
+        .raised)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn hc_ink(
+        &self,
+        window: &QColor,
+        button: &QColor,
+        window_text: &QColor,
+        placeholder_text: &QColor,
+        rule: &QColor,
+        accent: &QColor,
+        highlighted_text: &QColor,
+    ) -> QColor {
+        q(hc_palette_from_qt(
+            window,
+            button,
+            window_text,
+            placeholder_text,
+            rule,
+            accent,
+            highlighted_text,
+        )
+        .ink)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn hc_muted(
+        &self,
+        window: &QColor,
+        button: &QColor,
+        window_text: &QColor,
+        placeholder_text: &QColor,
+        rule: &QColor,
+        accent: &QColor,
+        highlighted_text: &QColor,
+    ) -> QColor {
+        q(hc_palette_from_qt(
+            window,
+            button,
+            window_text,
+            placeholder_text,
+            rule,
+            accent,
+            highlighted_text,
+        )
+        .muted)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn hc_rule(
+        &self,
+        window: &QColor,
+        button: &QColor,
+        window_text: &QColor,
+        placeholder_text: &QColor,
+        rule: &QColor,
+        accent: &QColor,
+        highlighted_text: &QColor,
+    ) -> QColor {
+        q(hc_palette_from_qt(
+            window,
+            button,
+            window_text,
+            placeholder_text,
+            rule,
+            accent,
+            highlighted_text,
+        )
+        .rule)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn hc_accent_text(
+        &self,
+        window: &QColor,
+        button: &QColor,
+        window_text: &QColor,
+        placeholder_text: &QColor,
+        rule: &QColor,
+        accent: &QColor,
+        highlighted_text: &QColor,
+    ) -> QColor {
+        q(hc_palette_from_qt(
+            window,
+            button,
+            window_text,
+            placeholder_text,
+            rule,
+            accent,
+            highlighted_text,
+        )
+        .accent_text)
+    }
+
     fn apply(mut self: Pin<&mut Self>, look: Look) {
         if self.rust().last == Some(look) {
             return;
@@ -311,13 +568,18 @@ impl cxx_qt::Initialize for qobject::SystemTheme {
     }
 }
 
-/// The folders of the person's `gtk.css` and `settings.ini`.
+/// The folders of the person's `gtk.css` and `settings.ini` (GTK 4 and GTK 3).
 fn gtk_dirs() -> Vec<PathBuf> {
-    [gtk::user_css(), gtk::settings_ini()]
-        .into_iter()
-        .flatten()
-        .filter_map(|p| p.parent().map(Path::to_path_buf))
-        .collect()
+    let mut dirs = Vec::new();
+    if let Some(p) = gtk::user_css().and_then(|p| p.parent().map(Path::to_path_buf)) {
+        dirs.push(p);
+    }
+    for d in gtk::settings_dirs() {
+        if !dirs.contains(&d) {
+            dirs.push(d);
+        }
+    }
+    dirs
 }
 
 /// Watch `dirs` and read the theme again after changes settle.

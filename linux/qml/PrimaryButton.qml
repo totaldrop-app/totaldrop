@@ -50,11 +50,11 @@ Button {
             Rectangle {
                 visible: b.visualFocus
                 anchors.fill: parent
-                anchors.margins: -3
-                radius: parent.radius > 0 ? parent.radius + 3 : 0
+                anchors.margins: Theme.highContrast ? -5 : -3
+                radius: parent.radius > 0 ? parent.radius + (Theme.highContrast ? 5 : 3) : 0
                 color: "transparent"
                 border.width: Theme.highContrast ? 3 : 2
-                border.color: Theme.highContrast ? Theme.accent : Theme.ink
+                border.color: Theme.ink
             }
         }
     }

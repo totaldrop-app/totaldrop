@@ -24,4 +24,10 @@ QtObject {
     readonly property bool reducedMotion: true
     readonly property string iconSuffix: ""
     readonly property string controlStyle: ""
+    function hcBackground(w, b, wt, pt, r, a, ht) { return w }
+    function hcRaised(w, b, wt, pt, r, a, ht) { return b }
+    function hcInk(w, b, wt, pt, r, a, ht) { return wt }
+    function hcMuted(w, b, wt, pt, r, a, ht) { return pt }
+    function hcRule(w, b, wt, pt, r, a, ht) { return r }
+    function hcAccentText(w, b, wt, pt, r, a, ht) { return ht }
 }

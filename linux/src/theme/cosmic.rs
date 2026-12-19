@@ -159,7 +159,8 @@ fn strip_comments(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut chars = s.chars().peekable();
     while let Some(c) = chars.next() {
-        if c == '"' {
+        if c == '"' || c == '\'' {
+            let quote = c;
             out.push(c);
             while let Some(sc) = chars.next() {
                 out.push(sc);
@@ -167,7 +168,7 @@ fn strip_comments(s: &str) -> String {
                     if let Some(escaped) = chars.next() {
                         out.push(escaped);
                     }
-                } else if sc == '"' {
+                } else if sc == quote {
                     break;
                 }
             }
@@ -211,9 +212,28 @@ fn strip_comments(s: &str) -> String {
     out
 }
 
+/// Strip quoted RON string and char literals so keyword scanners ignore literal text.
+fn strip_ron_quoted(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'"' || bytes[i] == b'\'' {
+            i = skip_ron_quoted(bytes, i);
+            out.push(' ');
+        } else if let Some(ch) = s.get(i..).and_then(|tail| tail.chars().next()) {
+            out.push(ch);
+            i += ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    out
+}
+
 /// Parse a boolean from a RON value string.
 pub fn parse_ron_bool(s: &str) -> Option<bool> {
-    let clean = strip_comments(s);
+    let clean = strip_ron_quoted(&strip_comments(s));
     for word in clean
         .split(|c: char| !c.is_alphanumeric() && c != '_')
         .filter(|w| !w.is_empty())
@@ -793,6 +813,16 @@ mod tests {
             parse_ron_corner_radii(r#"(note: "radius_s: 99", radius_s: 12)"#).radius_s,
             12
         );
+        assert_eq!(
+            parse_ron_color(r#"(note: '"', /* red: 0.9, */ red: 0.2, green: 0.4, blue: 0.6)"#),
+            Some(Rgb(51, 102, 153))
+        );
+        assert_eq!(
+            parse_ron_bool(r#"(note: "true", is_dark: false)"#),
+            Some(false)
+        );
+        assert_eq!(parse_ron_bool(r#""true""#), None);
+        assert_eq!(parse_ron_bool(r#"'\'' true"#), Some(true));
     }
 
     #[test]

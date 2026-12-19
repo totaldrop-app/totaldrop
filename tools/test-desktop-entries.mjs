@@ -137,7 +137,6 @@ test("the menus open the app with URIs or local paths, never in a shell", () => 
     appEntry(c),
     dolphinMenu(c),
     nemoAction(c),
-    pcmanfmAction(c),
     pantheonContract(c),
   ]) {
     const exec = file.split("\n").filter((l) => l.startsWith("Exec="));
@@ -158,6 +157,7 @@ test("the menus open the app with URIs or local paths, never in a shell", () => 
   assert.match(pcmanfmAction(c), /^Type=Action$/m);
   assert.match(pcmanfmAction(c), /^MimeTypes=all\/all;$/m);
   assert.match(pcmanfmAction(c), /^Schemes=file;$/m);
+  assert.match(pcmanfmAction(c), /^Exec=totaldrop-desktop %F$/m);
   assert.match(pcmanfmAction(c), /^SelectionCount=>0$/m);
   assert.match(pantheonContract(c), /^\[Contractor Entry\]$/m);
   assert.match(pantheonContract(c), /^MimeType=application\/octet-stream;inode\/directory;$/m);

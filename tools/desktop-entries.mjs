@@ -299,7 +299,7 @@ export function pcmanfmAction(catalog) {
     "[X-Action-Profile send]",
     "MimeTypes=all/all;",
     "Schemes=file;",
-    "Exec=totaldrop-desktop %U",
+    "Exec=totaldrop-desktop %F",
     "SelectionCount=>0",
     "",
   ].join("\n");
