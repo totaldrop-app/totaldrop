@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { setImmediate as flushImmediate } from "node:timers/promises";
 
 import {
   AUTH_CONTEXT,
@@ -1234,7 +1235,7 @@ test("concurrent accept and hello serialize behind in-flight expireSession() acr
       { header: authA },
     );
     // Allow verifyConnectAuth() WebCrypto promise to settle while deleteAll() is still blocked.
-    await new Promise((r) => setTimeout(r, 20));
+    await flushImmediate(); await crypto.subtle.digest("SHA-256", new Uint8Array(1)); await flushImmediate();
     assert.equal(accepted.length, 0, "accept must wait for in-flight expireSession() before admitting");
 
     // Release deleteAll(): expireSession() finishes, then accept() admits sA2 cleanly.
@@ -1282,7 +1283,7 @@ test("concurrent accept and hello serialize behind in-flight expireSession() acr
       2_010,
       { header: authA },
     );
-    await new Promise((r) => setTimeout(r, 20));
+    await flushImmediate(); await crypto.subtle.digest("SHA-256", new Uint8Array(1)); await flushImmediate();
     assert.equal(accepted.length, 0, "accept must wait for deleteAlarm() inside expireSession()");
 
     doEnv.onDeleteAlarm = undefined;
@@ -1446,7 +1447,7 @@ test("expireSession() never wedges waitExpiring() on sync throws (kv.delete, del
 
     let sA2!: FakeSocket;
     const acceptP = core.accept(pairName, () => (sA2 = new FakeSocket()), 2_010, { header: authA });
-    await new Promise((r) => setTimeout(r, 15));
+    await flushImmediate(); await crypto.subtle.digest("SHA-256", new Uint8Array(1)); await flushImmediate();
 
     doEnv.onDeleteAll = undefined;
     rejectDeleteAll(new Error("async deleteAll fault"));
