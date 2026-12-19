@@ -1815,8 +1815,15 @@ mod tests {
 
     #[tokio::test]
     async fn incoming_offer_closed_is_cancel_safe_and_detects_sender_drop() {
-        let (sender_ep, sconn, mut schan, receiver_ep, rconn, rchan, _silent) =
-            delayed_endpoints(Duration::from_millis(5)).await;
+        let DelayedEndpoints {
+            sender_ep,
+            sconn,
+            mut schan,
+            receiver_ep,
+            rconn,
+            rchan,
+            ..
+        } = delayed_endpoints(Duration::from_millis(5)).await;
         let offer = transfer::VerifiedOffer::empty_for_test();
         let (relay_tx, _relay_rx) = tokio::sync::mpsc::channel(1);
         let fallback = path::Fallback::new(relay_tx);

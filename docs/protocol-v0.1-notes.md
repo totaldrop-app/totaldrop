@@ -351,17 +351,17 @@ pre-code human cryptography review package lives in
     - A receiver gives up after 60 seconds with no data at all. A sender
       waits at most 10 minutes for the receiver to accept or decline.
     - A side that stops sends `cancel` (reason `stopped`) on the control
-      stream, best effort within 2 seconds (a sender first waits up to 2
-      seconds more for its data streams to reset), then closes the
-      connection. The other side reports that the other device stopped; if a
+      stream, best effort within 2 seconds (a sender sends `cancel` in
+      parallel with draining active data-stream tasks, #651, #673), then
+      closes the connection. The other side reports that the other device stopped; if a
       sender stops right after the secure handshake finishes, it sends
       `cancel` (reason `stopped`) in place of `offer`, and the receiver maps
       that pre-offer `cancel` to `Cancelled` (#92). A stopped receiver
       removes its partial files and the empty folders this transfer created;
       files already placed stay. A receiver whose sender cancels does the
       same; files it verified before it handled the cancel stay too.
-    - A sender that stops first resets every data stream still open with
-      error code 1 (`RESET_STREAM`), then sends `cancel`. Data not yet sent,
+    - A sender that stops resets every data stream still open with
+      error code 1 (`RESET_STREAM`) in parallel with sending `cancel`. Data not yet sent,
       or not yet read by the receiver when the reset arrives, is dropped. A
       dropped stream would end cleanly instead and let the file complete.
       Data already on the wire ahead of the reset can still complete a
