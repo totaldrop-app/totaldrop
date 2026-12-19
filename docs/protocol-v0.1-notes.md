@@ -192,7 +192,11 @@ pre-code human cryptography review package lives in
       address (`IFA_F_TEMPORARY`) on the same interface, scope, and `/64`
       prefix as the kernel's chosen source, stamping it as the source
       address via `IPV6_PKTINFO` for outbound QUIC datagrams and IPv6 STUN
-      probes. Once chosen for a destination, an active temporary address is
+      probes. The per-destination lookup (one local UDP route lookup plus a
+      `/proc/net/if_inet6` read, with no network I/O) runs synchronously on
+      cache miss or expiry inside `try_send`, bounded to at most once per
+      destination per 10-minute cache TTL (capped at 32 destinations). Once
+      chosen for a destination, an active temporary address is
       preserved across the 10-minute cache TTL even if it becomes merely
       `IFA_F_DEPRECATED` (RFC 8981 section 3.4), avoiding unnecessary
       mid-transfer QUIC migrations until `DADFAILED`, removal, or a prefix

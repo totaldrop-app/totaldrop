@@ -973,6 +973,10 @@ const PREFERRED_V6_TTL: Duration = Duration::from_secs(10 * 60);
 struct CachedV6Source {
     policy: V6Source,
     resolved_at: Instant,
+    /// Remembered after GSO + `IPV6_PKTINFO` fails with `EINVAL` and splitting
+    /// succeeds, so subsequent batches split directly without a failing GSO
+    /// syscall per transmit (#405).
+    no_gso_with_src_ip: bool,
 }
 
 /// Preferred temporary IPv6 source selection for outbound datagrams (#405).
@@ -983,7 +987,10 @@ enum PreferredV6 {
     Dynamic(HashMap<Ipv6Addr, CachedV6Source>),
     /// Fixed source policy for unit tests (updated on send error).
     #[cfg(test)]
-    Fixed(V6Source),
+    Fixed {
+        policy: V6Source,
+        no_gso_with_src_ip: bool,
+    },
 }
 
 /// Whether `e` indicates that an explicit `src_ip` could not be used.
@@ -1146,7 +1153,14 @@ impl PathSocket {
         inner: Arc<dyn AsyncUdpSocket>,
         policy: V6Source,
     ) -> (Arc<Self>, RelayPipes, Fallback) {
-        Self::build(inner, None, PreferredV6::Fixed(policy))
+        Self::build(
+            inner,
+            None,
+            PreferredV6::Fixed {
+                policy,
+                no_gso_with_src_ip: false,
+            },
+        )
     }
 
     fn build(
@@ -1230,16 +1244,35 @@ impl PathSocket {
                     src_ip: Some(IpAddr::V6(addr)),
                     ..transmit.clone()
                 };
+                let segmented = patched
+                    .segment_size
+                    .is_some_and(|s| s > 0 && s < patched.contents.len());
+                if segmented && self.v6_no_gso(dest_v6) {
+                    return match self.try_send_split_segments(&patched) {
+                        Ok(true) => Ok(()),
+                        Ok(false) => {
+                            if safe_default
+                                && !crate::ipv6::is_unsafe_default_v6(transmit.destination)
+                            {
+                                self.set_v6_source(dest_v6, V6Source::SystemDefault(None));
+                                self.inner.try_send(transmit)
+                            } else {
+                                self.set_v6_source(dest_v6, V6Source::UnsafeDefault);
+                                Ok(())
+                            }
+                        }
+                        Err(err) => Err(err),
+                    };
+                }
                 match self.inner.try_send(&patched) {
                     Ok(()) => Ok(()),
                     Err(e) if is_source_addr_error(&e) => {
-                        if e.kind() == io::ErrorKind::InvalidInput
-                            && patched
-                                .segment_size
-                                .is_some_and(|s| s > 0 && s < patched.contents.len())
-                        {
+                        if e.kind() == io::ErrorKind::InvalidInput && segmented {
                             match self.try_send_split_segments(&patched) {
-                                Ok(true) => return Ok(()),
+                                Ok(true) => {
+                                    self.set_v6_no_gso(dest_v6);
+                                    return Ok(());
+                                }
                                 Ok(false) => {}
                                 Err(err) => return Err(err),
                             }
@@ -1288,13 +1321,51 @@ impl PathSocket {
                 cache.remove(&oldest);
             }
         }
+        let no_gso_with_src_ip = cache
+            .get(&dest_v6)
+            .is_some_and(|existing| existing.policy == policy && existing.no_gso_with_src_ip);
         cache.insert(
             dest_v6,
             CachedV6Source {
                 policy,
                 resolved_at: now,
+                no_gso_with_src_ip,
             },
         );
+    }
+
+    fn v6_no_gso(&self, dest_v6: Ipv6Addr) -> bool {
+        let guard = self
+            .preferred_v6
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match &*guard {
+            PreferredV6::Dynamic(cache) => cache
+                .get(&dest_v6)
+                .is_some_and(|entry| entry.no_gso_with_src_ip),
+            #[cfg(test)]
+            PreferredV6::Fixed {
+                no_gso_with_src_ip, ..
+            } => *no_gso_with_src_ip,
+        }
+    }
+
+    fn set_v6_no_gso(&self, dest_v6: Ipv6Addr) {
+        let mut guard = self
+            .preferred_v6
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match &mut *guard {
+            PreferredV6::Dynamic(cache) => {
+                if let Some(entry) = cache.get_mut(&dest_v6) {
+                    entry.no_gso_with_src_ip = true;
+                }
+            }
+            #[cfg(test)]
+            PreferredV6::Fixed {
+                no_gso_with_src_ip, ..
+            } => *no_gso_with_src_ip = true,
+        }
     }
 
     /// Resolve the outbound IPv6 source policy for `dest_v6`.
@@ -1346,7 +1417,7 @@ impl PathSocket {
                     }
                 }
                 #[cfg(test)]
-                PreferredV6::Fixed(policy) => return *policy,
+                PreferredV6::Fixed { policy, .. } => return *policy,
             }
         };
         let resolved = resolve(destination, previous);
@@ -1364,7 +1435,7 @@ impl PathSocket {
                 Self::insert_v6_cache(cache, dest_v6, resolved, now);
             }
             #[cfg(test)]
-            PreferredV6::Fixed(_) => {}
+            PreferredV6::Fixed { .. } => {}
         }
         resolved
     }
@@ -1378,7 +1449,15 @@ impl PathSocket {
         match &mut *guard {
             PreferredV6::Dynamic(cache) => Self::insert_v6_cache(cache, dest_v6, next, now),
             #[cfg(test)]
-            PreferredV6::Fixed(policy) => *policy = next,
+            PreferredV6::Fixed {
+                policy,
+                no_gso_with_src_ip,
+            } => {
+                if *policy != next {
+                    *no_gso_with_src_ip = false;
+                }
+                *policy = next;
+            }
         }
     }
 
@@ -1412,6 +1491,9 @@ impl PathSocket {
         for segment in segments {
             match self.inner.try_send(&single(segment)) {
                 Ok(()) => {}
+                // Returning `WouldBlock` partway through makes quinn resend the
+                // whole transmit, so earlier segments go out twice; QUIC drops
+                // duplicates harmlessly.
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Err(e),
                 // Remaining segments are best-effort once the first succeeded;
                 // QUIC retransmits any dropped datagram.
@@ -2614,6 +2696,93 @@ mod tests {
         );
     }
 
+    /// #405: once GSO with `IPV6_PKTINFO` fails with `InvalidInput` and
+    /// single-segment splitting succeeds for a destination, later segmented
+    /// transmits to that destination skip the failing GSO call directly.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn no_gso_with_src_ip_is_cached_per_destination() {
+        let dest1_ip: Ipv6Addr = "2001:db8::c1".parse().unwrap();
+        let dest1 = SocketAddr::new(IpAddr::V6(dest1_ip), 4000);
+        let dest2_ip: Ipv6Addr = "2001:db8::c2".parse().unwrap();
+        let dest2 = SocketAddr::new(IpAddr::V6(dest2_ip), 4000);
+        let temp: Ipv6Addr = "2a02:4e0:2d8a:1b00:1111:2222:3333:4444".parse().unwrap();
+        let t0 = Instant::now();
+
+        let fake = FakeSocket::new(vec![
+            Err(io::Error::from(io::ErrorKind::InvalidInput)),
+            Ok(()),
+            Ok(()),
+            Ok(()),
+            Ok(()),
+            Ok(()),
+        ]);
+        let (socket, _pipes, _fallback) = PathSocket::new(fake.clone());
+        let policy = V6Source::Temporary {
+            addr: temp,
+            safe_default: true,
+        };
+        if let PreferredV6::Dynamic(cache) = &mut *socket
+            .preferred_v6
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        {
+            for ip in [dest1_ip, dest2_ip] {
+                cache.insert(
+                    ip,
+                    CachedV6Source {
+                        policy,
+                        resolved_at: t0,
+                        no_gso_with_src_ip: false,
+                    },
+                );
+            }
+        }
+
+        // First batch to dest1 tries GSO, gets EINVAL, splits, and caches the flag.
+        socket
+            .try_send(&Transmit {
+                destination: dest1,
+                ecn: None,
+                contents: b"aabb",
+                segment_size: Some(2),
+                src_ip: None,
+            })
+            .unwrap();
+        // Second batch to dest1 skips the failing GSO call and sends singles directly.
+        socket
+            .try_send(&Transmit {
+                destination: dest1,
+                ecn: None,
+                contents: b"ccdd",
+                segment_size: Some(2),
+                src_ip: None,
+            })
+            .unwrap();
+        // dest2 is unaffected and still attempts GSO.
+        socket
+            .try_send(&Transmit {
+                destination: dest2,
+                ecn: None,
+                contents: b"eeff",
+                segment_size: Some(2),
+                src_ip: None,
+            })
+            .unwrap();
+
+        assert_eq!(
+            fake.recorded(),
+            vec![
+                (dest1, Some(IpAddr::V6(temp)), b"aabb".to_vec()),
+                (dest1, Some(IpAddr::V6(temp)), b"aa".to_vec()),
+                (dest1, Some(IpAddr::V6(temp)), b"bb".to_vec()),
+                (dest1, Some(IpAddr::V6(temp)), b"cc".to_vec()),
+                (dest1, Some(IpAddr::V6(temp)), b"dd".to_vec()),
+                (dest2, Some(IpAddr::V6(temp)), b"eeff".to_vec()),
+            ]
+        );
+    }
+
     /// #405: `PreferredV6::Dynamic` caches per-destination lookups up to
     /// `MAX_PREFERRED_V6_CACHE` entries, evicts the oldest entry when full so
     /// new destinations are cached once, and updates existing entries on
@@ -2667,6 +2836,7 @@ mod tests {
                     CachedV6Source {
                         policy: V6Source::SystemDefault(None),
                         resolved_at: base + Duration::from_millis(u64::from(i)),
+                        no_gso_with_src_ip: false,
                     },
                 );
             }
@@ -2678,6 +2848,7 @@ mod tests {
                         safe_default: true,
                     },
                     resolved_at: base + Duration::from_secs(1),
+                    no_gso_with_src_ip: false,
                 },
             );
             assert_eq!(cache.len(), MAX_PREFERRED_V6_CACHE);
@@ -2766,6 +2937,7 @@ mod tests {
                 CachedV6Source {
                     policy: cached_policy,
                     resolved_at: t0,
+                    no_gso_with_src_ip: false,
                 },
             );
         }
@@ -2836,6 +3008,7 @@ mod tests {
                 CachedV6Source {
                     policy: cached_policy,
                     resolved_at: t0,
+                    no_gso_with_src_ip: false,
                 },
             );
         }

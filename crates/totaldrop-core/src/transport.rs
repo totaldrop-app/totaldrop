@@ -448,6 +448,8 @@ pub fn endpoint(
     crate::path::RelayPipes,
     crate::path::Fallback,
 )> {
+    // `wrap_udp_socket` always wraps for tokio; check `quinn::default_runtime()`
+    // here to match `endpoint_on`'s runtime requirement before wrapping.
     let _runtime = quinn::default_runtime().ok_or(Error::Connect("no async runtime".into()))?;
     let inner = crate::path::wrap_udp_socket(socket)?;
     endpoint_on(inner, own, peer)
@@ -1376,14 +1378,57 @@ mod tests {
     /// source selection for loopback and non-loopback targets.
     #[test]
     fn ipv6_source_and_dialable_respect_preferred_v6() {
+        use std::net::Ipv6Addr;
+
+        const IFA_F_TEMPORARY: u32 = 0x01;
+        const IFA_F_STABLE_PRIVACY: u32 = 0x800;
+
         let doc: SocketAddr = "[2001:db8::1]:9".parse().unwrap();
-        let expected_doc = crate::ipv6::preferred_source_v6(doc).is_some()
-            || matches!(source_for(doc), Some(std::net::IpAddr::V6(s)) if s.is_loopback());
-        assert_eq!(dialable(doc), expected_doc);
+        let eui64: Ipv6Addr = "2a02:4e0:2d8a:1b00:21a:2bff:fe3c:4d5e".parse().unwrap();
+        let stable: Ipv6Addr = "2a02:4e0:2d8a:1b00:5d1c:8f3e:91a2:6b47".parse().unwrap();
+        let temp: Ipv6Addr = "2a02:4e0:2d8a:1b00:1111:2222:3333:4444".parse().unwrap();
+
+        // Documentation, link-local, and modified EUI-64 targets are never dialable.
+        assert!(!dialable(doc));
         assert!(!dialable("[fe80::1]:9".parse().unwrap()));
-        assert!(!dialable(
-            "[2a02:4e0:2d8a:1b00:21a:2bff:fe3c:4d5e]:9".parse().unwrap()
-        ));
+        assert!(!dialable(SocketAddr::new(eui64.into(), 9)));
+
+        // Fixed source-policy cases independent of host networking.
+        let make_entry = |addr: Ipv6Addr, flags: u32| crate::ipv6::InterfaceV6 {
+            addr,
+            ifindex: 2,
+            prefix_len: 64,
+            scope: 0x00,
+            flags,
+        };
+        assert_eq!(
+            crate::ipv6::source_policy_with_entries(Some(&[make_entry(eui64, 0)]), eui64, None,),
+            crate::ipv6::V6Source::UnsafeDefault
+        );
+        assert_eq!(
+            crate::ipv6::source_policy_with_entries(
+                Some(&[make_entry(temp, IFA_F_TEMPORARY), make_entry(eui64, 0)]),
+                eui64,
+                None,
+            ),
+            crate::ipv6::V6Source::Temporary {
+                addr: temp,
+                safe_default: false,
+            }
+        );
+        assert_eq!(
+            crate::ipv6::source_policy_with_entries(
+                Some(&[make_entry(stable, IFA_F_STABLE_PRIVACY)]),
+                stable,
+                None,
+            ),
+            crate::ipv6::V6Source::SystemDefault(Some(stable))
+        );
+        assert_eq!(
+            crate::ipv6::source_policy_with_entries(None, std::net::Ipv6Addr::LOCALHOST, None),
+            crate::ipv6::V6Source::SystemDefault(None)
+        );
+
         if has_ipv6() {
             let lo: SocketAddr = "[::1]:9".parse().unwrap();
             assert_eq!(

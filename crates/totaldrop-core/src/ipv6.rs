@@ -115,16 +115,21 @@ pub(crate) fn parse_if_inet6(input: &str) -> Vec<InterfaceV6> {
     out
 }
 
-/// Whether `e` is a usable non-deprecated temporary IPv6 address that this
-/// device may announce and pick for a new connection.
-fn is_usable_temp(e: &InterfaceV6) -> bool {
-    const UNUSABLE: u32 = IFA_F_DEPRECATED | IFA_F_TENTATIVE | IFA_F_DADFAILED;
+/// Whether `e` is a temporary, announceable, non-multicast, non-IPv4-compatible
+/// IPv6 address with none of the bits in `reject` set.
+fn temp_ok(e: &InterfaceV6, reject: u32) -> bool {
     let ipv4_compat = !e.addr.is_loopback() && e.addr.segments().get(..6) == Some(&[0; 6]);
     (e.flags & IFA_F_TEMPORARY) != 0
-        && (e.flags & UNUSABLE) == 0
+        && (e.flags & reject) == 0
         && crate::transport::announceable_v6(e.addr)
         && !e.addr.is_multicast()
         && !ipv4_compat
+}
+
+/// Whether `e` is a usable non-deprecated temporary IPv6 address that this
+/// device may announce and pick for a new connection.
+fn is_usable_temp(e: &InterfaceV6) -> bool {
+    temp_ok(e, IFA_F_DEPRECATED | IFA_F_TENTATIVE | IFA_F_DADFAILED)
 }
 
 /// Whether an already-selected temporary IPv6 address remains valid for an
@@ -135,13 +140,7 @@ fn is_usable_temp(e: &InterfaceV6) -> bool {
 /// unnecessary client-side QUIC migration. `IFA_F_TENTATIVE` and
 /// `IFA_F_DADFAILED` are still rejected.
 fn is_continuable_temp(e: &InterfaceV6) -> bool {
-    const INVALID: u32 = IFA_F_TENTATIVE | IFA_F_DADFAILED;
-    let ipv4_compat = !e.addr.is_loopback() && e.addr.segments().get(..6) == Some(&[0; 6]);
-    (e.flags & IFA_F_TEMPORARY) != 0
-        && (e.flags & INVALID) == 0
-        && crate::transport::announceable_v6(e.addr)
-        && !e.addr.is_multicast()
-        && !ipv4_compat
+    temp_ok(e, IFA_F_TENTATIVE | IFA_F_DADFAILED)
 }
 
 /// Whether two IPv6 addresses share their top 64 bits.
