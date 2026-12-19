@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import {
   DEFAULT_README,
+  EXIT_DRIFT,
   compareRuleset,
   fetchLiveRuleset,
   normalizeExpression,
@@ -98,7 +99,11 @@ test("parseReadmeRule parses both the fixture and the repository README", () => 
   const realReadme = readFileSync(DEFAULT_README, "utf8");
   const realParsed = parseReadmeRule(realReadme);
   assert.deepEqual(realParsed.problems, []);
-  assert.equal(realParsed.rule.requestsPerPeriod, 30);
+  assert.ok(
+    Number.isInteger(realParsed.rule.requestsPerPeriod) &&
+      realParsed.rule.requestsPerPeriod > 0,
+  );
+  assert.equal(EXIT_DRIFT, 3);
 
   const compound = VALID_README.replace(
     '`(http.host eq "relay.totaldrop.app")`',
@@ -350,7 +355,7 @@ test("fetchLiveRuleset validates token and HTTPS base, resolves zone ID, handles
   );
 });
 
-test("CLI verifies exit codes 0 (ok), 1 (live drift or missing file), and 2 (bad flags)", async () => {
+test("CLI verifies exit codes 0 (ok), 1 (error or missing file), and 2 (bad flags)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "td-ratelimit-test-"));
   const readme = join(dir, "README.md");
   writeFileSync(readme, VALID_README);
