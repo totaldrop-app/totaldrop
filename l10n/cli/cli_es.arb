@@ -76,5 +76,11 @@
   "cliHelpRelayDirectory": "Ruta a un directorio CBOR firmado de servidores de retransmisión comunitarios (desactivado por defecto).",
   "cliHelpRelayDirectoryKey": "Clave pública Ed25519 de 32 bytes de confianza en hexadecimal (64 caracteres; repetible para rotación de claves).",
   "cliHelpCommunityRelay": "Elige explícitamente un ID de retransmisión del directorio comunitario verificado.",
-  "cliHelpRelayDirectoryMinSequence": "Número de secuencia mínimo aceptado del directorio para evitar reversiones (por defecto: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Número de secuencia mínimo aceptado del directorio para evitar reversiones (por defecto: 0).",
+  "cliHelpProxy": "Proxy SOCKS5 (socks5h:// o socks5://) como host:port, por ejemplo Tor. El proxy resuelve los nombres de host. Activa --relay-only. Un valor vacío lo desactiva.",
+  "cliHelpPad": "Rellena la oferta a un múltiplo de 4 KiB y, cuando ambos dispositivos lo admiten, el último bloque de cada archivo o texto a 64 KiB–1 MiB. Más lento, pero oculta los tamaños exactos.",
+  "cliHelpFullPrivacy": "Modo de privacidad total: activa --relay-only y --pad. Combínalo con --proxy (por ejemplo Tor) para ocultar tu dirección IP también a los servidores.",
+  "cliProxyNeedsRelay": "--proxy necesita un servidor de retransmisión",
+  "cliFullPrivacyNeedsRelay": "--full-privacy necesita un servidor de retransmisión",
+  "cliInvalidProxy": "La dirección del proxy no es válida. Usa socks5h:// o socks5:// con host y puerto."
 }

@@ -76,5 +76,11 @@
   "cliHelpRelayDirectory": "נתיב לספריית CBOR חתומה של שרתי ממסר קהילתיים (כבוי כברירת מחדל).",
   "cliHelpRelayDirectoryKey": "מפתח ציבורי מהימן של Ed25519 באורך 32 בתים בהקס (64 תווים; ניתן לחזרה עבור תחלופת מפתחות).",
   "cliHelpCommunityRelay": "בחר במפורש מזהה שרת ממסר מתוך הספרייה הקהילתית המאומתת.",
-  "cliHelpRelayDirectoryMinSequence": "מספר הרצף המזערי המתקבל עבור הספרייה למניעת חזרה לגרסה ישנה (ברירת מחדל: 0)."
+  "cliHelpRelayDirectoryMinSequence": "מספר הרצף המזערי המתקבל עבור הספרייה למניעת חזרה לגרסה ישנה (ברירת מחדל: 0).",
+  "cliHelpProxy": "פרוקסי SOCKS5 (socks5h:// או socks5:// ) בתבנית host:port, לדוגמה Tor. שמות מארחים נפתרים דרך הפרוקסי. מפעיל --relay-only. ערך ריק מכבה אותו.",
+  "cliHelpPad": "רפד את ההצעה לכפולה של 4 KiB, וכאשר שני המכשירים תומכים בכך, את המקטע האחרון של כל קובץ או טקסט ל-64 KiB–1 MiB. איטי יותר, אך מסתיר גדלים מדויקים.",
+  "cliHelpFullPrivacy": "מצב פרטיות מלאה: מפעיל --relay-only ו־--pad. שלב עם --proxy (לדוגמה Tor) כדי להסתיר את כתובת ה-IP שלך גם מהשרתים.",
+  "cliProxyNeedsRelay": "--proxy דורש שרת ממסר",
+  "cliFullPrivacyNeedsRelay": "--full-privacy דורש שרת ממסר",
+  "cliInvalidProxy": "כתובת הפרוקסי אינה תקינה. השתמש ב-socks5h:// או socks5:// עם מארח ופורט."
 }

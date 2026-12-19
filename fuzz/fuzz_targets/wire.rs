@@ -18,7 +18,16 @@ fuzz_target!(|data: &[u8]| {
         assert_eq!(ServerMessage::decode(&m.encode()).ok(), Some(m));
     }
     if let Ok(m) = Control::decode(data) {
-        assert_eq!(Control::decode(&m.encode()).ok(), Some(m));
+        assert_eq!(Control::decode(&m.encode()).ok(), Some(m.clone()));
+        if matches!(m, Control::Offer { .. }) {
+            let mut padded = m;
+            if padded.pad_offer().is_ok() {
+                let enc = padded.encode();
+                assert!(enc.len() <= totaldrop_proto::limits::MAX_MANIFEST_BYTES);
+                assert_eq!(enc.len() % totaldrop_proto::wire::MANIFEST_PAD_BYTES, 0);
+                assert_eq!(Control::decode(&enc).ok(), Some(padded));
+            }
+        }
     }
     if let Ok(m) = Certificate::decode(data) {
         assert_eq!(Certificate::decode(&m.encode()).ok(), Some(m));

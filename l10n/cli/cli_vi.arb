@@ -76,5 +76,11 @@
   "cliHelpRelayDirectory": "Đường dẫn tới danh mục CBOR đã ký của các máy chủ chuyển tiếp cộng đồng (tắt theo mặc định).",
   "cliHelpRelayDirectoryKey": "Khóa công khai Ed25519 32 byte tin cậy ở dạng thập lục phân (64 ký tự; có thể lặp lại để xoay vòng khóa).",
   "cliHelpCommunityRelay": "Chọn rõ ràng một mã máy chủ chuyển tiếp từ danh mục cộng đồng đã xác minh.",
-  "cliHelpRelayDirectoryMinSequence": "Số thứ tự danh mục tối thiểu được chấp nhận để chống quay lui phiên bản (mặc định: 0)."
+  "cliHelpRelayDirectoryMinSequence": "Số thứ tự danh mục tối thiểu được chấp nhận để chống quay lui phiên bản (mặc định: 0).",
+  "cliHelpProxy": "Proxy SOCKS5 (socks5h:// hoặc socks5://) dạng host:port, ví dụ Tor. Tên máy chủ do proxy phân giải. Tự động bật --relay-only. Giá trị rỗng sẽ tắt.",
+  "cliHelpPad": "Đệm đề nghị lên bội số của 4 KiB và, khi cả hai thiết bị hỗ trợ, đệm khối cuối của mỗi tệp hoặc văn bản lên 64 KiB–1 MiB. Chậm hơn nhưng ẩn kích thước chính xác.",
+  "cliHelpFullPrivacy": "Chế độ riêng tư toàn diện: tự động bật --relay-only và --pad. Kết hợp với --proxy (ví dụ Tor) để ẩn địa chỉ IP của bạn với cả máy chủ.",
+  "cliProxyNeedsRelay": "--proxy cần một máy chủ chuyển tiếp",
+  "cliFullPrivacyNeedsRelay": "--full-privacy cần một máy chủ chuyển tiếp",
+  "cliInvalidProxy": "Địa chỉ proxy không hợp lệ. Dùng socks5h:// hoặc socks5:// kèm máy chủ và cổng."
 }
