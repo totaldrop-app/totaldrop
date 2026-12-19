@@ -330,34 +330,17 @@
     }, 2000));
   }
 
-  // Download page: mark the card for the device in hand in place (zero CLS, #734/#788).
-  const cards = document.querySelectorAll("[data-platform]");
-  if (cards.length) {
-    const ua = navigator.userAgent || "";
-    const hint = (navigator.userAgentData && navigator.userAgentData.platform) || "";
-    const p = isAndroid(navigator) ? "android"
-      : /iphone|ipad|ipod/i.test(ua) ? "ios"
-      : /mac/i.test(hint || ua) ? "macos"
-      : /win/i.test(hint || ua) ? "windows"
-      : /linux|cros/i.test(hint || ua) ? "linux" : "";
-    const mine = document.querySelector('[data-platform="' + p + '"]');
-    if (mine) {
-      mine.classList.add("is-yours");
-      // Where the desktop app is still planned, highlight the CLI card in place.
-      const cli = document.querySelector('[data-platform="cli"]');
-      if (cli && ["macos", "windows"].includes(p)) cli.classList.add("is-yours");
-    }
-  }
-
-  // Reusable WAI-ARIA tabs controller ([data-tabs]): selection follows focus,
-  // RTL-aware arrow keys, hidden="until-found" + beforematch sync, and inline jumpers.
+  // Reusable WAI-ARIA tabs controller ([data-tabs] and [data-os-tabs]):
+  // selection follows focus, RTL-aware arrow keys, hidden="until-found" +
+  // beforematch sync, and inline jumpers.
   const tabControllers = new Map();
-  document.querySelectorAll("[data-tabs]").forEach((group) => {
-    const list = group.querySelector('[role="tablist"]');
-    if (!list) return;
+  function wireTabs(group, panelSelector) {
+    const list = group.querySelector(':scope > [role="tablist"]') || group.querySelector('[role="tablist"]');
+    if (!list) return null;
     const tabs = Array.from(list.querySelectorAll('[role="tab"]'));
-    const panels = Array.from(group.children).filter((el) => el.getAttribute("role") === "tabpanel");
-    if (!tabs.length || !panels.length) return;
+    const matchPanel = (el) => (typeof el.matches === "function" ? el.matches(panelSelector) : el.getAttribute("role") === "tabpanel");
+    const panels = Array.from(group.children).filter(matchPanel);
+    if (!tabs.length || !panels.length) return null;
     const listeners = [];
     function activate(tab, { focus = false, scroll = true } = {}) {
       if (!tab || !tabs.includes(tab)) return;
@@ -371,8 +354,8 @@
         panel.hidden = match ? false : "until-found";
       });
       if (scroll && typeof tab.scrollIntoView === "function") {
-        try { tab.scrollIntoView({ block: "nearest", inline: "center", container: "nearest" }); }
-        catch (e) { tab.scrollIntoView({ block: "nearest", inline: "center" }); }
+        try { tab.scrollIntoView({ block: "nearest", inline: "nearest", container: "nearest" }); }
+        catch (e) { tab.scrollIntoView({ block: "nearest", inline: "nearest" }); }
       }
       if (focus) tab.focus();
       listeners.forEach((fn) => fn(tab));
@@ -404,12 +387,94 @@
     });
     group.addEventListener("beforematch", (e) => {
       const target = e.target;
-      const panel = target && typeof target.closest === "function" ? target.closest('[role="tabpanel"]') : null;
+      const panel = target && typeof target.closest === "function" ? target.closest(panelSelector) : null;
       if (!panel || !panels.includes(panel)) return;
       const tab = tabs.find((item) => item.id === panel.getAttribute("aria-labelledby"));
       if (tab) activate(tab, { focus: false, scroll: false });
     });
-  });
+    return ctrl;
+  }
+
+  document.querySelectorAll("[data-tabs]").forEach((group) => wireTabs(group, '[role="tabpanel"]'));
+
+  const osTabsGroup = document.querySelector("[data-os-tabs]");
+  const osCtrl = osTabsGroup ? wireTabs(osTabsGroup, "[data-os-panel]") : null;
+
+  // Download page: mark the card for the device in hand in place (zero CLS, #734/#788)
+  // and activate the matching OS console tab (unless an explicit URL hash chooses one).
+  const cards = document.querySelectorAll("[data-platform]");
+  let detectedPlatform = "";
+  if (cards.length) {
+    const ua = navigator.userAgent || "";
+    const hint = (navigator.userAgentData && navigator.userAgentData.platform) || "";
+    detectedPlatform = isAndroid(navigator) ? "android"
+      : /iphone|ipad|ipod/i.test(ua) ? "ios"
+      : /mac/i.test(hint || ua) ? "macos"
+      : /win/i.test(hint || ua) ? "windows"
+      : /linux|cros/i.test(hint || ua) ? "linux" : "";
+    const mine = document.querySelector('[data-platform="' + detectedPlatform + '"]');
+    if (mine) {
+      mine.classList.add("is-yours");
+      // Where the desktop app is still planned, highlight the CLI card in place.
+      const cli = document.querySelector('[data-platform="cli"]');
+      if (cli && ["macos", "windows"].includes(detectedPlatform)) cli.classList.add("is-yours");
+    }
+  }
+
+  if (osCtrl) {
+    const hashMap = {
+      "#linux": "linux",
+      "#android": "android",
+      "#cli": "cli",
+      "#soon": "soon",
+      "#dl-soon": "soon",
+      "#windows": "soon",
+      "#macos": "soon",
+      "#ios": "soon",
+    };
+    function pickOsFromHashOrDevice() {
+      const hashTarget = hashMap[(location.hash || "").toLowerCase()];
+      const key = hashTarget
+        || (detectedPlatform === "android" ? "android"
+          : ["windows", "macos", "ios"].includes(detectedPlatform) ? "soon"
+          : "linux");
+      const tab = osCtrl.tabs.find((item) => item.dataset && item.dataset.osTab === key);
+      if (tab) osCtrl.activate(tab, { focus: false, scroll: false });
+    }
+    pickOsFromHashOrDevice();
+    window.addEventListener("hashchange", pickOsFromHashOrDevice);
+  }
+
+  // Open the collapsible 35-language directory when jumping to #languages.
+  const langDetails = document.querySelector("#languages details");
+  if (langDetails) {
+    const syncLangOpen = () => { if (location.hash === "#languages") langDetails.open = true; };
+    syncLangOpen();
+    window.addEventListener("hashchange", syncLangOpen);
+    document.querySelectorAll('a[href="#languages"]').forEach((a) => {
+      a.addEventListener("click", () => { langDetails.open = true; });
+    });
+  }
+
+  // Mobile header disclosure menu: close cleanly on Escape or outside click.
+  const navMenu = document.querySelector("details.nav-menu");
+  if (navMenu && typeof document.addEventListener === "function") {
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && navMenu.open) {
+        navMenu.open = false;
+        const summary = navMenu.querySelector("summary");
+        if (summary && typeof summary.focus === "function") summary.focus();
+      }
+    });
+    document.addEventListener("click", (e) => {
+      if (navMenu.open && e.target && typeof navMenu.contains === "function" && !navMenu.contains(e.target)) {
+        navMenu.open = false;
+      }
+    });
+    navMenu.querySelectorAll("a").forEach((a) => {
+      a.addEventListener("click", () => { navMenu.open = false; });
+    });
+  }
 
   document.querySelectorAll("[data-tab-target]").forEach((btn) => {
     btn.addEventListener("click", () => {

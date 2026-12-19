@@ -52,7 +52,8 @@ const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const en = JSON.parse(readFileSync(join(pub, "i18n", "en.json"), "utf8"));
 const KEYS = ["skip", "nav.home", "nav.label", "nav.why", "nav.security", "nav.download", "lang.label", "lang.draft",
   "theme.toDark", "theme.toLight",
-  "foot.line", "meta.privacy.title", "meta.privacy.desc", "privacy.langs", "privacy.official", "privacy.english"];
+  "foot.line", "foot.roadmap", "foot.team", "foot.donate", "foot.brand", "foot.rss", "foot.privacy",
+  "meta.privacy.title", "meta.privacy.desc", "privacy.langs", "privacy.official", "privacy.english"];
 
 // Version numbers ("0.3.0-beta.2") and code examples ("7-harbor-rocket"):
 // checked by shape() and kept left-to-right on right-to-left pages.
@@ -171,13 +172,29 @@ ${alternates}
       <span>TotalDrop</span>
     </a>
     <nav class="top-nav top-nav-links" aria-label="${esc(s("nav.label"))}">
-      <a href="${SITE}/#why">${text("nav.why")}</a>
-      <a href="${SITE}/#security">${text("nav.security")}</a>
+      <div class="top-links">
+        <a href="${SITE}/#security">${text("nav.security")}</a>
+        <a href="${SITE}/roadmap/">${text("foot.roadmap")}</a>
+        <a href="${SITE}/team/">${text("foot.team")}</a>
+        <a href="${SITE}/donate/">${text("foot.donate")}</a>
+        <a href="${SITE}/brand/">${text("foot.brand")}</a>
+      </div>
       <a class="nav-dl" href="https://download.totaldrop.app/"><svg class="nav-dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>${text("nav.download")}</span></a>
       <button type="button" class="theme-toggle"><span class="theme-to-dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><span class="visually-hidden">${text("theme.toDark")}</span></span><span class="theme-to-light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><span class="visually-hidden">${text("theme.toLight")}</span></span></button>
+      <details class="nav-menu">
+        <summary class="nav-menu-btn" aria-label="${esc(s("nav.label"))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+        <div class="nav-menu-panel">
+          <a href="${SITE}/#security">${text("nav.security")}</a>
+          <a href="${SITE}/roadmap/">${text("foot.roadmap")}</a>
+          <a href="${SITE}/team/">${text("foot.team")}</a>
+          <a href="${SITE}/donate/">${text("foot.donate")}</a>
+          <a href="${SITE}/brand/">${text("foot.brand")}</a>
+          <a class="nav-menu-dl" href="https://download.totaldrop.app/">${text("nav.download")}</a>
+        </div>
+      </details>
     </nav>
     <nav class="top-nav top-nav-keep" aria-label="${esc(s("lang.label"))}">
-      <a href="#languages">${text("lang.label")}</a>
+      <a class="lang-jump" href="#languages">${text("lang.label")}</a>
     </nav>
   </header>
 
@@ -187,15 +204,47 @@ ${note}${indented}
     </article>
 
     <nav class="lang-list" id="languages" aria-labelledby="languages-title">
-      <h2 id="languages-title">${text("privacy.langs")}</h2>
-      <ul>
+      <div class="lang-bar-head">
+        <h2 id="languages-title">${text("privacy.langs")}</h2>
+      </div>
+      <details class="lang-disclosure">
+        <summary class="lang-summary"><span class="lang-current" lang="${tag}">${esc(nameOf[tag])}</span> <span class="pill" dir="ltr">${tags.length}</span></summary>
+        <ul>
 ${others}
-      </ul>
+        </ul>
+      </details>
     </nav>
   </main>
 
   <footer class="foot">
-    <p>${text("foot.line")}</p>
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="${SITE}/" aria-label="${esc(s("nav.home"))}">
+          <svg class="mark" viewBox="0 0 112 112" aria-hidden="true"><path class="mk" d="M56.00 13.00L77.39 34.39L28.12 83.66A35.00 35.00 0 0 1 31.25 37.75ZM83.88 41.34A35.00 35.00 0 0 1 34.84 90.38Z"/></svg>
+          <span>TotalDrop</span>
+        </a>
+        <p>${text("foot.line")}</p>
+      </div>
+      <ul class="foot-col" role="list">
+        <li><a href="https://download.totaldrop.app/">${text("nav.download")}</a></li>
+        <li><a href="${SITE}/#security">${text("nav.security")}</a></li>
+        <li><a href="${SITE}/roadmap/">${text("foot.roadmap")}</a></li>
+        <li><a href="https://github.com/totaldrop-app/totaldrop/releases.atom">${text("foot.rss")}</a></li>
+      </ul>
+      <ul class="foot-col" role="list">
+        <li><a href="${SITE}/team/">${text("foot.team")}</a></li>
+        <li><a href="${SITE}/brand/">${text("foot.brand")}</a></li>
+        <li><a href="${SITE}/donate/">${text("foot.donate")}</a></li>
+        <li><a href="https://www.bestpractices.dev/projects/16332">OpenSSF Best Practices</a></li>
+      </ul>
+      <ul class="foot-col" role="list">
+        <li><a href="${SITE}/privacy" aria-current="page">${text("foot.privacy")}</a></li>
+        <li><a href="https://github.com/totaldrop-app">GitHub</a></li>
+        <li><a href="https://x.com/totaldropapp" rel="me" aria-label="X: @totaldropapp">X</a></li>
+        <li><a href="https://www.instagram.com/totaldropapp/" rel="me" aria-label="Instagram: @totaldropapp">Instagram</a></li>
+        <li><a href="https://www.threads.com/@totaldropapp" rel="me" aria-label="Threads: @totaldropapp">Threads</a></li>
+      </ul>
+    </div>
     <p class="foot-links"><a href="${SITE}/">totaldrop.app</a> <a${dir === "rtl" ? ' dir="ltr"' : ""} href="mailto:privacy@totaldrop.app">privacy@totaldrop.app</a></p>
   </footer>
 </body>

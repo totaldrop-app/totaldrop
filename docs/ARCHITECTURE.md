@@ -575,7 +575,7 @@ CI is the binding check; the local mirror is `.pre-commit-config-extra.yaml`
 | Both server implementations, same tests | `cargo test -p totaldrop-cli --test end_to_end` first against the Rust servers, then against the Workers under `wrangler dev` | `.github/workflows/server.yml:55-130` |
 | Fuzz | `cargo fuzz run <target>` (10 targets: `code`, `crypto_inputs`, `hybrid_certificate`, `message`, `path`, `portmap`, `relay`, `relay_directory`, `web_url`, `wire`) | `.github/workflows/fuzz.yml` (scheduled) |
 | Formal model | Tamarin (`formal/check.sh`) and TLA+ (`tlc2.TLC` on `formal/GhostRingTiming.tla`; see `formal/README.md:41-47`, #251) | `.github/workflows/formal.yml` |
-| Site | `site/tools/*.mjs` checks and page generation (`build.mjs`) | `.github/workflows/site.yml:27-51` |
+| Site | `site/tools/*.mjs` checks and page generation (`build.mjs`) | `.github/workflows/site.yml:27-78` |
 | Layers | `node --test tools/test-check-layers.mjs && node tools/check-layers.mjs` | `.github/workflows/ci.yml` `Crate layers` |
 
 ### 5.2 Where coverage is weak

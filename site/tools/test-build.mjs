@@ -149,7 +149,7 @@ test("every addressed page has a header jump link and a 35-language list that wo
         html.includes(`<a class="lang-jump" href="#languages" data-i18n="lang.label">${esc(d["lang.label"])}</a>`),
         `${tag}/${page} header jump link`,
       );
-      const navMatch = /<nav class="lang-list" id="languages" aria-labelledby="languages-title">\n      <h2 id="languages-title">([^<]+)<\/h2>\n      <ul>\n([\s\S]*?)\n      <\/ul>\n    <\/nav>\n  <\/main>/.exec(html);
+      const navMatch = /<nav class="lang-list" id="languages" aria-labelledby="languages-title">\n      <div class="lang-bar-head">\n        <h2 id="languages-title">([^<]+)<\/h2>\n      <\/div>\n      <details class="lang-disclosure">\n        <summary class="lang-summary"><span class="lang-current" lang="[^"]+">[^<]+<\/span> <span class="pill" dir="ltr">35<\/span><\/summary>\n        <ul>\n([\s\S]*?)\n        <\/ul>\n      <\/details>\n    <\/nav>\n  <\/main>/.exec(html);
       assert.ok(navMatch, `${tag}/${page} #languages nav before </main>`);
       assert.equal(navMatch[1], esc(d["lang.label"]), `${tag}/${page} #languages heading`);
       const items = [...navMatch[2].matchAll(/<li><a href="([^"]+)" lang="([^"]+)" hreflang="([^"]+)"( dir="(rtl|ltr)")?( aria-current="page")?>([^<]+)<\/a><\/li>/g)];
@@ -267,7 +267,7 @@ test("links between the pages follow the language; files and other sites do not"
   assert.ok(html.includes('href="/tr/roadmap/"'));
   assert.ok(html.includes('href="https://download.totaldrop.app/tr/"'));
   assert.ok(html.includes('href="/privacy/tr"'));
-  assert.ok(html.includes('href="#why"'));
+  assert.ok(html.includes('href="#security"'));
   assert.ok(!/href="(https:\/\/totaldrop\.app)?\/(roadmap|donate|team|brand)\/"/.test(html));
   assert.ok(html.includes('href="https://github.com/totaldrop-app/totaldrop'));
   assert.match(html, /href="\/styles\.css\?v=[0-9a-f]{10}"/);

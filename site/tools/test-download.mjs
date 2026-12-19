@@ -540,3 +540,110 @@ test("all 35 locales translate every dl.* key in en.json, keep keys sorted, and 
     }
   }
 });
+
+test("OS console tabs auto-select by device and respond to URL hash and hashchange", () => {
+  const js = read("site/public/app.js");
+  const bootOsTabs = ({ ua, hash = "" }) => {
+    const winListeners = {};
+    const mkEl = (tag, attrs = {}) => {
+      const listeners = {};
+      const classSet = new Set();
+      return {
+        tagName: tag.toUpperCase(),
+        id: attrs.id || "",
+        attrs: { ...attrs },
+        dataset: {},
+        children: [],
+        hidden: attrs.hidden ?? false,
+        tabIndex: 0,
+        textContent: "",
+        classList: {
+          add: (...c) => c.forEach((x) => classSet.add(x)),
+          remove: (...c) => c.forEach((x) => classSet.delete(x)),
+          contains: (c) => classSet.has(c),
+        },
+        getAttribute(k) { return k in this.attrs ? String(this.attrs[k]) : null; },
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        removeAttribute(k) { delete this.attrs[k]; },
+        hasAttribute(k) { return k in this.attrs; },
+        addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
+        matches(sel) { return sel === "[data-os-panel]" && "osPanel" in this.dataset; },
+        querySelector() { return null; },
+        querySelectorAll() { return []; },
+        closest() { return null; },
+        focus() {},
+        scrollIntoView() {},
+      };
+    };
+    const osKeys = ["linux", "android", "cli", "soon"];
+    const tabs = osKeys.map((k, idx) => {
+      const t = mkEl("button", { id: `os-tab-${k}`, role: "tab", "aria-selected": idx === 0 ? "true" : "false" });
+      t.dataset.osTab = k;
+      return t;
+    });
+    const panels = osKeys.map((k, idx) => {
+      const p = mkEl("div", { role: "tabpanel", "aria-labelledby": `os-tab-${k}`, tabindex: "0" });
+      p.dataset.osPanel = k;
+      p.hidden = idx === 0 ? false : "until-found";
+      return p;
+    });
+    const tablist = mkEl("div", { role: "tablist" });
+    tablist.querySelectorAll = (sel) => (sel === '[role="tab"]' ? tabs : []);
+    const osGroup = mkEl("div", { "data-os-tabs": "" });
+    osGroup.children = [tablist, ...panels];
+    osGroup.querySelector = (sel) => (sel === ':scope > [role="tablist"]' || sel === '[role="tablist"]' ? tablist : null);
+    const platformCards = Object.fromEntries(
+      ["android", "ios", "macos", "windows", "linux", "cli"].map((p) => [p, mkEl("li", { "data-platform": p })]),
+    );
+    const location = { pathname: "/download/", hostname: "download.totaldrop.app", search: "", hash, origin: "https://download.totaldrop.app" };
+    const win = {
+      document: {
+        body: { dataset: { page: "download" }, append() {} },
+        documentElement: { lang: "en", dir: "ltr" },
+        title: "Download TotalDrop",
+        activeElement: null,
+        getElementById: (id) => tabs.find((t) => t.id === id) || null,
+        createElement: (tag) => mkEl(tag),
+        querySelector: (sel) => {
+          if (sel === "[data-os-tabs]") return osGroup;
+          const m = /^\[data-platform="([^"]+)"\]$/.exec(sel);
+          return m ? platformCards[m[1]] || null : null;
+        },
+        querySelectorAll: (sel) => (sel === "[data-platform]" ? Object.values(platformCards) : []),
+      },
+      navigator: { userAgent: ua, languages: ["en"] },
+      location,
+      addEventListener: (type, fn) => { (winListeners[type] ||= []).push(fn); },
+      matchMedia: () => ({ matches: false }),
+      requestAnimationFrame: (fn) => fn(),
+      setTimeout: () => 1,
+      clearTimeout() {},
+      URL,
+      Intl,
+    };
+    win.window = win;
+    vm.runInNewContext(js, win);
+    const selected = () => tabs.find((t) => t.getAttribute("aria-selected") === "true")?.dataset.osTab;
+    const setHash = (next) => {
+      location.hash = next;
+      (winListeners.hashchange || []).forEach((fn) => fn());
+    };
+    return { selected, panels, setHash };
+  };
+
+  assert.equal(bootOsTabs({ ua: "Mozilla/5.0 (X11; Linux x86_64)" }).selected(), "linux");
+  assert.equal(bootOsTabs({ ua: "Mozilla/5.0 (Linux; Android 15; Pixel 9)" }).selected(), "android");
+  assert.equal(bootOsTabs({ ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" }).selected(), "soon");
+  assert.equal(bootOsTabs({ ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7)" }).selected(), "soon");
+  assert.equal(bootOsTabs({ ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X)" }).selected(), "soon");
+
+  const hashed = bootOsTabs({ ua: "Mozilla/5.0 (Linux; Android 15; Pixel 9)", hash: "#cli" });
+  assert.equal(hashed.selected(), "cli");
+  assert.equal(hashed.panels[2].hidden, false);
+  assert.equal(hashed.panels[1].hidden, "until-found");
+
+  hashed.setHash("#android");
+  assert.equal(hashed.selected(), "android");
+  assert.equal(hashed.panels[1].hidden, false);
+  assert.equal(hashed.panels[2].hidden, "until-found");
+});
