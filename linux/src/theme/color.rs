@@ -157,7 +157,40 @@ impl Palette {
 
     /// Return a hardened high-contrast version of this palette meeting WCAG AAA (>= 7:1).
     pub fn with_high_contrast(mut self) -> Self {
-        let target = best_text(self.background, &[Rgb::WHITE, Rgb::BLACK]);
+        let mut target = best_text(self.background, &[Rgb::WHITE, Rgb::BLACK]);
+        if target.contrast(self.background) < 7.0 {
+            let (fg_pole, bg_pole) = if self.dark {
+                (Rgb::WHITE, Rgb::BLACK)
+            } else {
+                (Rgb::BLACK, Rgb::WHITE)
+            };
+            target = fg_pole;
+            let orig_bg = self.background;
+            let mut resolved_bg = bg_pole;
+            for step in 1..=20 {
+                let t = f64::from(step) / 20.0;
+                let candidate = orig_bg.mix(bg_pole, t);
+                if target.contrast(candidate) >= 7.0 {
+                    resolved_bg = candidate;
+                    break;
+                }
+            }
+            self.background = resolved_bg;
+
+            if target.contrast(self.raised) < 7.0 {
+                let orig_raised = self.raised;
+                let mut resolved_raised = bg_pole;
+                for step in 1..=20 {
+                    let t = f64::from(step) / 20.0;
+                    let candidate = orig_raised.mix(bg_pole, t);
+                    if target.contrast(candidate) >= 7.0 {
+                        resolved_raised = candidate;
+                        break;
+                    }
+                }
+                self.raised = resolved_raised;
+            }
+        }
 
         if self.ink.contrast(self.background) < 7.0 {
             let mut resolved = target;
@@ -289,16 +322,21 @@ mod tests {
             assert!(hc.rule.contrast(bg) >= 3.0, "rule on {bg:?}");
         }
 
-        // Mid-gray cannot reach 7:1 mathematically; high-contrast picks the higher-contrast
-        // pole (black at ~5.27:1) and still meets >= 3:1 rule contrast.
-        let mut mid = Palette::aurora(true);
-        mid.background = Rgb(128, 128, 128);
-        mid.ink = Rgb(128, 128, 128);
-        mid.rule = Rgb(128, 128, 128);
-        let hc_mid = mid.with_high_contrast();
-        assert_eq!(hc_mid.ink, Rgb::BLACK);
-        assert!(hc_mid.ink.contrast(hc_mid.background) > 5.0);
-        assert!(hc_mid.rule.contrast(hc_mid.background) >= 3.0);
+        // Mid-gray cannot reach 7:1 without adjusting the surface; verify both
+        // dark mid-gray and #777777 adjust background so ink and muted meet >= 7:1.
+        for (dark, bg) in [(true, Rgb(128, 128, 128)), (false, Rgb(0x77, 0x77, 0x77))] {
+            let mut mid = Palette::aurora(dark);
+            mid.background = bg;
+            mid.raised = bg;
+            mid.ink = bg;
+            mid.muted = bg;
+            mid.rule = bg;
+            let hc_mid = mid.with_high_contrast();
+            assert_ne!(hc_mid.background, bg);
+            assert!(hc_mid.ink.contrast(hc_mid.background) >= 7.0);
+            assert!(hc_mid.muted.contrast(hc_mid.background) >= 7.0);
+            assert!(hc_mid.rule.contrast(hc_mid.background) >= 3.0);
+        }
 
         // Beam Drop brand mark light/dark pairs always meet WCAG AAA (>= 7:1).
         let dark_shell = Rgb::parse("#14161D").unwrap();

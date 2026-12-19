@@ -25,9 +25,35 @@ ApplicationWindow {
     // colours from the desktop theme through the window palette, re-applied
     // whenever the theme changes. Under those, the Qt palette already is the
     // desktop theme: it is left alone.
+    property bool paletteOverridden: false
     function applyPalette() {
-        if (Theme.system) return
         const p = win.palette
+        if (Theme.system && !Theme.highContrast) {
+            if (!win.paletteOverridden) return
+            const s = Theme.sys
+            p.window = s.window
+            p.windowText = s.windowText
+            p.base = s.base
+            p.alternateBase = s.alternateBase
+            p.text = s.text
+            p.button = s.button
+            p.buttonText = s.buttonText
+            p.brightText = s.brightText
+            p.highlight = s.highlight
+            p.highlightedText = s.highlightedText
+            p.accent = s.accent !== undefined ? s.accent : s.highlight
+            p.placeholderText = s.placeholderText
+            p.link = s.link
+            p.mid = s.mid
+            p.midlight = s.midlight
+            p.light = s.light
+            p.dark = s.dark
+            p.shadow = s.shadow
+            p.toolTipBase = s.toolTipBase
+            p.toolTipText = s.toolTipText
+            win.paletteOverridden = false
+            return
+        }
         p.window = Theme.background
         p.windowText = Theme.ink
         p.base = Theme.background
@@ -54,6 +80,7 @@ ApplicationWindow {
         p.disabled.buttonText = Theme.muted
         p.disabled.highlight = Theme.rule
         p.disabled.highlightedText = Theme.muted
+        win.paletteOverridden = true
     }
     readonly property string paletteKey: [Theme.system, Theme.background, Theme.raised, Theme.ink,
         Theme.muted, Theme.rule, Theme.accent, Theme.accentText, Theme.highContrast].join()
