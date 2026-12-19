@@ -72,6 +72,9 @@ pub fn in_family(addr: SocketAddr, ipv6: bool) -> SocketAddr {
 /// full queue simply drops.
 const QUEUE: usize = 1024;
 
+/// Per-datagram relay generation tags paired with [`RelayPipes::outgoing`] (#32).
+pub(crate) type OutgoingGens = Arc<Mutex<VecDeque<u64>>>;
+
 /// The relay's side of a [`PathSocket`]: datagrams to forward, and a way to
 /// hand over the ones that arrive.
 #[derive(Debug)]
@@ -80,6 +83,40 @@ pub struct RelayPipes {
     pub outgoing: mpsc::Receiver<Vec<u8>>,
     /// Datagrams from the other device, to deliver to QUIC.
     pub incoming: mpsc::Sender<Vec<u8>>,
+    /// Optional generation tag queue paired in FIFO order with `outgoing` so
+    /// stale pre-upgrade datagrams are discarded even after rapid fallback (#32).
+    pub(crate) outgoing_gens: Option<OutgoingGens>,
+}
+
+impl RelayPipes {
+    pub(crate) async fn recv_outgoing(&mut self) -> Option<(Vec<u8>, Option<u64>)> {
+        std::future::poll_fn(|cx| {
+            let mut gens = self.outgoing_gens.as_ref().and_then(|q| q.lock().ok());
+            match self.outgoing.poll_recv(cx) {
+                Poll::Ready(Some(bytes)) => {
+                    let generation = gens.as_mut().and_then(|q| q.pop_front());
+                    Poll::Ready(Some((bytes, generation)))
+                }
+                Poll::Ready(None) => Poll::Ready(None),
+                Poll::Pending => Poll::Pending,
+            }
+        })
+        .await
+    }
+
+    pub(crate) fn try_recv_outgoing(
+        &mut self,
+    ) -> Result<(Vec<u8>, Option<u64>), mpsc::error::TryRecvError> {
+        let mut gens = self.outgoing_gens.as_ref().and_then(|q| q.lock().ok());
+        self.outgoing.try_recv().map(|bytes| {
+            let generation = gens.as_mut().and_then(|q| q.pop_front());
+            (bytes, generation)
+        })
+    }
+
+    pub(crate) fn drain_outgoing(&mut self) {
+        while self.try_recv_outgoing().is_ok() {}
+    }
 }
 
 /// How long a direct connection may go without a single datagram from the
@@ -486,6 +523,10 @@ struct FallbackState {
     probe_server: OnceLock<Arc<quinn::ServerConfig>>,
     /// Stateless-reset tokens issued by the QUIC endpoint on this socket.
     reset_tokens: Option<Arc<ResetTokens>>,
+    /// Monotonic generation incremented whenever the connection leaves the
+    /// relay path so queued pre-upgrade relay datagrams are discarded even
+    /// after a rapid fallback back onto the relay (#32).
+    relay_gen: AtomicU64,
     /// Set by [`Fallback::watch_closing`] while a stop notice is being sent so
     /// outgoing short-header packets identify the winning connection's DCID.
     watching_closing: AtomicBool,
@@ -531,6 +572,7 @@ impl Fallback {
             socket: OnceLock::new(),
             probe_server: OnceLock::new(),
             reset_tokens,
+            relay_gen: AtomicU64::new(0),
             watching_closing: AtomicBool::new(false),
             closing_armed: AtomicBool::new(false),
             closing: Mutex::new(Closing::default()),
@@ -844,6 +886,7 @@ impl Fallback {
 
     fn return_direct(&self) {
         if let Ok(mut r) = self.0.routing.write() {
+            let was_moved = r.state.moved();
             r.state = match r.state {
                 PathState::DirectOnRelay(p) => PathState::Direct(p),
                 PathState::UpgradedOnRelay { peer, dcids } => {
@@ -851,6 +894,9 @@ impl Fallback {
                 }
                 other => other,
             };
+            if was_moved && !r.state.moved() {
+                self.0.relay_gen.fetch_add(1, Ordering::AcqRel);
+            }
         }
     }
 
@@ -949,10 +995,19 @@ impl Fallback {
         } else {
             false
         };
-        if upgraded && let Ok(mut kept) = self.0.rerouted.lock() {
-            kept.clear();
+        if upgraded {
+            self.0.relay_gen.fetch_add(1, Ordering::AcqRel);
+            if let Ok(mut kept) = self.0.rerouted.lock() {
+                kept.clear();
+            }
         }
         upgraded
+    }
+
+    /// Monotonic relay generation incremented whenever the connection leaves
+    /// the relay path (#32).
+    pub(crate) fn relay_gen(&self) -> u64 {
+        self.0.relay_gen.load(Ordering::Acquire)
     }
 
     /// The verified direct address a relayed connection migrated to, while it
@@ -1307,6 +1362,7 @@ impl Fallback {
     #[cfg(test)]
     pub(crate) fn set_moved(&self, moved: bool) {
         if let Ok(mut r) = self.0.routing.write() {
+            let was_moved = r.state.moved();
             r.state = match (r.state, moved) {
                 (PathState::Initial, true) => PathState::Relay,
                 (PathState::Relay, false) => PathState::Initial,
@@ -1320,6 +1376,9 @@ impl Fallback {
                 }
                 (other, _) => other,
             };
+            if was_moved && !r.state.moved() {
+                self.0.relay_gen.fetch_add(1, Ordering::AcqRel);
+            }
         }
     }
 
@@ -1609,11 +1668,21 @@ impl Drop for Watch {
 pub struct PathSocket {
     inner: Arc<dyn AsyncUdpSocket>,
     to_relay: mpsc::Sender<Vec<u8>>,
+    outgoing_gens: OutgoingGens,
     from_relay: Mutex<mpsc::Receiver<Vec<u8>>>,
     fallback: Fallback,
     /// Whether `inner` is an IPv6 (dual-stack) socket, so that datagrams
     /// from the relay carry a source address in its family.
     ipv6: bool,
+}
+
+#[derive(Debug)]
+struct ReadyPoller;
+
+impl UdpPoller for ReadyPoller {
+    fn poll_writable(self: Pin<&mut Self>, _cx: &mut Context) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
 }
 
 impl PathSocket {
@@ -1646,6 +1715,7 @@ impl PathSocket {
     ) -> (Arc<Self>, RelayPipes, Fallback) {
         let (to_relay, outgoing) = mpsc::channel(QUEUE);
         let (incoming, from_relay) = mpsc::channel(QUEUE);
+        let outgoing_gens = Arc::new(Mutex::new(VecDeque::with_capacity(QUEUE)));
         let fallback = Fallback::with_options(to_relay.clone(), reset_tokens, relay_only);
         let _ = fallback.0.socket.set(inner.clone());
         let ipv6 = inner.local_addr().is_ok_and(|a| a.is_ipv6());
@@ -1653,11 +1723,16 @@ impl PathSocket {
             Arc::new(Self {
                 inner,
                 to_relay,
+                outgoing_gens: outgoing_gens.clone(),
                 from_relay: Mutex::new(from_relay),
                 fallback: fallback.clone(),
                 ipv6,
             }),
-            RelayPipes { outgoing, incoming },
+            RelayPipes {
+                outgoing,
+                incoming,
+                outgoing_gens: Some(outgoing_gens),
+            },
             fallback,
         )
     }
@@ -1709,8 +1784,14 @@ impl PathSocket {
             .max(1);
         for segment in transmit.contents.chunks(size) {
             // A full queue or a missing relay drops the datagram, as a busy
-            // network would; QUIC retransmits.
-            let _ = self.to_relay.try_send(segment.to_vec());
+            // network would; QUIC retransmits. Hold `outgoing_gens` across the
+            // non-blocking enqueue so `recv_outgoing` observes FIFO parity (#32).
+            if let Ok(mut gens) = self.outgoing_gens.lock() {
+                let generation = self.fallback.relay_gen();
+                if self.to_relay.try_send(segment.to_vec()).is_ok() {
+                    gens.push_back(generation);
+                }
+            }
         }
     }
 
@@ -1754,6 +1835,9 @@ impl PathSocket {
 
 impl AsyncUdpSocket for PathSocket {
     fn create_io_poller(self: Arc<Self>) -> Pin<Box<dyn UdpPoller>> {
+        if self.fallback.state() == PathState::RelayOnly {
+            return Box::pin(ReadyPoller);
+        }
         self.inner.clone().create_io_poller()
     }
 
@@ -2535,7 +2619,6 @@ mod tests {
         // actually reach the loopback peer and never touch `relay_tx_dcids`.
         peer.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
         let mut poller = socket.clone().create_io_poller();
-        let mut received = 0usize;
         let mut recv_buf = [0u8; 64];
         for n in 0..200u16 {
             let mut dcid = [0u8; QUIC_CID_LEN];
@@ -2563,9 +2646,7 @@ mod tests {
                 panic!("loopback peer did not receive direct UDP packet {n}");
             };
             assert_eq!(recv_buf.get(..len), Some(direct_pkt.as_slice()));
-            received += 1;
         }
-        assert_eq!(received, 200);
         assert_eq!(
             fb.relay_tx_dcids(),
             Some(MainDcids::from_slice(&[cid_initial, cid_active]))
@@ -2590,7 +2671,7 @@ mod tests {
             tokens.sign(&n.to_be_bytes(), &mut sig);
             let mut reset = [0x40u8; MIN_RESET_LEN + 8];
             reset[1..3].copy_from_slice(&n.to_be_bytes());
-            let tail = reset.len() - 16;
+            let tail = reset.len().saturating_sub(16);
             reset[tail..].copy_from_slice(&sig[..16]);
             socket
                 .try_send(&Transmit {
@@ -3062,6 +3143,108 @@ mod tests {
         let err_result = err_socket.poll_recv(&mut cx, &mut bufs, &mut meta);
         assert!(matches!(err_result, Poll::Pending));
         assert_eq!(err_polls.load(Ordering::SeqCst), 0);
+    }
+
+    /// #32 + T6: in terminal `PathState::RelayOnly`, `create_io_poller`
+    /// reports write readiness directly without polling `self.inner`, so an
+    /// unusable UDP socket never blocks `RELAY_PEER` transmits.
+    #[test]
+    fn relay_only_io_poller_reports_ready_without_polling_inner_udp() {
+        use std::sync::atomic::AtomicUsize;
+
+        #[derive(Debug)]
+        struct FailingPoller(Arc<AtomicUsize>);
+        impl UdpPoller for FailingPoller {
+            fn poll_writable(self: Pin<&mut Self>, _cx: &mut Context) -> Poll<io::Result<()>> {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                Poll::Ready(Err(io::Error::new(
+                    io::ErrorKind::NetworkDown,
+                    "interface down",
+                )))
+            }
+        }
+
+        #[derive(Debug)]
+        struct FailingUdp(Arc<AtomicUsize>);
+        impl AsyncUdpSocket for FailingUdp {
+            fn create_io_poller(self: Arc<Self>) -> Pin<Box<dyn UdpPoller>> {
+                Box::pin(FailingPoller(self.0.clone()))
+            }
+            fn try_send(&self, _transmit: &Transmit) -> io::Result<()> {
+                panic!("RelayOnly must not send on inner UDP");
+            }
+            fn poll_recv(
+                &self,
+                _cx: &mut Context,
+                _bufs: &mut [IoSliceMut<'_>],
+                _meta: &mut [RecvMeta],
+            ) -> Poll<io::Result<usize>> {
+                Poll::Pending
+            }
+            fn local_addr(&self) -> io::Result<SocketAddr> {
+                Ok("127.0.0.1:4433".parse().unwrap())
+            }
+        }
+
+        let inner_polls = Arc::new(AtomicUsize::new(0));
+        let tokens = ResetTokens::new().unwrap();
+        let (socket, mut pipes, _fb) =
+            PathSocket::with_options(Arc::new(FailingUdp(inner_polls.clone())), tokens, true);
+        let mut poller = socket.clone().create_io_poller();
+        let mut cx = Context::from_waker(std::task::Waker::noop());
+        assert!(matches!(
+            poller.as_mut().poll_writable(&mut cx),
+            Poll::Ready(Ok(()))
+        ));
+        assert_eq!(inner_polls.load(Ordering::SeqCst), 0);
+
+        socket
+            .try_send(&Transmit {
+                destination: RELAY_PEER,
+                ecn: None,
+                contents: b"relay-tx",
+                segment_size: None,
+                src_ip: None,
+            })
+            .unwrap();
+        let (queued, generation) = pipes.try_recv_outgoing().unwrap();
+        assert_eq!(queued, b"relay-tx");
+        assert_eq!(generation, Some(0));
+
+        // Filling past `QUEUE` drops only the tail packets and keeps
+        // `outgoing_gens` strictly 1:1 in FIFO order with `outgoing`.
+        for idx in 0..QUEUE.saturating_add(8) {
+            let payload = u32::try_from(idx).unwrap().to_be_bytes();
+            socket
+                .try_send(&Transmit {
+                    destination: RELAY_PEER,
+                    ecn: None,
+                    contents: &payload,
+                    segment_size: None,
+                    src_ip: None,
+                })
+                .unwrap();
+        }
+        assert_eq!(
+            pipes.outgoing_gens.as_ref().unwrap().lock().unwrap().len(),
+            QUEUE
+        );
+        for idx in 0..QUEUE {
+            let expected = u32::try_from(idx).unwrap().to_be_bytes();
+            let (pkt, pkt_gen) = pipes.try_recv_outgoing().unwrap();
+            assert_eq!(pkt.as_slice(), expected.as_slice());
+            assert_eq!(pkt_gen, Some(0));
+        }
+        assert!(pipes.try_recv_outgoing().is_err());
+        assert!(
+            pipes
+                .outgoing_gens
+                .as_ref()
+                .unwrap()
+                .lock()
+                .unwrap()
+                .is_empty()
+        );
     }
 
     /// #32 + #435: an upgraded connection that temporarily falls back to the
