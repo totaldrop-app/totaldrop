@@ -151,16 +151,18 @@ Each format is built from a separate recipe and in a separate container:
 | Debian | `packaging/debian/` | `debian:trixie` (Qt 6.8) | Debian 13+, Ubuntu 25.04+ and derivatives (`amd64`, `arm64`, `armhf`, `ppc64el`, `riscv64`, `s390x`) |
 | RPM | `packaging/rpm/totaldrop.spec` | `fedora:44` (Qt 6.11) | Fedora 44+ (openSUSE needs a separate recipe) |
 | AppImage / Portable | `packaging/appimage/` | `debian:trixie` (bundled Qt 6.8) | Universal `.AppImage` (`x86_64`, `aarch64`, `armhf`) and portable `.tar.gz` (`x86_64`, `aarch64`, `armhf`, `ppc64le`, `riscv64`, `s390x`) for Ubuntu 22.04/24.04 LTS, Debian 12+, Mint, openSUSE Leap, Rocky/Alma, and other distros |
+| Alpine | `packaging/alpine/APKBUILD` | `alpine:3.23` (Qt 6.10, musl) | Alpine Linux 3.23+ (`x86_64`, `aarch64`, `armv7`, `ppc64le`, `riscv64`, `loongarch64`) |
 | Standalone CLI | `packaging/cli/` | `debian:trixie` (musl / s390x glibc) | Standalone `.tar.gz` CLI archives across 8 architectures (`x86_64`, `aarch64`, `i686`, `armv7`, `riscv64gc`, `powerpc64le`, `loongarch64` static musl; `s390x` glibc) |
 
 Shared files (`.desktop`, AppStream, icons, install script) live under
-`packaging/linux/`. All packages install the same files to the same
+`packaging/linux/`. Every native package installs the same files to the same
 locations.
 
 To build a package locally (requires Docker):
 
 ```bash
-packaging/build.sh arch   # or deb [arch], rpm, appimage [arch], cli <rust-target>
+packaging/build.sh arch             # or deb [arch], rpm, appimage [arch], alpine [arch], cli <rust-target>
+packaging/build.sh alpine riscv64   # cross-build Alpine .apk (armv7, ppc64le, riscv64, loongarch64)
 ls dist/packages/
 ```
 

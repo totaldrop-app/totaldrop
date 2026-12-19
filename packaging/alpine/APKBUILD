@@ -1,0 +1,93 @@
+# Maintainer: TotalDrop <hello@totaldrop.app>
+# SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Alpine Linux package for TotalDrop: the Qt 6 desktop app and the CLI.
+# Release builds use the tag tarball. To build the working tree in a clean
+# container instead: packaging/build.sh alpine [arch]
+
+pkgname=totaldrop
+_ver=0.3.0-beta.7
+pkgver=0.3.0_beta7
+pkgrel=0
+pkgdesc="Send files straight to another device, end-to-end encrypted"
+url="https://totaldrop.app"
+arch="x86_64 aarch64 armv7 ppc64le riscv64 loongarch64"
+license="GPL-3.0-or-later AND (MIT OR Apache-2.0)"
+depends="
+	hicolor-icon-theme
+	qt6-qtbase
+	qt6-qtdeclarative
+	qt6-qtsvg
+	qt6-qtwayland
+	xdg-desktop-portal
+	"
+makedepends="
+	cargo
+	clang
+	lld
+	llvm
+	pkgconf
+	qt6-qtbase-dev
+	qt6-qtdeclarative-dev
+	qt6-qtsvg-dev
+	qt6-qtwayland-dev
+	"
+checkdepends="dbus"
+# Needed only for `cargo fetch --locked` in prepare(); build() and check() run
+# strictly offline via `cargo --frozen` (matching Alpine aports Rust policy).
+options="net"
+source="$pkgname-$_ver.tar.gz::https://github.com/totaldrop-app/totaldrop/archive/refs/tags/linux-v$_ver.tar.gz"
+builddir="$srcdir/totaldrop-linux-v$_ver"
+
+prepare() {
+	default_prepare
+	export RUSTUP_TOOLCHAIN="${TOTALDROP_RUST:-${RUSTUP_TOOLCHAIN:-stable}}"
+	local host_target
+	host_target=$(rustc -vV | sed -n 's/host: //p')
+	cargo fetch --locked --target "$host_target"
+	if [ -n "${TOTALDROP_RUST_TARGET:-}" ] && [ "$TOTALDROP_RUST_TARGET" != "$host_target" ]; then
+		cargo fetch --locked --target "$TOTALDROP_RUST_TARGET"
+	fi
+}
+
+build() {
+	export RUSTUP_TOOLCHAIN="${TOTALDROP_RUST:-${RUSTUP_TOOLCHAIN:-stable}}"
+	export CARGO_TARGET_DIR=target
+	export CARGO_PROFILE_RELEASE_LTO=false
+	# Link dynamically against Alpine's musl and Qt 6 shared libraries (#783),
+	# preserving any caller-supplied RUSTFLAGS.
+	export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C target-feature=-crt-static"
+	# No build times in the embedded Qt resources (#252, #266; why:
+	# packaging/check-versions.sh). check() sets it too: cargo test may relink
+	# the binaries in target/release that package() copies.
+	export CXX_QT_AUTORCC_OPTIONS=--format-version:1:--no-zstd
+	if [ -n "${TOTALDROP_RUST_TARGET:-}" ]; then
+		cargo build --frozen --release --target "$TOTALDROP_RUST_TARGET" -p totaldrop-linux -p totaldrop-cli
+	else
+		cargo build --frozen --release -p totaldrop-linux -p totaldrop-cli
+	fi
+}
+
+check() {
+	export RUSTUP_TOOLCHAIN="${TOTALDROP_RUST:-${RUSTUP_TOOLCHAIN:-stable}}"
+	export CARGO_TARGET_DIR=target
+	export CARGO_PROFILE_RELEASE_LTO=false
+	export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C target-feature=-crt-static"
+	export CXX_QT_AUTORCC_OPTIONS=--format-version:1:--no-zstd
+	if [ -n "${TOTALDROP_RUST_TARGET:-}" ]; then
+		# Cross-compiled binaries cannot run natively; CI exercises them under
+		# qemu-user in packaging/smoke-package.sh after packaging.
+		return 0
+	fi
+	cargo test --frozen --release -p totaldrop-linux -p totaldrop-proto
+}
+
+package() {
+	local out_dir="target/${TOTALDROP_RUST_TARGET:+$TOTALDROP_RUST_TARGET/}release"
+	packaging/linux/install.sh "$pkgdir" /usr "$out_dir"
+	install -Dm644 LICENSES/GPL-3.0-or-later.txt "$pkgdir/usr/share/licenses/$pkgname/GPL-3.0-or-later.txt"
+	install -Dm644 LICENSES/MIT.txt "$pkgdir/usr/share/licenses/$pkgname/MIT.txt"
+	install -Dm644 LICENSES/Apache-2.0.txt "$pkgdir/usr/share/licenses/$pkgname/Apache-2.0.txt"
+	install -Dm644 LICENSING.md "$pkgdir/usr/share/licenses/$pkgname/LICENSING.md"
+}
