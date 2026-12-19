@@ -1,5 +1,5 @@
 # Build environment for the Arch package.
-FROM archlinux:latest@sha256:375a401bb3c6376b37f40b6dfa25067db37ec78d0b7af67ae6315f43a0184a9d
+FROM archlinux:latest@sha256:41533ff3bb032b592d715e3b9cb77853bb2135778af096eb618cec6e80eac08c
 RUN pacman -Syu --noconfirm --needed base-devel git rustup qt6-base qt6-declarative qt6-wayland qt6-svg \
       xdg-desktop-portal hicolor-icon-theme namcap && pacman -Scc --noconfirm
 # The same Rust as every other build (rust-toolchain.toml), not Arch's.
