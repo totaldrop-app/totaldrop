@@ -255,10 +255,10 @@
     ".add(\"hints\", cipher.seal(\"hints\", &own_hints.encode())?)",
     ".open(\"hints\", &sealed)"
   ],
-  "crates/totaldrop-core/src/path.rs:115": [
+  "crates/totaldrop-core/src/path.rs:120": [
     "pub struct Fallback(Arc<FallbackState>);"
   ],
-  "crates/totaldrop-core/src/path.rs:86": [
+  "crates/totaldrop-core/src/path.rs:91": [
     "pub const FALLBACK_SILENCE: Duration = Duration::from_secs(8);"
   ],
   "crates/totaldrop-core/src/portmap.rs:331": [
@@ -283,10 +283,10 @@
   "crates/totaldrop-core/src/relay.rs:244": [
     "async fn collect_stun_replies<S: StunSocket>("
   ],
-  "crates/totaldrop-core/src/relay.rs:411": [
+  "crates/totaldrop-core/src/relay.rs:431": [
     "pub fn spawn("
   ],
-  "crates/totaldrop-core/src/relay.rs:612": [
+  "crates/totaldrop-core/src/relay.rs:632": [
     "async fn ping_within(ws: &mut crate::rendezvous::Ws, wait: Duration) -> Result<bool> {"
   ],
   "crates/totaldrop-core/src/rendezvous.rs:212": [
@@ -396,17 +396,17 @@
     "/// Reads `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LC_NUMERIC` and `LANG`.",
     "if !c_locale && let Some(list) = get(\"LANGUAGE\") {"
   ],
-  "crates/totaldrop-proto/src/lib.rs:103": [
+  "crates/totaldrop-proto/src/lib.rs:104": [
     "pub fn validate_path<S: AsRef<str>>(segments: &[S]) -> Result<SafePath, PathError> {"
   ],
-  "crates/totaldrop-proto/src/lib.rs:15-31": [
+  "crates/totaldrop-proto/src/lib.rs:16-32": [
     "pub mod limits {",
     "pub const MAX_CHUNKS: u64 = 1 << 32;"
   ],
-  "crates/totaldrop-proto/src/lib.rs:185": [
+  "crates/totaldrop-proto/src/lib.rs:186": [
     "pub struct TransferCode {"
   ],
-  "crates/totaldrop-proto/src/lib.rs:68": [
+  "crates/totaldrop-proto/src/lib.rs:69": [
     "pub struct SafePath(Vec<String>);"
   ],
   "crates/totaldrop-proto/src/relay.rs:157": [
