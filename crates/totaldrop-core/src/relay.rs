@@ -465,6 +465,7 @@ fn spawn_with(
     gate: Gate,
     limits: Limits,
 ) -> Link {
+    pipes.enable_gen_tracking();
     let park = Arc::new(Park::default());
     let parked = park.clone();
     let task = tokio::spawn(async move {
@@ -510,7 +511,7 @@ fn spawn_with(
                 let wanted = tokio::time::timeout_at(end, async {
                     while let Some((d, generation)) = pipes.recv_outgoing().await {
                         if park.carries() && park.is_fresh(generation) {
-                            return Some(d);
+                            return Some((d, generation));
                         }
                     }
                     None
@@ -622,8 +623,8 @@ struct Conn<'a> {
     carried: &'a mut bool,
     silence: Duration,
     keepalive: Duration,
-    /// A datagram to send as soon as the connection is up.
-    first: Option<Vec<u8>>,
+    /// A datagram (and its relay generation) to send as soon as the connection is up.
+    first: Option<(Vec<u8>, Option<u64>)>,
     park: &'a Park,
     changes: &'a mut Option<tokio::sync::watch::Receiver<u64>>,
 }
@@ -700,7 +701,9 @@ async fn run(url: &str, own: &EndpointKey, peer: [u8; 32], c: Conn<'_>) -> Resul
     // Since when datagrams went out with nothing coming back. A dead TCP
     // connection is not reported for minutes; this notices it in time.
     let mut unanswered: Option<tokio::time::Instant> = None;
-    if let Some(d) = first {
+    if let Some((d, first_gen)) = first
+        && park.is_fresh(first_gen)
+    {
         let message = wire::frame(&peer, &d);
         *sent = sent.saturating_add(u64::try_from(message.len()).unwrap_or(u64::MAX));
         unanswered = Some(tokio::time::Instant::now());
@@ -750,6 +753,10 @@ async fn run(url: &str, own: &EndpointKey, peer: [u8; 32], c: Conn<'_>) -> Resul
                         carry = Some(next);
                         break;
                     }
+                }
+                if !park.carries() {
+                    close(&mut ws, silence).await;
+                    return Ok(Ended::Parked);
                 }
                 unanswered.get_or_insert_with(tokio::time::Instant::now);
                 last_out = tokio::time::Instant::now();

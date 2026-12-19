@@ -73,7 +73,9 @@ pub fn in_family(addr: SocketAddr, ipv6: bool) -> SocketAddr {
 const QUEUE: usize = 1024;
 
 /// Per-datagram relay generation tags paired with [`RelayPipes::outgoing`] (#32).
-pub(crate) type OutgoingGens = Arc<Mutex<VecDeque<u64>>>;
+/// `None` until [`RelayPipes::enable_gen_tracking`] is called by `relay::spawn_with`,
+/// so callers reading `outgoing` directly incur zero allocation and never drift.
+pub(crate) type OutgoingGens = Arc<Mutex<Option<VecDeque<u64>>>>;
 
 /// The relay's side of a [`PathSocket`]: datagrams to forward, and a way to
 /// hand over the ones that arrive.
@@ -89,12 +91,27 @@ pub struct RelayPipes {
 }
 
 impl RelayPipes {
+    pub(crate) fn enable_gen_tracking(&mut self) {
+        if let Some(gens) = &self.outgoing_gens
+            && let Ok(mut slot) = gens.lock()
+            && slot.is_none()
+        {
+            let existing = self.outgoing.len();
+            let mut q = VecDeque::with_capacity(QUEUE);
+            q.resize(existing, 0);
+            *slot = Some(q);
+        }
+    }
+
     pub(crate) async fn recv_outgoing(&mut self) -> Option<(Vec<u8>, Option<u64>)> {
         std::future::poll_fn(|cx| {
             let mut gens = self.outgoing_gens.as_ref().and_then(|q| q.lock().ok());
             match self.outgoing.poll_recv(cx) {
                 Poll::Ready(Some(bytes)) => {
-                    let generation = gens.as_mut().and_then(|q| q.pop_front());
+                    let generation = gens
+                        .as_mut()
+                        .and_then(|slot| slot.as_mut())
+                        .and_then(VecDeque::pop_front);
                     Poll::Ready(Some((bytes, generation)))
                 }
                 Poll::Ready(None) => Poll::Ready(None),
@@ -109,7 +126,10 @@ impl RelayPipes {
     ) -> Result<(Vec<u8>, Option<u64>), mpsc::error::TryRecvError> {
         let mut gens = self.outgoing_gens.as_ref().and_then(|q| q.lock().ok());
         self.outgoing.try_recv().map(|bytes| {
-            let generation = gens.as_mut().and_then(|q| q.pop_front());
+            let generation = gens
+                .as_mut()
+                .and_then(|slot| slot.as_mut())
+                .and_then(VecDeque::pop_front);
             (bytes, generation)
         })
     }
@@ -455,12 +475,13 @@ enum SendRoute {
     /// Send directly via `self.inner.try_send(transmit)` unchanged.
     Direct,
     /// Send through `self.to_relay` without recording for `#435` replay.
-    Relay,
+    Relay { relay_gen: u64 },
     /// Send through `self.to_relay` and keep the last [`REPLAY`] segments to
     /// replay directly to `replay_dest` when coming back (#435).
     RelayAndRecord {
         replay_dest: SocketAddr,
         keep_src_ip: bool,
+        relay_gen: u64,
     },
     /// Rewrite `destination` to `target` (clearing `src_ip`) and send directly
     /// via `self.inner.try_send` (#32).
@@ -990,16 +1011,14 @@ impl Fallback {
             && p == peer
         {
             r.state = PathState::UpgradedDirect { peer: p, dcids };
+            self.0.relay_gen.fetch_add(1, Ordering::AcqRel);
             self.0.heard.store(self.now(), Ordering::Release);
             true
         } else {
             false
         };
-        if upgraded {
-            self.0.relay_gen.fetch_add(1, Ordering::AcqRel);
-            if let Ok(mut kept) = self.0.rerouted.lock() {
-                kept.clear();
-            }
+        if upgraded && let Ok(mut kept) = self.0.rerouted.lock() {
+            kept.clear();
         }
         upgraded
     }
@@ -1085,7 +1104,11 @@ impl Fallback {
 
     /// Decide how [`PathSocket::send_one`] should route an outgoing datagram.
     fn route_send(&self, destination: SocketAddr, ipv6: bool) -> SendRoute {
-        let state = self.state();
+        let (state, relay_gen) = self
+            .0
+            .routing
+            .read()
+            .map_or((PathState::Initial, 0), |r| (r.state, self.relay_gen()));
         if is_relay(destination) {
             match state {
                 PathState::UpgradedDirect { peer, .. } => {
@@ -1094,13 +1117,14 @@ impl Fallback {
                 PathState::UpgradedOnRelay { peer, .. } => SendRoute::RelayAndRecord {
                     replay_dest: in_family(peer, ipv6),
                     keep_src_ip: false,
+                    relay_gen,
                 },
                 PathState::Initial
                 | PathState::RelayOnly
                 | PathState::Direct(_)
                 | PathState::DirectOnRelay(_)
                 | PathState::Relay
-                | PathState::RelayAcceptingDirect { .. } => SendRoute::Relay,
+                | PathState::RelayAcceptingDirect { .. } => SendRoute::Relay { relay_gen },
             }
         } else if state == PathState::RelayOnly {
             SendRoute::Drop
@@ -1110,6 +1134,7 @@ impl Fallback {
             SendRoute::RelayAndRecord {
                 replay_dest: destination,
                 keep_src_ip: true,
+                relay_gen,
             }
         } else {
             SendRoute::Direct
@@ -1715,7 +1740,7 @@ impl PathSocket {
     ) -> (Arc<Self>, RelayPipes, Fallback) {
         let (to_relay, outgoing) = mpsc::channel(QUEUE);
         let (incoming, from_relay) = mpsc::channel(QUEUE);
-        let outgoing_gens = Arc::new(Mutex::new(VecDeque::with_capacity(QUEUE)));
+        let outgoing_gens = Arc::new(Mutex::new(None));
         let fallback = Fallback::with_options(to_relay.clone(), reset_tokens, relay_only);
         let _ = fallback.0.socket.set(inner.clone());
         let ipv6 = inner.local_addr().is_ok_and(|a| a.is_ipv6());
@@ -1741,16 +1766,17 @@ impl PathSocket {
         match self.fallback.route_send(transmit.destination, self.ipv6) {
             SendRoute::Drop => Ok(()),
             SendRoute::Direct => self.inner.try_send(transmit),
-            SendRoute::Relay => {
+            SendRoute::Relay { relay_gen } => {
                 self.fallback.record_relay_tx(transmit);
-                self.relay_send(transmit);
+                self.relay_send(transmit, relay_gen);
                 Ok(())
             }
             SendRoute::RelayAndRecord {
                 replay_dest,
                 keep_src_ip,
+                relay_gen,
             } => {
-                self.relay_send(transmit);
+                self.relay_send(transmit, relay_gen);
                 if record_rerouted {
                     let size = transmit
                         .segment_size
@@ -1777,7 +1803,7 @@ impl PathSocket {
         }
     }
 
-    fn relay_send(&self, transmit: &Transmit) {
+    fn relay_send(&self, transmit: &Transmit, generation: u64) {
         let size = transmit
             .segment_size
             .unwrap_or(transmit.contents.len())
@@ -1786,11 +1812,11 @@ impl PathSocket {
             // A full queue or a missing relay drops the datagram, as a busy
             // network would; QUIC retransmits. Hold `outgoing_gens` across the
             // non-blocking enqueue so `recv_outgoing` observes FIFO parity (#32).
-            if let Ok(mut gens) = self.outgoing_gens.lock() {
-                let generation = self.fallback.relay_gen();
-                if self.to_relay.try_send(segment.to_vec()).is_ok() {
-                    gens.push_back(generation);
-                }
+            if let Ok(mut slot) = self.outgoing_gens.lock()
+                && self.to_relay.try_send(segment.to_vec()).is_ok()
+                && let Some(gens) = slot.as_mut()
+            {
+                gens.push_back(generation);
             }
         }
     }
@@ -2447,7 +2473,10 @@ mod tests {
 
         fb.start_relay();
         assert!(fb.moved());
-        assert_eq!(fb.route_send(RELAY_PEER, false), SendRoute::Relay);
+        assert_eq!(
+            fb.route_send(RELAY_PEER, false),
+            SendRoute::Relay { relay_gen: 0 }
+        );
         assert_eq!(fb.route_send(A, false), SendRoute::Direct);
 
         // `RELAY_PEER` (IPv4 or IPv4-mapped) and empty DCID sets are rejected.
@@ -2459,7 +2488,10 @@ mod tests {
         assert!(fb.accept_direct_upgrade(in_family(A, true), dcids));
         assert!(fb.moved());
         assert_eq!(fb.direct(), None);
-        assert_eq!(fb.route_send(RELAY_PEER, false), SendRoute::Relay);
+        assert_eq!(
+            fb.route_send(RELAY_PEER, false),
+            SendRoute::Relay { relay_gen: 0 }
+        );
         assert_eq!(fb.route_send(A, false), SendRoute::Direct);
         // Accepting a second upgrade while already accepting is refused.
         assert!(!fb.accept_direct_upgrade(B, dcids));
@@ -2498,6 +2530,7 @@ mod tests {
             SendRoute::RelayAndRecord {
                 replay_dest: in_family(A, true),
                 keep_src_ip: false,
+                relay_gen: 1,
             }
         );
         fb.return_direct();
@@ -3000,10 +3033,13 @@ mod tests {
         assert!(fb.moved());
         assert_eq!(fb.direct(), None);
         assert_eq!(fb.relay_source(), RELAY_PEER);
-        assert_eq!(fb.route_send(RELAY_PEER, false), SendRoute::Relay);
+        assert_eq!(
+            fb.route_send(RELAY_PEER, false),
+            SendRoute::Relay { relay_gen: 0 }
+        );
         assert_eq!(
             fb.route_send(in_family(RELAY_PEER, true), true),
-            SendRoute::Relay
+            SendRoute::Relay { relay_gen: 0 }
         );
         assert_eq!(fb.route_send(A, false), SendRoute::Drop);
         assert_eq!(fb.route_send(in_family(A, true), true), SendRoute::Drop);
@@ -3198,6 +3234,28 @@ mod tests {
         ));
         assert_eq!(inner_polls.load(Ordering::SeqCst), 0);
 
+        // Before `enable_gen_tracking()`, direct `outgoing` consumers incur zero allocation.
+        socket
+            .try_send(&Transmit {
+                destination: RELAY_PEER,
+                ecn: None,
+                contents: b"pre-track",
+                segment_size: None,
+                src_ip: None,
+            })
+            .unwrap();
+        assert!(
+            pipes
+                .outgoing_gens
+                .as_ref()
+                .unwrap()
+                .lock()
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(pipes.outgoing.try_recv().unwrap(), b"pre-track");
+
+        pipes.enable_gen_tracking();
         socket
             .try_send(&Transmit {
                 destination: RELAY_PEER,
@@ -3226,7 +3284,15 @@ mod tests {
                 .unwrap();
         }
         assert_eq!(
-            pipes.outgoing_gens.as_ref().unwrap().lock().unwrap().len(),
+            pipes
+                .outgoing_gens
+                .as_ref()
+                .unwrap()
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .len(),
             QUEUE
         );
         for idx in 0..QUEUE {
@@ -3242,6 +3308,8 @@ mod tests {
                 .as_ref()
                 .unwrap()
                 .lock()
+                .unwrap()
+                .as_ref()
                 .unwrap()
                 .is_empty()
         );
