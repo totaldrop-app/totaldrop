@@ -203,8 +203,8 @@ Step by step:
    calls `send()` (`crates/totaldrop-cli/src/main.rs:634`).
 2. `PreparedSend::new` scans files on a separate thread
    (`crates/totaldrop-core/src/lib.rs:456`,
-   `crates/totaldrop-core/src/transfer.rs:723` `scan`). For sending text,
-   `PreparedSend::text` (`crates/totaldrop-core/src/lib.rs:467`, `crates/totaldrop-core/src/transfer.rs:612` `text_entry`).
+   `crates/totaldrop-core/src/transfer.rs:741` `scan`). For sending text,
+   `PreparedSend::text` (`crates/totaldrop-core/src/lib.rs:467`, `crates/totaldrop-core/src/transfer.rs:630` `text_entry`).
 3. `ready` generates device keys, allocates a nameplate from rendezvous,
    generates the code on the device, and claims the mailbox
    (`crates/totaldrop-core/src/lib.rs:472-483`;
@@ -245,9 +245,9 @@ Step by step:
      ML-KEM-768 and four verification words
      (`crates/totaldrop-crypto/src/channel.rs:116` `session_keys`,
      `crates/totaldrop-crypto/src/channel.rs:131` `verification_indices`).
-   - `transfer::send_files` (`crates/totaldrop-core/src/transfer.rs:929`):
+   - `transfer::send_files` (`crates/totaldrop-core/src/transfer.rs:947`):
      manifest, 4 parallel streams
-     (`crates/totaldrop-core/src/transfer.rs:576`), chunks encrypted with
+     (`crates/totaldrop-core/src/transfer.rs:594`), chunks encrypted with
      STREAM (`crates/totaldrop-crypto/src/lib.rs:148` `EntryCipher`).
 5. Exit: `main` maps the result to an exit code
    (`crates/totaldrop-cli/src/main.rs:1056-1081`): 0 on success, 130 on
@@ -260,10 +260,10 @@ Step by step:
 ### 2.2 `totaldrop receive <code>`
 
 1. `crates/totaldrop-cli/src/main.rs:1027` → `receive()` (`crates/totaldrop-cli/src/main.rs:703`) → `IncomingOffer::connect_with`
-   (`crates/totaldrop-cli/src/main.rs:757` → `crates/totaldrop-core/src/lib.rs:717`).
-2. `IncomingOffer::connect` (`crates/totaldrop-core/src/lib.rs:753`):
+   (`crates/totaldrop-cli/src/main.rs:757` → `crates/totaldrop-core/src/lib.rs:724`).
+2. `IncomingOffer::connect` (`crates/totaldrop-core/src/lib.rs:760`):
    parses the code (`TransferCode::parse`), claims the mailbox without a
-   token (`crates/totaldrop-core/src/lib.rs:756`), and runs the same
+   token (`crates/totaldrop-core/src/lib.rs:763`), and runs the same
    `own_hints` and `pairing::exchange` steps in the responder role.
 3. The relay is used only if the relay proposed by the sender **matches
    the receiver's own setting** (`crates/totaldrop-core/src/lib.rs:238`
@@ -271,15 +271,15 @@ Step by step:
    using their own server).
 4. `transport::receiver_connection` (`crates/totaldrop-core/src/transport.rs:572`),
    `secure::handshake` (`crates/totaldrop-core/src/secure.rs:108`), `transfer::receive_offer`
-   (`crates/totaldrop-core/src/transfer.rs:1294`): the manifest is
+   (`crates/totaldrop-core/src/transfer.rs:1304`): the manifest is
    validated and nothing is written to disk.
-5. Once the user accepts, `accept_with` (`crates/totaldrop-cli/src/main.rs:840` → `crates/totaldrop-core/src/lib.rs:831`) →
-   `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:1892`).
-   Write path: `check_beneath` (`crates/totaldrop-core/src/transfer.rs:1474`),
-   `make_dir` which does not follow symlinks (`crates/totaldrop-core/src/transfer.rs:1491`),
-   and `place_no_clobber` which refuses to overwrite (`crates/totaldrop-core/src/transfer.rs:1442`).
-   For text, `accept_text` (`crates/totaldrop-core/src/transfer.rs:1748`);
-   for declining, `decline` (`crates/totaldrop-core/src/transfer.rs:1364`).
+5. Once the user accepts, `accept_with` (`crates/totaldrop-cli/src/main.rs:840` → `crates/totaldrop-core/src/lib.rs:838`) →
+   `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:1902`).
+   Write path: `check_beneath` (`crates/totaldrop-core/src/transfer.rs:1484`),
+   `make_dir` which does not follow symlinks (`crates/totaldrop-core/src/transfer.rs:1501`),
+   and `place_no_clobber` which refuses to overwrite (`crates/totaldrop-core/src/transfer.rs:1452`).
+   For text, `accept_text` (`crates/totaldrop-core/src/transfer.rs:1758`);
+   for declining, `decline` (`crates/totaldrop-core/src/transfer.rs:1374`).
 
 ### 2.3 The same flow in the apps
 
@@ -350,8 +350,8 @@ The Rust servers are the second implementation of the same protocol:
 | `Batch` | `crates/totaldrop-proto/src/relay.rs:157` | Relay frames (custom binary format) |
 | `DeviceKeys` | `crates/totaldrop-crypto/src/identity.rs:66` | Ed25519 + X25519 + ML-KEM keys regenerated for every transfer |
 | `Cpace`, `MailboxCipher`, `Sealer`/`Opener`, `EntryCipher` | `crates/totaldrop-crypto/src/cpace.rs:144`, `crates/totaldrop-crypto/src/channel.rs:32`, `crates/totaldrop-crypto/src/channel.rs:166`/`crates/totaldrop-crypto/src/channel.rs:172`, `crates/totaldrop-crypto/src/lib.rs:148` | Key agreement and encryption states |
-| `SendOptions`, `ReceiveOptions`, `PathOptions` | `crates/totaldrop-core/src/lib.rs:417`, `crates/totaldrop-core/src/lib.rs:674`, `crates/totaldrop-core/src/lib.rs:155` | Inputs to the client engine |
-| `PreparedSend`, `IncomingOffer` | `crates/totaldrop-core/src/lib.rs:437`, `crates/totaldrop-core/src/lib.rs:693` | Two-stage objects of the public API |
+| `SendOptions`, `ReceiveOptions`, `PathOptions` | `crates/totaldrop-core/src/lib.rs:417`, `crates/totaldrop-core/src/lib.rs:681`, `crates/totaldrop-core/src/lib.rs:155` | Inputs to the client engine |
+| `PreparedSend`, `IncomingOffer` | `crates/totaldrop-core/src/lib.rs:437`, `crates/totaldrop-core/src/lib.rs:700` | Two-stage objects of the public API |
 | `Event` | `crates/totaldrop-core/src/lib.rs:51` | Events sent to the UI (`Waiting`, `Connected`, `Progress`, …) |
 
 ### 3.2 Database schemas
@@ -619,7 +619,7 @@ affairs; if work is needed, an issue is opened.
    this.
 4. **Small public surface in core.** The apps talk only to `PreparedSend`
    and `IncomingOffer` (`crates/totaldrop-core/src/lib.rs:437`,
-   `crates/totaldrop-core/src/lib.rs:693`), which is why all three apps
+   `crates/totaldrop-core/src/lib.rs:700`), which is why all three apps
    follow the same flow ([2.3](#23-the-same-flow-in-the-apps)).
    `crates/totaldrop-core/src/lib.rs`, however, also carries path
    selection and relay decisions across roughly 1,050 lines, consistent
