@@ -236,16 +236,27 @@ jobs:
         env:
           CLOUDFLARE_WAF_READ_TOKEN: ${{ secrets.CLOUDFLARE_WAF_READ_TOKEN }}
           CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
-        run: node server/tools/check-relay-ratelimit.mjs --live
+        run: |
+          rc=0
+          node server/tools/check-relay-ratelimit.mjs --live || rc=$?
+          if [ "$rc" -eq 3 ]; then
+            echo "drift=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "drift=false" >>"$GITHUB_OUTPUT"
+          fi
+          exit "$rc"
       - name: How to roll back
         if: failure()
         env:
           TARGET: ${{ matrix.target }}
           RATELIMIT_OUTCOME: ${{ steps.ratelimit.outcome }}
+          RATELIMIT_DRIFT: ${{ steps.ratelimit.outputs.drift }}
         run: |
-          if [ "$RATELIMIT_OUTCOME" = failure ]; then
+          if [ "$RATELIMIT_OUTCOME" = failure ] && [ "$RATELIMIT_DRIFT" = true ]; then
             echo "::error::The live Cloudflare relay rate-limit rule does not match server/relay-worker/README.md."
             echo "Reconcile the dashboard rule (Security -> Security rules -> Rate limiting rules) and server/relay-worker/README.md; rolling back the Worker does not change the zone rule."
+          elif [ "$RATELIMIT_OUTCOME" = failure ]; then
+            echo "::error::Cloudflare relay rate-limit verification failed (token, API, or timeout error); inspect the 'Check edge rate-limit rule' step above."
           else
             echo "::error::The $TARGET deploy or its probe failed."
             echo "Roll back as described in docs/surec.md, section Dağıtım."

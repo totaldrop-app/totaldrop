@@ -17,10 +17,17 @@
 //       32-hex-digit zone ID for totaldrop.app. When omitted, totaldrop.app
 //       (or CLOUDFLARE_ZONE_NAME) is looked up via GET /zones?name=...
 
+// Exit codes:
+//   0  README and (when --live) live Cloudflare rule match.
+//   1  Operational error (missing/invalid README, bad API base, auth/API/timeout).
+//   2  Invalid CLI usage.
+//   3  Confirmed drift between live Cloudflare rule and README.
+
 import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+export const EXIT_DRIFT = 3;
 export const DEFAULT_README = join(
   dirname(fileURLToPath(import.meta.url)),
   "../relay-worker/README.md",
@@ -600,7 +607,7 @@ async function main() {
       "relay rate-limit drift between live Cloudflare zone and server/relay-worker/README.md:",
     );
     for (const d of drift) console.error(`  - ${d}`);
-    process.exit(1);
+    process.exit(EXIT_DRIFT);
   }
   console.log(
     "relay rate-limit live ok: Cloudflare rule matches server/relay-worker/README.md",
