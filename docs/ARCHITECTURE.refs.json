@@ -50,9 +50,9 @@
   ".github/workflows/server.yml:97": [
     "--var RATE_BURST:4 --var RATE_INTERVAL_MS:5000 >\"$RUNNER_TEMP/rendezvous-limited.log\" 2>&1 &"
   ],
-  ".github/workflows/site.yml:27-51": [
+  ".github/workflows/site.yml:27-78": [
     "run: node --check site/public/app.js && node --check site/public/lang.js && node --check site/public/msg.js && node --check site/functions/_middleware.js",
-    "run: node --test site/tools/test-security-txt.mjs"
+    "run: node --test site/tools/test-layout-320.mjs && node site/tools/check-layout-320.mjs"
   ],
   "app/android/app/build.gradle.kts:18-63": [
     "val unsignedRelease = System.getenv(\"TOTALDROP_UNSIGNED_RELEASE\") == \"1\"",

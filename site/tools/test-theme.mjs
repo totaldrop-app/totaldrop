@@ -469,6 +469,10 @@ test("styles.css mirrors all Mineral light/dark tokens (incl. --bk-check) via :r
   assert.ok(noJsTablist && parseDeclarations(noJsTablist.body).display === "none", "@media (scripting: none) hides .tech-tabs tablist");
   const noJsPanel = noJsRules.find((r) => r.header === '.tech-tabs [role="tabpanel"][hidden="until-found"]');
   assert.ok(noJsPanel && parseDeclarations(noJsPanel.body).display === "block", "@media (scripting: none) shows hidden=until-found panels");
+  const noJsOsTablist = noJsRules.find((r) => r.header === '[data-os-tabs] > [role="tablist"]');
+  assert.ok(noJsOsTablist && parseDeclarations(noJsOsTablist.body).display === "none", "@media (scripting: none) hides [data-os-tabs] tablist");
+  const noJsOsPanel = noJsRules.find((r) => r.header === '[data-os-panel][hidden="until-found"]');
+  assert.ok(noJsOsPanel && parseDeclarations(noJsOsPanel.body).display === "block", "@media (scripting: none) shows hidden=until-found OS panels");
 
   // Self-hosted IBM Plex Mono assets and REUSE.toml license annotation
   assert.match(stylesSource, /@font-face\s*\{\s*font-family:\s*"IBM Plex Mono"[^}]*font-weight:\s*400[^}]*ibm-plex-mono-latin-400-normal\.woff2/);
@@ -545,7 +549,7 @@ test("Mineral precision primitives keep inset focus rings on .cmd-box and elemen
 
   const cmdPreFocus = findRule(".cmd-box pre:focus-visible");
   assert.equal(cmdPreFocus["outline-offset"], "-3px", ".cmd-box pre:focus-visible uses inset outline-offset");
-  assert.equal(cmdPreFocus["border-radius"], "0 0 15px 15px", ".cmd-box pre:focus-visible follows inner bottom corners");
+  assert.equal(cmdPreFocus["border-radius"], "0 0 calc(var(--r-box) - 1px) calc(var(--r-box) - 1px)", ".cmd-box pre:focus-visible follows inner bottom corners");
 
   const rtlSpecDt = findRule(".spec-strip dt:is(:lang(ar), :lang(fa), :lang(ur), :lang(ps))");
   assert.equal(rtlSpecDt["text-transform"], "none", ".spec-strip dt :lang() disables uppercase for Arabic-script locales");

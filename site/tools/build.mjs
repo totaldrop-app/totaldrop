@@ -249,10 +249,15 @@ export function withLanguages(html, canonical, tag, dict = {}, enDict = {}) {
   }).join("\n");
   const nav = [
     `    <nav class="lang-list" id="languages" aria-labelledby="languages-title">`,
-    `      ${heading}`,
-    `      <ul>`,
+    `      <div class="lang-bar-head">`,
+    `        ${heading}`,
+    `      </div>`,
+    `      <details class="lang-disclosure">`,
+    `        <summary class="lang-summary"><span class="lang-current" lang="${tag}">${text(Object.fromEntries(LANGUAGES)[tag] || tag)}</span> <span class="pill" dir="ltr">${LANGUAGES.length}</span></summary>`,
+    `        <ul>`,
     items,
-    `      </ul>`,
+    `        </ul>`,
+    `      </details>`,
     `    </nav>`,
   ].join("\n");
   return html.replace(re, `\n\n${nav}\n  </main>`);
