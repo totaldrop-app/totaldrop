@@ -35,7 +35,8 @@ const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const REPO_RE = /^(?:\.github|[a-z0-9][a-z0-9._-]{0,63})$/;
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[a-z0-9]+(?:\.[a-z0-9]+)*)?$/;
 const LINK_ISSUE_RE = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?|part\s+of):?\s+(?:(?:totaldrop-app\/)?([a-z0-9._-]+)#(\d+)|#(\d+))\b/gi;
-const TITLE_ISSUE_RE = /\(\s*#(\d+)(?:\s*,|\s*\))/g;
+const TITLE_PAREN_RE = /\(([^()]*#\d+[^()]*)\)/g;
+const PAREN_ISSUE_RE = /(?:(?:totaldrop-app\/)?([a-z0-9._-]+))?#(\d+)\b/gi;
 
 export const ALLOWED_ITEM_STATUSES = new Set([
   "done",
@@ -202,11 +203,15 @@ export function validateSnapshot(snap, config) {
         errors.push(`items.${id}.prs must be an array`);
       } else {
         for (const pr of item.prs) {
-          if (!pr || typeof pr !== "object" || !REPO_RE.test(pr.repo || "") || !allowedRepos.has(pr.repo)) {
-            errors.push(`items.${id}.prs has disallowed repo: ${JSON.stringify(pr && pr.repo)}`);
+          if (!pr || typeof pr !== "object" || Array.isArray(pr)) {
+            errors.push(`items.${id}.prs entry must be an object`);
+            continue;
           }
-          if (!isPosInt(pr && pr.n)) errors.push(`items.${id}.prs has invalid PR number`);
-          if (!ALLOWED_PR_STATES.has(pr && pr.state)) errors.push(`items.${id}.prs has invalid state`);
+          if (typeof pr.repo !== "string" || !REPO_RE.test(pr.repo) || !allowedRepos.has(pr.repo)) {
+            errors.push(`items.${id}.prs has disallowed repo: ${JSON.stringify(pr.repo)}`);
+          }
+          if (!isPosInt(pr.n)) errors.push(`items.${id}.prs has invalid PR number`);
+          if (!ALLOWED_PR_STATES.has(pr.state)) errors.push(`items.${id}.prs has invalid state`);
           if (pr.review !== undefined && !ALLOWED_PR_REVIEWS.has(pr.review)) {
             errors.push(`items.${id}.prs has invalid review state`);
           }
@@ -418,7 +423,7 @@ function renderPlatformMatrix(config, snapshot, enDict) {
       const stKey = `rm.state.${live.status}`;
       const rel = live.release ? live.release : "—";
       lines.push(`              <tr data-rm-plat="${esc(p.id)}" data-rm-tags="${esc(p.filter_tag)}">`);
-      lines.push(`                <th scope="row"><span class="rm-plat-name">${esc(p.name)}</span><span class="rm-plat-stack">${esc(p.stack)}</span></th>`);
+      lines.push(`                <th scope="row"><span class="rm-plat-name" data-i18n="rm.plat.${esc(p.id)}.name">${esc(txt(enDict, `rm.plat.${p.id}.name`))}</span><span class="rm-plat-stack" data-i18n="rm.plat.${esc(p.id)}.stack">${esc(txt(enDict, `rm.plat.${p.id}.stack`))}</span></th>`);
       lines.push(`                <td><span class="rm-badge" data-rm-plat-status="${esc(p.id)}" data-state="${esc(live.status)}" data-i18n="${esc(stKey)}">${esc(txt(enDict, stKey))}</span></td>`);
       lines.push(`                <td class="rm-cell-num"><bdi dir="ltr" data-rm-plat-release="${esc(p.id)}">${esc(rel)}</bdi></td>`);
       lines.push(`                <td class="rm-cell-num"><a href="https://github.com/${esc(config.org)}/${esc(p.repo)}/pulls"><bdi dir="ltr" data-rm-plat-prs="${esc(p.id)}">${live.open_prs}</bdi></a></td>`);
@@ -714,6 +719,20 @@ async function ghJson(url, token) {
   return res.json();
 }
 
+export async function ghPaginatedJson(baseUrl, token, { perPage = 100, maxPages = 50, fetcher = ghJson } = {}) {
+  const results = [];
+  const sep = baseUrl.includes("?") ? "&" : "?";
+  for (let page = 1; page <= maxPages; page++) {
+    const batch = await fetcher(`${baseUrl}${sep}per_page=${perPage}&page=${page}`, token);
+    if (!Array.isArray(batch)) {
+      throw new Error(`GitHub API ${baseUrl} expected JSON array on page ${page}`);
+    }
+    results.push(...batch);
+    if (batch.length < perPage) return results;
+  }
+  throw new Error(`GitHub API ${baseUrl} exceeded ${maxPages} pages; list may be incomplete`);
+}
+
 async function ghGraphql(query, variables, token) {
   if (!token) return null;
   const res = await fetch(GRAPHQL, {
@@ -732,7 +751,7 @@ async function ghGraphql(query, variables, token) {
   return data.data;
 }
 
-function extractReferencedIssues(repoName, pr) {
+export function extractReferencedIssues(repoName, pr) {
   const refs = [];
   const title = pr.title || "";
   const text = `${title}\n${pr.body || ""}`;
@@ -743,20 +762,43 @@ function extractReferencedIssues(repoName, pr) {
     const n = Number(m[2] || m[3]);
     if (Number.isInteger(n) && n > 0) refs.push(`${repo}#${n}`);
   }
-  TITLE_ISSUE_RE.lastIndex = 0;
-  while ((m = TITLE_ISSUE_RE.exec(title)) !== null) {
-    const n = Number(m[1]);
-    if (Number.isInteger(n) && n > 0) refs.push(`${repoName}#${n}`);
+  TITLE_PAREN_RE.lastIndex = 0;
+  while ((m = TITLE_PAREN_RE.exec(title)) !== null) {
+    PAREN_ISSUE_RE.lastIndex = 0;
+    let im;
+    while ((im = PAREN_ISSUE_RE.exec(m[1])) !== null) {
+      const repo = im[1] || repoName;
+      const n = Number(im[2]);
+      if (Number.isInteger(n) && n > 0) refs.push(`${repo}#${n}`);
+    }
   }
   return refs;
 }
 
 const TRUSTED_ASSOCIATIONS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 
+export function isTrustedPrAuthor(pr) {
+  if (!pr || (pr.user && pr.user.type === "Bot")) return false;
+  const headFull = pr.head && pr.head.repo && typeof pr.head.repo.full_name === "string"
+    ? pr.head.repo.full_name.toLowerCase()
+    : "";
+  const baseFull = pr.base && pr.base.repo && typeof pr.base.repo.full_name === "string"
+    ? pr.base.repo.full_name.toLowerCase()
+    : "";
+  if (headFull && baseFull && headFull === baseFull) return true;
+  return typeof pr.author_association === "string" && TRUSTED_ASSOCIATIONS.has(pr.author_association);
+}
+
 export function deriveItemStatus(itemCfg, issues, prs) {
-  if (issues.length > 0 && issues.every((i) => i.state === "closed")) return "done";
   if (prs.some((p) => p.state === "ready")) return "in_review";
   if (prs.some((p) => p.state === "draft")) return "in_progress";
+  if (
+    itemCfg.done_when_issues_closed !== false
+    && issues.length > 0
+    && issues.every((i) => i.state === "closed")
+  ) {
+    return "done";
+  }
   return itemCfg.default_status || "planned";
 }
 
@@ -769,7 +811,7 @@ export async function fetchSnapshot(config, existingSnapshot = null) {
   const comp = versionsJson.components || {};
 
   // 1. Milestones from main repo
-  const milestonesRaw = await ghJson(`${API}/repos/${org}/${mainRepo}/milestones?state=all&per_page=30`, token);
+  const milestonesRaw = await ghPaginatedJson(`${API}/repos/${org}/${mainRepo}/milestones?state=all`, token);
   const milestones = {};
   for (const m of milestonesRaw) {
     const open = Number(m.open_issues) || 0;
@@ -782,8 +824,8 @@ export async function fetchSnapshot(config, existingSnapshot = null) {
     };
   }
 
-  // 2. Open PRs across active org repositories (maintainer/member authored only)
-  const reposRaw = await ghJson(`${API}/orgs/${org}/repos?per_page=100&type=public`, token);
+  // 2. Open PRs across active org repositories (maintainer/member or same-repo human authored only)
+  const reposRaw = await ghPaginatedJson(`${API}/orgs/${org}/repos?type=public`, token);
   const activeRepos = reposRaw.filter((r) => !r.archived);
   const prByIssue = new Map();
   const prsByRepo = new Map();
@@ -793,12 +835,11 @@ export async function fetchSnapshot(config, existingSnapshot = null) {
   let orgDraft = 0;
 
   for (const r of activeRepos) {
-    const prs = await ghJson(`${API}/repos/${org}/${r.name}/pulls?state=open&per_page=100`, token);
+    const prs = await ghPaginatedJson(`${API}/repos/${org}/${r.name}/pulls?state=open`, token);
     let rCount = 0;
     const repoPrList = [];
     for (const pr of prs) {
-      if (pr.user && pr.user.type === "Bot") continue;
-      if (pr.author_association && !TRUSTED_ASSOCIATIONS.has(pr.author_association)) continue;
+      if (!isTrustedPrAuthor(pr)) continue;
       const st = pr.draft ? "draft" : "ready";
       if (st === "draft") orgDraft++;
       else orgReady++;
@@ -865,18 +906,15 @@ export async function fetchSnapshot(config, existingSnapshot = null) {
     }
   }
 
-  // 4. Kanban Project #1 counts (via GraphQL when project token is available)
-  let kanban = (existingSnapshot && existingSnapshot.kanban) || {
-    total: 0,
-    done: 0,
-    in_review: 0,
-    in_progress: 0,
-    backlog: 0,
-  };
-  if (projectToken) {
+  // 4. Kanban Project #1 counts (fail closed if token/GraphQL is unavailable or truncated)
+  if (!projectToken) {
+    throw new Error("Project #1 GraphQL token missing; refusing to stamp stale Kanban counts with a fresh timestamp");
+  }
+  let kanban;
+  {
     const counts = { total: 0, done: 0, in_review: 0, in_progress: 0, backlog: 0 };
     let cursor = null;
-    let ok = true;
+    let finished = false;
     for (let page = 0; page < 20; page++) {
       const q = `query($org: String!, $num: Int!, $after: String) {
         organization(login: $org) {
@@ -901,8 +939,7 @@ export async function fetchSnapshot(config, existingSnapshot = null) {
       const data = await ghGraphql(q, { org, num: config.project_number, after: cursor }, projectToken);
       const conn = data && data.organization && data.organization.projectV2 && data.organization.projectV2.items;
       if (!conn) {
-        ok = false;
-        break;
+        throw new Error("Project #1 GraphQL query returned empty or failed response");
       }
       for (const node of conn.nodes || []) {
         if (node.isArchived) continue;
@@ -916,10 +953,16 @@ export async function fetchSnapshot(config, existingSnapshot = null) {
         else if (st === "in progress") counts.in_progress++;
         else counts.backlog++;
       }
-      if (!conn.pageInfo || !conn.pageInfo.hasNextPage) break;
+      if (!conn.pageInfo || !conn.pageInfo.hasNextPage) {
+        finished = true;
+        break;
+      }
       cursor = conn.pageInfo.endCursor;
     }
-    if (ok && counts.total > 0) kanban = counts;
+    if (!finished) {
+      throw new Error("Project #1 GraphQL pagination exceeded 20 pages; refusing partial Kanban counts");
+    }
+    kanban = counts;
   }
 
   // 5. Platform matrix

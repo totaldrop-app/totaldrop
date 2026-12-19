@@ -9,6 +9,9 @@ import {
   SNAPSHOT_PATH,
   applyHomeSummary,
   deriveItemStatus,
+  extractReferencedIssues,
+  ghPaginatedJson,
+  isTrustedPrAuthor,
   renderRoadmapPage,
   validateSnapshot,
 } from "./roadmap.mjs";
@@ -61,10 +64,14 @@ test("validateSnapshot accepts a clean snapshot and the committed snapshot.json"
   assert.deepEqual(validateSnapshot(committed, config), []);
 });
 
-test("validateSnapshot rejects untrusted repos, invalid enums, XSS payloads, and out-of-bounds numbers", () => {
+test("validateSnapshot rejects untrusted repos, null PRs, invalid enums, XSS payloads, and out-of-bounds numbers", () => {
   const badRepo = validSnapshotFixture();
   badRepo.items["rm.x4"].prs.push({ repo: "../evil", n: 1, state: "ready" });
   assert.ok(validateSnapshot(badRepo, config).some((e) => e.includes("disallowed repo")));
+
+  const nullPr = validSnapshotFixture();
+  nullPr.items["rm.x4"].prs.push(null);
+  assert.ok(validateSnapshot(nullPr, config).some((e) => e.includes("must be an object")));
 
   const badStatus = validSnapshotFixture();
   badStatus.items["rm.x4"].status = "<script>alert(1)</script>";
@@ -95,11 +102,58 @@ test("validateSnapshot rejects untrusted repos, invalid enums, XSS payloads, and
   assert.ok(validateSnapshot(badRangeDate, config).some((e) => e.includes("generated_at")));
 });
 
-test("deriveItemStatus prioritizes closed issues, then ready PRs, then draft PRs", () => {
+test("deriveItemStatus checks open PRs before closed issues and honors done_when_issues_closed", () => {
   assert.equal(deriveItemStatus({ default_status: "planned" }, [{ state: "closed" }], []), "done");
+  assert.equal(deriveItemStatus({ default_status: "in_progress", done_when_issues_closed: false }, [{ state: "closed" }], []), "in_progress");
+  assert.equal(deriveItemStatus({ default_status: "planned", done_when_issues_closed: false }, [{ state: "closed" }], []), "planned");
+  assert.equal(deriveItemStatus({ default_status: "planned" }, [{ state: "closed" }], [{ state: "ready" }]), "in_review");
+  assert.equal(deriveItemStatus({ default_status: "planned" }, [{ state: "closed" }], [{ state: "draft" }]), "in_progress");
   assert.equal(deriveItemStatus({ default_status: "planned" }, [{ state: "open" }], [{ state: "ready" }]), "in_review");
   assert.equal(deriveItemStatus({ default_status: "planned" }, [{ state: "open" }], [{ state: "draft" }]), "in_progress");
   assert.equal(deriveItemStatus({ default_status: "planned" }, [{ state: "open" }], []), "planned");
+});
+
+test("extractReferencedIssues handles multi-issue parentheticals and isTrustedPrAuthor fails closed", () => {
+  const refs = extractReferencedIssues("totaldrop", { title: "fix(ui): polish (#12, #34, totaldrop-core#56)", body: "" });
+  assert.deepEqual(refs, ["totaldrop#12", "totaldrop#34", "totaldrop-core#56"]);
+
+  assert.equal(isTrustedPrAuthor({ user: { type: "Bot" }, author_association: "MEMBER" }), false);
+  assert.equal(isTrustedPrAuthor({ user: { type: "User" }, author_association: "" }), false);
+  assert.equal(isTrustedPrAuthor({ user: { type: "User" } }), false);
+  assert.equal(isTrustedPrAuthor({ user: { type: "User" }, author_association: "CONTRIBUTOR" }), false);
+  assert.equal(isTrustedPrAuthor({ user: { type: "User" }, author_association: "MEMBER" }), true);
+  assert.equal(
+    isTrustedPrAuthor({
+      user: { type: "User" },
+      author_association: "NONE",
+      head: { repo: { full_name: "totaldrop-app/totaldrop" } },
+      base: { repo: { full_name: "totaldrop-app/totaldrop" } },
+    }),
+    true
+  );
+});
+
+test("ghPaginatedJson paginates and fails closed at maxPages", async () => {
+  const pages = [[1, 2], [3]];
+  const got = await ghPaginatedJson("https://api.github.com/repos/a/b/pulls?state=open", "", {
+    perPage: 2,
+    maxPages: 5,
+    fetcher: async (url) => {
+      const m = /[?&]page=(\d+)/.exec(url);
+      return pages[Number(m[1]) - 1];
+    },
+  });
+  assert.deepEqual(got, [1, 2, 3]);
+
+  await assert.rejects(
+    () =>
+      ghPaginatedJson("https://api.github.com/repos/a/b/pulls?state=open", "", {
+        perPage: 2,
+        maxPages: 2,
+        fetcher: async () => [1, 2],
+      }),
+    /exceeded 2 pages/
+  );
 });
 
 test("renderRoadmapPage produces strict-CSP, zero-inline-style, valid timeline HTML", () => {
@@ -116,6 +170,8 @@ test("renderRoadmapPage produces strict-CSP, zero-inline-style, valid timeline H
   assert.match(html, /<details class="rm-archive">/, "groups older shipped items in accessible disclosure");
   assert.match(html, /id="platforms"/, "includes platform status matrix");
   assert.match(html, /id="phase-no"/, "includes separate not-planned scope boundaries");
+  assert.match(html, /data-i18n="rm\.plat\.formal\.name"/, "localizes platform matrix name");
+  assert.match(html, /data-i18n="rm\.plat\.core\.stack"/, "localizes platform matrix stack");
   assert.match(html, /data-i18n="rm\.state\.hold"/, "emits localized hold status label");
   assert.match(html, /data-i18n="rm\.state\.not_planned"/, "emits localized not_planned status label");
   assert.match(html, /ADR 0018/, "links canonical ADRs");
@@ -130,28 +186,50 @@ test("applyHomeSummary injects synced roadmap summary with active milestone mete
   assert.match(out, /11 \/ 14 · 79%/);
 });
 
-test("Pages Function /roadmap/live.json serves KV when valid, falls back to static snapshot, and enforces GET/HEAD", async () => {
+test("Pages Function /roadmap/live.json re-serializes whitelisted fields, prefers newer static snapshot, and handles ASSETS errors", async () => {
   const { onRequest } = await import("../functions/roadmap/live.json.js");
-  const validJson = JSON.stringify(validSnapshotFixture());
+  const validObj = validSnapshotFixture();
+  const validJson = JSON.stringify(validObj);
 
-  // 1. Valid KV hit
+  // 1. Valid KV hit strips unexpected extra fields by re-serializing
+  const pollutedKv = JSON.stringify({ ...validObj, injected_extra: "drop-me" });
   const kvRes = await onRequest({
     request: new Request("https://totaldrop.app/roadmap/live.json", { method: "GET" }),
-    env: { ROADMAP_KV: { get: async () => validJson } },
+    env: { ROADMAP_KV: { get: async () => pollutedKv } },
   });
   assert.equal(kvRes.status, 200);
   assert.equal(kvRes.headers.get("X-TotalDrop-Roadmap-Source"), "kv");
   assert.equal(kvRes.headers.get("X-Content-Type-Options"), "nosniff");
   assert.equal(kvRes.headers.get("Cross-Origin-Resource-Policy"), "same-origin");
   assert.equal(kvRes.headers.get("X-Robots-Tag"), "noindex");
-  assert.equal(await kvRes.text(), validJson);
+  const kvBody = await kvRes.text();
+  assert.deepEqual(JSON.parse(kvBody), validObj);
+  assert.doesNotMatch(kvBody, /injected_extra/);
 
-  // 2. Corrupted or partial/malformed KV payloads fall back cleanly to static ASSETS snapshot
+  // 2. Older KV value does not override a newer static snapshot
+  const olderKv = JSON.stringify({ ...validObj, generated_at: "2026-12-17T00:00:00Z" });
+  const newerStaticObj = { ...validObj, generated_at: "2026-12-19T12:00:00Z" };
+  const newerStatic = JSON.stringify(newerStaticObj);
+  const freshRes = await onRequest({
+    request: new Request("https://totaldrop.app/roadmap/live.json", { method: "GET" }),
+    env: {
+      ROADMAP_KV: { get: async () => olderKv },
+      ASSETS: { fetch: async () => new Response(newerStatic, { status: 200 }) },
+    },
+  });
+  assert.equal(freshRes.status, 200);
+  assert.equal(freshRes.headers.get("X-TotalDrop-Roadmap-Source"), "static");
+  assert.deepEqual(JSON.parse(await freshRes.text()), newerStaticObj);
+
+  // 3. Corrupted or partial/malformed KV payloads (incl. bad nested item/platform entries) fall back cleanly
+  const badItem = validSnapshotFixture();
+  badItem.items["rm.x4"].prs.push({ repo: "../evil", n: 1, state: "ready" });
   for (const badKv of [
     "{corrupted",
     '{"schema":1,"generated_at":"2026-12-18T14:00:00Z","kanban":{},"milestones":{}}',
     '{"schema":1,"generated_at":"2026-12-18T14:00:00Z","kanban":[],"milestones":[]}',
     JSON.stringify({ ...validSnapshotFixture(), generated_at: "2026-02-30T12:00:00Z" }),
+    JSON.stringify(badItem),
   ]) {
     const fbRes = await onRequest({
       request: new Request("https://totaldrop.app/roadmap/live.json", { method: "GET" }),
@@ -162,10 +240,21 @@ test("Pages Function /roadmap/live.json serves KV when valid, falls back to stat
     });
     assert.equal(fbRes.status, 200);
     assert.equal(fbRes.headers.get("X-TotalDrop-Roadmap-Source"), "static");
-    assert.equal(await fbRes.text(), validJson);
+    assert.deepEqual(JSON.parse(await fbRes.text()), validObj);
   }
 
-  // 3. HEAD returns 200 with empty body
+  // 4. ASSETS.fetch throwing returns structured 503 JSON instead of unhandled 500
+  const errRes = await onRequest({
+    request: new Request("https://totaldrop.app/roadmap/live.json", { method: "GET" }),
+    env: {
+      ROADMAP_KV: { get: async () => null },
+      ASSETS: { fetch: async () => { throw new Error("boom"); } },
+    },
+  });
+  assert.equal(errRes.status, 503);
+  assert.equal(await errRes.text(), '{"error":"unavailable"}');
+
+  // 5. HEAD returns 200 with empty body
   const headRes = await onRequest({
     request: new Request("https://totaldrop.app/roadmap/live.json", { method: "HEAD" }),
     env: { ROADMAP_KV: { get: async () => validJson } },
@@ -173,7 +262,7 @@ test("Pages Function /roadmap/live.json serves KV when valid, falls back to stat
   assert.equal(headRes.status, 200);
   assert.equal(await headRes.text(), "");
 
-  // 4. POST is rejected with 405
+  // 6. POST is rejected with 405
   const postRes = await onRequest({
     request: new Request("https://totaldrop.app/roadmap/live.json", { method: "POST" }),
     env: {},
