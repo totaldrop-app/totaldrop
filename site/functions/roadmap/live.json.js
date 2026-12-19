@@ -113,7 +113,9 @@ function sanitizeLivePayload(raw) {
     if (!isNonNegInt(parsed.kanban[k])) return null;
     kanban[k] = parsed.kanban[k];
   }
-  if (kanban.done > kanban.total) return null;
+  if (kanban.done + kanban.in_review + kanban.in_progress + kanban.backlog !== kanban.total) {
+    return null;
+  }
 
   if (
     !isPlainObject(parsed.org_prs)
@@ -140,10 +142,15 @@ function sanitizeLivePayload(raw) {
     ) {
       return null;
     }
+    const msTotal = ms.open + ms.closed;
+    const expectedPct = msTotal > 0 ? Math.round((ms.closed / msTotal) * 100) : 0;
+    if (ms.pct !== expectedPct) return null;
     milestones[num] = { open: ms.open, closed: ms.closed, pct: ms.pct };
   }
+  if (Object.keys(milestones).length === 0) return null;
 
   if (!isPlainObject(parsed.items) || !Array.isArray(parsed.platforms)) return null;
+  if (Object.keys(parsed.items).length === 0 || parsed.platforms.length === 0) return null;
   const items = {};
   for (const [id, item] of Object.entries(parsed.items)) {
     if (!ITEM_ID_RE.test(id) || !isPlainObject(item) || !ALLOWED_ITEM_STATES.has(item.status)) {
@@ -224,6 +231,20 @@ function sanitizeLivePayload(raw) {
   };
 }
 
+function coversStaticRecords(kv, base) {
+  for (const msKey of Object.keys(base.milestones)) {
+    if (!Object.prototype.hasOwnProperty.call(kv.milestones, msKey)) return false;
+  }
+  for (const itemId of Object.keys(base.items)) {
+    if (!Object.prototype.hasOwnProperty.call(kv.items, itemId)) return false;
+  }
+  const kvPlatIds = new Set(kv.platforms.map((p) => p.id));
+  for (const plat of base.platforms) {
+    if (!kvPlatIds.has(plat.id)) return false;
+  }
+  return true;
+}
+
 export async function onRequest({ request, env }) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response(null, {
@@ -263,7 +284,10 @@ export async function onRequest({ request, env }) {
   let chosen = null;
   let source = "static";
   if (kvPayload && staticPayload) {
-    if (Date.parse(kvPayload.generated_at) >= Date.parse(staticPayload.generated_at)) {
+    if (
+      Date.parse(kvPayload.generated_at) >= Date.parse(staticPayload.generated_at)
+      && coversStaticRecords(kvPayload, staticPayload)
+    ) {
       chosen = kvPayload;
       source = "kv";
     } else {

@@ -145,8 +145,21 @@ export function validateSnapshot(snap, config) {
     for (const k of ["total", "done", "in_review", "in_progress", "backlog"]) {
       if (!isNonNegInt(snap.kanban[k])) errors.push(`kanban.${k} must be a non-negative integer`);
     }
-    if (isNonNegInt(snap.kanban.done) && isNonNegInt(snap.kanban.total) && snap.kanban.done > snap.kanban.total) {
-      errors.push("kanban.done cannot exceed kanban.total");
+    if (
+      isNonNegInt(snap.kanban.total)
+      && isNonNegInt(snap.kanban.done)
+      && isNonNegInt(snap.kanban.in_review)
+      && isNonNegInt(snap.kanban.in_progress)
+      && isNonNegInt(snap.kanban.backlog)
+    ) {
+      if (snap.kanban.done > snap.kanban.total) {
+        errors.push("kanban.done cannot exceed kanban.total");
+      } else if (
+        snap.kanban.done + snap.kanban.in_review + snap.kanban.in_progress + snap.kanban.backlog
+        !== snap.kanban.total
+      ) {
+        errors.push("kanban status counts must sum to kanban.total");
+      }
     }
   }
 
@@ -171,7 +184,27 @@ export function validateSnapshot(snap, config) {
       }
       if (!isNonNegInt(m.open)) errors.push(`milestones.${k}.open must be a non-negative integer`);
       if (!isNonNegInt(m.closed)) errors.push(`milestones.${k}.closed must be a non-negative integer`);
-      if (!isNonNegInt(m.pct) || m.pct > 100) errors.push(`milestones.${k}.pct must be 0..100`);
+      if (!isNonNegInt(m.pct) || m.pct > 100) {
+        errors.push(`milestones.${k}.pct must be 0..100`);
+      } else if (isNonNegInt(m.open) && isNonNegInt(m.closed)) {
+        const total = m.open + m.closed;
+        const expected = total > 0 ? Math.round((m.closed / total) * 100) : 0;
+        if (m.pct !== expected) {
+          errors.push(`milestones.${k}.pct (${m.pct}) does not match rounded ratio (${expected})`);
+        }
+      }
+    }
+    const requiredMs = new Set();
+    for (const ph of config.phases || []) {
+      if (ph.milestone !== null && ph.milestone !== undefined) requiredMs.add(String(ph.milestone));
+    }
+    for (const row of config.home_summary || []) {
+      if (row.milestone !== null && row.milestone !== undefined) requiredMs.add(String(row.milestone));
+    }
+    for (const msKey of requiredMs) {
+      if (!Object.prototype.hasOwnProperty.call(snap.milestones, msKey)) {
+        errors.push(`milestones.${msKey} is required by config.json`);
+      }
     }
   }
 
@@ -299,37 +332,36 @@ function renderItemCard(itemCfg, snapItem, config, enDict, indent) {
   }
   lines.push(`${indent}  <div class="rm-meta">`);
   lines.push(`${indent}    ${renderPlatformLabel(itemCfg.platforms, enDict)}`);
-  if (issues.length || prs.length || adrs.length) {
-    lines.push(`${indent}    <span class="rm-refs">`);
-    for (const iss of issues) {
-      const label = iss.repo === config.main_repo ? `#${iss.n}` : `${iss.repo.replace(/^totaldrop-/, "")}#${iss.n}`;
-      const mark = iss.state === "closed" ? " ✓" : "";
-      lines.push(
-        `${indent}      <a class="rm-ref rm-issue-ref" data-rm-issue="${esc(iss.repo)}#${iss.n}" data-state="${esc(iss.state)}" href="https://github.com/${esc(org)}/${esc(iss.repo)}/issues/${iss.n}"><span class="visually-hidden" data-i18n="rm.issue">${esc(txt(enDict, "rm.issue"))}</span><bdi dir="ltr">${esc(label)}${mark}</bdi></a>`
-      );
-    }
-    if (prs.length) {
-      const shownPrs = prs.slice(0, 3);
-      for (const pr of shownPrs) {
-        const prLabel = pr.repo === config.main_repo ? `PR #${pr.n}` : `${pr.repo.replace(/^totaldrop-/, "")} PR #${pr.n}`;
-        lines.push(
-          `${indent}      <a class="rm-ref rm-pr-ref" data-rm-pr="${esc(pr.repo)}#${pr.n}" data-state="${esc(pr.state)}" href="https://github.com/${esc(org)}/${esc(pr.repo)}/pull/${pr.n}"><bdi dir="ltr">${esc(prLabel)}</bdi></a>`
-        );
-      }
-      if (prs.length > 3) {
-        const extraRepo = prs[0].repo;
-        lines.push(
-          `${indent}      <a class="rm-ref rm-pr-ref" data-state="ready" href="https://github.com/${esc(org)}/${esc(extraRepo)}/pulls"><bdi dir="ltr">+${prs.length - 3} PR</bdi></a>`
-        );
-      }
-    }
-    for (const adr of adrs) {
-      lines.push(
-        `${indent}      <a class="rm-ref rm-adr-ref" href="https://github.com/${esc(org)}/totaldrop-core/blob/main/docs/decisions/${esc(adr.path)}"><bdi dir="ltr">ADR ${esc(adr.id)}</bdi></a>`
-      );
-    }
-    lines.push(`${indent}    </span>`);
+  const hasRefs = issues.length || prs.length || adrs.length;
+  lines.push(`${indent}    <span class="rm-refs"${hasRefs ? "" : " hidden"}>`);
+  for (const iss of issues) {
+    const label = iss.repo === config.main_repo ? `#${iss.n}` : `${iss.repo.replace(/^totaldrop-/, "")}#${iss.n}`;
+    const mark = iss.state === "closed" ? " ✓" : "";
+    lines.push(
+      `${indent}      <a class="rm-ref rm-issue-ref" data-rm-issue="${esc(iss.repo)}#${iss.n}" data-state="${esc(iss.state)}" href="https://github.com/${esc(org)}/${esc(iss.repo)}/issues/${iss.n}"><span class="visually-hidden" data-i18n="rm.issue">${esc(txt(enDict, "rm.issue"))}</span><bdi dir="ltr">${esc(label)}${mark}</bdi></a>`
+    );
   }
+  if (prs.length) {
+    const shownPrs = prs.slice(0, 3);
+    for (const pr of shownPrs) {
+      const prLabel = pr.repo === config.main_repo ? `PR #${pr.n}` : `${pr.repo.replace(/^totaldrop-/, "")} PR #${pr.n}`;
+      lines.push(
+        `${indent}      <a class="rm-ref rm-pr-ref" data-rm-pr="${esc(pr.repo)}#${pr.n}" data-state="${esc(pr.state)}" href="https://github.com/${esc(org)}/${esc(pr.repo)}/pull/${pr.n}"><bdi dir="ltr">${esc(prLabel)}</bdi></a>`
+      );
+    }
+    if (prs.length > 3) {
+      const extraRepo = prs[0].repo;
+      lines.push(
+        `${indent}      <a class="rm-ref rm-pr-ref" data-state="ready" href="https://github.com/${esc(org)}/${esc(extraRepo)}/pulls"><bdi dir="ltr">+${prs.length - 3} PR</bdi></a>`
+      );
+    }
+  }
+  for (const adr of adrs) {
+    lines.push(
+      `${indent}      <a class="rm-ref rm-adr-ref" href="https://github.com/${esc(org)}/totaldrop-core/blob/main/docs/decisions/${esc(adr.path)}"><bdi dir="ltr">ADR ${esc(adr.id)}</bdi></a>`
+    );
+  }
+  lines.push(`${indent}    </span>`);
   lines.push(`${indent}  </div>`);
   lines.push(`${indent}</li>`);
   return lines.join("\n");
@@ -360,7 +392,7 @@ function renderPhase(phase, config, snapshot, enDict) {
     lines.push(`                </div>`);
     lines.push(`                <progress class="rm-meter" data-rm-ms-meter="${mNum}" value="${mData.closed}" max="${Math.max(total, 1)}" aria-label="${esc(txt(enDict, phase.when_key))}" data-i18n-label="${esc(phase.when_key)}"></progress>`);
     lines.push(`              </div>`);
-  } else {
+  } else if (phase.id === "done") {
     lines.push(`              <div class="rm-phase-tally">`);
     lines.push(`                <bdi dir="ltr" class="rm-num">${phase.items.length}</bdi> <span data-i18n="rm.done.shipped">${esc(txt(enDict, "rm.done.shipped"))}</span>`);
     lines.push(`              </div>`);
@@ -665,7 +697,7 @@ ${[...new Set([...ALLOWED_ITEM_STATUSES, ...ALLOWED_PLATFORM_STATUSES])].map((st
 }
 
 export function renderHomeSummary(config, snapshot, enDict) {
-  const lines = [`      <ol class="roadmap" role="list">`];
+  const lines = [`      <ol class="roadmap" role="list" data-rm-snapshot-at="${esc(snapshot.generated_at)}">`];
   for (const row of config.home_summary) {
     const cls = row.tone === "done" ? ' class="is-done"' : row.tone === "now" ? ' class="is-now"' : "";
     const mData = row.milestone !== null ? snapshot.milestones[String(row.milestone)] : null;
@@ -694,13 +726,13 @@ export function applyHomeSummary(indexHtml, config, snapshot, enDict) {
   const summary = renderHomeSummary(config, snapshot, enDict);
   const markerRe = /<!-- roadmap-summary:start -->[\s\S]*?<!-- roadmap-summary:end -->/;
   if (markerRe.test(indexHtml)) {
-    return indexHtml.replace(markerRe, `${HOME_START}\n${summary}\n      ${HOME_END}`);
+    return indexHtml.replace(markerRe, () => `${HOME_START}\n${summary}\n      ${HOME_END}`);
   }
   const olRe = /      <ol class="roadmap" role="list">[\s\S]*?      <\/ol>/;
   if (!olRe.test(indexHtml)) {
     throw new Error("site/public/index.html: could not locate <ol class=\"roadmap\" role=\"list\">");
   }
-  return indexHtml.replace(olRe, `      ${HOME_START}\n${summary}\n      ${HOME_END}`);
+  return indexHtml.replace(olRe, () => `      ${HOME_START}\n${summary}\n      ${HOME_END}`);
 }
 
 // --- Live GitHub API fetching (--fetch) ----------------------------------
@@ -827,6 +859,7 @@ export async function fetchSnapshot(config, existingSnapshot = null) {
   // 2. Open PRs across active org repositories (maintainer/member or same-repo human authored only)
   const reposRaw = await ghPaginatedJson(`${API}/orgs/${org}/repos?type=public`, token);
   const activeRepos = reposRaw.filter((r) => !r.archived);
+  const allowedRepos = allowedReposFromConfig(config);
   const prByIssue = new Map();
   const prsByRepo = new Map();
   const repoPrCounts = new Map();
@@ -838,12 +871,13 @@ export async function fetchSnapshot(config, existingSnapshot = null) {
     const prs = await ghPaginatedJson(`${API}/repos/${org}/${r.name}/pulls?state=open`, token);
     let rCount = 0;
     const repoPrList = [];
+    const repoAllowed = allowedRepos.has(r.name);
     for (const pr of prs) {
-      if (!isTrustedPrAuthor(pr)) continue;
       const st = pr.draft ? "draft" : "ready";
       if (st === "draft") orgDraft++;
       else orgReady++;
       rCount++;
+      if (!isTrustedPrAuthor(pr) || !repoAllowed) continue;
       const entry = { repo: r.name, n: pr.number, state: st };
       repoPrList.push(entry);
       for (const key of extractReferencedIssues(r.name, pr)) {
@@ -923,12 +957,9 @@ export async function fetchSnapshot(config, existingSnapshot = null) {
               pageInfo { hasNextPage endCursor }
               nodes {
                 isArchived
-                fieldValues(first: 10) {
-                  nodes {
-                    ... on ProjectV2ItemFieldSingleSelectValue {
-                      name
-                      field { ... on ProjectV2SingleSelectField { name } }
-                    }
+                statusField: fieldValueByName(name: "Status") {
+                  ... on ProjectV2ItemFieldSingleSelectValue {
+                    name
                   }
                 }
               }
@@ -944,10 +975,9 @@ export async function fetchSnapshot(config, existingSnapshot = null) {
       for (const node of conn.nodes || []) {
         if (node.isArchived) continue;
         counts.total++;
-        let st = "";
-        for (const fv of (node.fieldValues && node.fieldValues.nodes) || []) {
-          if (fv && fv.field && fv.field.name === "Status") st = String(fv.name || "").toLowerCase();
-        }
+        const st = node.statusField && node.statusField.name
+          ? String(node.statusField.name).toLowerCase()
+          : "";
         if (st === "done") counts.done++;
         else if (st === "in review") counts.in_review++;
         else if (st === "in progress") counts.in_progress++;
@@ -1015,13 +1045,22 @@ async function main() {
   if (doFetch) {
     const prev = existsSync(SNAPSHOT_PATH) ? JSON.parse(readFileSync(SNAPSHOT_PATH, "utf8")) : null;
     snapshot = await fetchSnapshot(config, prev);
-    writeFileSync(SNAPSHOT_PATH, JSON.stringify(snapshot, null, 2) + "\n");
+    const serialized = JSON.stringify(snapshot, null, 2) + "\n";
+    if (serialized.length > 262_144) {
+      throw new Error(`snapshot.json length ${serialized.length} exceeds 262144-char endpoint limit`);
+    }
+    writeFileSync(SNAPSHOT_PATH, serialized);
     console.log(`roadmap: fetched snapshot (${snapshot.kanban.done}/${snapshot.kanban.total} kanban, ${snapshot.org_prs.ready} ready PRs)`);
   } else {
     snapshot = JSON.parse(readFileSync(SNAPSHOT_PATH, "utf8"));
     const errs = validateSnapshot(snapshot, config);
     if (errs.length) {
       console.error("roadmap snapshot invalid:\n" + errs.join("\n"));
+      process.exit(1);
+    }
+    const serialized = JSON.stringify(snapshot, null, 2) + "\n";
+    if (serialized.length > 262_144) {
+      console.error(`roadmap snapshot invalid:\nsnapshot.json length ${serialized.length} exceeds 262144-char endpoint limit`);
       process.exit(1);
     }
   }
