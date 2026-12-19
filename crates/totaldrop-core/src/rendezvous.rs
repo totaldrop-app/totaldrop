@@ -68,6 +68,10 @@ pub fn check_url(url: &str) -> Result<()> {
 }
 
 fn tls_config() -> Result<Arc<rustls::ClientConfig>> {
+    // Outer TLS only; post-quantum confidentiality is provided by Noise XXpsk3 + ML-KEM-768.
+    // Moving to aws-lc-rs introduces a C/CMake build across Android, Flatpak, and Linux cross
+    // architectures and will be tracked in its own decision record (#851).
+    #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
