@@ -299,10 +299,10 @@
   "crates/totaldrop-core/src/relay.rs:244": [
     "async fn collect_stun_replies<S: StunSocket>("
   ],
-  "crates/totaldrop-core/src/relay.rs:440": [
+  "crates/totaldrop-core/src/relay.rs:462": [
     "pub fn spawn("
   ],
-  "crates/totaldrop-core/src/relay.rs:642": [
+  "crates/totaldrop-core/src/relay.rs:664": [
     "async fn ping_within(ws: &mut crate::rendezvous::Ws, wait: Duration) -> Result<bool> {"
   ],
   "crates/totaldrop-core/src/rendezvous.rs:242": [

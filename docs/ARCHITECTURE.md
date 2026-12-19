@@ -291,7 +291,7 @@ Step by step:
      are encrypted).
    - `transport::endpoint` (`crates/totaldrop-core/src/transport.rs:441`)
      and paths (`crates/totaldrop-core/src/lib.rs:294` `paths_to`): the
-     relay connection (`crates/totaldrop-core/src/relay.rs:440` `spawn`)
+     relay connection (`crates/totaldrop-core/src/relay.rs:462` `spawn`)
      and all direct candidates are tried together; `sender_connection`
      (`crates/totaldrop-core/src/transport.rs:607`) → `connect_any`
      (`crates/totaldrop-core/src/transport.rs:713`). The reverse direction
@@ -817,7 +817,7 @@ document:
 
 | Issue | Status / location | In this document |
 | --- | --- | --- |
-| #424 | Fixed: ping has a timeout (`crates/totaldrop-core/src/relay.rs:642` `ping_within`) | 2.1 (relay fallback) |
+| #424 | Fixed: ping has a timeout (`crates/totaldrop-core/src/relay.rs:664` `ping_within`) | 2.1 (relay fallback) |
 | #425 | Fixed: the losing mapping in the race is also closed (`crates/totaldrop-core/src/portmap.rs:331`) | 2.1 (`own_hints`) |
 | #426 | Fixed: counting in `server/relay-worker/src/count.ts:36` `noteGiven` | 3.2 (`Pair`), 5.2 |
 | #427 | Fixed: folder is opened via URL (`linux/qml/ResultPanel.qml:183`) | — (interface) |
