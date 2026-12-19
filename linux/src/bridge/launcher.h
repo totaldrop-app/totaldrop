@@ -26,10 +26,12 @@ namespace totaldrop {
 // window to come forward under KWin/Hyprland focus-stealing prevention.
 //
 // Thread-safety invariant (#770): every environment variable read by
-// totaldrop-linux Rust code (theme::host, theme::hyprland, theme::gtk,
+// TotalDrop's own Rust startup code (theme::host, theme::hyprland, theme::gtk,
 // theme::Session, settings, desktop::downloads, bridge::texts) is snapshotted
-// once in main() before Tokio worker threads or Qt start, so Rust code never
-// reads process `environ` concurrently with this GUI-thread qputenv() call.
+// once in main() before Tokio worker threads or Qt start, avoiding concurrent
+// reads from TotalDrop code during this GUI-thread qputenv() call (third-party
+// callers such as zbus::Connection::session() still look up
+// DBUS_SESSION_BUS_ADDRESS when opening a session bus connection).
 // Only called on Wayland so non-Wayland sessions never leave a stray variable
 // for child processes to inherit.
 inline void set_activation_token(const QString &token)

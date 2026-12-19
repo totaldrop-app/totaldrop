@@ -19,7 +19,7 @@ Page {
     readonly property bool hasInput: server.text.trim() !== page.transfer.server
     signal close()
 
-    property string serverError: ""
+    property string serverError: page.transfer.serverValid() ? "" : "invalid"
 
     background: null
 
@@ -36,7 +36,7 @@ Page {
         onActivated: {
             if (server.text !== page.transfer.server) {
                 server.text = page.transfer.server
-                page.serverError = ""
+                page.serverError = page.transfer.serverValid() ? "" : "invalid"
             } else page.close()
         }
     }
@@ -94,7 +94,15 @@ Page {
                     text: Strings.s.settingsServerReset
                     flat: true
                     enabled: page.transfer.server !== page.transfer.defaultServer
-                    onClicked: { page.transfer.resetServer(); server.text = page.transfer.server; page.serverError = "" }
+                    onClicked: {
+                        const err = page.transfer.resetServer()
+                        if (err === "") {
+                            server.text = page.transfer.server
+                            page.serverError = ""
+                        } else {
+                            page.serverError = err
+                        }
+                    }
                 }
             }
 

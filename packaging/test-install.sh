@@ -58,7 +58,7 @@ set -- docker run --rm \
   -e "LIFE=$life"
 
 if [ "${WAYLAND:-}" = 1 ]; then
-  r=/run/user/$(id -u)
+  r=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
   w=$(ls -1 "$r" 2>/dev/null | grep -E '^wayland-[0-9]+$' | head -n 1 || true)
   if [ -z "$w" ] || [ ! -S "$r/$w" ]; then
     echo "no Wayland socket found under $r" >&2
