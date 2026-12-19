@@ -7,6 +7,11 @@ updates:
     groups:
       rust-dependencies:
         patterns: ["*"]
+    # cxx-qt-gen 0.10.0 emits cxxbridge1$205 symbols via cxx-gen 0.7.205;
+    # bumping cxx to 1.0.206 breaks Linux Qt linking until cxx-qt updates (#878).
+    ignore:
+      - dependency-name: "cxx"
+        versions: ["> 1.0.205"]
   - package-ecosystem: cargo
     directory: /fuzz
     schedule:
