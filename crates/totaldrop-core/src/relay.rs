@@ -358,6 +358,15 @@ impl Park {
         self.fallback.get().is_none_or(Fallback::moved)
     }
 
+    /// Whether a queued outgoing datagram belongs to the current relay
+    /// generation (not queued before leaving the relay path, #32).
+    fn is_fresh(&self, datagram_gen: Option<u64>) -> bool {
+        let Some(current) = self.fallback.get() else {
+            return true;
+        };
+        datagram_gen.is_none_or(|g| g >= current.relay_gen())
+    }
+
     fn take_network_change(&self) -> Option<tokio::sync::watch::Receiver<u64>> {
         self.network_change.lock().ok().and_then(|mut g| g.take())
     }
@@ -469,7 +478,7 @@ fn spawn_with(
             // the connection, so it must not reach the other device under
             // the connection's address. A datagram the connection queued
             // in the meantime may go too; QUIC sends it again.
-            while pipes.outgoing.try_recv().is_ok() {}
+            pipes.drain_outgoing();
             // If `Fallback` opened the gate on a network change, consume
             // that signal so the first connection on the new route is not
             // dropped for it.
@@ -499,8 +508,8 @@ fn spawn_with(
             // relay before it connects.
             let first = if park.fallback.get().is_some() {
                 let wanted = tokio::time::timeout_at(end, async {
-                    while let Some(d) = pipes.outgoing.recv().await {
-                        if park.carries() {
+                    while let Some((d, generation)) = pipes.recv_outgoing().await {
+                        if park.carries() && park.is_fresh(generation) {
                             return Some(d);
                         }
                     }
@@ -719,21 +728,24 @@ async fn run(url: &str, own: &EndpointKey, peer: [u8; 32], c: Conn<'_>) -> Resul
             .unwrap_or(far);
         tokio::select! {
             () = tokio::time::sleep_until(dead) => return Ok(Ended::Relay),
-            out = pipes.outgoing.recv() => {
-                let Some(first) = out else {
+            out = pipes.recv_outgoing() => {
+                let Some((first, first_gen)) = out else {
                     close(&mut ws, silence).await;
                     return Ok(Ended::Outgoing);
                 };
-                if !park.carries() {
-                    // Already on a direct path: drop stale datagrams that
-                    // were queued before the switch (#32).
+                if !park.carries() || !park.is_fresh(first_gen) {
+                    // Already on a direct path or queued before leaving the
+                    // relay (even if a rapid fallback resumed carrying, #32).
                     continue;
                 }
                 // Send whatever else is already queued in the same message.
                 let mut batch = wire::Batch::new(&peer);
                 batch.push(&first);
                 let mut carry = None;
-                while let Ok(next) = pipes.outgoing.try_recv() {
+                while let Ok((next, next_gen)) = pipes.try_recv_outgoing() {
+                    if !park.carries() || !park.is_fresh(next_gen) {
+                        continue;
+                    }
                     if !batch.push(&next) {
                         carry = Some(next);
                         break;
@@ -1184,7 +1196,14 @@ mod tests {
     fn pipes() -> (tokio::sync::mpsc::Sender<Vec<u8>>, RelayPipes) {
         let (out_tx, outgoing) = tokio::sync::mpsc::channel(16);
         let (incoming, _) = tokio::sync::mpsc::channel(16);
-        (out_tx, RelayPipes { outgoing, incoming })
+        (
+            out_tx,
+            RelayPipes {
+                outgoing,
+                incoming,
+                outgoing_gens: None,
+            },
+        )
     }
 
     /// Connecting again does not get round the relay's time limit: the
@@ -1635,7 +1654,11 @@ mod tests {
             url,
             own,
             peer.public(),
-            RelayPipes { outgoing, incoming },
+            RelayPipes {
+                outgoing,
+                incoming,
+                outgoing_gens: None,
+            },
             gate,
             limits,
         );
@@ -1974,5 +1997,85 @@ mod tests {
         .expect("fallback datagram was not forwarded");
         let (_, datagrams2) = wire::parse_frame(&frame2).unwrap();
         assert_eq!(datagrams2, vec![&[3u8; 64][..]]);
+    }
+
+    /// #32: if a datagram is queued before an upgrade and fallback resumes
+    /// before the relay task wakes, the generation tag discards the stale
+    /// pre-upgrade datagram while forwarding post-fallback traffic.
+    #[tokio::test]
+    async fn stale_pre_upgrade_datagram_discarded_after_rapid_fallback() {
+        use quinn::{AsyncUdpSocket, Runtime};
+
+        let relay = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}/v0/relay", relay.local_addr().unwrap());
+        let (own, peer) = (
+            Arc::new(EndpointKey::generate().unwrap()),
+            EndpointKey::generate().unwrap(),
+        );
+        let udp = quinn::TokioRuntime
+            .wrap_udp_socket(std::net::UdpSocket::bind("127.0.0.1:0").unwrap())
+            .unwrap();
+        let (socket, pipes, fallback) = crate::path::PathSocket::new(udp);
+        let gate = Gate::default();
+        gate.open();
+        let link = spawn_with(url, own, peer.public(), pipes, gate, LIMITS);
+        let parker = link.parker();
+        let mut ws = sign_in(&relay).await;
+
+        let to_relay = |payload: &[u8]| {
+            socket
+                .try_send(&quinn::udp::Transmit {
+                    destination: crate::path::RELAY_PEER,
+                    ecn: None,
+                    contents: payload,
+                    segment_size: None,
+                    src_ip: None,
+                })
+                .unwrap();
+        };
+
+        // Wait until the active session is established by sending one warmup packet.
+        to_relay(&[1; 64]);
+        let warmup = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                match ws.next().await {
+                    Some(Ok(Message::Binary(b))) => break b,
+                    Some(Ok(_)) => {}
+                    other => panic!("no warmup datagram: {other:?}"),
+                }
+            }
+        })
+        .await
+        .expect("warmup datagram was not forwarded");
+        assert_eq!(wire::parse_frame(&warmup).unwrap().1, vec![&[1u8; 64][..]]);
+
+        // Queue stale pre-upgrade datagram, upgrade + park, and immediately fall
+        // back onto the relay without yielding so the relay task sees
+        // `carries() == true` again when it wakes.
+        let direct_peer: SocketAddr = "192.0.2.56:4433".parse().unwrap();
+        fallback.start_relay();
+        to_relay(&[2; 64]);
+        assert!(fallback.accept_direct_upgrade(
+            direct_peer,
+            crate::path::MainDcids::from_slice(&[[0x22; 8]])
+        ));
+        assert!(fallback.finish_direct_upgrade(direct_peer));
+        parker.park(&fallback);
+        fallback.set_moved(true);
+        to_relay(&[3; 64]);
+
+        let frame = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                match ws.next().await {
+                    Some(Ok(Message::Binary(b))) => break b,
+                    Some(Ok(_)) => {}
+                    other => panic!("no post-fallback datagram: {other:?}"),
+                }
+            }
+        })
+        .await
+        .expect("post-fallback datagram was not forwarded");
+        let (_, datagrams) = wire::parse_frame(&frame).unwrap();
+        assert_eq!(datagrams, vec![&[3u8; 64][..]]);
     }
 }
