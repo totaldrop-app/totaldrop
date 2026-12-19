@@ -18,6 +18,11 @@ RELAY_HOST {
 		# termination until Caddy >= 2.10 is installed):
 		# curves x25519mlkem768 secp384r1 x25519
 		protocols tls1.3
+		# `key_type p384` applies when Caddy generates a new key. An existing
+		# relay upgraded from a P-256 certificate keeps its cached cert until
+		# renewal unless the operator removes the cached cert under Caddy's data
+		# directory (e.g. $XDG_DATA_HOME/caddy/certificates/... or
+		# /var/lib/caddy/.local/share/caddy/certificates/...) and reloads Caddy.
 		key_type p384
 	}
 	# Clients dial /v0/relay/<key A>-<key B>; Caddy paths match exactly

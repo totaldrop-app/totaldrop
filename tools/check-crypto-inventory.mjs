@@ -26,21 +26,29 @@ import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const CRYPTO_CRATES = new Set([
-  "blake3",
-  "chacha20poly1305",
-  "curve25519-dalek",
-  "ed25519-dalek",
-  "getrandom",
-  "ml-kem",
-  "ml-dsa",
-  "ring",
-  "rustls",
-  "sha2",
-  "snow",
-  "webpki-roots",
-  "zeroize",
+// Every direct non-dev dependency of `totaldrop-crypto` must appear in
+// `docs/crypto-inventory.json`. Direct non-dev dependencies of `totaldrop-core`
+// must either appear in `docs/crypto-inventory.json` or be listed explicitly
+// below as non-cryptographic (`quinn` and `tokio-tungstenite` consume
+// `crate::tls` providers/configs).
+const NON_CRYPTO_CORE_DEPS = new Set([
+  "fs4",
+  "futures-util",
+  "igd-next",
+  "quinn",
+  "socket2",
+  "tokio",
+  "tokio-tungstenite",
+  "totaldrop-crypto",
+  "totaldrop-proto",
 ]);
+
+const SYSTEM_ALGORITHM_KEYS = [
+  "key_establishment",
+  "signatures",
+  "symmetric",
+  "hash_kdf",
+];
 
 const FORBIDDEN_CRATES = new Set([
   "md5",
@@ -351,6 +359,18 @@ export function checkAll(inputs) {
     if (sysIds.has(s.id)) {
       errors.push(`docs/crypto-inventory.json: duplicate system id "${s.id}"`);
     }
+    if (!s.algorithms || typeof s.algorithms !== "object" || Array.isArray(s.algorithms)) {
+      errors.push(`docs/crypto-inventory.json: system entry "${s.id}" missing algorithms object`);
+    } else {
+      for (const key of SYSTEM_ALGORITHM_KEYS) {
+        const vals = s.algorithms[key];
+        if (!Array.isArray(vals) || vals.some((v) => typeof v !== "string" || v.trim().length === 0)) {
+          errors.push(
+            `docs/crypto-inventory.json: system entry "${s.id}" algorithms.${key} must be an array of non-empty strings`,
+          );
+        }
+      }
+    }
     sysIds.add(s.id);
   }
 
@@ -391,8 +411,18 @@ export function checkAll(inputs) {
         if (FORBIDDEN_CRATES.has(dep.name)) {
           errors.push(`${pkg.name}: forbidden legacy crypto crate "${dep.name}"`);
         }
-        if ((pkg.name === "totaldrop-crypto" || pkg.name === "totaldrop-core") && CRYPTO_CRATES.has(dep.name) && !invCrates.has(dep.name)) {
-          errors.push(`${pkg.name}: crypto crate "${dep.name}" is missing from docs/crypto-inventory.json`);
+        if (pkg.name === "totaldrop-crypto" && !invCrates.has(dep.name)) {
+          errors.push(
+            `${pkg.name}: direct dependency "${dep.name}" must be inventoried in docs/crypto-inventory.json`,
+          );
+        } else if (
+          pkg.name === "totaldrop-core" &&
+          !invCrates.has(dep.name) &&
+          !NON_CRYPTO_CORE_DEPS.has(dep.name)
+        ) {
+          errors.push(
+            `${pkg.name}: direct dependency "${dep.name}" must be inventoried in docs/crypto-inventory.json or explicitly allowlisted as non-cryptographic`,
+          );
         }
         if (dep.name === "rustls") {
           if (dep.uses_default_features !== false) {

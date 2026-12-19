@@ -22,6 +22,7 @@ import {
   extractSpkiOidHex,
   formatSummary,
   inspectCertificateChain,
+  isExplicitTls12Rejection,
   parseTarget,
   sanitizeText,
 } from "./tls-audit.mjs";
@@ -145,7 +146,11 @@ test("hardened TLS 1.3 + AES-256-GCM-SHA384 + P-384 server passes and rejects TL
   assert.equal(report.tls12Rejected, true);
   assert.equal(report.authPostQuantum, false);
   assert.equal(report.certificates[0].status, "cnsa1");
-  assert.match(formatSummary(report), /tls=TLSv1\.3 cipher=TLS_AES_256_GCM_SHA384/);
+  assert.match(formatSummary(report), /tls=TLSv1\.3 cipher=TLS_AES_256_GCM_SHA384 .*tls12=rejected/);
+  assert.equal(isExplicitTls12Rejection({ code: "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION", message: "tlsv1 alert protocol version" }), true);
+  assert.equal(isExplicitTls12Rejection({ code: "ERR_SSL_HANDSHAKE_FAILURE", message: "handshake failure" }), false);
+  assert.equal(isExplicitTls12Rejection({ code: "ERR_SSL_TLSV1_ALERT_HANDSHAKE_FAILURE", message: "tlsv1 alert handshake failure" }), false);
+  assert.equal(isExplicitTls12Rejection({ code: "ERR_SSL_NO_CIPHERS_AVAILABLE", message: "no ciphers available" }), false);
 });
 
 test("AES-128-first server preference (Cloudflare/Caddy-like) still negotiates AES-256-GCM-SHA384 cleanly", async () => {
