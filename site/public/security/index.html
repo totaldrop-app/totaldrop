@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Security architecture — TotalDrop</title>
-  <meta name="description" content="TotalDrop's cryptographic stack, trust boundaries, eight Tamarin formal models, nine cargo-fuzz targets, Rust memory safety, and verifiable release provenance.">
+  <meta name="description" content="TotalDrop's cryptographic stack, trust boundaries, eight Tamarin formal models, ten cargo-fuzz targets, Rust memory safety, and verifiable release provenance.">
   <meta name="color-scheme" content="light dark">
   <meta name="text-scale" content="scale">
   <meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0F1116" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://totaldrop.app/security/">
   <meta property="og:title" content="Security architecture — TotalDrop">
-  <meta property="og:description" content="TotalDrop's cryptographic stack, trust boundaries, eight Tamarin formal models, nine cargo-fuzz targets, Rust memory safety, and verifiable release provenance.">
+  <meta property="og:description" content="TotalDrop's cryptographic stack, trust boundaries, eight Tamarin formal models, ten cargo-fuzz targets, Rust memory safety, and verifiable release provenance.">
   <meta property="og:url" content="https://totaldrop.app/security/">
   <meta property="og:type" content="website">
   <meta property="og:image" content="https://totaldrop.app/social-preview.png">
@@ -24,7 +24,7 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" fetchpriority="low" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=c3ff2e659c">
+  <link rel="stylesheet" href="/styles.css?v=37cee6eada">
   <script src="/lang.js?v=57a7ce214c" data-redirect></script>
 </head>
 <body data-page="security">
@@ -32,7 +32,7 @@
 
   <header class="top">
     <a class="brand" href="https://totaldrop.app/" aria-label="TotalDrop home" data-i18n-label="nav.home">
-      <svg class="mark" viewBox="0 0 112 112" aria-hidden="true"><path class="mk" d="M55 15H97V57A42 42 0 1 1 55 15Z"/></svg>
+      <svg class="mark" viewBox="0 0 112 112" aria-hidden="true"><path class="mk" d="M56.00 13.00L77.39 34.39L28.12 83.66A35.00 35.00 0 0 1 31.25 37.75ZM83.88 41.34A35.00 35.00 0 0 1 34.84 90.38Z"/></svg>
       <span>TotalDrop</span>
     </a>
     <nav class="top-nav" aria-label="Main" data-i18n-label="nav.label">
@@ -59,7 +59,7 @@
         </div>
         <div>
           <dt data-i18n="sec.spec.fuzz">Fuzz targets</dt>
-          <dd>9</dd>
+          <dd>10</dd>
           <dd class="spec-sub"><code>cargo-fuzz</code></dd>
         </div>
         <div>
@@ -84,38 +84,38 @@
       <figure class="sec-diagram-wrap">
         <svg class="sec-diagram" viewBox="0 0 880 320" role="img" aria-label="Trust boundary diagram showing end-to-end encryption between Sender and Receiver outside the Rendezvous and Blind Relay servers" data-i18n-label="secp.arch.alt">
           <rect class="sd-boundary" x="24" y="20" width="832" height="162" rx="18"/>
-          <text class="sd-badge" x="44" y="46">END-TO-END ENCRYPTED TRUST BOUNDARY · CPace + Noise XXpsk3 + ML-KEM-768 + BLAKE3</text>
+          <text class="sd-badge" x="44" y="46" data-i18n="secp.sd.boundary">E2E ENCRYPTED TRUST BOUNDARY · CPace + Noise XXpsk3 + ML-KEM-768 + BLAKE3</text>
 
-          <rect class="sd-node sd-peer" x="48" y="68" width="210" height="92" rx="14"/>
-          <text class="sd-title" x="153" y="102" text-anchor="middle">Sender Device</text>
-          <text class="sd-sub" x="153" y="124" text-anchor="middle">Rust core · forbid(unsafe)</text>
-          <text class="sd-sub" x="153" y="144" text-anchor="middle">Keys + 4-word SAS</text>
+          <rect class="sd-node sd-peer" x="40" y="68" width="244" height="92" rx="14"/>
+          <text class="sd-title" x="162" y="102" text-anchor="middle" data-i18n="secp.sd.sender">Sender Device</text>
+          <text class="sd-sub" x="162" y="124" text-anchor="middle" data-i18n="secp.sd.sender.sub1">Rust core · forbid(unsafe)</text>
+          <text class="sd-sub" x="162" y="144" text-anchor="middle" data-i18n="secp.sd.sender.sub2">Keys + 4-word SAS</text>
 
-          <rect class="sd-node sd-peer" x="622" y="68" width="210" height="92" rx="14"/>
-          <text class="sd-title" x="727" y="102" text-anchor="middle">Receiver Device</text>
-          <text class="sd-sub" x="727" y="124" text-anchor="middle">Rust core · forbid(unsafe)</text>
-          <text class="sd-sub" x="727" y="144" text-anchor="middle">Keys + 4-word SAS</text>
+          <rect class="sd-node sd-peer" x="596" y="68" width="244" height="92" rx="14"/>
+          <text class="sd-title" x="718" y="102" text-anchor="middle" data-i18n="secp.sd.receiver">Receiver Device</text>
+          <text class="sd-sub" x="718" y="124" text-anchor="middle" data-i18n="secp.sd.receiver.sub1">Rust core · forbid(unsafe)</text>
+          <text class="sd-sub" x="718" y="144" text-anchor="middle" data-i18n="secp.sd.receiver.sub2">Keys + 4-word SAS</text>
 
-          <line class="sd-direct" x1="258" y1="114" x2="622" y2="114"/>
-          <rect class="sd-pill" x="344" y="96" width="192" height="36" rx="18"/>
-          <text class="sd-pill-text" x="440" y="119" text-anchor="middle">Direct QUIC (TLS 1.3 RPK)</text>
+          <line class="sd-direct" x1="284" y1="114" x2="596" y2="114"/>
+          <rect class="sd-pill" x="312" y="96" width="256" height="36" rx="18"/>
+          <text class="sd-pill-text" x="440" y="119" text-anchor="middle" data-i18n="secp.sd.direct">Direct QUIC (TLS 1.3 RPK)</text>
 
-          <rect class="sd-node sd-srv" x="140" y="218" width="260" height="82" rx="14"/>
-          <text class="sd-title" x="270" y="248" text-anchor="middle">rendezvous.totaldrop.app</text>
-          <text class="sd-sub" x="270" y="270" text-anchor="middle">Sees IP + prefix number only</text>
-          <text class="sd-sub" x="270" y="288" text-anchor="middle">Never words, filenames, or keys</text>
+          <rect class="sd-node sd-srv" x="122" y="218" width="296" height="82" rx="14"/>
+          <text class="sd-title" x="270" y="248" text-anchor="middle" data-i18n="secp.sd.rdv">rendezvous.totaldrop.app</text>
+          <text class="sd-sub" x="270" y="270" text-anchor="middle" data-i18n="secp.sd.rdv.sub1">Sees IP + prefix number only</text>
+          <text class="sd-sub" x="270" y="288" text-anchor="middle" data-i18n="secp.sd.rdv.sub2">Never words, filenames, or keys</text>
 
-          <rect class="sd-node sd-srv" x="480" y="218" width="260" height="82" rx="14"/>
-          <text class="sd-title" x="610" y="248" text-anchor="middle">relay.totaldrop.app</text>
-          <text class="sd-sub" x="610" y="270" text-anchor="middle">Opaque ciphertext bytes only</text>
-          <text class="sd-sub" x="610" y="288" text-anchor="middle">Privacy mode / NAT fallback</text>
+          <rect class="sd-node sd-srv" x="462" y="218" width="296" height="82" rx="14"/>
+          <text class="sd-title" x="610" y="248" text-anchor="middle" data-i18n="secp.sd.relay">relay.totaldrop.app</text>
+          <text class="sd-sub" x="610" y="270" text-anchor="middle" data-i18n="secp.sd.relay.sub1">Sees IP, transfer keys, byte counts</text>
+          <text class="sd-sub" x="610" y="288" text-anchor="middle" data-i18n="secp.sd.relay.sub2">Never plaintext · privacy / fallback</text>
 
           <line class="sd-link" x1="180" y1="160" x2="220" y2="218"/>
           <line class="sd-link" x1="700" y1="160" x2="340" y2="218"/>
           <line class="sd-link" x1="210" y1="160" x2="540" y2="218"/>
-          <line class="sd-link" x1="727" y1="160" x2="670" y2="218"/>
+          <line class="sd-link" x1="718" y1="160" x2="670" y2="218"/>
         </svg>
-        <figcaption data-i18n="secp.arch.cap">The direct QUIC tunnel and any relayed ciphertext remain encrypted end to end between Sender and Receiver. Neither server can read filenames, words, or payload bytes.</figcaption>
+        <figcaption data-i18n="secp.arch.cap">The direct QUIC tunnel and any relayed ciphertext remain encrypted end to end between Sender and Receiver. Rendezvous sees IP addresses and the numeric prefix; the relay sees IP addresses, transfer keys, and byte counts. Neither server sees words, filenames, encryption keys, or plaintext.</figcaption>
       </figure>
     </section>
 
@@ -150,19 +150,19 @@
             <tr>
               <th scope="row" data-i18n="secp.c3.l">Peer verification</th>
               <td><code>BLAKE3 · 4 BIP-39 words</code></td>
-              <td data-i18n="secp.c3.d">Short authentication string computed independently from the full handshake transcript on both devices.</td>
+              <td data-i18n="secp.c3.d">Short authentication string derived with BLAKE3 from the handshake hash and the shared secret on both devices.</td>
               <td><span class="pill is-ready" data-i18n="secp.st.shipped">Shipped (v0)</span></td>
             </tr>
             <tr>
               <th scope="row" data-i18n="secp.c4.l">Transport &amp; framing</th>
-              <td><code>QUIC · TLS 1.3 RPK · CBOR · BLAKE3</code></td>
-              <td data-i18n="secp.c4.d">Raw public key pinning, zero-DOM streaming CBOR framing, and per-chunk BLAKE3 integrity verification.</td>
+              <td><code>QUIC · TLS 1.3 RPK · AEAD · BLAKE3</code></td>
+              <td data-i18n="secp.c4.d">Raw public key pinning, AEAD-authenticated chunks, and a BLAKE3 hash per file checked at the end.</td>
               <td><span class="pill is-ready" data-i18n="secp.st.shipped">Shipped (v0)</span></td>
             </tr>
             <tr>
               <th scope="row" data-i18n="secp.c5.l">Ghost Ring account</th>
               <td><code>Ed25519 + ML-DSA-65 · X-Wing</code></td>
-              <td data-i18n="secp.c5.d">Optional server-blind multi-device identity ring formally verified in Tamarin before implementation.</td>
+              <td data-i18n="secp.c5.d">Optional server-blind multi-device identity ring verified in Tamarin models before implementation.</td>
               <td><span class="pill" data-i18n="secp.st.modelled">Modelled</span></td>
             </tr>
           </tbody>
@@ -256,7 +256,8 @@
         <li><code>portmap.rs</code><span data-i18n="secp.fz.portmap">PCP / NAT-PMP / UPnP responses</span></li>
         <li><code>relay.rs</code><span data-i18n="secp.fz.relay">Relay control &amp; framing packets</span></li>
         <li><code>relay_directory.rs</code><span data-i18n="secp.fz.dir">Signed community relay directory</span></li>
-        <li><code>wire.rs</code><span data-i18n="secp.fz.wire">Zero-DOM streaming CBOR frames</span></li>
+        <li><code>web_url.rs</code><span data-i18n="secp.fz.web_url">Web URL and share-link parser</span></li>
+        <li><code>wire.rs</code><span data-i18n="secp.fz.wire">CBOR manifest and transfer wire frames</span></li>
       </ul>
     </section>
 
@@ -268,7 +269,7 @@
       <dl class="facts">
         <div>
           <dt data-i18n="secp.p1.t">GitHub Actions only</dt>
-          <dd data-i18n="secp.p1.d">No release binary is built on a developer laptop. Every tagged release publishes SHA256SUMS and Sigstore build provenance bundles verifiable online or offline with gh attestation verify.</dd>
+          <dd data-i18n="secp.p1.d">No release binary is built on a developer laptop. Every tagged release publishes SHA256SUMS, and Linux releases publish Sigstore build provenance bundles verifiable with gh attestation verify.</dd>
         </div>
         <div>
           <dt data-i18n="secp.p2.t">Independent audit before 1.0</dt>
@@ -310,6 +311,6 @@
     </p>
   </footer>
 
-  <script src="/app.js?v=c750dea840" defer></script>
+  <script src="/app.js?v=c93f736087" defer></script>
 </body>
 </html>
