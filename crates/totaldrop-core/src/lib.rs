@@ -472,6 +472,21 @@ fn check_hosted_relay_limit(entries: &[transfer::SourceEntry], own: &PathOptions
     Ok(())
 }
 
+/// Enforce [`check_hosted_relay_limit`] once `sender_connection` completes on
+/// the shared relay peer, covering NAT setups where unreachable direct
+/// addresses bypassed the upfront `no_direct` check (ADR 0027, #751).
+fn check_post_connect_relay_limit(
+    remote: std::net::SocketAddr,
+    shared_relay: bool,
+    entries: &[transfer::SourceEntry],
+    own: &PathOptions,
+) -> Result<()> {
+    if path::is_relay(remote) && shared_relay {
+        check_hosted_relay_limit(entries, own)?;
+    }
+    Ok(())
+}
+
 impl PreparedSend {
     /// Scan and hash `paths`, reserve a nameplate and make a code.
     pub async fn new(opts: &SendOptions, paths: Vec<PathBuf>) -> Result<Self> {
@@ -599,6 +614,15 @@ impl PreparedSend {
             fallback.watch_closing(conn.remote_address());
             // The receiver meets us on the relay only if it is also its own.
             let shared = shares_relay(&paired.hints, &self.paths);
+            // If direct addresses were announced (e.g. unreachable LAN IPs
+            // behind NAT) and the connection still landed on the hosted relay,
+            // enforce the 2 GiB cap before sending payload (ADR 0027, #751).
+            check_post_connect_relay_limit(
+                conn.remote_address(),
+                shared,
+                &self.entries,
+                &self.paths,
+            )?;
             let _link = standby(
                 &conn,
                 &paths,
@@ -1527,6 +1551,20 @@ mod tests {
         // Same oversized transfer is NEVER blocked on custom self-hosted relays or no-relay direct P2P.
         assert!(check_hosted_relay_limit(&huge, &self_hosted).is_ok());
         assert!(check_hosted_relay_limit(&huge, &no_relay).is_ok());
+
+        // Post-connect check blocks oversized transfers that fell back to the
+        // hosted relay even when unreachable direct addresses skipped pre-flight.
+        let direct_addr: std::net::SocketAddr = "192.0.2.10:4433".parse().unwrap();
+        assert!(check_post_connect_relay_limit(direct_addr, true, &huge, &hosted).is_ok());
+        assert!(check_post_connect_relay_limit(path::RELAY_PEER, false, &huge, &hosted).is_ok());
+        assert!(
+            check_post_connect_relay_limit(path::RELAY_PEER, true, &huge, &self_hosted).is_ok()
+        );
+        assert!(matches!(
+            check_post_connect_relay_limit(path::RELAY_PEER, true, &huge, &hosted),
+            Err(Error::RelayLimitExceeded { bytes, limit })
+                if bytes > limit && limit == HOSTED_RELAY_MAX_BYTES
+        ));
     }
 
     async fn delayed_endpoints(

@@ -83,12 +83,15 @@ struct Limits {
     retry_max: Duration,
 }
 
-/// The hosted relay's limits for one pair and key (ADR 0027, protocol notes
-/// item 23): the link keeps them over all its own connections to
-/// `relay.totaldrop.app`, so it stops trying once they are spent (#189, #190).
+/// Client link limits for the default hosted relay (`relay.totaldrop.app`)
+/// until the `SESSION_BYTES` / `SESSION_TIME_MS` Worker cutover (ADR 0027,
+/// protocol notes item 23, #189, #190). Keeping 32 GiB / 6 hours here prevents
+/// cutting off slow uploads or expiring a parked fallback link while the
+/// server still allows 6 hours; the upfront and post-connect `2 GiB` checks
+/// live in `crates/totaldrop-core/src/lib.rs`.
 const HOSTED_LIMITS: Limits = Limits {
-    time: Duration::from_secs(totaldrop_proto::limits::HOSTED_RELAY_MAX_SECS),
-    bytes: totaldrop_proto::limits::HOSTED_RELAY_MAX_BYTES,
+    time: Duration::from_secs(6 * 60 * 60),
+    bytes: 32 * 1024 * 1024 * 1024,
     refused: 10,
     silence: SILENCE,
     keepalive: KEEPALIVE,
@@ -1901,14 +1904,8 @@ mod tests {
     #[test]
     fn hosted_and_custom_relay_limits_match_adr_0027() {
         let hosted = limits_for_url(DEFAULT_RELAY);
-        assert_eq!(
-            hosted.bytes,
-            totaldrop_proto::limits::HOSTED_RELAY_MAX_BYTES
-        );
-        assert_eq!(
-            hosted.time,
-            Duration::from_secs(totaldrop_proto::limits::HOSTED_RELAY_MAX_SECS)
-        );
+        assert_eq!(hosted.bytes, 32 * 1024 * 1024 * 1024);
+        assert_eq!(hosted.time, Duration::from_secs(6 * 60 * 60));
 
         let custom = limits_for_url("wss://relay.example.com/v0/relay");
         assert_eq!(custom.bytes, u64::MAX);
