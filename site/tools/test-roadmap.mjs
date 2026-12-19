@@ -81,9 +81,21 @@ test("validateSnapshot rejects untrusted repos, null PRs, invalid enums, XSS pay
   badPct.milestones["1"].pct = 105;
   assert.ok(validateSnapshot(badPct, config).some((e) => e.includes("pct must be 0..100")));
 
+  const mismatchedPct = validSnapshotFixture();
+  mismatchedPct.milestones["1"].pct = 0;
+  assert.ok(validateSnapshot(mismatchedPct, config).some((e) => e.includes("does not match rounded ratio")));
+
+  const missingMs = validSnapshotFixture();
+  delete missingMs.milestones["1"];
+  assert.ok(validateSnapshot(missingMs, config).some((e) => e.includes("milestones.1 is required")));
+
   const badKanban = validSnapshotFixture();
   badKanban.kanban.done = 999;
   assert.ok(validateSnapshot(badKanban, config).some((e) => e.includes("kanban.done cannot exceed")));
+
+  const badKanbanSum = validSnapshotFixture();
+  badKanbanSum.kanban.backlog += 1;
+  assert.ok(validateSnapshot(badKanbanSum, config).some((e) => e.includes("must sum to kanban.total")));
 
   const badSemver = validSnapshotFixture();
   badSemver.versions.linux = "0.3.0<img src=x>";
@@ -174,16 +186,20 @@ test("renderRoadmapPage produces strict-CSP, zero-inline-style, valid timeline H
   assert.match(html, /data-i18n="rm\.plat\.core\.stack"/, "localizes platform matrix stack");
   assert.match(html, /data-i18n="rm\.state\.hold"/, "emits localized hold status label");
   assert.match(html, /data-i18n="rm\.state\.not_planned"/, "emits localized not_planned status label");
+  assert.match(html, /data-rm-item="rm\.d2" data-rm-tags="cli linux"/, "tags Linux CLI card for both filters");
   assert.match(html, /ADR 0018/, "links canonical ADRs");
   assert.match(html, /PR #815/, "links active PRs");
 });
 
-test("applyHomeSummary injects synced roadmap summary with active milestone meter", () => {
+test("applyHomeSummary injects synced roadmap summary with active milestone meter and timestamp safely", () => {
   const sample = `    <section class="block" id="roadmap">\n      <ol class="roadmap" role="list">\n        <li>old</li>\n      </ol>\n    </section>`;
-  const out = applyHomeSummary(sample, config, validSnapshotFixture(), enDict);
+  const dollarDict = { ...enDict, [config.home_summary[0].text_key]: "Cost $& test" };
+  const out = applyHomeSummary(sample, config, validSnapshotFixture(), dollarDict);
   assert.match(out, /<!-- roadmap-summary:start -->/);
+  assert.match(out, /data-rm-snapshot-at="2026-12-18T12:30:00Z"/);
   assert.match(out, /data-rm-ms-meter="1" value="11" max="14"/);
   assert.match(out, /11 \/ 14 · 79%/);
+  assert.match(out, /Cost \$&amp; test/);
 });
 
 test("Pages Function /roadmap/live.json re-serializes whitelisted fields, prefers newer static snapshot, and handles ASSETS errors", async () => {
@@ -221,15 +237,27 @@ test("Pages Function /roadmap/live.json re-serializes whitelisted fields, prefer
   assert.equal(freshRes.headers.get("X-TotalDrop-Roadmap-Source"), "static");
   assert.deepEqual(JSON.parse(await freshRes.text()), newerStaticObj);
 
-  // 3. Corrupted or partial/malformed KV payloads (incl. bad nested item/platform entries) fall back cleanly
+  // 3. Corrupted, inconsistent, or incomplete KV payloads fall back cleanly
   const badItem = validSnapshotFixture();
   badItem.items["rm.x4"].prs.push({ repo: "../evil", n: 1, state: "ready" });
+  const badKanbanSumKv = validSnapshotFixture();
+  badKanbanSumKv.kanban.in_review = badKanbanSumKv.kanban.total;
+  const badMsPctKv = validSnapshotFixture();
+  badMsPctKv.milestones["1"].pct = 0;
+  const emptyPlatsKv = { ...validSnapshotFixture(), generated_at: "2026-12-19T14:00:00Z", platforms: [] };
+  const partialMsKv = validSnapshotFixture();
+  partialMsKv.generated_at = "2026-12-19T14:00:00Z";
+  delete partialMsKv.milestones["4"];
   for (const badKv of [
     "{corrupted",
     '{"schema":1,"generated_at":"2026-12-18T14:00:00Z","kanban":{},"milestones":{}}',
     '{"schema":1,"generated_at":"2026-12-18T14:00:00Z","kanban":[],"milestones":[]}',
     JSON.stringify({ ...validSnapshotFixture(), generated_at: "2026-02-30T12:00:00Z" }),
     JSON.stringify(badItem),
+    JSON.stringify(badKanbanSumKv),
+    JSON.stringify(badMsPctKv),
+    JSON.stringify(emptyPlatsKv),
+    JSON.stringify(partialMsKv),
   ]) {
     const fbRes = await onRequest({
       request: new Request("https://totaldrop.app/roadmap/live.json", { method: "GET" }),

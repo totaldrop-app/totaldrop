@@ -1185,6 +1185,11 @@
         phases.forEach((ph) => {
           const anyCard = Array.from(ph.querySelectorAll(".rm-card[data-rm-tags]")).some((c) => !c.hidden);
           ph.hidden = !anyCard;
+          if (ph.id) {
+            document.querySelectorAll(`.rm-jump a[href="#${ph.id}"]`).forEach((link) => {
+              link.hidden = ph.hidden;
+            });
+          }
         });
         rows.forEach((row) => {
           const tags = (row.dataset.rmTags || "").split(/\s+/).filter(Boolean);
@@ -1206,7 +1211,11 @@
 
     if (typeof fetch === "function" && typeof location === "object" && location && typeof location.protocol === "string" && location.protocol.startsWith("http")) {
       const staticTimeEl = document.querySelector('time[data-rm-live="updated"]');
-      const staticTs = staticTimeEl ? Date.parse(staticTimeEl.getAttribute("datetime") || "") : NaN;
+      const homeSnapEl = document.querySelector("[data-rm-snapshot-at]");
+      const staticTsStr = staticTimeEl
+        ? (staticTimeEl.getAttribute("datetime") || "")
+        : (homeSnapEl ? (homeSnapEl.getAttribute("data-rm-snapshot-at") || "") : "");
+      const staticTs = staticTsStr ? Date.parse(staticTsStr) : NaN;
       fetch("/roadmap/live.json", { cache: "no-cache" })
         .then((res) => (res.ok ? res.json() : null))
         .then((snap) => {
@@ -1218,6 +1227,9 @@
           document.querySelectorAll('time[data-rm-live="updated"]').forEach((el) => {
             el.setAttribute("datetime", snap.generated_at);
             el.textContent = snap.generated_at.slice(0, 10) + " UTC";
+          });
+          document.querySelectorAll("[data-rm-snapshot-at]").forEach((el) => {
+            el.setAttribute("data-rm-snapshot-at", snap.generated_at);
           });
           if (snap.versions && typeof snap.versions === "object") {
             if (typeof snap.versions.linux === "string" && SAFE_SEMVER.test(snap.versions.linux)) setLive("ver-linux", snap.versions.linux);
@@ -1275,6 +1287,48 @@
                     bdi.textContent = iss.state === "closed" ? `${base} ✓` : base;
                   }
                 });
+              }
+              if (card && Array.isArray(item.prs)) {
+                const refsEl = card.querySelector(".rm-refs");
+                if (refsEl) {
+                  refsEl.querySelectorAll("a.rm-pr-ref").forEach((el) => el.remove());
+                  const validPrs = item.prs.filter(
+                    (pr) => pr
+                      && typeof pr.repo === "string"
+                      && /^[a-zA-Z0-9._-]+$/.test(pr.repo)
+                      && isInt(pr.n) && pr.n > 0
+                      && (pr.state === "ready" || pr.state === "draft")
+                  );
+                  const anchor = refsEl.querySelector("a.rm-adr-ref");
+                  const insertRef = (node) => {
+                    if (anchor) refsEl.insertBefore(node, anchor);
+                    else refsEl.appendChild(node);
+                  };
+                  validPrs.slice(0, 3).forEach((pr) => {
+                    const a = document.createElement("a");
+                    a.className = "rm-ref rm-pr-ref";
+                    a.setAttribute("data-rm-pr", `${pr.repo}#${pr.n}`);
+                    a.setAttribute("data-state", pr.state);
+                    a.setAttribute("href", `https://github.com/totaldrop-app/${pr.repo}/pull/${pr.n}`);
+                    const bdi = document.createElement("bdi");
+                    bdi.setAttribute("dir", "ltr");
+                    bdi.textContent = pr.repo === "totaldrop" ? `PR #${pr.n}` : `${pr.repo.replace(/^totaldrop-/, "")} PR #${pr.n}`;
+                    a.appendChild(bdi);
+                    insertRef(a);
+                  });
+                  if (validPrs.length > 3) {
+                    const extra = document.createElement("a");
+                    extra.className = "rm-ref rm-pr-ref";
+                    extra.setAttribute("data-state", "ready");
+                    extra.setAttribute("href", `https://github.com/totaldrop-app/${validPrs[0].repo}/pulls`);
+                    const bdi = document.createElement("bdi");
+                    bdi.setAttribute("dir", "ltr");
+                    bdi.textContent = `+${validPrs.length - 3} PR`;
+                    extra.appendChild(bdi);
+                    insertRef(extra);
+                  }
+                  refsEl.hidden = refsEl.children.length === 0;
+                }
               }
             });
           }

@@ -55,7 +55,7 @@
         {
           "id": "rm.d2",
           "platforms": ["linux"],
-          "filter_tags": ["cli"],
+          "filter_tags": ["cli", "linux"],
           "default_status": "done",
           "issues": [],
           "adrs": []
@@ -71,7 +71,7 @@
         {
           "id": "rm.n2",
           "platforms": ["linux"],
-          "filter_tags": ["cli"],
+          "filter_tags": ["cli", "linux"],
           "default_status": "done",
           "issues": [
             { "repo": "totaldrop", "n": 68 }
