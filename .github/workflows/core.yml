@@ -48,6 +48,14 @@ jobs:
         env:
           TOTALDROP_REQUIRE_IPV6: "1"
         run: cargo test --workspace $EXCLUDE --locked
+      - name: Fuzz targets
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        shell: bash
+        run: |
+          cargo check --manifest-path fuzz/Cargo.toml --bins --locked
+          if grep -q '^fuzzing *=' crates/totaldrop-core/Cargo.toml; then
+            cargo clippy -p totaldrop-core --features fuzzing --all-targets --locked -- -D warnings
+          fi
 
   # Line coverage of the hand-written crates and the Rust servers, measured
   # with cargo-llvm-cov; below 90% fails (OpenSSF Best Practices

@@ -564,7 +564,7 @@ CI is the binding check; the local mirror is `.pre-commit-config-extra.yaml`
 | Area | Command | CI job |
 | --- | --- | --- |
 | Rust (excluding Linux and bridge) | `cargo fmt --check -p` (7 crates, on Linux only); `cargo clippy --workspace --exclude totaldrop-linux --exclude rust_lib_totaldrop --all-targets -- -D warnings`; `cargo test` with the same exclusions | `.github/workflows/core.yml:39-50` |
-| Rust coverage | `cargo llvm-cov --fail-under-lines 90 -p …` (7 crates) | `.github/workflows/core.yml:72` |
+| Rust coverage | `cargo llvm-cov --fail-under-lines 90 -p …` (7 crates) | `.github/workflows/core.yml:80` |
 | Linux | `cargo test -p totaldrop-linux`; QML: `linux/tests/qml/run.sh` (qmltestrunner) | `.github/workflows/linux.yml:40-45` |
 | Android | `flutter analyze`, `flutter test` (`app/test/`, 30 files) | `.github/workflows/android.yml:38`, `.github/workflows/android.yml:48` |
 | Workers | `npm run check` (`tsc`), `npm run --if-present test` | `.github/workflows/server.yml:40-42` |
@@ -577,7 +577,7 @@ CI is the binding check; the local mirror is `.pre-commit-config-extra.yaml`
 ### 5.2 Where coverage is weak
 
 For Rust, CI holds line coverage at 90% or higher
-(`.github/workflows/core.yml:72`, `cargo llvm-cov --summary-only`). The
+(`.github/workflows/core.yml:80`, `cargo llvm-cov --summary-only`). The
 numbers below come from the 10 November 2026 14:23 UTC run of that job
 ([run 42832925629](https://github.com/totaldrop-app/totaldrop/actions/runs/42832925629/job/129887743611),
 per-file summary of the "Coverage" job). Overall line coverage was

@@ -12,7 +12,7 @@
     "if: runner.os == 'Linux'",
     "run: cargo test --workspace $EXCLUDE --locked"
   ],
-  ".github/workflows/core.yml:72": [
+  ".github/workflows/core.yml:80": [
     "cargo llvm-cov --locked --summary-only --fail-under-lines 90"
   ],
   ".github/workflows/deploy.yml:155": [
