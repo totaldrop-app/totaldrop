@@ -8,4 +8,4 @@
 # requires .github/workflows/linux.yml to use this exact image and digest,
 # and requires the kde-<version> tag to match runtime-version in
 # packaging/flatpak/app.totaldrop.TotalDrop.yml.
-FROM ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11@sha256:176cabd582921c60bcfe1362f870017000f2556162b66bf33ddc1071c4693a85
+FROM ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11@sha256:af391322d1fa15acc060a27d7aaf61ae548aad8625856ae94f064c51e25bd515
