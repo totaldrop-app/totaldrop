@@ -68,6 +68,16 @@ Bugün korunanlar ile henüz yalnızca tasarımda olanlar ayrı yazılır.
   (`apps.cli`, `totaldrop.cli`) kullanıcı kabuktan dosya yolu verebildiği için
   yalnızca ağ ve `home` alır; grafik/masaüstü bağlantısı yoktur. Sistem
   paketlerinde (`.deb`, `.rpm`, Arch) bu sınır yoktur.
+- Android Google Play yayın iş akışı (`.github/workflows/android-release.yml`)
+  derleme, imzalama ve yükleme yetkilerini üç ayrı işe ayırır: `build` işi
+  hiçbir korumalı ortam yetkisi veya gizli bilgi (`secrets`) olmadan imzasız
+  `.aab` üretir; `sign` işi (`play-release` ortamı) depo kodu indirmeden ve
+  derleme betiği çalıştırmadan yalnızca `ANDROID_UPLOAD_KEYSTORE` ile
+  `ANDROID_UPLOAD_PASSWORD` gizli değerlerini okuyup `jarsigner` ile imzalar
+  ve yükleme sertifikasının SHA-256 parmak izini doğrular; `upload` işi
+  (`play-release` ortamı) yalnızca dört yükleme/yoklama dosyasını
+  (`sparse-checkout`) indirir ve yalnızca `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`
+  gizli değerini okur (imzalama anahtarına erişemez).
 
 ## Tehditler ve karşılıkları
 
@@ -137,7 +147,7 @@ durduğu [mimari.md](mimari.md) içinde.
 | Zayıf ya da yanlış kullanılan kriptografi | Protokol katmanında (TD0) yalnızca CPace (ristretto255, SHA-512), Noise XXpsk3 (X25519, ChaCha20-Poly1305, BLAKE2b), ML-KEM-768, Ed25519 ve BLAKE3. Taşıma katmanında QUIC ve WebSocket için TLS 1.3 (rustls, `ring` sağlayıcısı; AES-GCM ve ChaCha20-Poly1305, X25519 ve P-256/P-384). SHA-1, MD5, CBC yok; rastgelelik işletim sisteminden |
 | Web açıkları (XSS, tıklama korsanlığı) | Sitede dışarıdan betik yok, sıkı CSP, `frame-ancestors 'none'`, HSTS (`site/public/_headers`) |
 | Tedarik zinciri | T11, T12: kilitli bağımlılıklar, `cargo-deny`, Dependabot, CodeQL, CI'da derleme ve imzalı derleme kanıtı |
-| Gizli bilgi sızması | Gizli değerler (Play yükleme anahtarı ve parolası, Cloudflare API belirteci, e-posta hedefleri `MAIL_FORWARD_TO`) yalnızca korumalı CI ortamlarında ve proje liderinde; Linux derleme kanıtı anahtarsız (Sigstore); gizli bilgi taraması ve push koruması açık. Cloudflare belirteci e-posta Worker'ını da dağıtabilir: belirteci ya da dağıtım işini ele geçiren biri Worker'a yönlendirilen adreslere (`hello@`, catch-all) gelen postayı okuyabilir. Bu yüzden `security@` ve `privacy@` doğrudan kuralda kalır (#415) |
+| Gizli bilgi sızması | Gizli değerler (Play yükleme anahtarı ve parolası, Google Play hizmet hesabı, Cloudflare API belirteci, e-posta hedefleri `MAIL_FORWARD_TO`) yalnızca korumalı CI ortamlarında ve proje liderinde; Android yayınında `ANDROID_UPLOAD_*` yalnızca depo kodu indirmeyen `sign` işinde, `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` ise yalnızca `upload` işinde okunur (`build` işinde gizli değer yoktur); Linux derleme kanıtı anahtarsız (Sigstore); gizli bilgi taraması ve push koruması açık. Cloudflare belirteci e-posta Worker'ını da dağıtabilir: belirteci ya da dağıtım işini ele geçiren biri Worker'a yönlendirilen adreslere (`hello@`, catch-all) gelen postayı okuyabilir. Bu yüzden `security@` ve `privacy@` doğrudan kuralda kalır (#415) |
 
 **Kanıt:** güvenlik kurallarının testleri depoda durur ve her PR'da
 çalışır; ayrıştırıcıların fuzz hedefleri her hafta çalışır. CodeQL her PR'ı

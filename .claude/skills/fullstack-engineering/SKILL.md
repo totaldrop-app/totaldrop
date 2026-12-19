@@ -37,8 +37,12 @@ for anything a stranger can reach.
   protected environments, never echoed.
 - A changed check gets its local copy in `.pre-commit-config-extra.yaml` in
   the same PR (`docs/gelistirme.md`).
-- Packages are built only in CI. In CI a release build without the release
-  key fails (`TOTALDROP_REQUIRE_RELEASE_KEY`); keep that guard.
+- Packages are built only in CI. `android-release.yml` builds the unsigned AAB
+  in a secret-free `build` job (`TOTALDROP_UNSIGNED_RELEASE=1`), signs and
+  verifies the upload certificate SHA-256 in an isolated `sign` job
+  (`play-release` environment, zero checkout/build steps), and uploads in a
+  separate `upload` job; keep `TOTALDROP_REQUIRE_RELEASE_KEY` for local release
+  builds that do not set `TOTALDROP_UNSIGNED_RELEASE=1`.
 
 ## Linux desktop (`linux/`, `packaging/`)
 

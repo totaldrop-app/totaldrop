@@ -99,7 +99,7 @@ jobs:
         with:
           name: unsigned-play-bundle
           path: unsigned/
-          retention-days: 1
+          retention-days: 7
 
   sign:
     name: Signed Play bundle
