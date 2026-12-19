@@ -210,20 +210,25 @@ EOF
 fi
 
 # --- 4. Self-hosted multi-arch RPM repository ---
-mkdir -p "$tmp/rpms"
-: > "$tmp/rpms/totaldrop-0.3.0~beta.7-1.x86_64.rpm"
-: > "$tmp/rpms/totaldrop-0.3.0~beta.7-1.aarch64.rpm"
+mkdir -p "$tmp/rpms" "$tmp/rpms-fedora-only"
+: > "$tmp/rpms/totaldrop-0.3.0~beta.7-1.fc44.x86_64.rpm"
+: > "$tmp/rpms/totaldrop-0.3.0~beta.7-1.fc44.aarch64.rpm"
+: > "$tmp/rpms/totaldrop-0.3.0~beta.7-1.opensuse.x86_64.rpm"
+: > "$tmp/rpms/totaldrop-0.3.0~beta.7-1.opensuse.aarch64.rpm"
+: > "$tmp/rpms-fedora-only/totaldrop-0.3.0~beta.7-1.fc44.x86_64.rpm"
 rpm_out="$tmp/rpm-fedora"
 if SOURCE_DATE_EPOCH=1700000000 sh "$here/build-rpm-repo.sh" \
   --rpms "$tmp/rpms" --distro fedora --out "$rpm_out" --unsigned --no-createrepo > "$tmp/out" 2>&1; then
-  if [ -f "$rpm_out/fedora/x86_64/totaldrop-0.3.0~beta.7-1.x86_64.rpm" ] &&
-     [ -f "$rpm_out/fedora/aarch64/totaldrop-0.3.0~beta.7-1.aarch64.rpm" ] &&
+  if [ -f "$rpm_out/fedora/x86_64/totaldrop-0.3.0~beta.7-1.fc44.x86_64.rpm" ] &&
+     [ -f "$rpm_out/fedora/aarch64/totaldrop-0.3.0~beta.7-1.fc44.aarch64.rpm" ] &&
+     [ ! -e "$rpm_out/fedora/x86_64/totaldrop-0.3.0~beta.7-1.opensuse.x86_64.rpm" ] &&
+     [ ! -e "$rpm_out/fedora/aarch64/totaldrop-0.3.0~beta.7-1.opensuse.aarch64.rpm" ] &&
      grep -qF "# NOTE: staged with --unsigned" "$rpm_out/totaldrop-fedora.repo" &&
      grep -qxF "gpgcheck=1" "$rpm_out/totaldrop-fedora.repo" &&
      grep -qxF "repo_gpgcheck=1" "$rpm_out/totaldrop-fedora.repo"; then
-    pass_msg "build-rpm-repo.sh stages multi-arch Fedora repo and hardened .repo config"
+    pass_msg "build-rpm-repo.sh stages only Fedora RPMs from mixed release dir and hardened .repo config"
   else
-    fail_msg "build-rpm-repo.sh (fedora)" "missing expected files or gpgcheck flags"
+    fail_msg "build-rpm-repo.sh (fedora)" "missing expected files, leaked openSUSE RPM, or missing gpgcheck flags"
   fi
 else
   fail_msg "build-rpm-repo.sh (fedora)" "command failed"
@@ -233,11 +238,17 @@ fi
 rpm_suse="$tmp/rpm-opensuse"
 if SOURCE_DATE_EPOCH=1700000000 sh "$here/build-rpm-repo.sh" \
   --rpms "$tmp/rpms" --distro opensuse --out "$rpm_suse" --unsigned --no-createrepo > "$tmp/out" 2>&1 &&
+   [ -f "$rpm_suse/opensuse/x86_64/totaldrop-0.3.0~beta.7-1.opensuse.x86_64.rpm" ] &&
+   [ -f "$rpm_suse/opensuse/aarch64/totaldrop-0.3.0~beta.7-1.opensuse.aarch64.rpm" ] &&
+   [ ! -e "$rpm_suse/opensuse/x86_64/totaldrop-0.3.0~beta.7-1.fc44.x86_64.rpm" ] &&
+   [ ! -e "$rpm_suse/opensuse/aarch64/totaldrop-0.3.0~beta.7-1.fc44.aarch64.rpm" ] &&
    grep -qxF "autorefresh=1" "$rpm_suse/totaldrop-opensuse.repo"; then
-  pass_msg "build-rpm-repo.sh stages multi-arch openSUSE repo config"
+  pass_msg "build-rpm-repo.sh stages only openSUSE RPMs from mixed release dir"
 else
-  fail_msg "build-rpm-repo.sh (opensuse)" "failed"
+  fail_msg "build-rpm-repo.sh (opensuse)" "failed or leaked Fedora RPM"
 fi
+expect_fail "build-rpm-repo fails when no openSUSE RPMs match" "$here/build-rpm-repo.sh" "no opensuse .rpm files found" \
+  --rpms "$tmp/rpms-fedora-only" --distro opensuse --out "$tmp/rpm-suse-empty" --unsigned --no-createrepo
 
 expect_fail "build-rpm-repo rejects --gpg-key with --no-createrepo" "$here/build-rpm-repo.sh" "cannot be combined" \
   --rpms "$tmp/rpms" --distro fedora --out "$tmp/rpm-bad-combo" \

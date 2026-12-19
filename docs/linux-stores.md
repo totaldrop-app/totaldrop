@@ -126,8 +126,8 @@ manually via `workflow_dispatch`), `.github/workflows/channels.yml`:
 ### 6. Fedora COPR, openSUSE OBS, Homebrew Tap, Nixpkgs, Alpine `aports`, and AppImageHub
 - **COPR / OBS:** Upload the staged `copr/` or `obs/` directory from
   `packaging/stores/prepare-copr-obs.sh` (both verify the release tarball
-  SHA-256 before building; `obs/totaldrop.spec` is staged automatically once
-  `packaging/rpm/totaldrop-opensuse.spec` lands under #758, and offline mock/OBS
+  SHA-256 before building; `obs/totaldrop.spec` is staged automatically from
+  `packaging/rpm/totaldrop-opensuse.spec` (#758), and offline mock/OBS
   chroots require vendored Cargo crates).
 - **Homebrew / Linuxbrew Tap:** Create `totaldrop-app/homebrew-tap` and push
   `Formula/totaldrop-cli.rb` staged by `packaging/stores/prepare-homebrew.sh`

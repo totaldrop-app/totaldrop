@@ -47,12 +47,33 @@ arch_target=""
 arch_cross=0
 alpine_target=""
 alpine_cross=0
-if [ "$format" = appimage ] && [ -n "$arg2" ]; then
+deb_arch=""
+deb_cross=0
+if [ -z "$arg2" ]; then
+  :
+elif [ "$format" = appimage ]; then
   case "$arg2" in
     x86_64|aarch64|armhf|ppc64le|riscv64|s390x) target_arch=$arg2 ;;
     *) echo "unsupported AppImage/portable architecture: $arg2" >&2; exit 2 ;;
   esac
-elif [ "$format" = rpm ] && [ -n "$arg2" ]; then
+elif [ "$format" = arch ]; then
+  case "$arg2" in
+    x86_64|aarch64|armv7h|riscv64) arch_target=$arg2 ;;
+    *) echo "unsupported Arch architecture: $arg2" >&2; exit 2 ;;
+  esac
+  if [ "$arch_target" != x86_64 ]; then
+    arch_cross=1
+  fi
+elif [ "$format" = deb ]; then
+  case "$arg2" in
+    amd64|arm64|armhf|ppc64el|riscv64|s390x) deb_arch=$arg2 ;;
+    *) echo "unsupported Debian architecture: $arg2" >&2; exit 2 ;;
+  esac
+  host_deb_arch=$(case "$host_arch" in x86_64) echo amd64 ;; aarch64) echo arm64 ;; *) echo "$host_arch" ;; esac)
+  if [ "$deb_arch" != "$host_deb_arch" ]; then
+    deb_cross=1
+  fi
+elif [ "$format" = rpm ]; then
   case "$arg2" in
     x86_64|aarch64)
       if [ "$arg2" != "$host_arch" ]; then
@@ -67,7 +88,7 @@ elif [ "$format" = rpm ] && [ -n "$arg2" ]; then
       fi ;;
     *) echo "unsupported Fedora RPM architecture: $arg2" >&2; exit 2 ;;
   esac
-elif [ "$format" = opensuse ] && [ -n "$arg2" ]; then
+elif [ "$format" = opensuse ]; then
   case "$arg2" in
     x86_64|aarch64)
       if [ "$arg2" != "$host_arch" ]; then
@@ -82,36 +103,19 @@ elif [ "$format" = opensuse ] && [ -n "$arg2" ]; then
       fi ;;
     *) echo "unsupported openSUSE RPM architecture: $arg2" >&2; exit 2 ;;
   esac
-fi
-
-deb_arch=""
-deb_cross=0
-if [ "$format" = appimage ]; then
-  if [ -n "$arg2" ]; then
-    case "$arg2" in
-      x86_64|aarch64|armhf|ppc64le|riscv64|s390x) target_arch=$arg2 ;;
-      *) echo "unsupported AppImage/portable architecture: $arg2" >&2; exit 2 ;;
-    esac
-  fi
 elif [ "$format" = arch ]; then
-  if [ -n "$arg2" ]; then
-    case "$arg2" in
-      x86_64|aarch64|armv7h|riscv64) arch_target=$arg2 ;;
-      *) echo "unsupported Arch architecture: $arg2" >&2; exit 2 ;;
-    esac
-    if [ "$arch_target" != x86_64 ]; then
-      arch_cross=1
-    fi
+  case "$arg2" in
+    x86_64|aarch64|armv7h|riscv64) arch_target=$arg2 ;;
+    *) echo "unsupported Arch architecture: $arg2" >&2; exit 2 ;;
+  esac
+  if [ "$arch_target" != x86_64 ]; then
+    arch_cross=1
   fi
 elif [ "$format" = alpine ]; then
-  if [ -n "$arg2" ]; then
-    case "$arg2" in
-      x86_64|aarch64|armv7|ppc64le|riscv64|loongarch64) alpine_target=$arg2 ;;
-      *) echo "unsupported Alpine architecture: $arg2" >&2; exit 2 ;;
-    esac
-  else
-    alpine_target=$host_arch
-  fi
+  case "$arg2" in
+    x86_64|aarch64|armv7|ppc64le|riscv64|loongarch64) alpine_target=$arg2 ;;
+    *) echo "unsupported Alpine architecture: $arg2" >&2; exit 2 ;;
+  esac
   if [ "$alpine_target" != "$host_arch" ]; then
     case "$alpine_target" in
       armv7|ppc64le|riscv64|loongarch64) alpine_cross=1 ;;
@@ -119,19 +123,20 @@ elif [ "$format" = alpine ]; then
     esac
   fi
 elif [ "$format" = deb ]; then
-  if [ -n "$arg2" ]; then
-    case "$arg2" in
-      amd64|arm64|armhf|ppc64el|riscv64|s390x) deb_arch=$arg2 ;;
-      *) echo "unsupported Debian architecture: $arg2" >&2; exit 2 ;;
-    esac
-    host_deb_arch=$(case "$host_arch" in x86_64) echo amd64 ;; aarch64) echo arm64 ;; *) echo "$host_arch" ;; esac)
-    if [ "$deb_arch" != "$host_deb_arch" ]; then
-      deb_cross=1
-    fi
+  case "$arg2" in
+    amd64|arm64|armhf|ppc64el|riscv64|s390x) deb_arch=$arg2 ;;
+    *) echo "unsupported Debian architecture: $arg2" >&2; exit 2 ;;
+  esac
+  host_deb_arch=$(case "$host_arch" in x86_64) echo amd64 ;; aarch64) echo arm64 ;; *) echo "$host_arch" ;; esac)
+  if [ "$deb_arch" != "$host_deb_arch" ]; then
+    deb_cross=1
   fi
-elif [ -n "$arg2" ]; then
+else
   echo "unexpected architecture argument for $format: $arg2" >&2
   exit 2
+fi
+if [ "$format" = alpine ] && [ -z "$alpine_target" ]; then
+  alpine_target=$host_arch
 fi
 
 work_suffix=${target_arch:-${arch_target:-${alpine_target:-${deb_arch:-$rpm_arch}}}}
@@ -161,15 +166,15 @@ if [ "$format" = appimage ] && [ -n "$target_arch" ] && [ "$target_arch" != "$ho
   run_docker_build --build-arg "TARGET_ARCH=$target_arch" -t "$image" \
     -f "$root/packaging/containers/$df.Dockerfile" "$root/packaging/containers"
 elif [ "$format" = deb ] && [ "$deb_cross" -eq 1 ]; then
-  docker build -q --build-arg "DEB_ARCH=$deb_arch" -t "$image" \
-    -f "$root/packaging/containers/debian-cross.Dockerfile" "$root/packaging/containers" >/dev/null
+  run_docker_build --build-arg "DEB_ARCH=$deb_arch" -t "$image" \
+    -f "$root/packaging/containers/debian-cross.Dockerfile" "$root/packaging/containers"
 elif [ "$format" = arch ] && [ "$arch_cross" -eq 1 ]; then
   image="totaldrop-build-arch-$arch_target"
-  docker build -q --build-arg "ARCH_TARGET=$arch_target" -t "$image" \
-    -f "$root/packaging/containers/arch-cross.Dockerfile" "$root/packaging/containers" >/dev/null
+  run_docker_build --build-arg "ARCH_TARGET=$arch_target" -t "$image" \
+    -f "$root/packaging/containers/arch-cross.Dockerfile" "$root/packaging/containers"
 elif [ "$format" = alpine ] && [ "$alpine_cross" -eq 1 ]; then
-  docker build -q --build-arg "ALPINE_TARGET=$alpine_target" -t "$image" \
-    -f "$root/packaging/containers/alpine-cross.Dockerfile" "$root/packaging/containers" >/dev/null
+  run_docker_build --build-arg "ALPINE_TARGET=$alpine_target" -t "$image" \
+    -f "$root/packaging/containers/alpine-cross.Dockerfile" "$root/packaging/containers"
 elif [ "$rpm_cross" -eq 1 ]; then
   run_docker_build --build-arg "RPM_ARCH=$rpm_arch" -t "$image" \
     -f "$root/packaging/containers/$df-cross.Dockerfile" "$root/packaging/containers"

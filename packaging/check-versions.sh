@@ -727,7 +727,7 @@ suse_base=$(sed -n 's/^FROM \(opensuse\/tumbleweed:[^ ]*\).*/\1/p' "$root/packag
 if [ -z "$suse_base" ]; then
   fail "no opensuse/tumbleweed FROM in packaging/containers/opensuse.Dockerfile"
 else
-  printf '%s' "$suse_base" | grep -qE '@sha256:[0-9a-f]{64}$' ||
+  printf '%s\n' "$suse_base" | grep -qE '@sha256:[0-9a-f]{64}$' ||
     fail "packaging/containers/opensuse.Dockerfile: image '$suse_base' must pin a @sha256 digest"
   suse_cross_base=$(sed -n 's/^FROM \(opensuse\/tumbleweed:[^ ]*\).*/\1/p' "$root/packaging/containers/opensuse-cross.Dockerfile" | head -1)
   same "packaging/containers/opensuse-cross.Dockerfile (base)" "$suse_cross_base" "$suse_base"

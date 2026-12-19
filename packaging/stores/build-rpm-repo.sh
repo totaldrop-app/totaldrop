@@ -197,10 +197,12 @@ verify_pkg_sha256() {
 
 validate_sha256sums_manifest
 
-# Stage and validate all .rpm files in $tmp via shell globbing (never
-# newline-delimited find/read) BEFORE touching $out_dir/$distro so any
-# tampered, unlisted, or invalid input preserves existing repo outputs.
+# Stage and validate matching .rpm files for $distro in $tmp via shell globbing
+# (never newline-delimited find/read) BEFORE touching $out_dir/$distro, because
+# merged release directories contain both Fedora (.fc*) and openSUSE (.opensuse.*)
+# RPMs and rpmvercmp sorts .opensuse > .fc44.
 found=0
+matched=0
 arches=
 for rpm_path in "$rpms_dir"/*.rpm "$rpms_dir"/.*.rpm; do
   [ -e "$rpm_path" ] || [ -L "$rpm_path" ] || continue
@@ -219,6 +221,16 @@ for rpm_path in "$rpms_dir"/*.rpm "$rpms_dir"/.*.rpm; do
   esac
   stem=${base%.rpm}
   arch=${stem##*.}
+  without_arch=${stem%.*}
+  # Skip the other distro's RPMs before the architecture allowlist, so an
+  # architecture only the other distro ships never aborts this build.
+  case "$distro:$without_arch" in
+  fedora:*.opensuse|fedora:*.opensuse.*) continue ;;
+  fedora:*.fc[0-9]*) ;;
+  opensuse:*.fc[0-9]*) continue ;;
+  opensuse:*.opensuse|opensuse:*.opensuse.*) ;;
+  *) die "RPM filename '$base' does not carry a recognized $distro release tag" ;;
+  esac
   case $arch in
   x86_64|aarch64|armv7hl|ppc64le|riscv64|s390x|noarch) ;;
   *) die "unsupported RPM architecture '$arch' in $base" ;;
@@ -233,18 +245,26 @@ for rpm_path in "$rpms_dir"/*.rpm "$rpms_dir"/.*.rpm; do
     hdr_arch=$(rpm -qp --qf '%{ARCH}' -- "$staged" 2>/dev/null || true)
     [ "$hdr_arch" = "$arch" ] || \
       die "RPM header architecture '$hdr_arch' does not match filename architecture '$arch' for $base"
+    hdr_rel=$(rpm -qp --qf '%{RELEASE}' -- "$staged" 2>/dev/null || true)
+    case "$distro:$hdr_rel" in
+    fedora:*.fc[0-9]*) ;;
+    opensuse:*.opensuse|opensuse:*.opensuse.*) ;;
+    *) die "RPM header release '$hdr_rel' does not match --distro $distro for $base" ;;
+    esac
   fi
   touch -d "@$SOURCE_DATE_EPOCH" -- "$staged"
+  matched=1
   case " $arches " in
   *" $arch "*) ;;
   *) arches="${arches:+$arches }$arch" ;;
   esac
 done
 [ "$found" -eq 1 ] || die "no .rpm files found in $rpms_dir"
+[ "$matched" -eq 1 ] || die "no $distro .rpm files found in $rpms_dir"
 
 arches=$(printf '%s\n' $arches | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')
 
-# Clear previous distro outputs only after all inputs passed validation.
+# Clear previous distro outputs only after all matching inputs passed validation.
 rm -rf -- "$out_dir/$distro"
 mkdir -p -- "$out_dir/$distro"
 for arch in $arches; do
