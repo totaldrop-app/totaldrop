@@ -12,7 +12,7 @@
     "if: runner.os == 'Linux'",
     "run: cargo test --workspace $EXCLUDE --locked"
   ],
-  ".github/workflows/core.yml:80": [
+  ".github/workflows/core.yml:84": [
     "cargo llvm-cov --locked --summary-only --fail-under-lines 90"
   ],
   ".github/workflows/deploy.yml:155": [
@@ -92,7 +92,7 @@
     "arithmetic_side_effects = \"warn\""
   ],
   "Cargo.toml:4": [
-    "exclude = [\"fuzz\"]"
+    "exclude = [\"fuzz\", \"server/fuzz\"]"
   ],
   "crates/totaldrop-cli/Cargo.toml:20-22": [
     "totaldrop-core = { version = \"0.2.0-beta.6\", path = \"../totaldrop-core\" }",

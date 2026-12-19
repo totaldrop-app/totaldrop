@@ -210,8 +210,12 @@ Limits:
   `server/relay-worker/src/pair-core.ts`). Parity between the two
   implementations is guarded by the shared end-to-end test suite
   ([section 5](#5-tests-builds-and-coverage)).
-- `fuzz/` is outside the workspace (`Cargo.toml:4`) and is not checked; it
-  uses `proto`, `crypto`, `core`, and `l10n` (`fuzz/Cargo.toml:13-16`).
+- `fuzz/` (MIT OR Apache-2.0) and `server/fuzz/` (AGPL-3.0-or-later) are
+  outside the workspace (`Cargo.toml:4`) and are not checked by
+  `tools/check-layers.mjs` (`Core` compile-checks both `fuzz/` and
+  `server/fuzz/` with `--locked`); `fuzz/` uses `proto`, `crypto`, `core`,
+  and `l10n` (`fuzz/Cargo.toml:13-16`), while `server/fuzz/` links only
+  `totaldrop-rendezvous` under the server license.
 
 Licences do not align strictly with the layers: the core libraries and
 `totaldrop-core` are MIT OR Apache-2.0 (`crates/totaldrop-core/Cargo.toml:4`),
@@ -564,7 +568,7 @@ CI is the binding check; the local mirror is `.pre-commit-config-extra.yaml`
 | Area | Command | CI job |
 | --- | --- | --- |
 | Rust (excluding Linux and bridge) | `cargo fmt --check -p` (7 crates, on Linux only); `cargo clippy --workspace --exclude totaldrop-linux --exclude rust_lib_totaldrop --all-targets -- -D warnings`; `cargo test` with the same exclusions | `.github/workflows/core.yml:39-50` |
-| Rust coverage | `cargo llvm-cov --fail-under-lines 90 -p …` (7 crates) | `.github/workflows/core.yml:80` |
+| Rust coverage | `cargo llvm-cov --fail-under-lines 90 -p …` (7 crates) | `.github/workflows/core.yml:84` |
 | Linux | `cargo test -p totaldrop-linux`; QML: `linux/tests/qml/run.sh` (qmltestrunner) | `.github/workflows/linux.yml:40-45` |
 | Android | `flutter analyze`, `flutter test` (`app/test/`, 30 files) | `.github/workflows/android.yml:38`, `.github/workflows/android.yml:48` |
 | Workers | `npm run check` (`tsc`), `npm run --if-present test` | `.github/workflows/server.yml:40-42` |
@@ -577,7 +581,7 @@ CI is the binding check; the local mirror is `.pre-commit-config-extra.yaml`
 ### 5.2 Where coverage is weak
 
 For Rust, CI holds line coverage at 90% or higher
-(`.github/workflows/core.yml:80`, `cargo llvm-cov --summary-only`). The
+(`.github/workflows/core.yml:84`, `cargo llvm-cov --summary-only`). The
 numbers below come from the 10 November 2026 14:23 UTC run of that job
 ([run 42832925629](https://github.com/totaldrop-app/totaldrop/actions/runs/42832925629/job/129887743611),
 per-file summary of the "Coverage" job). Overall line coverage was
