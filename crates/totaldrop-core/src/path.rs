@@ -677,6 +677,22 @@ impl Fallback {
         notified.await;
     }
 
+    /// Record that a saved post-drain `CONNECTION_CLOSE` replay succeeded on
+    /// the direct UDP socket and wake [`Self::answered`] (#32).
+    fn record_close_replay_sent(&self, destination: SocketAddr) {
+        let notified = self.0.closing.lock().is_ok_and(|mut c| {
+            if c.peer != Some(canonical(destination)) || c.replays_sent >= MAX_CLOSE_REPLAYS {
+                return false;
+            }
+            c.post_drain_hits = c.post_drain_hits.saturating_add(1);
+            c.replays_sent = c.replays_sent.saturating_add(1);
+            true
+        });
+        if notified {
+            self.0.answered.notify_waiters();
+        }
+    }
+
     /// Inspect an outgoing `transmit` while watching or armed (#512, #555).
     /// Returns `None` for normal packets (counting outgoing short-header
     /// segments, including UDP GSO batches, while watching and saving the
@@ -716,19 +732,20 @@ impl Fallback {
                 }
                 let (_, _, saved) = c.saved.as_ref()?;
                 let saved = saved.clone();
-                c.post_drain_hits = c.post_drain_hits.saturating_add(1);
+                let next_hits = c.post_drain_hits.saturating_add(1);
                 // Exponential packet-count backoff (RFC 9000, section 10.2.1)
                 // also guarantees that two drained endpoints stop after two
                 // exchanges instead of ping-ponging.
-                if !c.post_drain_hits.is_power_of_two() || c.replays_sent >= MAX_CLOSE_REPLAYS {
+                if !next_hits.is_power_of_two() || c.replays_sent >= MAX_CLOSE_REPLAYS {
+                    c.post_drain_hits = next_hits;
                     return None;
                 }
-                c.replays_sent = c.replays_sent.saturating_add(1);
+                // Wait to increment `replays_sent` / `post_drain_hits` and wake
+                // `answered()` until `send_one` returns `Ok(())` so a
+                // `WouldBlock` error does not release the lingering endpoint
+                // early or burn a backoff slot (#32).
                 Some(saved)
             });
-            if replacement.is_some() {
-                self.0.answered.notify_waiters();
-            }
             return Some(replacement);
         }
         if transmit.contents.len() >= MIN_SHORT_PKT_LEN
@@ -1880,7 +1897,9 @@ impl AsyncUdpSocket for PathSocket {
                     segment_size: None,
                     src_ip: transmit.src_ip,
                 };
-                return self.send_one(&replacement, false);
+                self.send_one(&replacement, false)?;
+                self.fallback.record_close_replay_sent(transmit.destination);
+                return Ok(());
             }
             return Ok(());
         }
@@ -2321,6 +2340,7 @@ mod tests {
             match out {
                 Some(Some(pkt)) => {
                     assert_eq!(pkt, close_pkt);
+                    fb.record_close_replay_sent(peer);
                     sent_at.push(hit);
                 }
                 Some(None) => {}
@@ -3383,5 +3403,101 @@ mod tests {
         assert_eq!(fb.replayed(), 3);
         fb.replay().await;
         assert_eq!(recv(), None, "replayed twice");
+    }
+
+    #[tokio::test]
+    async fn post_drain_close_replay_waits_for_send_one_ok_on_wouldblock() {
+        use quinn::crypto::HmacKey;
+        use std::sync::atomic::AtomicBool;
+
+        #[derive(Debug)]
+        struct ReadyPoller;
+        impl UdpPoller for ReadyPoller {
+            fn poll_writable(self: Pin<&mut Self>, _cx: &mut Context) -> Poll<io::Result<()>> {
+                Poll::Ready(Ok(()))
+            }
+        }
+
+        #[derive(Debug)]
+        struct FlakyUdp {
+            block_next: AtomicBool,
+            sent: Mutex<Vec<Vec<u8>>>,
+        }
+        impl AsyncUdpSocket for FlakyUdp {
+            fn create_io_poller(self: Arc<Self>) -> Pin<Box<dyn UdpPoller>> {
+                Box::pin(ReadyPoller)
+            }
+            fn try_send(&self, transmit: &Transmit) -> io::Result<()> {
+                if self.block_next.swap(false, Ordering::SeqCst) {
+                    return Err(io::Error::from(io::ErrorKind::WouldBlock));
+                }
+                self.sent.lock().unwrap().push(transmit.contents.to_vec());
+                Ok(())
+            }
+            fn poll_recv(
+                &self,
+                _cx: &mut Context,
+                _bufs: &mut [IoSliceMut<'_>],
+                _meta: &mut [RecvMeta],
+            ) -> Poll<io::Result<usize>> {
+                Poll::Pending
+            }
+            fn local_addr(&self) -> io::Result<SocketAddr> {
+                Ok("127.0.0.1:4433".parse().unwrap())
+            }
+        }
+
+        let peer: SocketAddr = "192.0.2.10:5000".parse().unwrap();
+        let tokens = ResetTokens::new().unwrap();
+        let udp = Arc::new(FlakyUdp {
+            block_next: AtomicBool::new(false),
+            sent: Mutex::new(Vec::new()),
+        });
+        let (socket, _pipes, fb) = PathSocket::with_reset_tokens(udp.clone(), tokens.clone());
+        fb.arm_closing(peer);
+
+        let mut close_pkt = vec![0x40u8; 64];
+        close_pkt[1..9].copy_from_slice(&[7u8; 8]);
+        socket
+            .try_send(&Transmit {
+                destination: peer,
+                ecn: None,
+                contents: &close_pkt,
+                segment_size: None,
+                src_ip: None,
+            })
+            .unwrap();
+
+        let mut sig = [0u8; 32];
+        tokens.sign(b"cid-0", &mut sig);
+        let mut reset = [0x40u8; 21];
+        reset[5..21].copy_from_slice(&sig[..16]);
+        let reset_tx = Transmit {
+            destination: peer,
+            ecn: None,
+            contents: &reset,
+            segment_size: None,
+            src_ip: None,
+        };
+
+        // First replay hits `WouldBlock`: error propagates, `answered()` does not
+        // wake, and the power-of-two slot is not consumed.
+        udp.block_next.store(true, Ordering::SeqCst);
+        let err = socket.try_send(&reset_tx).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::WouldBlock);
+        assert!(
+            tokio::time::timeout(Duration::ZERO, fb.answered())
+                .await
+                .is_err()
+        );
+        assert_eq!(udp.sent.lock().unwrap().len(), 1);
+
+        // Retry after socket becomes writable: sends the saved `CONNECTION_CLOSE`
+        // and wakes `answered()`.
+        socket.try_send(&reset_tx).unwrap();
+        let sent = udp.sent.lock().unwrap().clone();
+        assert_eq!(sent.len(), 2);
+        assert_eq!(sent.last().map(Vec::as_slice), Some(close_pkt.as_slice()));
+        fb.answered().await;
     }
 }

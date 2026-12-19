@@ -415,6 +415,28 @@ impl Park {
     }
 }
 
+/// Rebuild a relay batch keeping only datagrams whose generation is still
+/// fresh under `park` (#32).
+fn rebuild_fresh_batch(
+    peer: &[u8; 32],
+    kept: Vec<(Vec<u8>, Option<u64>)>,
+    carry: Option<(Vec<u8>, Option<u64>)>,
+    park: &Park,
+) -> (Vec<u8>, Option<Vec<u8>>) {
+    let mut batch = wire::Batch::new(peer);
+    let mut fresh_carry = None;
+    for (pkt, pkt_gen) in kept.into_iter().chain(carry) {
+        if !park.is_fresh(pkt_gen) {
+            continue;
+        }
+        if !batch.push(&pkt) {
+            fresh_carry = Some(pkt);
+            break;
+        }
+    }
+    (batch.finish(), fresh_carry)
+}
+
 /// Handle that parks an already-running [`Link`] once its connection moves
 /// onto a direct path (#32), without owning the link's lifetime.
 #[derive(Debug, Clone)]
@@ -786,27 +808,48 @@ async fn run(url: &str, own: &EndpointKey, peer: [u8; 32], c: Conn<'_>) -> Resul
                     continue;
                 }
                 // Send whatever else is already queued in the same message.
+                let mut oldest_gen = first_gen;
                 let mut batch = wire::Batch::new(&peer);
                 batch.push(&first);
-                let mut carry = None;
+                let mut kept = vec![(first, first_gen)];
+                let mut carry: Option<(Vec<u8>, Option<u64>)> = None;
                 while let Ok((next, next_gen)) = pipes.try_recv_outgoing() {
                     if !park.carries() || !park.is_fresh(next_gen) {
                         continue;
                     }
                     if !batch.push(&next) {
-                        carry = Some(next);
+                        carry = Some((next, next_gen));
                         break;
                     }
+                    oldest_gen = match (oldest_gen, next_gen) {
+                        (Some(a), Some(b)) => Some(a.min(b)),
+                        (Some(a), None) | (None, Some(a)) => Some(a),
+                        (None, None) => None,
+                    };
+                    kept.push((next, next_gen));
                 }
                 if !park.carries() {
                     close(&mut ws, silence).await;
                     return Ok(Ended::Parked);
                 }
+                // Recheck generation right before the write so a `return_direct`
+                // plus rapid fallback during batching drops stale packets (#32).
+                let carry_stale = carry
+                    .as_ref()
+                    .is_some_and(|(_, pkt_gen)| !park.is_fresh(*pkt_gen));
+                let (finished, fresh_carry) = if !park.is_fresh(oldest_gen) || carry_stale {
+                    rebuild_fresh_batch(&peer, kept, carry, park)
+                } else {
+                    (batch.finish(), carry.map(|(d, _)| d))
+                };
+                if finished.len() <= 32 && fresh_carry.is_none() {
+                    continue;
+                }
                 unanswered.get_or_insert_with(tokio::time::Instant::now);
                 last_out = tokio::time::Instant::now();
                 // A dead socket whose send buffer is full blocks the write.
                 let write = async {
-                    for message in [Some(batch.finish()), carry.map(|d| wire::frame(&peer, &d))]
+                    for message in [Some(finished), fresh_carry.map(|d| wire::frame(&peer, &d))]
                         .into_iter()
                         .flatten()
                     {
@@ -2144,5 +2187,57 @@ mod tests {
         .expect("post-fallback datagram was not forwarded");
         let (_, datagrams) = wire::parse_frame(&frame).unwrap();
         assert_eq!(datagrams, vec![&[3u8; 64][..]]);
+    }
+
+    #[test]
+    fn rebuild_fresh_batch_drops_stale_packets_after_return_direct() {
+        let (_tx, _rx) = tokio::sync::mpsc::channel(4);
+        let fb = crate::path::Fallback::new(_tx);
+        let direct_peer: SocketAddr = "192.0.2.56:4433".parse().unwrap();
+        fb.start_relay();
+        let old_gen = fb.relay_gen();
+
+        let park = Park {
+            fallback: std::sync::OnceLock::new(),
+            network_change: std::sync::Mutex::new(None),
+            notify: tokio::sync::Notify::new(),
+        };
+        assert!(park.fallback.set(fb.clone()).is_ok());
+
+        // Move back to direct (bumping relay generation) and immediately back
+        // onto relay so `carries()` is true again while `old_gen` is stale.
+        assert!(fb.accept_direct_upgrade(
+            direct_peer,
+            crate::path::MainDcids::from_slice(&[[0x33; 8]])
+        ));
+        assert!(fb.finish_direct_upgrade(direct_peer));
+        let new_gen = fb.relay_gen();
+        assert!(new_gen > old_gen);
+        fb.set_moved(true);
+
+        let peer = [0xabu8; 32];
+        // All stale: produces an empty header-only frame (len == 32) and no carry.
+        let (empty_frame, empty_carry) = rebuild_fresh_batch(
+            &peer,
+            vec![(vec![0x11; 32], Some(old_gen))],
+            Some((vec![0x22; 32], Some(old_gen))),
+            &park,
+        );
+        assert_eq!(empty_frame.len(), 32);
+        assert!(empty_carry.is_none());
+
+        // Mixed stale + fresh: drops old_gen packets and keeps only new_gen packets.
+        let (mixed_frame, mixed_carry) = rebuild_fresh_batch(
+            &peer,
+            vec![
+                (vec![0x11; 32], Some(old_gen)),
+                (vec![0x33; 32], Some(new_gen)),
+            ],
+            Some((vec![0x44; 32], Some(new_gen))),
+            &park,
+        );
+        assert!(mixed_carry.is_none());
+        let (_, datagrams) = wire::parse_frame(&mixed_frame).unwrap();
+        assert_eq!(datagrams, vec![&[0x33u8; 32][..], &[0x44u8; 32][..]]);
     }
 }
