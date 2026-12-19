@@ -56,7 +56,7 @@ jobs:
       - name: Monochrome Ink Beam Drop mark, social/press kit, and hero fluid physics stay intact
         run: node --test site/tools/test-brand-hero.mjs
       - name: The receive page opens only our Android package
-        run: node --test site/tools/test-receive-link.mjs
+        run: node --test site/tools/test-receive-link.mjs && node --test site/tools/test-receive-page.mjs
       - name: Every page links only to files that exist
         working-directory: site/public
         run: |
