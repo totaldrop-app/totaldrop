@@ -195,6 +195,7 @@ const PORTABLE_DESKTOP_ARCHES = [
   "s390x",
 ];
 const SNAP_ARCHES = ["amd64", "arm64"];
+const EXTRA_ARCH_ARCHES = ["aarch64", "armv7h", "riscv64"];
 const EXTRA_DEB_ARCHES = ["armhf", "ppc64el", "riscv64", "s390x"];
 const LINUX_CLI_TARGETS = [
   "x86_64-unknown-linux-musl",
@@ -223,6 +224,10 @@ export function resolvePackages(tag, names) {
   const snapRe = new RegExp(
     `^totaldrop_${verEsc}_(${SNAP_ARCHES.join("|")})\\.snap$`,
   );
+  const archVer = escapeRegExp(version.replaceAll("-", "_"));
+  const extraArchRe = new RegExp(
+    `^totaldrop-${archVer}-([1-9]\\d*)-(${EXTRA_ARCH_ARCHES.join("|")})\\.pkg\\.tar\\.zst$`,
+  );
   const debRpmVer = escapeRegExp(version.replace("-", "."));
   const extraDebRe = new RegExp(
     `^totaldrop_${debRpmVer}-([1-9]\\d*)_(${EXTRA_DEB_ARCHES.join("|")})\\.deb$`,
@@ -233,6 +238,7 @@ export function resolvePackages(tag, names) {
   const appImages = new Map();
   const portableDesktops = new Map();
   const snaps = new Map();
+  const extraArchPkgs = new Map();
   const extraDebs = new Map();
   const cliTargets = new Map();
   let cliVersion = null;
@@ -291,6 +297,18 @@ export function resolvePackages(tag, names) {
       continue;
     }
 
+    const arm = extraArchRe.exec(name);
+    if (arm) {
+      const [, rel, arch] = arm;
+      if (extraArchPkgs.has(arch)) {
+        throw new Error(
+          `multiple Arch packages match ${arch}: "${safeText(extraArchPkgs.get(arch).name)}" and "${safeText(name)}"`,
+        );
+      }
+      extraArchPkgs.set(arch, { name, rel });
+      continue;
+    }
+
     const dm = extraDebRe.exec(name);
     if (dm) {
       const [, rev, arch] = dm;
@@ -330,6 +348,19 @@ export function resolvePackages(tag, names) {
     if (missing.length) parts.push(`missing package(s) for ${tag}: ${missing.join(", ")}`);
     if (extras.length) parts.push(`unexpected package(s) for ${tag}: ${extras.join(", ")}`);
     throw new Error(parts.join("; "));
+  }
+  if (extraArchPkgs.size > 0 && extraArchPkgs.size !== EXTRA_ARCH_ARCHES.length) {
+    const missingArch = EXTRA_ARCH_ARCHES.filter((a) => !extraArchPkgs.has(a));
+    throw new Error(
+      `incomplete multi-arch Arch packages for ${tag}: missing ${missingArch.join(", ")}`,
+    );
+  }
+  for (const [arch, entry] of extraArchPkgs) {
+    if (entry.rel !== suffixes.archX64) {
+      throw new Error(
+        `Arch pkgrel mismatch between x86_64 (${safeText(packages.archX64)}) and ${arch} (${safeText(entry.name)})`,
+      );
+    }
   }
   if (suffixes.debX64 !== suffixes.debArm64) {
     throw new Error(
