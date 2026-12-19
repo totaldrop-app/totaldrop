@@ -1979,6 +1979,7 @@ async fn session_over_closes_both_signed_in_peers_together() {
         }
     }
 
+    let _limited = limited_relay_lock().await;
     let relay = limited_relay().await;
     let (a, b) = (
         EndpointKey::generate().unwrap(),
@@ -1986,15 +1987,15 @@ async fn session_over_closes_both_signed_in_peers_together() {
     );
 
     let mut a_ws = relay_sign_in(&relay, &a, &b.public()).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(600)).await;
+    tokio::time::sleep(TEST_RELAY_TIME / 3).await;
     let mut b_ws = relay_sign_in(&relay, &b, &a.public()).await.unwrap();
     relay_passes(&mut a_ws, &mut b_ws, a.public(), b.public()).await;
 
-    // 1,200 ms remain on the 1,800 ms pair window; both must close with
-    // (1008, "session over") before B's own 1,800 ms.
+    // Two-thirds of TEST_RELAY_TIME remain on the pair window; both must close
+    // with (1008, "session over") well before B's own TEST_RELAY_TIME.
     let (a_frame, b_frame) = tokio::join!(
-        next_close_frame(&mut a_ws, Duration::from_millis(1_650)),
-        next_close_frame(&mut b_ws, Duration::from_millis(1_650)),
+        next_close_frame(&mut a_ws, TEST_RELAY_TIME * 5 / 6),
+        next_close_frame(&mut b_ws, TEST_RELAY_TIME * 5 / 6),
     );
     let a_frame = a_frame.expect("first peer did not receive CloseFrame at pair deadline");
     let b_frame =
@@ -2003,6 +2004,126 @@ async fn session_over_closes_both_signed_in_peers_together() {
     assert_eq!(a_frame.reason.as_str(), "session over");
     assert_eq!(b_frame.code, CloseCode::Policy);
     assert_eq!(b_frame.reason.as_str(), "session over");
+}
+
+/// Both relays enforce matching per-pair socket ceilings: `MAX_SOCKETS_PER_KEY`
+/// (16), `MAX_SOCKETS` (32), and `MAX_TOTAL_SOCKETS` (64), returning HTTP 409
+/// without closing a live waiter (#78).
+#[tokio::test(flavor = "multi_thread")]
+async fn relay_enforces_per_key_and_total_socket_ceilings() {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
+    use tokio_tungstenite::tungstenite::http::StatusCode;
+    use tokio_tungstenite::tungstenite::http::header::{HeaderName, HeaderValue};
+    use tokio_tungstenite::tungstenite::{Error as WsError, Message};
+    use totaldrop_core::transport::EndpointKey;
+    use totaldrop_proto::relay as wire;
+
+    const MAX_SOCKETS_PER_KEY: usize = 16;
+    const MAX_SOCKETS: usize = 32;
+
+    fn auth_req(
+        url: &str,
+        pair: &str,
+        key: &EndpointKey,
+    ) -> tokio_tungstenite::tungstenite::http::Request<()> {
+        let now_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let sig = key
+            .sign(&wire::connect_signed_bytes(pair, now_secs))
+            .unwrap();
+        let header = wire::format_auth_header(&key.public(), now_secs, &sig);
+        let mut req = url.into_client_request().unwrap();
+        req.headers_mut().insert(
+            HeaderName::from_bytes(wire::AUTH_HEADER.as_bytes()).unwrap(),
+            HeaderValue::from_str(&header).unwrap(),
+        );
+        req
+    }
+
+    let (relay, _stun, _r) = relay().await;
+    let (a, b) = (
+        EndpointKey::generate().unwrap(),
+        EndpointKey::generate().unwrap(),
+    );
+    let pair = wire::pair_name(&a.public(), &b.public());
+    let url = format!("{relay}/{pair}");
+
+    let mut held = Vec::new();
+
+    // 32 unsigned sockets left open in CLOSING (malformed hello, no Close reply).
+    for _ in 0..MAX_SOCKETS {
+        let (mut ws, _) = tokio_tungstenite::connect_async(&url).await.unwrap();
+        let _ = tokio::time::timeout(Duration::from_secs(5), ws.next())
+            .await
+            .expect("expected challenge")
+            .unwrap()
+            .unwrap();
+        ws.send(Message::Binary(vec![1, 2, 3].into()))
+            .await
+            .unwrap();
+        held.push(ws);
+    }
+
+    // Additional unsigned connect gets 409 Conflict.
+    match tokio_tungstenite::connect_async(&url).await {
+        Err(WsError::Http(resp)) => assert_eq!(resp.status(), StatusCode::CONFLICT),
+        other => panic!("expected 409 Conflict for unsigned connect at MAX_SOCKETS, got {other:?}"),
+    }
+
+    // 15 lingering pre-auth sockets + 1 live pre-auth waiter for key A (= 16).
+    for _ in 0..(MAX_SOCKETS_PER_KEY - 1) {
+        let (mut ws, _) = tokio_tungstenite::connect_async(auth_req(&url, &pair, &a))
+            .await
+            .unwrap();
+        let _ = tokio::time::timeout(Duration::from_secs(5), ws.next())
+            .await
+            .expect("expected challenge")
+            .unwrap()
+            .unwrap();
+        ws.send(Message::Binary(vec![0].into())).await.unwrap();
+        held.push(ws);
+    }
+    let (mut wa_wait, _) = tokio_tungstenite::connect_async(auth_req(&url, &pair, &a))
+        .await
+        .unwrap();
+    let _ = tokio::time::timeout(Duration::from_secs(5), wa_wait.next())
+        .await
+        .expect("expected challenge")
+        .unwrap()
+        .unwrap();
+
+    // 17th pre-auth socket for key A gets 409 without closing wa_wait.
+    match tokio_tungstenite::connect_async(auth_req(&url, &pair, &a)).await {
+        Err(WsError::Http(resp)) => assert_eq!(resp.status(), StatusCode::CONFLICT),
+        other => panic!("expected 409 Conflict for key A above MAX_SOCKETS_PER_KEY, got {other:?}"),
+    }
+    assert!(!relay_closes(&mut wa_wait, Duration::from_millis(120)).await);
+    held.push(wa_wait);
+
+    // Key B still gets all 16 slots -> 64 total.
+    for _ in 0..MAX_SOCKETS_PER_KEY {
+        let (mut ws, _) = tokio_tungstenite::connect_async(auth_req(&url, &pair, &b))
+            .await
+            .unwrap();
+        let _ = tokio::time::timeout(Duration::from_secs(5), ws.next())
+            .await
+            .expect("expected challenge")
+            .unwrap()
+            .unwrap();
+        ws.send(Message::Binary(vec![0].into())).await.unwrap();
+        held.push(ws);
+    }
+
+    // At MAX_TOTAL_SOCKETS (64), key B also gets 409.
+    match tokio_tungstenite::connect_async(auth_req(&url, &pair, &b)).await {
+        Err(WsError::Http(resp)) => assert_eq!(resp.status(), StatusCode::CONFLICT),
+        other => panic!("expected 409 Conflict at MAX_TOTAL_SOCKETS, got {other:?}"),
+    }
+
+    drop(held);
 }
 
 // --- Cloudflare relay buffer bound (#190) ---

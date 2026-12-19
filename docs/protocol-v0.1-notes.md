@@ -562,10 +562,12 @@ pre-code human cryptography review package lives in
     holder bypass the per-pair unsigned waiting cap (`2`), deduplicate any
     prior pre-authenticated waiter for the same key (`1000`, `replaced`),
     evict the oldest unsigned waiter (`1008`, `evicted`) when needed, and
-    bind its `TDR0` `hello` to that authenticated key (with each peer key
-    capped at half of `MAX_SOCKETS` on Cloudflare so one peer cannot exhaust
-    the other's slots). Older beta clients omitting `X-TotalDrop-Auth`
-    remain supported behind the unsigned waiting cap. The
+    bind its `TDR0` `hello` to that authenticated key (both relays enforce
+    matching per-pair ceilings of `16` authenticated sockets per key, `32`
+    authenticated sockets or unsigned sockets, and `64` total open/closing
+    sockets before returning HTTP 409, without evicting live waiters on 409).
+    Older beta clients omitting `X-TotalDrop-Auth` remain supported behind
+    the unsigned waiting cap. The
     self-hosted relay also refuses a key that signed in on another pair
     within that window, caps each connection at 8 MiB/s, keeps at most
     100,000 pair totals in memory under a random-keyed hash until their
