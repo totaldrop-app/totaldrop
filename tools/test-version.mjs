@@ -150,6 +150,13 @@ function makeFixture(overrides = {}) {
       ]
         .map(([n, v]) => `[[package]]\nname = "${n}"\nversion = "${v}"\n`)
         .join("\n") + "\n",
+    "server/fuzz/Cargo.lock":
+      [
+        ["totaldrop-proto", "0.2.0-beta.5"],
+        ["totaldrop-rendezvous", "0.1.0-beta.1"],
+      ]
+        .map(([n, v]) => `[[package]]\nname = "${n}"\nversion = "${v}"\n`)
+        .join("\n") + "\n",
     "docs/ARCHITECTURE.refs.json": `${JSON.stringify(
       {
         "app/rust/Cargo.toml:4": ['totaldrop-core = { path = "../../crates/totaldrop-core", version = "0.2.0-beta.5" }'],
@@ -345,6 +352,18 @@ test("checkRepo catches drift across every manifest, lockfile, recipe, and inter
       "fuzz/Cargo.lock",
       '[[package]]\nname = "totaldrop-proto"\nversion = "0.2.0-beta.4"\n',
       "fuzz/Cargo.lock (totaldrop-proto)",
+    ],
+    [
+      "server/fuzz/Cargo.lock",
+      '[[package]]\nname = "totaldrop-proto"\nversion = "0.2.0-beta.4"\n' +
+        '[[package]]\nname = "totaldrop-rendezvous"\nversion = "0.1.0-beta.1"\n',
+      "server/fuzz/Cargo.lock (totaldrop-proto)",
+    ],
+    [
+      "server/fuzz/Cargo.lock",
+      '[[package]]\nname = "totaldrop-proto"\nversion = "0.2.0-beta.5"\n' +
+        '[[package]]\nname = "totaldrop-rendezvous"\nversion = "0.1.0-beta.0"\n',
+      "server/fuzz/Cargo.lock (totaldrop-rendezvous)",
     ],
     ["packaging/arch/PKGBUILD", "_ver=0.3.0-beta.5\n", "packaging/arch/PKGBUILD (_ver)"],
     ["packaging/alpine/APKBUILD", "_ver=0.3.0-beta.6\npkgver=0.3.0_beta.6\n", "packaging/alpine/APKBUILD (pkgver)"],

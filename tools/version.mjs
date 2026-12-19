@@ -388,6 +388,13 @@ export function checkRepo(root) {
         if (fuzzLock.has(crate)) checkLockCrate(fuzzLock, "fuzz/Cargo.lock", crate, want);
       }
     }
+    const serverFuzzLockPath = join(root, "server", "fuzz", "Cargo.lock");
+    if (existsSync(serverFuzzLockPath)) {
+      const serverFuzzLock = readCargoLockVersions(readFileSync(serverFuzzLockPath, "utf8"));
+      for (const crate of CORE_CRATES) {
+        if (serverFuzzLock.has(crate)) checkLockCrate(serverFuzzLock, "server/fuzz/Cargo.lock", crate, want);
+      }
+    }
   }
 
   if (comps.android) {
@@ -521,6 +528,13 @@ export function checkRepo(root) {
       const text = readFileSync(join(root, rel), "utf8");
       for (const dep of readDepVersions(text, SERVER_CRATES)) {
         same(`${rel}:${dep.line} (${dep.crate})`, dep.version, want);
+      }
+    }
+    const serverFuzzLockPath = join(root, "server", "fuzz", "Cargo.lock");
+    if (existsSync(serverFuzzLockPath)) {
+      const serverFuzzLock = readCargoLockVersions(readFileSync(serverFuzzLockPath, "utf8"));
+      for (const crate of SERVER_CRATES) {
+        if (serverFuzzLock.has(crate)) checkLockCrate(serverFuzzLock, "server/fuzz/Cargo.lock", crate, want);
       }
     }
   }
@@ -1132,6 +1146,10 @@ export function bumpComponent(
     if (existsSync(fuzzLockPath)) {
       staged.set(fuzzLockPath, updateCargoLock(readStaged(fuzzLockPath), CORE_CRATES, targetVersion));
     }
+    const serverFuzzLockPath = join(root, "server", "fuzz", "Cargo.lock");
+    if (existsSync(serverFuzzLockPath)) {
+      staged.set(serverFuzzLockPath, updateCargoLock(readStaged(serverFuzzLockPath), CORE_CRATES, targetVersion));
+    }
     if (existsSync(archRefsPath)) {
       const { text, changed } = updateArchitectureRefsText(readStaged(archRefsPath), CORE_CRATES, targetVersion);
       if (changed) staged.set(archRefsPath, text);
@@ -1252,6 +1270,10 @@ export function bumpComponent(
     }
     if (existsSync(cargoLockPath)) {
       staged.set(cargoLockPath, updateCargoLock(readStaged(cargoLockPath), SERVER_CRATES, targetVersion));
+    }
+    const serverFuzzLockPath = join(root, "server", "fuzz", "Cargo.lock");
+    if (existsSync(serverFuzzLockPath)) {
+      staged.set(serverFuzzLockPath, updateCargoLock(readStaged(serverFuzzLockPath), SERVER_CRATES, targetVersion));
     }
     if (existsSync(archRefsPath)) {
       const { text, changed } = updateArchitectureRefsText(readStaged(archRefsPath), SERVER_CRATES, targetVersion);

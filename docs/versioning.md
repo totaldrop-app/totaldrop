@@ -56,6 +56,7 @@ of the release stage (`"pre-1.0"` or `"stable"`) and each component's
 
 - `node tools/version.mjs check` verifies `versions.json` against every
   manifest, internal Cargo path dependency, `Cargo.lock`, `fuzz/Cargo.lock`,
+  `server/fuzz/Cargo.lock`,
   `app/lib/main.dart` (`TOTALDROP_VERSION` fallback), Worker lockfile, and
   Linux packaging recipe on every pull request. `server/mail-worker` is only
   deployed (never tagged or published as a user-facing beta release), so it is

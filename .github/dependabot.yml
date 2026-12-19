@@ -16,6 +16,10 @@ updates:
     directory: /fuzz
     schedule:
       interval: weekly
+  - package-ecosystem: cargo
+    directory: /server/fuzz
+    schedule:
+      interval: weekly
   - package-ecosystem: pub
     directory: /app
     schedule:
