@@ -97,7 +97,11 @@ test("privacy.mjs check passes and every language covers hello@, privacy@ and se
   assert.equal(TAGS.length, 35);
 
   const enHtml = readFileSync(join(privacySrc, "en.html"), "utf8");
-  assert.match(enHtml, /^<p class="eyebrow">Privacy policy · version 11 · 19 November 2026<\/p>\n/);
+  assert.match(enHtml, /^<p class="eyebrow">Privacy policy · version 12 · 19 December 2026<\/p>\n/);
+  assert.match(enHtml, /closing the relay connection after 30 seconds without sending[\s\S]*once both devices have moved onto the relay, that transfer stays on the relay until it ends/);
+  assert.match(enHtml, /a transfer that started on the relay[\s\S]*keeps probing for a direct path in the background[\s\S]*closes its relay connection at that moment/);
+  assert.match(enHtml, /live NAT-mapped UDP IP address and port[\s\S]*even when that peer announced no direct address/);
+  assert.match(enHtml, /disables direct-path probing completely, never sends or answers direct UDP packets/);
   assert.match(enHtml, /<h2>When you email us<\/h2>[\s\S]*<h2>Children<\/h2>/);
   const enShape = shape(enHtml);
   assert.equal(enShape.blocks[1], "h1");
