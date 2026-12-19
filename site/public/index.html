@@ -25,7 +25,7 @@
   <link rel="alternate" type="application/atom+xml" title="TotalDrop releases" href="https://github.com/totaldrop-app/totaldrop/releases.atom">
   <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" fetchpriority="low" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=511550387f">
+  <link rel="stylesheet" href="/styles.css?v=7af59a5cab">
   <script src="/lang.js?v=f3b3dd05e7" data-redirect></script>
 </head>
 <body>
@@ -283,7 +283,7 @@
               <code class="pf-spec">Noise_XXpsk3_25519_ChaChaPoly_BLAKE2b + ML-KEM-768</code>
             </div>
             <h3 data-i18n="pf.s2.t">Classical and post-quantum hybrid handshake</h3>
-            <p data-i18n="pf.s2.d">Once CPace authenticates the mailbox certificates, the receiver encapsulates a NIST ML-KEM-768 secret and mixes it with Noise XXpsk3 (X25519 + ChaChaPoly + BLAKE2b). Even a future quantum computer recording today's traffic cannot decrypt the session.</p>
+            <p data-i18n="pf.s2.d">Once CPace authenticates the mailbox certificates, the receiver encapsulates a NIST ML-KEM-768 secret and mixes it with Noise XXpsk3 (X25519 + ChaChaPoly + BLAKE2b). The session stays protected against a future quantum computer as long as ML-KEM-768 holds.</p>
           </div>
         </div>
 
@@ -291,10 +291,10 @@
           <div class="panel-inner pf-stage">
             <div class="pf-stage-head">
               <span class="pf-step-tag">03 / 04</span>
-              <code class="pf-spec">BLAKE3 transcript → 4 BIP-39 words</code>
+              <code class="pf-spec">BLAKE3 (h || ss) → 4 BIP-39 words</code>
             </div>
             <h3 data-i18n="pf.s3.t">Four shared words prove nobody is in the middle</h3>
-            <p data-i18n="pf.s3.d">Both devices independently hash the full handshake transcript with BLAKE3 into four BIP-39 words. If both screens show the same four words, both sides share the exact same classical and post-quantum keys.</p>
+            <p data-i18n="pf.s3.d">Both devices independently derive the same four BIP-39 words with BLAKE3 from the handshake hash and the shared secret. If both screens show the same four words, both sides share the exact same classical and post-quantum keys.</p>
           </div>
         </div>
 
@@ -302,10 +302,10 @@
           <div class="panel-inner pf-stage" data-pf-transport>
             <div class="pf-stage-head">
               <span class="pf-step-tag">04 / 04</span>
-              <code class="pf-spec">QUIC · TLS 1.3 RPK · Streaming CBOR · BLAKE3</code>
+              <code class="pf-spec">QUIC · TLS 1.3 RPK · AEAD · BLAKE3</code>
             </div>
             <h3 data-i18n="pf.s4.t">Stream encrypted chunks directly, or stay blind behind a relay</h3>
-            <p data-i18n="pf.s4.d">Transfers stream over QUIC with TLS 1.3 raw public keys, zero-DOM streaming CBOR framing, and per-chunk BLAKE3 verification. Choose direct peer-to-peer speed or privacy mode through a blind relay.</p>
+            <p data-i18n="pf.s4.d">Transfers stream over QUIC with TLS 1.3 raw public keys, encrypted chunks, and a BLAKE3 hash per file checked at the end. Choose direct peer-to-peer speed or privacy mode through a blind relay.</p>
             <div class="pf-route-bar">
               <span class="dl-arch-label" id="pf-route-label" data-i18n="pf.route.label">Transport path</span>
               <div class="dl-arch-switch" role="radiogroup" data-pf-route aria-labelledby="pf-route-label">
@@ -358,7 +358,7 @@
         </div>
         <div>
           <dt data-i18n="sec.spec.fuzz">Fuzz targets</dt>
-          <dd>9</dd>
+          <dd>10</dd>
           <dd class="spec-sub"><code>cargo-fuzz</code></dd>
         </div>
         <div>
@@ -457,6 +457,6 @@
     </p>
   </footer>
 
-  <script src="/app.js?v=c76c88a3a9" defer></script>
+  <script src="/app.js?v=c93f736087" defer></script>
 </body>
 </html>
