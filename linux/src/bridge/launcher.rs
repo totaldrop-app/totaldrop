@@ -100,7 +100,7 @@ fn list(items: Vec<String>) -> QStringList {
 }
 
 /// Maximum encoded length accepted when passing an RFC 3986 web URL to Qt.
-const MAX_STRICT_WEB_URL_BYTES: usize = 8192;
+const MAX_STRICT_WEB_URL_BYTES: usize = 2048;
 
 /// Whether `b` may appear unencoded in the path, query or fragment of an
 /// RFC 3986 URI (`pchar / "/" / "?"`, excluding `%` and `#` which need
@@ -360,12 +360,25 @@ mod tests {
     #[test]
     fn rejects_urls_exceeding_strict_length_bound() {
         let prefix = "https://example.com/";
-        let exact = format!("{prefix}{}", "|".repeat(2724));
+        let exact = format!("{prefix}{}", "|".repeat(676));
         let encoded = rfc3986_encode_normalized(&exact);
-        assert_eq!(encoded.as_ref().map(String::len), Some(8192));
+        assert_eq!(encoded.as_ref().map(String::len), Some(2048));
 
-        let too_long = format!("{prefix}{}", "|".repeat(2725));
-        assert_eq!(rfc3986_encode_normalized(&too_long), None);
+        let extracted = rfc3986_web_url(&exact).expect("676 pipes fit in 2048 encoded bytes");
+        assert_eq!(extracted.len(), 2048);
+        let mut opened = None;
+        assert!(open_validated_web_url(&extracted, |clean| {
+            opened = Some(clean.to_owned());
+            true
+        }));
+        assert_eq!(opened.as_deref(), Some(extracted.as_str()));
+
+        let one_over = format!("{prefix}{}", "|".repeat(677));
+        assert_eq!(rfc3986_encode_normalized(&one_over), None);
+        assert_eq!(rfc3986_web_url(&one_over), None);
+
+        let seven_hundred = format!("{prefix}{}", "|".repeat(700));
+        assert_eq!(rfc3986_web_url(&seven_hundred), None);
 
         let over_proto = format!("{prefix}{}", "a".repeat(2040));
         assert_eq!(rfc3986_web_url(&over_proto), None);

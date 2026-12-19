@@ -140,12 +140,12 @@ Item {
             verify(trig !== null && trig.visible)
             compare(trig.text, "Not set")
             compare(trig.LayoutMirroring.enabled, true)
-            compare(trig.horizontalAlignment, Text.AlignRight)
+            compare(trig.effectiveHorizontalAlignment, Text.AlignRight)
 
             ctx.launcher.shortcutTrigger = "Meta+Shift+V"
             compare(trig.text, "Meta+Shift+V")
             compare(trig.LayoutMirroring.enabled, false)
-            compare(trig.horizontalAlignment, Text.AlignLeft)
+            compare(trig.effectiveHorizontalAlignment, Text.AlignLeft)
 
             ctx.launcher.shortcutSupported = false
             verify(cmdBox !== null && cmdBox.visible)
