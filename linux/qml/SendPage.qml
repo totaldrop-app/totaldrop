@@ -55,7 +55,7 @@ Page {
                 page.pasteWhenActive = false
                 // The click that brought the window up may have pasted
                 // already (the Paste button); then there is nothing to say.
-                Qt.callLater(() => { if (textBox.text === "" && page.bigText === "") page.pasteClipboard() })
+                Qt.callLater(() => { if (!page.hasInput) page.pasteClipboard() })
             }
         }
     }
@@ -65,8 +65,12 @@ Page {
 
     // "Send clipboard": the clipboard's text goes into the text box for
     // the person to look at; the code is made only when they ask. A text
-    // already typed is kept.
+    // already typed is kept, and a staged file list is kept.
     function pasteClipboard() {
+        if (files.count > 0 && !page.textMode) {
+            createButton.forceActiveFocus()
+            return
+        }
         page.mode = "text"
         page.textNotice = ""
         if (textBox.text !== "" || page.bigText !== "") {
@@ -612,11 +616,15 @@ Page {
                     onClicked: { page.clearText(); textBox.forceActiveFocus() }
                 }
                 SecondaryButton {
-                    // Back to files, while nothing is typed.
-                    visible: textBox.text === ""
+                    // Back to files when nothing is typed or a file draft is staged.
+                    visible: (textBox.text === "" && page.bigText === "") || files.count > 0
                     text: Strings.s.sendAddFiles
                     icon.name: Theme.icon("list-add")
-                    onClicked: { page.mode = "files"; page.transfer.pickFiles(Strings.s.pickTitle) }
+                    onClicked: {
+                        const hadFiles = files.count > 0 && (textBox.text !== "" || page.bigText !== "")
+                        page.mode = "files"
+                        if (!hadFiles) page.transfer.pickFiles(Strings.s.pickTitle)
+                    }
                 }
                 Item { Layout.fillWidth: true }
                 Label {

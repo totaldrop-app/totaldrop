@@ -157,9 +157,7 @@ Page {
                     // right-to-left locales; "Not set" follows the locale (#54).
                     LayoutMirroring.enabled: page.shortcutTrigger === "" ? Strings.rtl : false
                     LayoutMirroring.childrenInherit: true
-                    horizontalAlignment: page.shortcutTrigger !== "" || !Strings.rtl
-                        ? Text.AlignLeft
-                        : Text.AlignRight
+                    horizontalAlignment: Text.AlignLeft
                     text: page.shortcutTrigger !== ""
                         ? page.shortcutTrigger
                         : (Strings.s.settingsShortcutUnset || "")

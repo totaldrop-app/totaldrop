@@ -92,11 +92,10 @@ exposes portal version 1) or where no `GlobalShortcuts` portal is running
 (such as Sway or Xfce), Settings immediately shows the command to bind in
 the desktop or window manager (`totaldrop-desktop --screen=clipboard`, or
 `flatpak run app.totaldrop.TotalDrop --screen=clipboard` for the Flatpak).
-Binding `exec` also launches TotalDrop when closed, whereas Hyprland's
-`global, app.totaldrop.TotalDrop:send-clipboard` portal shortcut only
-reaches an already-running window (TotalDrop keeps its portal session open
-so live `ShortcutsChanged` and `Activated` signals still work if a `global`
-shortcut is configured).
+Because `xdg-desktop-portal-hyprland` v1 requires an active `BindShortcuts`
+call per session rather than exposing passive `ListShortcuts` registrations,
+TotalDrop does not call `BindShortcuts` at startup on Hyprland/Omarchy; use
+the `exec` binding below, which works whether TotalDrop is open or closed.
 
 **Hyprland** (`~/.config/hypr/hyprland.conf`):
 
