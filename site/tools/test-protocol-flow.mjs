@@ -12,9 +12,9 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (p) => readFileSync(join(root, p), "utf8");
 
-test("homepage preserves Kose mark geometry and adds Protocol v0 spec badge + 4-stage interactive flow", () => {
+test("homepage preserves Beam Drop mark geometry and adds Protocol v0 spec badge + 4-stage interactive flow", () => {
   const html = read("site/public/index.html");
-  assert.match(html, /d="M55 15H97V57A42 42 0 1 1 55 15Z"/);
+  assert.match(html, /d="M56\.00 13\.00L77\.39 34\.39L28\.12 83\.66A35\.00 35\.00 0 0 1 31\.25 37\.75ZM83\.88 41\.34A35\.00 35\.00 0 0 1 34\.84 90\.38Z"/);
   assert.match(html, /class="proto-badge">Protocol v0 · CPace · Noise XXpsk3 \+ ML-KEM-768 · QUIC<\/p>/);
   assert.match(html, /id="protocol-flow"/);
   for (const i of [1, 2, 3, 4]) {
@@ -29,13 +29,25 @@ test("homepage preserves Kose mark geometry and adds Protocol v0 spec badge + 4-
   assert.match(html, /0\.3\.0-beta\.7/);
 });
 
-test("homepage #security proof strip matches actual formal/ models and fuzz/ targets", () => {
+test("homepage #security proof strip matches actual formal/ models, lemmas, mutants, and fuzz/ targets", () => {
   const html = read("site/public/index.html");
-  const models = readdirSync(join(root, "formal")).filter((f) => f.endsWith(".spthy"));
+  const en = JSON.parse(read("site/public/i18n/en.json"));
+  const modelFiles = readdirSync(join(root, "formal")).filter((f) => f.endsWith(".spthy"));
   const fuzzTargets = readdirSync(join(root, "fuzz", "fuzz_targets")).filter((f) => f.endsWith(".rs"));
-  assert.equal(models.length, 8);
-  assert.equal(fuzzTargets.length, 9);
-  assert.match(html, /100 lemmas · 44 mutants/);
+  let lemmaCount = 0;
+  for (const file of modelFiles) {
+    const content = read(`formal/${file}`);
+    lemmaCount += content.split(/\r?\n/).filter((line) => /^\s*lemma\s+/.test(line)).length;
+  }
+  const mutantCount = (read("formal/mutants.py").match(/"name"\s*:/g) || []).length;
+  const expectedSummary = `${lemmaCount} lemmas · ${mutantCount} mutants`;
+
+  assert.equal(modelFiles.length, 8);
+  assert.equal(fuzzTargets.length, 10);
+  assert.match(html, new RegExp(`<dt data-i18n="sec\\.spec\\.models">Tamarin models</dt>\\s*<dd>${modelFiles.length}</dd>`));
+  assert.match(html, new RegExp(`<dt data-i18n="sec\\.spec\\.fuzz">Fuzz targets</dt>\\s*<dd>${fuzzTargets.length}</dd>`));
+  assert.ok(html.includes(expectedSummary), `homepage must display "${expectedSummary}"`);
+  assert.equal(en["sec.spec.lemmas"], expectedSummary);
   assert.match(html, /unsafe_code = "forbid"/);
 });
 
