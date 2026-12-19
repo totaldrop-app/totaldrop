@@ -32,6 +32,7 @@ In records written in English the statuses are "Proposed" (Önerilen),
 | [0021](0021-site-language-addresses.md) | The site has an address for every page in every language, written by a build step | Accepted |
 | [0022](0022-mineral-web-design-system.md) | Mineral surface and colour system for the website | Accepted |
 | [0023](0023-android-qr-camera-scanner.md) | On-device QR code display and CameraX + zxing-cpp scanner on Android | Accepted |
+| [0024](0024-team-donations.md) | Take donations in the TotalDrop team's name through Open Collective and Open Source Collective | Proposed |
 | [0025](0025-modular-repositories.md) | Split the monorepo into modular repositories pinned to versioned `totaldrop-core` releases | Proposed |
 | [0026](0026-automated-component-versioning.md) | Single-source component versioning and deterministic release automation | Proposed |
 | [0030](0030-monochrome-beam-drop-mark.md) | Monochrome Ink Beam Drop mark and direct fluid-physics hero motion | Accepted |
