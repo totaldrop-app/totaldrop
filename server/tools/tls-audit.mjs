@@ -67,14 +67,9 @@ const PQC_SPKI_OIDS = new Map([
 const TLS12_REJECT_CODES = new Set([
   "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION",
   "ERR_SSL_UNSUPPORTED_PROTOCOL",
-  "ERR_SSL_HANDSHAKE_FAILURE",
-  "ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE",
-  "ERR_SSL_SSLV3_ALERT_HANDSHAKE_FAILURE",
-  "ERR_SSL_TLSV1_ALERT_HANDSHAKE_FAILURE",
   "ERR_SSL_NO_PROTOCOLS_AVAILABLE",
   "ERR_SSL_WRONG_VERSION_NUMBER",
   "ERR_SSL_TLSV1_ALERT_INAPPROPRIATE_FALLBACK",
-  "ERR_SSL_NO_CIPHERS_AVAILABLE",
 ]);
 
 /**
@@ -360,14 +355,13 @@ function isTlsHandshakeFallbackCandidate(err) {
   return code.startsWith("ERR_SSL_") || code === "ECONNRESET";
 }
 
-function isExplicitTls12Rejection(err) {
+export function isExplicitTls12Rejection(err) {
   const code = typeof err?.code === "string" ? err.code : "";
   if (TLS12_REJECT_CODES.has(code)) return true;
   const msg = typeof err?.message === "string" ? err.message.toLowerCase() : "";
   return (
     msg.includes("protocol version") ||
     msg.includes("unsupported protocol") ||
-    msg.includes("handshake failure") ||
     msg.includes("no protocols available") ||
     msg.includes("inappropriate fallback")
   );
@@ -673,9 +667,15 @@ export async function auditTlsEndpoint(opts) {
  */
 export function formatSummary(report) {
   const leaf = report.certificates[0]?.keySummary ?? "none";
+  const tls12Text =
+    report.tls12Rejected === true
+      ? " tls12=rejected"
+      : report.tls12Rejected === false
+        ? " tls12=accepted"
+        : "";
   const warnings = report.findings.filter((f) => f.severity === "warn").map((f) => f.code);
   const warnText = warnings.length ? ` warnings=[${warnings.join(",")}]` : "";
-  return `${report.target} tls=${report.protocol.protocol} cipher=${report.cipher.cipher} kx=${report.keyExchange.group} cert=${leaf}${warnText}`;
+  return `${report.target} tls=${report.protocol.protocol} cipher=${report.cipher.cipher} kx=${report.keyExchange.group} cert=${leaf}${tls12Text}${warnText}`;
 }
 
 /**

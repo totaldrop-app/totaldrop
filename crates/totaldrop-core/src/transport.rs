@@ -2252,7 +2252,10 @@ mod tests {
     async fn quic_handshake_between(
         provider_a: Arc<CryptoProvider>,
         provider_b: Arc<CryptoProvider>,
-    ) -> std::result::Result<(), quinn::ConnectionError> {
+    ) -> (
+        std::result::Result<(), quinn::ConnectionError>,
+        Option<std::result::Result<(), quinn::ConnectionError>>,
+    ) {
         let (ka, kb) = (
             EndpointKey::generate().unwrap(),
             EndpointKey::generate().unwrap(),
@@ -2277,43 +2280,50 @@ mod tests {
         .unwrap();
         let dial = ea.connect(addr_b, SERVER_NAME).unwrap();
         let accept = async {
-            if let Some(inc) = eb.accept().await {
-                let _ = inc.await;
+            match eb.accept().await {
+                Some(inc) => Some(inc.await.map(|_| ())),
+                None => None,
             }
         };
-        let (res, _) = tokio::join!(dial, accept);
-        res.map(|_| ())
+        let (client_res, server_res) = tokio::join!(dial, accept);
+        (client_res.map(|_| ()), server_res)
     }
 
     #[tokio::test]
     async fn quic_negotiates_pq_hybrid_with_updated_peer_and_interoperates_with_legacy() {
         // Default HybridPreferred peer connects to a PostQuantumOnly peer,
         // proving QUIC negotiates RFC 10024 PQ hybrid key exchange over UDP.
-        quic_handshake_between(
+        let (client_res, server_res) = quic_handshake_between(
             crate::tls::quic_provider(crate::tls::TlsPolicy::HybridPreferred),
             crate::tls::quic_provider(crate::tls::TlsPolicy::PostQuantumOnly),
         )
-        .await
-        .expect("default QUIC endpoint must negotiate PQ hybrid with PostQuantumOnly peer");
+        .await;
+        client_res.expect("default QUIC client must negotiate PQ hybrid with PostQuantumOnly peer");
+        server_res
+            .expect("PostQuantumOnly QUIC server must accept incoming handshake")
+            .expect("PostQuantumOnly QUIC server must complete PQ hybrid handshake");
 
         // Backwards compatibility: updated HybridPreferred peer still connects
         // cleanly to a legacy TD0 peer running stock ring::default_provider().
         let legacy = Arc::new(crate::tls::classical_ring_provider());
-        quic_handshake_between(
+        let (client_res, server_res) = quic_handshake_between(
             crate::tls::quic_provider(crate::tls::TlsPolicy::HybridPreferred),
             legacy.clone(),
         )
-        .await
-        .expect("updated QUIC endpoint must stay compatible with classical TD0 peers");
+        .await;
+        client_res.expect("updated QUIC client must stay compatible with classical TD0 peers");
+        server_res
+            .expect("classical TD0 QUIC server must accept incoming handshake")
+            .expect("classical TD0 QUIC server must complete handshake with HybridPreferred peer");
 
         // Strict mode: PostQuantumOnly refuses a legacy classical-only peer.
+        let (client_res, _server_res) = quic_handshake_between(
+            crate::tls::quic_provider(crate::tls::TlsPolicy::PostQuantumOnly),
+            legacy,
+        )
+        .await;
         assert!(
-            quic_handshake_between(
-                crate::tls::quic_provider(crate::tls::TlsPolicy::PostQuantumOnly),
-                legacy,
-            )
-            .await
-            .is_err(),
+            client_res.is_err(),
             "PostQuantumOnly QUIC endpoint must fail closed against classical-only peer"
         );
     }

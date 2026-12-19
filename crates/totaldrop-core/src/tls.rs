@@ -1547,13 +1547,20 @@ sock.on("error", (err) => {
                 .output()
                 .unwrap();
 
-            let (peer_msg, negotiated) = srv_handle.join().unwrap();
             let stdout = String::from_utf8_lossy(&output.stdout);
             let stderr = String::from_utf8_lossy(&output.stderr);
-            assert!(
-                output.status.success(),
-                "OpenSSL 3.5 client failed for {group_name}: stdout={stdout:?} stderr={stderr:?}"
-            );
+            let (peer_msg, negotiated) = if output.status.success() {
+                srv_handle.join().unwrap()
+            } else {
+                // Wake the listener's blocking `accept()` if Node died before connecting.
+                let _ = TcpStream::connect(("127.0.0.1", port));
+                let _ = srv_handle.join();
+                assert!(
+                    output.status.success(),
+                    "OpenSSL 3.5 client failed for {group_name}: stdout={stdout:?} stderr={stderr:?}"
+                );
+                return;
+            };
             assert_eq!(negotiated.protocol, "TLSv1.3");
             assert_eq!(negotiated.cipher_suite, "TLS13_AES_256_GCM_SHA384");
             assert_eq!(negotiated.key_exchange, Some(expected_kx));

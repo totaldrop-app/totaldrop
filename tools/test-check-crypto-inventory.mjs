@@ -112,10 +112,28 @@ test("catches tls.rs regressions, comment-injected #[cfg(test)] tricks, and buil
   assert.ok(caddyErrors.some((e) => e.includes("key_type p384")));
 });
 
-test("catches missing inventory crate and incomplete POA&M entries", () => {
+test("catches missing inventory crate, unknown direct deps, malformed system algorithms, and incomplete POA&M entries", () => {
   const missingCrate = realInputs();
   missingCrate.inventory.crates = missingCrate.inventory.crates.filter((c) => c.name !== "ml-kem");
-  assert.ok(checkAll(missingCrate).some((e) => e.includes('crypto crate "ml-kem" is missing')));
+  assert.ok(checkAll(missingCrate).some((e) => e.includes('totaldrop-crypto: direct dependency "ml-kem"')));
+
+  const unknownCryptoDep = realInputs();
+  const cryptoPkg = unknownCryptoDep.metadata.packages.find((p) => p.name === "totaldrop-crypto");
+  cryptoPkg.dependencies.push({ name: "hmac", kind: null, features: [], uses_default_features: true });
+  assert.ok(checkAll(unknownCryptoDep).some((e) => e.includes('totaldrop-crypto: direct dependency "hmac"')));
+
+  const unknownCoreDep = realInputs();
+  const corePkg = unknownCoreDep.metadata.packages.find((p) => p.name === "totaldrop-core");
+  corePkg.dependencies.push({ name: "subtle", kind: null, features: [], uses_default_features: true });
+  assert.ok(checkAll(unknownCoreDep).some((e) => e.includes('totaldrop-core: direct dependency "subtle"')));
+
+  const missingAlgorithms = realInputs();
+  delete missingAlgorithms.inventory.systems[0].algorithms;
+  assert.ok(checkAll(missingAlgorithms).some((e) => e.includes("algorithms")));
+
+  const badAlgorithmArray = realInputs();
+  badAlgorithmArray.inventory.systems[0].algorithms.hash_kdf = "HKDF";
+  assert.ok(checkAll(badAlgorithmArray).some((e) => e.includes("algorithms.hash_kdf")));
 
   const badPoam = realInputs();
   badPoam.inventory.poam = [{ id: "POAM-BAD" }];
