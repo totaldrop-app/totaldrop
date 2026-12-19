@@ -633,7 +633,7 @@
   "rm.state.beta": "Beta",
   "rm.state.closed_beta": "Suljettu beta",
   "rm.state.done": "Valmis",
-  "rm.state.hold": "Ei suunnitteilla",
+  "rm.state.hold": "Tauolla",
   "rm.state.in_progress": "Käynnissä",
   "rm.state.in_review": "Arvioinnissa",
   "rm.state.not_planned": "Ei suunnitteilla",

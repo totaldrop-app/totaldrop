@@ -633,7 +633,7 @@
   "rm.state.beta": "Beta",
   "rm.state.closed_beta": "Beta tertutup",
   "rm.state.done": "Selesai",
-  "rm.state.hold": "Tidak dirancang",
+  "rm.state.hold": "Ditangguhkan",
   "rm.state.in_progress": "Sedang berjalan",
   "rm.state.in_review": "Dalam semakan",
   "rm.state.not_planned": "Tidak dirancang",

@@ -633,7 +633,7 @@
   "rm.state.beta": "Béta",
   "rm.state.closed_beta": "Zárt béta",
   "rm.state.done": "Kész",
-  "rm.state.hold": "Nem tervezett",
+  "rm.state.hold": "Szüneteltetve",
   "rm.state.in_progress": "Folyamatban",
   "rm.state.in_review": "Ellenőrzés alatt",
   "rm.state.not_planned": "Nem tervezett",

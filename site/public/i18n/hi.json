@@ -633,7 +633,7 @@
   "rm.state.beta": "बीटा",
   "rm.state.closed_beta": "बंद बीटा",
   "rm.state.done": "पूर्ण",
-  "rm.state.hold": "योजना में नहीं",
+  "rm.state.hold": "रोका गया",
   "rm.state.in_progress": "प्रगति पर",
   "rm.state.in_review": "समीक्षा में",
   "rm.state.not_planned": "योजना में नहीं",

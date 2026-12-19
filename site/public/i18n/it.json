@@ -633,7 +633,7 @@
   "rm.state.beta": "Beta",
   "rm.state.closed_beta": "Beta chiusa",
   "rm.state.done": "Fatto",
-  "rm.state.hold": "Non previsto",
+  "rm.state.hold": "In pausa",
   "rm.state.in_progress": "In corso",
   "rm.state.in_review": "In revisione",
   "rm.state.not_planned": "Non previsto",

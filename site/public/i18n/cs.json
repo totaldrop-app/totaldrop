@@ -633,7 +633,7 @@
   "rm.state.beta": "Beta",
   "rm.state.closed_beta": "Uzavřená beta",
   "rm.state.done": "Hotovo",
-  "rm.state.hold": "Neplánováno",
+  "rm.state.hold": "Pozastaveno",
   "rm.state.in_progress": "Rozpracováno",
   "rm.state.in_review": "Ke kontrole",
   "rm.state.not_planned": "Neplánováno",

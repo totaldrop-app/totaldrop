@@ -633,7 +633,7 @@
   "rm.state.beta": "Bèta",
   "rm.state.closed_beta": "Gesloten bèta",
   "rm.state.done": "Klaar",
-  "rm.state.hold": "Niet gepland",
+  "rm.state.hold": "Gepauzeerd",
   "rm.state.in_progress": "In uitvoering",
   "rm.state.in_review": "In beoordeling",
   "rm.state.not_planned": "Niet gepland",

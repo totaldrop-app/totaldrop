@@ -633,7 +633,7 @@
   "rm.state.beta": "বিটা",
   "rm.state.closed_beta": "বন্ধ বিটা",
   "rm.state.done": "সম্পন্ন",
-  "rm.state.hold": "পরিকল্পনায় নেই",
+  "rm.state.hold": "স্থগিত",
   "rm.state.in_progress": "চলমান",
   "rm.state.in_review": "পর্যালোচনায়",
   "rm.state.not_planned": "পরিকল্পনায় নেই",

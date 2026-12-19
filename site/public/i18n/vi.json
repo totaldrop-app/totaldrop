@@ -633,7 +633,7 @@
   "rm.state.beta": "Beta",
   "rm.state.closed_beta": "Beta kín",
   "rm.state.done": "Xong",
-  "rm.state.hold": "Không có kế hoạch",
+  "rm.state.hold": "Tạm dừng",
   "rm.state.in_progress": "Đang làm",
   "rm.state.in_review": "Đang duyệt",
   "rm.state.not_planned": "Không có kế hoạch",

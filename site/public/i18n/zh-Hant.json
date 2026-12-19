@@ -633,7 +633,7 @@
   "rm.state.beta": "測試版",
   "rm.state.closed_beta": "封閉測試",
   "rm.state.done": "已完成",
-  "rm.state.hold": "未規劃",
+  "rm.state.hold": "已擱置",
   "rm.state.in_progress": "進行中",
   "rm.state.in_review": "審核中",
   "rm.state.not_planned": "未規劃",

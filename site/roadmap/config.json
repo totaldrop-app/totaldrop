@@ -230,6 +230,7 @@
           "filter_tags": ["linux"],
           "status_key": "rm.f2.s",
           "default_status": "in_progress",
+          "done_when_issues_closed": false,
           "issues": [
             { "repo": "totaldrop", "n": 295 }
           ],
@@ -329,6 +330,7 @@
           "platforms": ["all"],
           "filter_tags": ["core"],
           "default_status": "planned",
+          "done_when_issues_closed": false,
           "issues": [
             { "repo": "totaldrop", "n": 401 }
           ],
@@ -394,7 +396,8 @@
           "platforms": ["all"],
           "filter_tags": ["core", "servers"],
           "status_key": "rm.v4.s",
-          "default_status": "done",
+          "default_status": "in_progress",
+          "done_when_issues_closed": false,
           "issues": [
             { "repo": "totaldrop", "n": 43 }
           ],
@@ -440,10 +443,10 @@
   ],
   "platforms": [
     { "id": "core", "group": "core", "filter_tag": "core", "repo": "totaldrop-core", "name": "Rust Core & L10n", "stack": "Rust (unsafe forbidden) · 35 langs", "default_status": "beta", "version_component": "core" },
-    { "id": "servers", "group": "core", "filter_tag": "servers", "repo": "totaldrop-servers", "name": "Rendezvous & Relay", "stack": "Cloudflare Workers · Rust OCI", "default_status": "prod", "version_component": "server" },
+    { "id": "servers", "group": "core", "filter_tag": "core", "repo": "totaldrop-servers", "name": "Rendezvous & Relay", "stack": "Cloudflare Workers · Rust OCI", "default_status": "prod", "version_component": "server" },
     { "id": "formal", "group": "core", "filter_tag": "core", "repo": "totaldrop-formal", "name": "Formal Proofs", "stack": "Tamarin Prover", "default_status": "split" },
     { "id": "fuzz", "group": "core", "filter_tag": "core", "repo": "totaldrop-fuzz", "name": "Continuous Fuzzing", "stack": "cargo-fuzz · libFuzzer", "default_status": "split" },
-    { "id": "site", "group": "core", "filter_tag": "servers", "repo": "totaldrop-site", "name": "Website (totaldrop.app)", "stack": "Cloudflare Pages · 35 langs", "default_status": "prod" },
+    { "id": "site", "group": "core", "filter_tag": "core", "repo": "totaldrop-site", "name": "Website (totaldrop.app)", "stack": "Cloudflare Pages · 35 langs", "default_status": "prod" },
 
     { "id": "linux", "group": "desktop", "filter_tag": "linux", "repo": "totaldrop-linux", "name": "Linux & SteamOS", "stack": "Qt 6 · QML · Wayland", "default_status": "beta", "version_component": "linux" },
     { "id": "windows", "group": "desktop", "filter_tag": "windows", "repo": "totaldrop-windows", "name": "Windows 11", "stack": "WinUI 3 · .NET Native AOT", "default_status": "in_review" },

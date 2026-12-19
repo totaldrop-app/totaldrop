@@ -944,7 +944,7 @@ pre.cmd {
 }
 .rm-matrix-group h3 { margin: 0; font-size: 1.1rem; }
 .rm-matrix { width: 100%; border-collapse: collapse; }
-.rm-matrix th, .rm-matrix td { padding: 0.7rem 0.75rem 0.7rem 0; border-bottom: 1px solid var(--rule); text-align: start; vertical-align: middle; }
+.rm-matrix th, .rm-matrix td { padding-block: 0.7rem; padding-inline: 0 0.75rem; border-bottom: 1px solid var(--rule); text-align: start; vertical-align: middle; }
 .rm-matrix tbody tr:last-child th, .rm-matrix tbody tr:last-child td { border-bottom: 0; }
 .rm-matrix thead th {
   font-size: 0.75rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-2);
@@ -964,7 +964,7 @@ pre.cmd {
 /* Homepage #roadmap active progress bar row. */
 .road-item { display: flex; flex-direction: column; gap: var(--s8); min-width: 0; }
 .road-prog { display: flex; align-items: center; gap: var(--s16); max-width: 24rem; }
-.road-prog .rm-meter { flex: 1 1 auto; }
+.road-prog .rm-meter { flex: 1 1 auto; min-width: 0; }
 .road-prog .rm-num { font-size: 0.8125rem; font-weight: 600; color: var(--accent); white-space: nowrap; }
 
 @media (max-width: 48rem) {

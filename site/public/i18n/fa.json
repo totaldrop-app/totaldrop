@@ -633,7 +633,7 @@
   "rm.state.beta": "بتا",
   "rm.state.closed_beta": "بتای بسته",
   "rm.state.done": "انجام شد",
-  "rm.state.hold": "برنامه‌ریزی‌نشده",
+  "rm.state.hold": "متوقف",
   "rm.state.in_progress": "در حال انجام",
   "rm.state.in_review": "در حال بررسی",
   "rm.state.not_planned": "برنامه‌ریزی‌نشده",

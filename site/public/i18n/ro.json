@@ -633,7 +633,7 @@
   "rm.state.beta": "Beta",
   "rm.state.closed_beta": "Beta închis",
   "rm.state.done": "Finalizat",
-  "rm.state.hold": "Neplanificat",
+  "rm.state.hold": "În așteptare",
   "rm.state.in_progress": "În lucru",
   "rm.state.in_review": "În revizuire",
   "rm.state.not_planned": "Neplanificat",

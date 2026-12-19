@@ -633,7 +633,7 @@
   "rm.state.beta": "베타",
   "rm.state.closed_beta": "비공개 베타",
   "rm.state.done": "완료",
-  "rm.state.hold": "계획 없음",
+  "rm.state.hold": "보류",
   "rm.state.in_progress": "진행 중",
   "rm.state.in_review": "검토 중",
   "rm.state.not_planned": "계획 없음",

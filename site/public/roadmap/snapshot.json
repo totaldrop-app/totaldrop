@@ -264,7 +264,7 @@
       "prs": []
     },
     "rm.f2": {
-      "status": "done",
+      "status": "in_progress",
       "issues": [
         {
           "repo": "totaldrop",
@@ -450,7 +450,7 @@
       ]
     },
     "rm.c2": {
-      "status": "done",
+      "status": "planned",
       "issues": [
         {
           "repo": "totaldrop",
@@ -511,7 +511,7 @@
       "prs": []
     },
     "rm.v4": {
-      "status": "done",
+      "status": "in_progress",
       "issues": [
         {
           "repo": "totaldrop",

@@ -633,7 +633,7 @@
   "rm.state.beta": "بيتا",
   "rm.state.closed_beta": "بيتا مغلقة",
   "rm.state.done": "مكتمل",
-  "rm.state.hold": "غير مخطط له",
+  "rm.state.hold": "معلّق",
   "rm.state.in_progress": "قيد التنفيذ",
   "rm.state.in_review": "قيد المراجعة",
   "rm.state.not_planned": "غير مخطط له",

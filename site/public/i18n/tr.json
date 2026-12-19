@@ -633,7 +633,7 @@
   "rm.state.beta": "Beta",
   "rm.state.closed_beta": "Kapalı beta",
   "rm.state.done": "Bitti",
-  "rm.state.hold": "Planda yok",
+  "rm.state.hold": "Beklemede",
   "rm.state.in_progress": "Sürüyor",
   "rm.state.in_review": "İncelemede",
   "rm.state.not_planned": "Planda yok",

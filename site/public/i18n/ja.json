@@ -633,7 +633,7 @@
   "rm.state.beta": "ベータ",
   "rm.state.closed_beta": "クローズドベータ",
   "rm.state.done": "完了",
-  "rm.state.hold": "予定なし",
+  "rm.state.hold": "保留中",
   "rm.state.in_progress": "進行中",
   "rm.state.in_review": "レビュー中",
   "rm.state.not_planned": "予定なし",

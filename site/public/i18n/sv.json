@@ -633,7 +633,7 @@
   "rm.state.beta": "Beta",
   "rm.state.closed_beta": "Stängd beta",
   "rm.state.done": "Klart",
-  "rm.state.hold": "Inte planerat",
+  "rm.state.hold": "Pausad",
   "rm.state.in_progress": "Pågår",
   "rm.state.in_review": "Granskas",
   "rm.state.not_planned": "Inte planerat",

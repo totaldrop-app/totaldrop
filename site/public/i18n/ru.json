@@ -633,7 +633,7 @@
   "rm.state.beta": "Бета",
   "rm.state.closed_beta": "Закрытая бета",
   "rm.state.done": "Готово",
-  "rm.state.hold": "Не планируется",
+  "rm.state.hold": "На паузе",
   "rm.state.in_progress": "В процессе",
   "rm.state.in_review": "На проверке",
   "rm.state.not_planned": "Не планируется",

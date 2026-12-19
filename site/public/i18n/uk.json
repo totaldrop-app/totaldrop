@@ -633,7 +633,7 @@
   "rm.state.beta": "Бета",
   "rm.state.closed_beta": "Закрита бета",
   "rm.state.done": "Готово",
-  "rm.state.hold": "Не планується",
+  "rm.state.hold": "Призупинено",
   "rm.state.in_progress": "У роботі",
   "rm.state.in_review": "На перегляді",
   "rm.state.not_planned": "Не планується",

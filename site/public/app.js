@@ -1160,10 +1160,16 @@
       const cards = Array.from(document.querySelectorAll(".rm-card[data-rm-tags]"));
       const rows = Array.from(document.querySelectorAll(".rm-matrix tr[data-rm-tags]"));
       const groups = Array.from(document.querySelectorAll(".rm-matrix-group"));
+      const phases = Array.from(document.querySelectorAll(".rm-phase[data-rm-phase]"));
       const archive = document.querySelector(".rm-archive");
 
       const applyFilter = (tag) => {
-        buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.rmFilter === tag)));
+        let activeLabel = "";
+        buttons.forEach((b) => {
+          const pressed = b.dataset.rmFilter === tag;
+          b.setAttribute("aria-pressed", String(pressed));
+          if (pressed) activeLabel = b.textContent.trim();
+        });
         let shownCards = 0;
         cards.forEach((card) => {
           const tags = (card.dataset.rmTags || "").split(/\s+/).filter(Boolean);
@@ -1171,7 +1177,15 @@
           card.hidden = !match;
           if (match) shownCards++;
         });
-        if (archive) archive.open = tag !== "all";
+        if (archive) {
+          const archivedShown = Array.from(archive.querySelectorAll(".rm-card[data-rm-tags]")).filter((c) => !c.hidden).length;
+          archive.hidden = archivedShown === 0;
+          archive.open = tag !== "all" && archivedShown > 0;
+        }
+        phases.forEach((ph) => {
+          const anyCard = Array.from(ph.querySelectorAll(".rm-card[data-rm-tags]")).some((c) => !c.hidden);
+          ph.hidden = !anyCard;
+        });
         rows.forEach((row) => {
           const tags = (row.dataset.rmTags || "").split(/\s+/).filter(Boolean);
           row.hidden = tag !== "all" && !tags.includes(tag);
@@ -1180,7 +1194,9 @@
           const anyVisible = Array.from(g.querySelectorAll("tbody tr")).some((r) => !r.hidden);
           g.hidden = !anyVisible;
         });
-        if (filterLive) filterLive.textContent = String(shownCards);
+        if (filterLive) {
+          filterLive.textContent = activeLabel ? `${activeLabel}: ${shownCards}` : String(shownCards);
+        }
       };
 
       buttons.forEach((btn) => {
@@ -1189,16 +1205,20 @@
     }
 
     if (typeof fetch === "function" && typeof location === "object" && location && typeof location.protocol === "string" && location.protocol.startsWith("http")) {
+      const staticTimeEl = document.querySelector('time[data-rm-live="updated"]');
+      const staticTs = staticTimeEl ? Date.parse(staticTimeEl.getAttribute("datetime") || "") : NaN;
       fetch("/roadmap/live.json", { cache: "no-cache" })
         .then((res) => (res.ok ? res.json() : null))
         .then((snap) => {
           if (!snap || typeof snap !== "object" || snap.schema !== 1) return;
-          if (typeof snap.generated_at === "string" && SAFE_ISO.test(snap.generated_at)) {
-            document.querySelectorAll('time[data-rm-live="updated"]').forEach((el) => {
-              el.setAttribute("datetime", snap.generated_at);
-              el.textContent = snap.generated_at.slice(0, 10) + " UTC";
-            });
-          }
+          if (typeof snap.generated_at !== "string" || !SAFE_ISO.test(snap.generated_at)) return;
+          const liveTs = Date.parse(snap.generated_at);
+          if (!Number.isFinite(liveTs)) return;
+          if (Number.isFinite(staticTs) && liveTs < staticTs) return;
+          document.querySelectorAll('time[data-rm-live="updated"]').forEach((el) => {
+            el.setAttribute("datetime", snap.generated_at);
+            el.textContent = snap.generated_at.slice(0, 10) + " UTC";
+          });
           if (snap.versions && typeof snap.versions === "object") {
             if (typeof snap.versions.linux === "string" && SAFE_SEMVER.test(snap.versions.linux)) setLive("ver-linux", snap.versions.linux);
             if (typeof snap.versions.android === "string" && SAFE_SEMVER.test(snap.versions.android)) setLive("ver-android", snap.versions.android);

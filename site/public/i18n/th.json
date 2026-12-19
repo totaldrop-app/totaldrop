@@ -633,7 +633,7 @@
   "rm.state.beta": "เบตา",
   "rm.state.closed_beta": "เบตาแบบปิด",
   "rm.state.done": "เสร็จสิ้น",
-  "rm.state.hold": "ไม่ได้วางแผน",
+  "rm.state.hold": "พักไว้ชั่วคราว",
   "rm.state.in_progress": "กำลังดำเนินการ",
   "rm.state.in_review": "กำลังตรวจสอบ",
   "rm.state.not_planned": "ไม่ได้วางแผน",
