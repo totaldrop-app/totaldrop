@@ -1,4 +1,4 @@
-<!-- Translated from README.md ed2154336f1e. -->
+<!-- Translated from README.md 71599e0cefe7. -->
 <div align="center">
 
 <picture>
@@ -10,27 +10,24 @@
 
 *무료 오픈 소스. 종단간 암호화. 이메일도, 전화번호도, 계정도 필요 없습니다.*
 
-**[웹사이트](https://totaldrop.app)** · **[다운로드](https://totaldrop.app/download/)** · [로드맵](https://totaldrop.app/roadmap/) · [후원](https://totaldrop.app/donate/) · [릴리스](https://github.com/totaldrop-app/totaldrop/releases) · [X](https://x.com/totaldropapp) · [Instagram](https://www.instagram.com/totaldropapp/) · [Threads](https://www.threads.com/@totaldropapp)
+**[웹사이트](https://totaldrop.app)** · **[다운로드](https://totaldrop.app/download/)** · [로드맵](https://totaldrop.app/roadmap/) · [팀](https://totaldrop.app/team/) · [브랜드](https://totaldrop.app/brand/) · [후원](https://totaldrop.app/donate/) · [릴리스](https://github.com/totaldrop-app/totaldrop/releases) · [X](https://x.com/totaldropapp) · [Instagram](https://www.instagram.com/totaldropapp/) · [Threads](https://www.threads.com/@totaldropapp)
 
-[![CI](https://img.shields.io/github/actions/workflow/status/totaldrop-app/totaldrop/ci.yml?branch=main&event=push&style=flat-square&label=CI)](https://github.com/totaldrop-app/totaldrop/actions/workflows/ci.yml)
-[![Linux](https://img.shields.io/github/v/release/totaldrop-app/totaldrop?filter=linux-v*&include_prereleases&style=flat-square&label=Linux&color=6D4AE0)](https://github.com/totaldrop-app/totaldrop/releases?q=linux&expanded=true)
-[![Android](https://img.shields.io/badge/Android-closed%20beta-6D4AE0?style=flat-square)](https://totaldrop.app/download/)
-[![Core](https://img.shields.io/badge/Core-Rust%20%7C%20unsafe%20forbidden-dea584?style=flat-square)](../../crates/)
-[![Formal Proofs](https://img.shields.io/badge/Tamarin-Formal%20Proofs-00756b?style=flat-square)](../../formal/README.md)
-[![Languages](https://img.shields.io/badge/Interface-35%20Languages%20%284%20RTL%29-1E47B8?style=flat-square)](../../l10n/)
-[![License](https://img.shields.io/badge/License-GPL--3.0%20%C2%B7%20MIT%2FApache--2.0%20%C2%B7%20AGPL--3.0-22184F?style=flat-square)](../../LICENSING.md)
+[![CI](https://img.shields.io/github/actions/workflow/status/totaldrop-app/totaldrop/ci.yml?branch=main&event=push&style=flat-square&label=CI&labelColor=09090B&color=27272E)](https://github.com/totaldrop-app/totaldrop/actions/workflows/ci.yml)
+[![Linux](https://img.shields.io/github/v/release/totaldrop-app/totaldrop?filter=linux-v*&include_prereleases&style=flat-square&label=Linux&labelColor=09090B&color=27272E)](https://github.com/totaldrop-app/totaldrop/releases?q=linux&expanded=true)
+[![Android](https://img.shields.io/badge/Android-closed%20beta-27272E?style=flat-square&labelColor=09090B)](https://totaldrop.app/download/)
+[![Core](https://img.shields.io/badge/Core-Rust%20%7C%20unsafe%20forbidden-27272E?style=flat-square&labelColor=09090B)](../../crates/)
+[![Formal Proofs](https://img.shields.io/badge/Tamarin-Formal%20Proofs-27272E?style=flat-square&labelColor=09090B)](../../formal/README.md)
+[![Languages](https://img.shields.io/badge/Interface-35%20Languages%20%284%20RTL%29-27272E?style=flat-square&labelColor=09090B)](../../l10n/)
+[![License](https://img.shields.io/badge/License-GPL--3.0%20%C2%B7%20MIT%2FApache--2.0%20%C2%B7%20AGPL--3.0-27272E?style=flat-square&labelColor=09090B)](../../LICENSING.md)
 
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/totaldrop-app/totaldrop/badge)](https://scorecard.dev/viewer/?uri=github.com/totaldrop-app/totaldrop)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16332/badge)](https://www.bestpractices.dev/projects/16332)
-[![Sponsor](https://img.shields.io/github/sponsors/ozdil?style=flat-square&label=Sponsor&logo=githubsponsors&color=EA4AAA)](https://github.com/sponsors/ozdil)
+[![OpenSSF Scorecard](https://img.shields.io/ossf-scorecard/github.com/totaldrop-app/totaldrop?style=flat-square&label=OpenSSF%20Scorecard&labelColor=09090B&color=27272E)](https://scorecard.dev/viewer/?uri=github.com/totaldrop-app/totaldrop)
+[![OpenSSF Best Practices](https://img.shields.io/cii/level/16332?style=flat-square&label=OpenSSF%20Best%20Practices&labelColor=09090B&color=27272E)](https://www.bestpractices.dev/projects/16332)
+[![Sponsor](https://img.shields.io/github/sponsors/ozdil?style=flat-square&label=Sponsor&logo=githubsponsors&logoColor=F4F4F5&labelColor=09090B&color=27272E)](https://github.com/sponsors/ozdil)
 
 <!-- languages -->
 <sub>[العربية](README.ar.md) · [বাংলা](README.bn.md) · [Čeština](README.cs.md) · [Dansk](README.da.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [English](../../README.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Suomi](README.fi.md) · [Français](README.fr.md) · [עברית](README.he.md) · [हिन्दी](README.hi.md) · [Magyar](README.hu.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · **한국어** · [Bahasa Melayu](README.ms.md) · [Norsk bokmål](README.nb.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português (Brasil)](README.pt-BR.md) · [Português (Portugal)](README.pt-PT.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · [Kiswahili](README.sw.md) · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)</sub>
 <!-- /languages -->
 
-<br>
-
-<img src="../../docs/assets/android.png" alt="Android의 TotalDrop: 라이트 모드와 다크 모드의 홈 화면, 그리고 도착해서 검증된 전송" width="820">
 
 </div>
 
@@ -50,10 +47,6 @@
 | **사용 중인 시스템에서 자연스럽게.** | 앱은 시스템의 라이트 또는 다크 테마, 강조 색상, 언어, 동작 줄이기 설정을 따릅니다. Linux 앱은 Wayland에서 동작하는 네이티브 Qt 6 앱이며, KDE Plasma, Hyprland, Omarchy 테마에서 글꼴, 모서리, 아이콘도 실시간으로 가져옵니다. |
 | **영원히 무료.** | 오픈 소스이며 후원으로 운영됩니다. 광고도, 추적도, 기본 기능을 위한 유료 등급도 없습니다. |
 
-<p align="center">
-  <img src="../../docs/assets/linux.png" alt="Omarchy에서 데스크톱의 색상, 글꼴, 아이콘으로 표시된 Linux 앱" width="560">
-  <br><sub>Omarchy의 Linux 앱: 색상, 모서리, 글꼴, 아이콘을 데스크톱에서 가져옵니다.</sub>
-</p>
 
 ---
 

@@ -1,0 +1,81 @@
+# SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Daily synchronization of public GitHub commit counts, avatars, and the
+# static commit-ranked /team/ page across active totaldrop-app repositories.
+#
+# Notes for repository administrators:
+# 1. Enable Settings -> Actions -> General -> "Allow GitHub Actions to create
+#    and approve pull requests" so this workflow can open PRs.
+# 2. PRs created with the default GITHUB_TOKEN do not trigger `pull_request`
+#    workflows. Configure a scoped GitHub App token / PAT in the optional
+#    `TEAM_SYNC_TOKEN` repository secret so the required `CI` check triggers
+#    automatically; otherwise a maintainer can trigger `ci.yml` manually on
+#    the `chore/team-sync` branch before review and merge.
+name: Sync Team Contributions
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: team-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Refresh /team/ snapshot and open PR if changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Fetch org-wide commits and regenerate /team/
+        env:
+          GITHUB_TOKEN: ${{ secrets.TEAM_SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          node site/tools/team.mjs --fetch
+          node --test site/tools/test-team.mjs
+          node site/tools/team.mjs
+          node site/tools/check-i18n.mjs
+          node site/tools/build.mjs
+      - name: Open or update pull request when snapshot changes
+        env:
+          GH_TOKEN: ${{ secrets.TEAM_SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet -- site/team/github.json site/public/team/; then
+            echo "No contributor changes detected."
+            exit 0
+          fi
+          branch="chore/team-sync"
+          git fetch origin "$branch" || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          printf 'Refreshes the static /team/ GitHub commit snapshot only (#883).\n' \
+            > changelog.d/883-team-sync-refresh.none.md
+          node tools/changelog.mjs check
+          git add site/team/github.json site/public/team/ changelog.d/883-team-sync-refresh.none.md
+          git commit -m "chore(site): refresh commit-ranked /team/ snapshot (#883)"
+          git -c credential.helper= \
+            -c credential.helper='!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' \
+            push --force-with-lease origin "$branch"
+          open_prs=$(gh pr list --head "$branch" --state open --json number --jq 'length')
+          if [ "$open_prs" -eq 0 ]; then
+            gh pr create \
+              --head "$branch" \
+              --base main \
+              --title "chore(site): refresh commit-ranked /team/ snapshot" \
+              --body "Automated daily refresh of public GitHub commit totals, avatars, and the static commit-ranked \`/team/\` page (Refs #883)."
+          fi

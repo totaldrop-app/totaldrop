@@ -7,28 +7,27 @@
 // on the home page, and the repository link on "Read the code" (#529).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const root = new URL("../../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf8");
-const readBytes = (path) => readFileSync(new URL(path, root));
 
-test("_routes.json excludes /assets/* so showcase screenshots bypass Functions", () => {
+test("_routes.json excludes /assets/* so static assets bypass Functions", () => {
   const { exclude } = JSON.parse(read("site/public/_routes.json"));
   assert.equal(exclude.filter((rule) => rule === "/assets/*").length, 1);
   assert.equal(new Set(exclude).size, exclude.length, "no rule twice");
 });
 
-test("showcase screenshots match docs/assets/ byte for byte", () => {
+test("legacy-logo android.png and linux.png screenshots are removed from docs and site", () => {
   const home = read("site/public/index.html");
-  const srcs = [...home.matchAll(/<img\b[^>]*\bsrc="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(srcs, ["/assets/android.png", "/assets/linux.png"]);
-  for (const src of srcs) {
-    const name = src.slice("/assets/".length);
-    assert.ok(
-      readBytes(`site/public/assets/${name}`).equals(readBytes(`docs/assets/${name}`)),
-      `${src} must match docs/assets/${name}`,
-    );
+  assert.doesNotMatch(home, /\/assets\/(?:android|linux)\.png/);
+  for (const rel of [
+    "docs/assets/android.png",
+    "docs/assets/linux.png",
+    "site/public/assets/android.png",
+    "site/public/assets/linux.png",
+  ]) {
+    assert.equal(existsSync(new URL(rel, root)), false, `${rel} must be removed`);
   }
 });
 

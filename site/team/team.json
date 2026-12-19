@@ -1,9 +1,18 @@
 {
+  "org": "totaldrop-app",
   "repo": "totaldrop-app/totaldrop",
-  "people": [
-    { "login": "ozdil", "kind": "person", "role": "maintainer", "bio": "Leads product, design and releases.", "coffee": "ozdil" },
-    { "login": "sadikkuzu", "kind": "person", "role": "principal", "areas": ["core", "cli"], "name": "Sadık Kuzu" },
-    { "login": "zaforcan", "kind": "person", "role": "contributor" },
+  "overrides": {
+    "ozdil": {
+      "bio": "Leads product, design and releases.",
+      "coffee": "ozdil"
+    },
+    "sadikkuzu": {
+      "name": "Sadık Kuzu",
+      "areas": ["core", "cli"]
+    },
+    "zaforcan": {}
+  },
+  "helpers": [
     { "login": "claude", "kind": "ai" },
     { "login": "antigravity", "kind": "ai" },
     { "login": "dependabot[bot]", "kind": "bot" }
