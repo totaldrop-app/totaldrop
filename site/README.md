@@ -18,7 +18,7 @@ static file server.
 public/
   index.html          Home page (English text; other languages come from i18n/,
                       and tools/build.mjs writes /<tag>/ for each language)
-  download/index.html Download page; the card matching the visitor's device comes first
+  download/index.html Download page; the card matching the visitor's device is marked in place
   r/index.html        QR and share links: reads the code after #, opens the app
                       with totaldrop://r/code; the code never reaches the server
   brand/index.html    Brand page: the mark, motion, colours, type, buttons, files
