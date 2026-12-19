@@ -26,3 +26,6 @@
 /i18n/*
   X-Robots-Tag: noindex
 
+/roadmap/snapshot.json
+  X-Robots-Tag: noindex
+

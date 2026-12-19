@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: "24"
       - name: Scripts parse
-        run: node --check site/public/app.js && node --check site/public/lang.js && node --check site/public/msg.js && node --check site/functions/_middleware.js
+        run: node --check site/public/app.js && node --check site/public/lang.js && node --check site/public/msg.js && node --check site/functions/_middleware.js && node --check site/functions/roadmap/live.json.js
       - name: Translations follow the rules
         run: node --test site/tools/test-html-text.mjs && node site/tools/check-i18n.mjs
       - name: A page for every language, with its language in the HTML
@@ -37,6 +37,8 @@ jobs:
         run: node site/tools/brand-files.mjs
       - name: Team page made from the GitHub snapshot and up to date
         run: node --test site/tools/test-team.mjs && node site/tools/team.mjs
+      - name: Roadmap timeline and homepage summary match the GitHub snapshot
+        run: node --test site/tools/test-roadmap.mjs && node site/tools/roadmap.mjs
       - name: Pages ask for the current stylesheet and scripts
         run: node --test site/tools/test-asset-versions.mjs && node site/tools/asset-versions.mjs
       - name: The site's App Links file matches the Android app
