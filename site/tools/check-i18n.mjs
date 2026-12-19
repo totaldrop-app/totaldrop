@@ -54,6 +54,10 @@ for (const page of pages) {
     const text = decodeEntities(m[3], (bad) => errors.push(`${page}: unknown or unusual entity ${bad}`)).replace(/\s+/g, " ").trim();
     if (!(m[2] in fromHtml)) fromHtml[m[2]] = text;
   }
+  // SVG <text> elements must carry data-i18n so diagrams translate across all locales.
+  for (const tm of html.matchAll(/<text\b([^>]*)>/g)) {
+    if (!/\bdata-i18n="[^"]+"/.test(tm[1])) errors.push(`${page}: SVG <text> missing data-i18n: ${tm[0]}`);
+  }
   // Accessible names: a tag with data-i18n-label="key" and an aria-label.
   for (const tagm of html.matchAll(/<[a-z0-9]+\b[^>]*\bdata-i18n-label="([^"]+)"[^>]*>/g)) {
     const label = /\baria-label="([^"]*)"/.exec(tagm[0]);
