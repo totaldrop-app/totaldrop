@@ -14,7 +14,7 @@ fn check_segment(seg: &[u8]) {
     if seg.len() < MIN_SHORT_PKT_LEN || seg.first().is_none_or(|b| b & 0x80 != 0) {
         assert!(parsed.is_none());
     } else {
-        assert_eq!(parsed.as_deref(), seg.get(1..DCID_END));
+        assert_eq!(parsed.as_ref().map(<[u8; 8]>::as_slice), seg.get(1..DCID_END));
     }
 }
 
