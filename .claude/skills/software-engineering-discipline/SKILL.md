@@ -14,8 +14,8 @@ from obra/superpowers (MIT, #469), in our own words.
 ## Read first (binding, and stricter than this skill)
 
 - `CLAUDE.md`: which area skills to load for the folders you change.
-- `docs/process.md`: flow, definition of done ("Bitti tanımı"), the review
-  rules ("İncelemeden çıkan kurallar"), release list, deployment, secrets.
+- `docs/process.md`: flow, definition of done ("Definition of done"), the review
+  rules ("Rules from reviews"), release list, deployment, secrets.
 - `docs/development.md`: folders, branch names, local checks (`pre-commit`).
 - `docs/decisions/` (decisions), `docs/threat-model.md` (threat model),
   `docs/protocol-v0.1-notes.md` (protocol), `docs/design.md` (design).
@@ -36,7 +36,7 @@ rule.
 - Find the existing pattern and follow it. Prefer small, reversible steps.
 - An architectural choice gets a decision record in `docs/decisions/`
   (context, options, decision, reason, consequences). It opens as
-  "Önerilen" and becomes "Kabul" only with the maintainer's approval
+  "Proposed" and becomes "Accepted" only with the maintainer's approval
   (`docs/decisions/README.md`). Old records are superseded, never deleted.
 - A security-relevant change updates `docs/threat-model.md` in the same PR.
 

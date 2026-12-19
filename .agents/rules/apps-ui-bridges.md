@@ -14,6 +14,6 @@ globs: app/**, linux/**, crates/totaldrop-cli/**
   - Verify with `flutter analyze`, `flutter test -r compact`, `cargo test -q -p rust_lib_totaldrop --locked`, and `node tools/check-state-machines.mjs`.
 - **Linux Qt 6 / QML (`linux/`):**
   - Confine `unsafe` strictly to CXX-Qt bridge declarations; keep all other Rust code safe and panic-free.
-  - Preserve explicit `Stage`/`Role` state enums and live system-theme parity across KDE Plasma, Hyprland, and Omarchy (`docs/tasarim.md`).
+  - Preserve explicit `Stage`/`Role` state enums and live system-theme parity across KDE Plasma, Hyprland, and Omarchy (`docs/design.md`).
   - Verify with `cargo test -q -p totaldrop-linux --locked` and `linux/tests/qml/run.sh`.
 - **CLI (`crates/totaldrop-cli/`):** Preserve exit codes (`0` ok, `1` error, `2` usage, `130` cancel) and `ws://` loopback-only restriction (`wss://` required for non-loopback servers).

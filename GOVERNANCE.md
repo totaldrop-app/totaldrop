@@ -6,8 +6,8 @@ This page says how decisions are made in TotalDrop, who holds which role, and wh
 
 TotalDrop has a project lead, who makes the final call on every change, and a small team of maintainers who review and merge pull requests. Decisions are made in public and written down:
 
-- **Everyday changes** start as a [GitHub issue](https://github.com/totaldrop-app/totaldrop/issues) that says what will change and when it is done. The work happens on a short-lived branch and reaches `main` only through a pull request that passes CI and an independent review; GitHub enforces CI and a maintainer's approving review for everyone, with no bypass ([docs/process.md](docs/process.md), in Turkish).
-- **Architecture decisions** are recorded in [docs/decisions/](docs/decisions/README.md) (in Turkish): the options considered, the decision and its reasons. A decision is never deleted, only replaced by a newer record that says so.
+- **Everyday changes** start as a [GitHub issue](https://github.com/totaldrop-app/totaldrop/issues) that says what will change and when it is done. The work happens on a short-lived branch and reaches `main` only through a pull request that passes CI and an independent review; GitHub enforces CI and a maintainer's approving review for everyone, with no bypass ([docs/process.md](docs/process.md)).
+- **Architecture decisions** are recorded in [docs/decisions/](docs/decisions/README.md): the options considered, the decision and its reasons. A decision is never deleted, only replaced by a newer record that says so.
 - **Protocol decisions** are recorded in [docs/protocol-v0.1-notes.md](docs/protocol-v0.1-notes.md).
 - **Security reports** follow [SECURITY.md](SECURITY.md) and are discussed privately until a fix is released.
 

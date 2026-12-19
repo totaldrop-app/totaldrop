@@ -96,7 +96,7 @@ flowchart LR
 3. دو دستگاه از طریق **QUIC** (TLS 1.3 با کلیدهای عمومی خام سنجاق‌شده) مستقیم به هم وصل می‌شوند و **Noise XXpsk3 با ML-KEM-768** را اجرا می‌کنند که طراحی شده تا در برابر رایانه‌های کوانتومی آینده هم دوام بیاورد.
 4. فایل‌ها تکه‌تکه رمزگذاری می‌شوند (STREAM)، بنابراین اصالت هر تکه به محض رسیدن تأیید می‌شود.
 
-پروتکل در *TotalDrop Protocol v0* شرح داده شده است. تصمیم‌هایی که هنگام پیاده‌سازی آن گرفته شده در [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md) آمده است، و اینکه هر سرور چه چیزی را می‌تواند و نمی‌تواند ببیند در [مدل تهدید](../../docs/threat-model.md) (به ترکی) و [سیاست حریم خصوصی](https://totaldrop.app/privacy).
+پروتکل در *TotalDrop Protocol v0* شرح داده شده است. تصمیم‌هایی که هنگام پیاده‌سازی آن گرفته شده در [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md) آمده است، و اینکه هر سرور چه چیزی را می‌تواند و نمی‌تواند ببیند در [مدل تهدید](../../docs/threat-model.md) و [سیاست حریم خصوصی](https://totaldrop.app/privacy).
 
 ---
 
@@ -141,7 +141,7 @@ TotalDrop رایگان می‌ماند چون مردم کمک می‌کنند. �
 
 کتابخانه‌ها مجوزهای آسان‌گیر دارند تا هر کسی بتواند روی پروتکل بسازد؛ برنامه‌ها GPL و سرورها AGPL هستند. [LICENSING.md](../../LICENSING.md) را ببینید.
 
-هر پلتفرم نسخه، برچسب (`linux-v…`، `android-v…`) و گردش‌کار CI خودش را دارد، تا یکی بتواند بدون دست زدن به بقیه منتشر شود. شاخه‌ها و انتشارها چگونه کار می‌کنند: [docs/development.md](../../docs/development.md) (به ترکی) و [docs/versioning.md](../../docs/versioning.md). قواعد طراحی: [docs/design.md](../../docs/design.md) و تصمیم‌های معماری: [docs/decisions](../../docs/decisions/README.md) (به ترکی).
+هر پلتفرم نسخه، برچسب (`linux-v…`، `android-v…`) و گردش‌کار CI خودش را دارد، تا یکی بتواند بدون دست زدن به بقیه منتشر شود. شاخه‌ها و انتشارها چگونه کار می‌کنند: [docs/development.md](../../docs/development.md) و [docs/versioning.md](../../docs/versioning.md). قواعد طراحی: [docs/design.md](../../docs/design.md) و تصمیم‌های معماری: [docs/decisions](../../docs/decisions/README.md).
 
 </details>
 

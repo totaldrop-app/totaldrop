@@ -96,7 +96,7 @@ flowchart LR
 3. De ansluter direkt över **QUIC** (TLS 1.3 med fästa råa publika nycklar) och kör **Noise XXpsk3 med ML-KEM-768**, som är utformat för att stå emot även framtida kvantdatorer.
 4. Filerna krypteras i block (STREAM), så varje del autentiseras när den kommer fram.
 
-Protokollet beskrivs i *TotalDrop Protocol v0*. Beslut som fattats under implementeringen finns i [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), och vad varje server kan och inte kan se står i [hotmodellen](../../docs/threat-model.md) (på turkiska) och [integritetspolicyn](https://totaldrop.app/privacy).
+Protokollet beskrivs i *TotalDrop Protocol v0*. Beslut som fattats under implementeringen finns i [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), och vad varje server kan och inte kan se står i [hotmodellen](../../docs/threat-model.md) och [integritetspolicyn](https://totaldrop.app/privacy).
 
 ---
 
@@ -141,7 +141,7 @@ Du kan också hjälpa till genom att [rapportera buggar](https://github.com/tota
 
 Biblioteken har tillåtande licenser så att vem som helst kan bygga vidare på protokollet; apparna är GPL och servrarna AGPL. Se [LICENSING.md](../../LICENSING.md).
 
-Varje plattform har sin egen version, tagg (`linux-v…`, `android-v…`) och sitt eget CI-arbetsflöde, så att en kan släppas utan att de andra berörs. Hur grenar och versioner fungerar: [docs/development.md](../../docs/development.md) (på turkiska) och [docs/versioning.md](../../docs/versioning.md). Designregler: [docs/design.md](../../docs/design.md) och arkitekturbeslut: [docs/decisions](../../docs/decisions/README.md) (på turkiska).
+Varje plattform har sin egen version, tagg (`linux-v…`, `android-v…`) och sitt eget CI-arbetsflöde, så att en kan släppas utan att de andra berörs. Hur grenar och versioner fungerar: [docs/development.md](../../docs/development.md) och [docs/versioning.md](../../docs/versioning.md). Designregler: [docs/design.md](../../docs/design.md) och arkitekturbeslut: [docs/decisions](../../docs/decisions/README.md).
 
 </details>
 

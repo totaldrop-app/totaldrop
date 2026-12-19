@@ -96,7 +96,7 @@ flowchart LR
 3. এরা **QUIC**-এর মাধ্যমে সরাসরি সংযুক্ত হয় (পিন করা raw পাবলিক কী সহ TLS 1.3) এবং **ML-KEM-768 সহ Noise XXpsk3** চালায়, যা ভবিষ্যতের কোয়ান্টাম কম্পিউটারের বিরুদ্ধেও টিকে থাকার জন্য নকশা করা।
 4. ফাইল খণ্ডে খণ্ডে এনক্রিপ্ট হয় (STREAM), তাই প্রতিটি খণ্ড পৌঁছানোর সঙ্গে সঙ্গে প্রমাণীকৃত হয়।
 
-প্রোটোকলটির বিবরণ আছে *TotalDrop Protocol v0*-এ। এটি বাস্তবায়নের সময় নেওয়া সিদ্ধান্তগুলো আছে [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md)-এ, আর প্রতিটি সার্ভার কী দেখতে পারে ও কী পারে না, তা আছে [হুমকি মডেল](../../docs/threat-model.md) (তুর্কি ভাষায়) ও [গোপনীয়তা নীতি](https://totaldrop.app/privacy)-তে।
+প্রোটোকলটির বিবরণ আছে *TotalDrop Protocol v0*-এ। এটি বাস্তবায়নের সময় নেওয়া সিদ্ধান্তগুলো আছে [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md)-এ, আর প্রতিটি সার্ভার কী দেখতে পারে ও কী পারে না, তা আছে [হুমকি মডেল](../../docs/threat-model.md) ও [গোপনীয়তা নীতি](https://totaldrop.app/privacy)-তে।
 
 ---
 
@@ -141,7 +141,7 @@ TotalDrop 35টি ভাষায় কথা বলে এবং আপনা
 
 লাইব্রেরিগুলো উদার (permissive) লাইসেন্সে, যাতে যে কেউ প্রোটোকলের ওপর ভিত্তি করে কিছু তৈরি করতে পারেন; অ্যাপগুলো GPL এবং সার্ভারগুলো AGPL। দেখুন [LICENSING.md](../../LICENSING.md)।
 
-প্রতিটি প্ল্যাটফর্মের নিজস্ব সংস্করণ, ট্যাগ (`linux-v…`, `android-v…`) ও CI ওয়ার্কফ্লো আছে, তাই একটি অন্যগুলোকে না ছুঁয়েই প্রকাশ হতে পারে। ব্রাঞ্চ ও রিলিজ কীভাবে কাজ করে: [docs/development.md](../../docs/development.md) (তুর্কি ভাষায়) ও [docs/versioning.md](../../docs/versioning.md)। নকশার নিয়ম: [docs/design.md](../../docs/design.md) ও আর্কিটেকচার-সংক্রান্ত সিদ্ধান্ত: [docs/decisions](../../docs/decisions/README.md) (তুর্কি ভাষায়)।
+প্রতিটি প্ল্যাটফর্মের নিজস্ব সংস্করণ, ট্যাগ (`linux-v…`, `android-v…`) ও CI ওয়ার্কফ্লো আছে, তাই একটি অন্যগুলোকে না ছুঁয়েই প্রকাশ হতে পারে। ব্রাঞ্চ ও রিলিজ কীভাবে কাজ করে: [docs/development.md](../../docs/development.md) ও [docs/versioning.md](../../docs/versioning.md)। নকশার নিয়ম: [docs/design.md](../../docs/design.md) ও আর্কিটেকচার-সংক্রান্ত সিদ্ধান্ত: [docs/decisions](../../docs/decisions/README.md)।
 
 </details>
 

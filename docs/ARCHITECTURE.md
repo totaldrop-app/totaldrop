@@ -80,18 +80,18 @@ verified on `main` and planned architectural evolutions recorded in ADRs.
 - **Modular multi-repository split (ADR 0025, Proposed):** migrating
   components from this monorepo into dedicated repositories pinned to
   immutable `core-vX.Y.Z` releases, attested `l10n` archives, and an
-  attested `security-floor.json` gate (`docs/kararlar/0025-modular-repositories.md`).
+  attested `security-floor.json` gate (`docs/decisions/0025-modular-repositories.md`).
 - **Serverless Ghost Ring optional accounts (ADR 0013, Planned):**
   device-held identity rings with zero server account state
-  (`docs/hesap.md`, `docs/ghost-ring-protocol-spec.md`, formally modeled
+  (`docs/account.md`, `docs/ghost-ring-protocol-spec.md`, formally modeled
   in `formal/hayalet-halka-*.spthy` and `formal/GhostRingTiming.tla`).
   Key-derivation contexts `Purpose::LinkContent`, `Purpose::LinkManifest`,
   `Purpose::Inbox`, and `Purpose::Sync` are reserved in
   `crates/totaldrop-crypto/src/lib.rs:44-51`, but the account transfer
   flow is not yet wired into clients.
 - **Additional native clients (Planned):** Windows WinUI 3 client
-  (`docs/kararlar/0016-windows-microsoft-store.md`) and Apple-platform
-  clients (`docs/kararlar/0009-ios-macos.md`, `docs/kararlar/0025-modular-repositories.md`),
+  (`docs/decisions/0016-windows-microsoft-store.md`) and Apple-platform
+  clients (`docs/decisions/0009-ios-macos.md`, `docs/decisions/0025-modular-repositories.md`),
   developed in their dedicated repositories rather than this tree.
 - **Single cryptography dependency stack (Open, #428):** replacing the
   older `chacha20poly1305` and `curve25519-dalek` versions pulled in by
@@ -754,7 +754,7 @@ affairs; if work is needed, an issue is opened.
 
 - **Ghost Ring identity custody (ADR 0013):** When optional accounts are
   implemented, identity rings and recovery material remain strictly on user
-  devices; servers store zero account records (`docs/hesap.md`,
+  devices; servers store zero account records (`docs/account.md`,
   `docs/ghost-ring-protocol-spec.md`).
 - **Cross-repository security floor (ADR 0025):** Downstream client
   repositories will verify signed `security-floor.json` constraints against

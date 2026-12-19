@@ -96,7 +96,7 @@ flowchart LR
 3. Perangkat terhubung langsung melalui **QUIC** (TLS 1.3 dengan kunci publik mentah yang di-pin) dan menjalankan **Noise XXpsk3 dengan ML-KEM-768**, yang dirancang untuk bertahan terhadap komputer kuantum di masa depan.
 4. File dienkripsi per potongan (STREAM), sehingga setiap bagian diautentikasi begitu tiba.
 
-Protokolnya dijelaskan dalam *TotalDrop Protocol v0*. Keputusan yang diambil saat mengimplementasikannya ada di [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), dan apa yang dapat dan tidak dapat dilihat setiap server ada di [model ancaman](../../docs/threat-model.md) (bahasa Turki) dan [kebijakan privasi](https://totaldrop.app/privacy).
+Protokolnya dijelaskan dalam *TotalDrop Protocol v0*. Keputusan yang diambil saat mengimplementasikannya ada di [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), dan apa yang dapat dan tidak dapat dilihat setiap server ada di [model ancaman](../../docs/threat-model.md) dan [kebijakan privasi](https://totaldrop.app/privacy).
 
 ---
 
@@ -141,7 +141,7 @@ Anda juga dapat membantu dengan [melaporkan bug](https://github.com/totaldrop-ap
 
 Pustaka-pustakanya berlisensi permisif agar siapa pun dapat membangun di atas protokol ini; aplikasinya GPL dan servernya AGPL. Lihat [LICENSING.md](../../LICENSING.md).
 
-Setiap platform memiliki versi, tag (`linux-v…`, `android-v…`), dan alur kerja CI sendiri, sehingga satu platform dapat dirilis tanpa menyentuh yang lain. Cara kerja branch dan rilis: [docs/development.md](../../docs/development.md) (bahasa Turki) dan [docs/versioning.md](../../docs/versioning.md). Aturan desain: [docs/design.md](../../docs/design.md) dan keputusan arsitektur: [docs/decisions](../../docs/decisions/README.md) (bahasa Turki).
+Setiap platform memiliki versi, tag (`linux-v…`, `android-v…`), dan alur kerja CI sendiri, sehingga satu platform dapat dirilis tanpa menyentuh yang lain. Cara kerja branch dan rilis: [docs/development.md](../../docs/development.md) dan [docs/versioning.md](../../docs/versioning.md). Aturan desain: [docs/design.md](../../docs/design.md) dan keputusan arsitektur: [docs/decisions](../../docs/decisions/README.md).
 
 </details>
 

@@ -96,7 +96,7 @@ flowchart LR
 3. De kobler direkte over **QUIC** (TLS 1.3 med festede rå offentlige nøkler) og kjører **Noise XXpsk3 med ML-KEM-768**, som er utformet for å stå imot fremtidige kvantedatamaskiner.
 4. Filene krypteres i blokker (STREAM), så hver del autentiseres idet den kommer fram.
 
-Protokollen er beskrevet i *TotalDrop Protocol v0*. Beslutninger som ble tatt under implementeringen, står i [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), og hva hver server kan og ikke kan se, står i [trusselmodellen](../../docs/threat-model.md) (på tyrkisk) og [personvernerklæringen](https://totaldrop.app/privacy).
+Protokollen er beskrevet i *TotalDrop Protocol v0*. Beslutninger som ble tatt under implementeringen, står i [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), og hva hver server kan og ikke kan se, står i [trusselmodellen](../../docs/threat-model.md) og [personvernerklæringen](https://totaldrop.app/privacy).
 
 ---
 
@@ -141,7 +141,7 @@ Du kan også hjelpe ved å [rapportere feil](https://github.com/totaldrop-app/to
 
 Bibliotekene har tillatende lisenser slik at alle kan bygge videre på protokollen; appene er GPL og serverne AGPL. Se [LICENSING.md](../../LICENSING.md).
 
-Hver plattform har sin egen versjon, sin egen tag (`linux-v…`, `android-v…`) og sin egen CI-arbeidsflyt, så én kan lanseres uten å røre de andre. Slik fungerer brancher og utgivelser: [docs/development.md](../../docs/development.md) (på tyrkisk) og [docs/versioning.md](../../docs/versioning.md). Designregler: [docs/design.md](../../docs/design.md) og arkitekturbeslutninger: [docs/decisions](../../docs/decisions/README.md) (på tyrkisk).
+Hver plattform har sin egen versjon, sin egen tag (`linux-v…`, `android-v…`) og sin egen CI-arbeidsflyt, så én kan lanseres uten å røre de andre. Slik fungerer brancher og utgivelser: [docs/development.md](../../docs/development.md) og [docs/versioning.md](../../docs/versioning.md). Designregler: [docs/design.md](../../docs/design.md) og arkitekturbeslutninger: [docs/decisions](../../docs/decisions/README.md).
 
 </details>
 

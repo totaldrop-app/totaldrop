@@ -96,7 +96,7 @@ flowchart LR
 3. อุปกรณ์เชื่อมต่อกันโดยตรงผ่าน **QUIC** (TLS 1.3 กับคีย์สาธารณะแบบ raw ที่ปักหมุดไว้) และใช้ **Noise XXpsk3 กับ ML-KEM-768** ซึ่งออกแบบมาให้ทนทานต่อคอมพิวเตอร์ควอนตัมในอนาคต
 4. ไฟล์ถูกเข้ารหัสเป็นส่วนๆ (STREAM) ทุกส่วนจึงได้รับการยืนยันความถูกต้องทันทีที่มาถึง
 
-โปรโตคอลอธิบายไว้ใน *TotalDrop Protocol v0* การตัดสินใจระหว่างการพัฒนาอยู่ใน [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md) และสิ่งที่เซิร์ฟเวอร์แต่ละตัวเห็นได้และเห็นไม่ได้อยู่ใน[แบบจำลองภัยคุกคาม](../../docs/threat-model.md) (ภาษาตุรกี) และ[นโยบายความเป็นส่วนตัว](https://totaldrop.app/privacy)
+โปรโตคอลอธิบายไว้ใน *TotalDrop Protocol v0* การตัดสินใจระหว่างการพัฒนาอยู่ใน [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md) และสิ่งที่เซิร์ฟเวอร์แต่ละตัวเห็นได้และเห็นไม่ได้อยู่ใน[แบบจำลองภัยคุกคาม](../../docs/threat-model.md) และ[นโยบายความเป็นส่วนตัว](https://totaldrop.app/privacy)
 
 ---
 
@@ -141,7 +141,7 @@ TotalDrop ฟรีได้เพราะมีผู้คนช่วยก�
 
 ไลบรารีใช้สัญญาอนุญาตแบบผ่อนปรน เพื่อให้ใครก็สร้างงานต่อบนโปรโตคอลได้ แอปใช้ GPL และเซิร์ฟเวอร์ใช้ AGPL ดู [LICENSING.md](../../LICENSING.md)
 
-แต่ละแพลตฟอร์มมีเวอร์ชัน แท็ก (`linux-v…`, `android-v…`) และเวิร์กโฟลว์ CI ของตัวเอง จึงออกรุ่นได้โดยไม่กระทบแพลตฟอร์มอื่น วิธีการทำงานของสาขาและการออกรุ่น: [docs/development.md](../../docs/development.md) (ภาษาตุรกี) และ [docs/versioning.md](../../docs/versioning.md) กฎการออกแบบ: [docs/design.md](../../docs/design.md) และการตัดสินใจด้านสถาปัตยกรรม: [docs/decisions](../../docs/decisions/README.md) (ภาษาตุรกี)
+แต่ละแพลตฟอร์มมีเวอร์ชัน แท็ก (`linux-v…`, `android-v…`) และเวิร์กโฟลว์ CI ของตัวเอง จึงออกรุ่นได้โดยไม่กระทบแพลตฟอร์มอื่น วิธีการทำงานของสาขาและการออกรุ่น: [docs/development.md](../../docs/development.md) และ [docs/versioning.md](../../docs/versioning.md) กฎการออกแบบ: [docs/design.md](../../docs/design.md) และการตัดสินใจด้านสถาปัตยกรรม: [docs/decisions](../../docs/decisions/README.md)
 
 </details>
 

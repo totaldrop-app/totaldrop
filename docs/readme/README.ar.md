@@ -96,7 +96,7 @@ flowchart LR
 3. يتصل الجهازان مباشرة عبر **QUIC** (TLS 1.3 مع مفاتيح عامة خام مثبّتة) ويشغّلان **Noise XXpsk3 مع ML-KEM-768**، المصمَّم ليصمد أمام الحواسيب الكمومية المستقبلية.
 4. تُشفَّر الملفات على شكل أجزاء (STREAM)، فيُصادَق على كل جزء لحظة وصوله.
 
-البروتوكول موصوف في *TotalDrop Protocol v0*. والقرارات المتخذة أثناء تنفيذه موجودة في [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md)، أما ما يستطيع كل خادم رؤيته وما لا يستطيع فموجود في [نموذج التهديدات](../../docs/threat-model.md) (بالتركية) و[سياسة الخصوصية](https://totaldrop.app/privacy).
+البروتوكول موصوف في *TotalDrop Protocol v0*. والقرارات المتخذة أثناء تنفيذه موجودة في [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md)، أما ما يستطيع كل خادم رؤيته وما لا يستطيع فموجود في [نموذج التهديدات](../../docs/threat-model.md) و[سياسة الخصوصية](https://totaldrop.app/privacy).
 
 ---
 
@@ -141,7 +141,7 @@ flowchart LR
 
 المكتبات بتراخيص متساهلة كي يتمكن أي شخص من البناء على البروتوكول؛ أما التطبيقات فبترخيص GPL والخوادم بترخيص AGPL. راجع [LICENSING.md](../../LICENSING.md).
 
-لكل منصة إصدارها ووسمها (`linux-v…`، `android-v…`) وسير عمل CI خاص بها، فيمكن إصدار إحداها دون المساس بالأخرى. كيف تعمل الفروع والإصدارات: [docs/development.md](../../docs/development.md) (بالتركية) و[docs/versioning.md](../../docs/versioning.md). قواعد التصميم: [docs/design.md](../../docs/design.md) وقرارات البنية المعمارية: [docs/decisions](../../docs/decisions/README.md) (بالتركية).
+لكل منصة إصدارها ووسمها (`linux-v…`، `android-v…`) وسير عمل CI خاص بها، فيمكن إصدار إحداها دون المساس بالأخرى. كيف تعمل الفروع والإصدارات: [docs/development.md](../../docs/development.md) و[docs/versioning.md](../../docs/versioning.md). قواعد التصميم: [docs/design.md](../../docs/design.md) وقرارات البنية المعمارية: [docs/decisions](../../docs/decisions/README.md).
 
 </details>
 

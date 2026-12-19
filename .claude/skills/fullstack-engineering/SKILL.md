@@ -29,7 +29,7 @@ for anything a stranger can reach.
   limits live only in memory.
 - Deploys run only from CI (`.github/workflows/deploy.yml`) with the
   maintainer's approval, never from a session. Rollback:
-  `docs/process.md`, "Dağıtım".
+  `docs/process.md`, "Deployment".
 
 ## CI (`.github/`)
 

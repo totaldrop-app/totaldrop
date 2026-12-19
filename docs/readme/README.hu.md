@@ -96,7 +96,7 @@ flowchart LR
 3. Az eszközök közvetlenül kapcsolódnak **QUIC**-en keresztül (TLS 1.3 rögzített nyers nyilvános kulcsokkal), és **Noise XXpsk3-at futtatnak ML-KEM-768-cal**, amelyet úgy terveztek, hogy a jövő kvantumszámítógépeivel szemben is ellenálljon.
 4. A fájlok darabokban titkosítódnak (STREAM), így minden darab hitelesítése megtörténik, amint megérkezik.
 
-A protokoll leírása a *TotalDrop Protocol v0* dokumentumban található. A megvalósítás közben hozott döntések a [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md) fájlban vannak, azt pedig, hogy melyik szerver mit lát és mit nem, a [fenyegetésmodell](../../docs/threat-model.md) (törökül) és az [adatvédelmi irányelvek](https://totaldrop.app/privacy) írják le.
+A protokoll leírása a *TotalDrop Protocol v0* dokumentumban található. A megvalósítás közben hozott döntések a [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md) fájlban vannak, azt pedig, hogy melyik szerver mit lát és mit nem, a [fenyegetésmodell](../../docs/threat-model.md) és az [adatvédelmi irányelvek](https://totaldrop.app/privacy) írják le.
 
 ---
 
@@ -141,7 +141,7 @@ Segíthetsz úgy is, hogy [hibákat jelentesz](https://github.com/totaldrop-app/
 
 A könyvtárak megengedő licencűek, hogy bárki építhessen a protokollra; az alkalmazások GPL, a szerverek AGPL licencűek. Lásd: [LICENSING.md](../../LICENSING.md).
 
-Minden platformnak saját verziója, címkéje (`linux-v…`, `android-v…`) és CI-munkafolyamata van, így az egyik kiadható a többi érintése nélkül. Hogyan működnek az ágak és a kiadások: [docs/development.md](../../docs/development.md) (törökül) és [docs/versioning.md](../../docs/versioning.md). Tervezési szabályok: [docs/design.md](../../docs/design.md) és architekturális döntések: [docs/decisions](../../docs/decisions/README.md) (törökül).
+Minden platformnak saját verziója, címkéje (`linux-v…`, `android-v…`) és CI-munkafolyamata van, így az egyik kiadható a többi érintése nélkül. Hogyan működnek az ágak és a kiadások: [docs/development.md](../../docs/development.md) és [docs/versioning.md](../../docs/versioning.md). Tervezési szabályok: [docs/design.md](../../docs/design.md) és architekturális döntések: [docs/decisions](../../docs/decisions/README.md).
 
 </details>
 

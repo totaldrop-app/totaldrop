@@ -25,7 +25,7 @@ transfers), 0011 (Material 3 Expressive) and 0023 (QR camera scanner) in
   `docs/design.md`, "Motion"; decision 0030).
 - Transfer stages are an enum. After every `await`, check that generation and
   stage are unchanged before acting; an action runs only in the stage where
-  it is valid (`docs/process.md`, "Örtük durum makinesi").
+  it is valid (`docs/process.md`, "Implicit state machines").
 
 ## Platform
 

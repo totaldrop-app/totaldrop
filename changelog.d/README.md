@@ -3,7 +3,7 @@
 Every pull request records its change here, in a file of its own, instead
 of editing CHANGELOG.md. Pull requests then never touch the same lines and
 can be merged one after the other without a rebase. A release moves every
-file into CHANGELOG.md and deletes it (docs/process.md, "Sürüm listesi").
+file into CHANGELOG.md and deletes it (docs/process.md, "Release checklist").
 
 ## One file per change
 

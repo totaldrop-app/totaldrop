@@ -96,7 +96,7 @@ flowchart LR
 3. Ils se connectent directement via **QUIC** (TLS 1.3 avec des clés publiques brutes épinglées) et exécutent **Noise XXpsk3 avec ML-KEM-768**, qui est conçu pour résister aux futurs ordinateurs quantiques.
 4. Les fichiers sont chiffrés par blocs (STREAM), si bien que chaque morceau est authentifié à son arrivée.
 
-Le protocole est décrit dans *TotalDrop Protocol v0*. Les décisions prises lors de son implémentation figurent dans [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), et ce que chaque serveur peut voir ou non est décrit dans le [modèle de menace](../../docs/threat-model.md) (en turc) et la [politique de confidentialité](https://totaldrop.app/privacy).
+Le protocole est décrit dans *TotalDrop Protocol v0*. Les décisions prises lors de son implémentation figurent dans [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), et ce que chaque serveur peut voir ou non est décrit dans le [modèle de menace](../../docs/threat-model.md) et la [politique de confidentialité](https://totaldrop.app/privacy).
 
 ---
 
@@ -141,7 +141,7 @@ Vous pouvez aussi aider en [signalant des bugs](https://github.com/totaldrop-app
 
 Les bibliothèques sont sous licences permissives pour que chacun puisse bâtir sur le protocole ; les applications sont sous GPL et les serveurs sous AGPL. Voir [LICENSING.md](../../LICENSING.md).
 
-Chaque plateforme a sa propre version, son propre tag (`linux-v…`, `android-v…`) et son propre workflow de CI, de sorte que l'une peut être publiée sans toucher aux autres. Fonctionnement des branches et des versions : [docs/development.md](../../docs/development.md) (en turc) et [docs/versioning.md](../../docs/versioning.md). Règles de design : [docs/design.md](../../docs/design.md) et décisions d'architecture : [docs/decisions](../../docs/decisions/README.md) (en turc).
+Chaque plateforme a sa propre version, son propre tag (`linux-v…`, `android-v…`) et son propre workflow de CI, de sorte que l'une peut être publiée sans toucher aux autres. Fonctionnement des branches et des versions : [docs/development.md](../../docs/development.md) et [docs/versioning.md](../../docs/versioning.md). Règles de design : [docs/design.md](../../docs/design.md) et décisions d'architecture : [docs/decisions](../../docs/decisions/README.md).
 
 </details>
 

@@ -96,7 +96,7 @@ flowchart LR
 3. Zařízení se spojí přímo přes **QUIC** (TLS 1.3 s připnutými surovými veřejnými klíči) a provedou **Noise XXpsk3 s ML-KEM-768**, který je navržen tak, aby odolal i budoucím kvantovým počítačům.
 4. Soubory se šifrují po částech (STREAM), takže každá část je ověřena hned, jak dorazí.
 
-Protokol popisuje dokument *TotalDrop Protocol v0*. Rozhodnutí učiněná při jeho implementaci jsou v [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md) a co který server může a nemůže vidět, popisují [model hrozeb](../../docs/threat-model.md) (v turečtině) a [zásady ochrany soukromí](https://totaldrop.app/privacy).
+Protokol popisuje dokument *TotalDrop Protocol v0*. Rozhodnutí učiněná při jeho implementaci jsou v [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md) a co který server může a nemůže vidět, popisují [model hrozeb](../../docs/threat-model.md) a [zásady ochrany soukromí](https://totaldrop.app/privacy).
 
 ---
 
@@ -141,7 +141,7 @@ Pomoci můžete také [hlášením chyb](https://github.com/totaldrop-app/totald
 
 Knihovny mají permisivní licence, aby na protokolu mohl stavět kdokoli; aplikace jsou pod GPL a servery pod AGPL. Viz [LICENSING.md](../../LICENSING.md).
 
-Každá platforma má vlastní verzi, tag (`linux-v…`, `android-v…`) a CI workflow, takže jednu lze vydat bez zásahu do ostatních. Jak fungují větve a vydání: [docs/development.md](../../docs/development.md) (v turečtině) a [docs/versioning.md](../../docs/versioning.md). Pravidla návrhu: [docs/design.md](../../docs/design.md) a architektonická rozhodnutí: [docs/decisions](../../docs/decisions/README.md) (v turečtině).
+Každá platforma má vlastní verzi, tag (`linux-v…`, `android-v…`) a CI workflow, takže jednu lze vydat bez zásahu do ostatních. Jak fungují větve a vydání: [docs/development.md](../../docs/development.md) a [docs/versioning.md](../../docs/versioning.md). Pravidla návrhu: [docs/design.md](../../docs/design.md) a architektonická rozhodnutí: [docs/decisions](../../docs/decisions/README.md).
 
 </details>
 

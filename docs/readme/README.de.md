@@ -96,7 +96,7 @@ flowchart LR
 3. Sie verbinden sich direkt über **QUIC** (TLS 1.3 mit fest hinterlegten öffentlichen Rohschlüsseln) und führen **Noise XXpsk3 mit ML-KEM-768** aus, das darauf ausgelegt ist, auch künftigen Quantencomputern standzuhalten.
 4. Dateien werden in Blöcken verschlüsselt (STREAM), sodass jedes Stück beim Eintreffen authentifiziert wird.
 
-Das Protokoll ist in *TotalDrop Protocol v0* beschrieben. Entscheidungen, die bei der Implementierung getroffen wurden, stehen in [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md). Was jeder Server sehen kann und was nicht, steht im [Bedrohungsmodell](../../docs/threat-model.md) (auf Türkisch) und in der [Datenschutzerklärung](https://totaldrop.app/privacy).
+Das Protokoll ist in *TotalDrop Protocol v0* beschrieben. Entscheidungen, die bei der Implementierung getroffen wurden, stehen in [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md). Was jeder Server sehen kann und was nicht, steht im [Bedrohungsmodell](../../docs/threat-model.md) und in der [Datenschutzerklärung](https://totaldrop.app/privacy).
 
 ---
 
@@ -141,7 +141,7 @@ Sie können auch helfen, indem Sie [Fehler melden](https://github.com/totaldrop-
 
 Die Bibliotheken stehen unter freizügigen Lizenzen, damit jeder auf dem Protokoll aufbauen kann; die Apps stehen unter der GPL, die Server unter der AGPL. Siehe [LICENSING.md](../../LICENSING.md).
 
-Jede Plattform hat ihre eigene Version, ihren eigenen Tag (`linux-v…`, `android-v…`) und ihren eigenen CI-Workflow, sodass eine Plattform veröffentlicht werden kann, ohne die anderen anzufassen. Wie Branches und Releases funktionieren: [docs/development.md](../../docs/development.md) (auf Türkisch) und [docs/versioning.md](../../docs/versioning.md). Designregeln: [docs/design.md](../../docs/design.md) und Architekturentscheidungen: [docs/decisions](../../docs/decisions/README.md) (auf Türkisch).
+Jede Plattform hat ihre eigene Version, ihren eigenen Tag (`linux-v…`, `android-v…`) und ihren eigenen CI-Workflow, sodass eine Plattform veröffentlicht werden kann, ohne die anderen anzufassen. Wie Branches und Releases funktionieren: [docs/development.md](../../docs/development.md) und [docs/versioning.md](../../docs/versioning.md). Designregeln: [docs/design.md](../../docs/design.md) und Architekturentscheidungen: [docs/decisions](../../docs/decisions/README.md).
 
 </details>
 

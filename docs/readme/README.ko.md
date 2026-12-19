@@ -96,7 +96,7 @@ flowchart LR
 3. 두 기기는 **QUIC**(고정된 원시 공개 키를 사용하는 TLS 1.3)으로 직접 연결하고, 미래의 양자 컴퓨터에도 견디도록 설계된 **ML-KEM-768을 더한 Noise XXpsk3**를 실행합니다.
 4. 파일은 청크 단위로 암호화되므로(STREAM), 각 조각은 도착하는 즉시 인증됩니다.
 
-프로토콜은 *TotalDrop Protocol v0* 문서에 설명되어 있습니다. 구현하면서 내린 결정은 [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md) 문서에 있고, 각 서버가 볼 수 있는 것과 볼 수 없는 것은 [위협 모델](../../docs/threat-model.md) (터키어) 및 [개인정보 처리방침](https://totaldrop.app/privacy) 문서에 나와 있습니다.
+프로토콜은 *TotalDrop Protocol v0* 문서에 설명되어 있습니다. 구현하면서 내린 결정은 [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md) 문서에 있고, 각 서버가 볼 수 있는 것과 볼 수 없는 것은 [위협 모델](../../docs/threat-model.md) 및 [개인정보 처리방침](https://totaldrop.app/privacy) 문서에 나와 있습니다.
 
 ---
 
@@ -141,7 +141,7 @@ TotalDrop이 무료로 유지되는 것은 사람들이 힘을 보태 주기 때
 
 라이브러리는 누구나 프로토콜 위에 무언가를 만들 수 있도록 관대한 라이선스를 쓰고, 앱은 GPL, 서버는 AGPL입니다. 자세한 내용: [LICENSING.md](../../LICENSING.md)
 
-각 플랫폼은 자체 버전, 태그(`linux-v…`, `android-v…`), CI 워크플로를 가지므로, 하나를 출시할 때 다른 플랫폼을 건드리지 않아도 됩니다. 브랜치와 릴리스 운영 방식: [docs/development.md](../../docs/development.md) (터키어), [docs/versioning.md](../../docs/versioning.md). 디자인 규칙: [docs/design.md](../../docs/design.md), 아키텍처 결정: [docs/decisions](../../docs/decisions/README.md) (터키어).
+각 플랫폼은 자체 버전, 태그(`linux-v…`, `android-v…`), CI 워크플로를 가지므로, 하나를 출시할 때 다른 플랫폼을 건드리지 않아도 됩니다. 브랜치와 릴리스 운영 방식: [docs/development.md](../../docs/development.md), [docs/versioning.md](../../docs/versioning.md). 디자인 규칙: [docs/design.md](../../docs/design.md), 아키텍처 결정: [docs/decisions](../../docs/decisions/README.md).
 
 </details>
 

@@ -310,9 +310,9 @@ together.
   pinned `nixpkgs` branch and `flake.lock` on each 6-month NixOS release
   (and automated `tools/check-eol.mjs` tracking is tracked in #845).
   Universal `.AppImage` and portable desktop `.tar.gz` bundles are
-  documented as fallback formats (`docs/tasarim.md`) whose bundled Debian
+  documented as fallback formats (`docs/design.md`) whose bundled Debian
   13 Qt 6.8 runtime is refreshed via `linux-v*` releases when upstream Qt
-  or codec security advisories land (`docs/tehdit-modeli.md`).
+  or codec security advisories land (`docs/threat-model.md`).
 - **Snap (`packaging/snap/snapcraft.yaml`, tracked in #784):** Strictly
   confined `core24` Snap using the `kde-neon-6` extension, pinned Rust
   `1.99.1` verified by SHA-256, least-privilege plugs, and zero host

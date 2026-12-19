@@ -96,7 +96,7 @@ flowchart LR
 3. הם מתחברים ישירות דרך **QUIC** (TLS 1.3 עם מפתחות ציבוריים גולמיים מוצמדים) ומריצים **Noise XXpsk3 עם ML-KEM-768**, שתוכנן לעמוד גם בפני מחשבים קוונטיים עתידיים.
 4. הקבצים מוצפנים בחלקים (STREAM), כך שכל חלק מאומת ברגע שהוא מגיע.
 
-הפרוטוקול מתואר ב־*TotalDrop Protocol v0*. ההחלטות שהתקבלו במהלך המימוש שלו נמצאות ב־[docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), ומה כל שרת יכול ואינו יכול לראות מתואר ב[מודל האיומים](../../docs/threat-model.md) (בטורקית) וב[מדיניות הפרטיות](https://totaldrop.app/privacy).
+הפרוטוקול מתואר ב־*TotalDrop Protocol v0*. ההחלטות שהתקבלו במהלך המימוש שלו נמצאות ב־[docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), ומה כל שרת יכול ואינו יכול לראות מתואר ב[מודל האיומים](../../docs/threat-model.md) וב[מדיניות הפרטיות](https://totaldrop.app/privacy).
 
 ---
 
@@ -141,7 +141,7 @@ TotalDrop נשאר חינמי כי אנשים תורמים. התרומות מש�
 
 הספריות ברישיונות מתירניים כדי שכל אחד יוכל לבנות על הפרוטוקול; האפליקציות תחת GPL והשרתים תחת AGPL. ראו [LICENSING.md](../../LICENSING.md).
 
-לכל פלטפורמה גרסה, תג (`linux-v…`, `android-v…`) ותהליך CI משלה, כך שאפשר לשחרר אחת בלי לגעת באחרות. איך עובדים ענפים ושחרורים: [docs/development.md](../../docs/development.md) (בטורקית) ו־[docs/versioning.md](../../docs/versioning.md). כללי עיצוב: [docs/design.md](../../docs/design.md) והחלטות ארכיטקטורה: [docs/decisions](../../docs/decisions/README.md) (בטורקית).
+לכל פלטפורמה גרסה, תג (`linux-v…`, `android-v…`) ותהליך CI משלה, כך שאפשר לשחרר אחת בלי לגעת באחרות. איך עובדים ענפים ושחרורים: [docs/development.md](../../docs/development.md) ו־[docs/versioning.md](../../docs/versioning.md). כללי עיצוב: [docs/design.md](../../docs/design.md) והחלטות ארכיטקטורה: [docs/decisions](../../docs/decisions/README.md).
 
 </details>
 

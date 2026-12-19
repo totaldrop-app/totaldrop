@@ -19,7 +19,7 @@ feature. Apply `software-engineering-discipline` for process and
   draft security advisory or private fork, with a test that fails before
   it; its changelog file is `ghsa-<id>-<slug>.security.md`
   (`changelog.d/README.md`).
-- `docs/process.md`, "Güvenlik" and "Gizli bilgiler".
+- `docs/process.md`, "Security" and "Secrets".
 
 ## Method
 

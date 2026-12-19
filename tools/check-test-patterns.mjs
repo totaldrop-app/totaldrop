@@ -5,7 +5,7 @@
 // node tools/check-test-patterns.mjs
 //
 // Automated check for the weak test patterns recorded in docs/process.md
-// ("Zayıf test", #398, #399):
+// ("Weak tests", #398, #399):
 //
 // 1. `any-error-matcher`: error assertions that pass on any failure without
 //    checking what failed (#316), such as `expect(tester.takeException(),
@@ -1354,7 +1354,7 @@ function main() {
   const root = process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), "..");
   const { problems, scanned } = checkRepo(root);
   if (problems.length > 0) {
-    console.error('Weak test patterns found (docs/process.md, "Zayıf test", #399):');
+    console.error('Weak test patterns found (docs/process.md, "Weak tests", #399):');
     for (const p of problems) console.error(`  ${p}`);
     process.exit(1);
   }

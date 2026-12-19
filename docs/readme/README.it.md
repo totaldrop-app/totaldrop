@@ -96,7 +96,7 @@ flowchart LR
 3. Si connettono direttamente tramite **QUIC** (TLS 1.3 con chiavi pubbliche grezze fissate) ed eseguono **Noise XXpsk3 con ML-KEM-768**, progettato per resistere anche ai futuri computer quantistici.
 4. I file vengono crittografati a blocchi (STREAM), così ogni parte viene autenticata appena arriva.
 
-Il protocollo è descritto in *TotalDrop Protocol v0*. Le decisioni prese durante l'implementazione sono in [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), e ciò che ogni server può e non può vedere è nel [modello delle minacce](../../docs/threat-model.md) (in turco) e nell'[informativa sulla privacy](https://totaldrop.app/privacy).
+Il protocollo è descritto in *TotalDrop Protocol v0*. Le decisioni prese durante l'implementazione sono in [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), e ciò che ogni server può e non può vedere è nel [modello delle minacce](../../docs/threat-model.md) e nell'[informativa sulla privacy](https://totaldrop.app/privacy).
 
 ---
 
@@ -141,7 +141,7 @@ Puoi aiutare anche [segnalando bug](https://github.com/totaldrop-app/totaldrop/i
 
 Le librerie hanno licenze permissive, così chiunque può costruire sul protocollo; le app sono GPL e i server AGPL. Vedi [LICENSING.md](../../LICENSING.md).
 
-Ogni piattaforma ha la propria versione, il proprio tag (`linux-v…`, `android-v…`) e il proprio workflow di CI, così una può essere rilasciata senza toccare le altre. Come funzionano branch e release: [docs/development.md](../../docs/development.md) (in turco) e [docs/versioning.md](../../docs/versioning.md). Regole di design: [docs/design.md](../../docs/design.md) e decisioni di architettura: [docs/decisions](../../docs/decisions/README.md) (in turco).
+Ogni piattaforma ha la propria versione, il proprio tag (`linux-v…`, `android-v…`) e il proprio workflow di CI, così una può essere rilasciata senza toccare le altre. Come funzionano branch e release: [docs/development.md](../../docs/development.md) e [docs/versioning.md](../../docs/versioning.md). Regole di design: [docs/design.md](../../docs/design.md) e decisioni di architettura: [docs/decisions](../../docs/decisions/README.md).
 
 </details>
 

@@ -96,7 +96,7 @@ flowchart LR
 3. Dispozitivele se conectează direct prin **QUIC** (TLS 1.3 cu chei publice brute fixate) și rulează **Noise XXpsk3 cu ML-KEM-768**, care este conceput să reziste și în fața viitoarelor computere cuantice.
 4. Fișierele sunt criptate pe bucăți (STREAM), așa că fiecare bucată este autentificată pe măsură ce sosește.
 
-Protocolul este descris în *TotalDrop Protocol v0*. Deciziile luate la implementarea lui se află în [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), iar ce poate și ce nu poate vedea fiecare server este descris în [modelul de amenințări](../../docs/threat-model.md) (în turcă) și în [politica de confidențialitate](https://totaldrop.app/privacy).
+Protocolul este descris în *TotalDrop Protocol v0*. Deciziile luate la implementarea lui se află în [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), iar ce poate și ce nu poate vedea fiecare server este descris în [modelul de amenințări](../../docs/threat-model.md) și în [politica de confidențialitate](https://totaldrop.app/privacy).
 
 ---
 
@@ -141,7 +141,7 @@ Puteți ajuta și [raportând erori](https://github.com/totaldrop-app/totaldrop/
 
 Bibliotecile au licențe permisive, ca oricine să poată construi pe protocol; aplicațiile sunt GPL, iar serverele AGPL. Vedeți [LICENSING.md](../../LICENSING.md).
 
-Fiecare platformă are propria versiune, etichetă (`linux-v…`, `android-v…`) și flux CI, așa că una poate fi lansată fără să le atingă pe celelalte. Cum funcționează ramurile și versiunile: [docs/development.md](../../docs/development.md) (în turcă) și [docs/versioning.md](../../docs/versioning.md). Reguli de design: [docs/design.md](../../docs/design.md) și decizii de arhitectură: [docs/decisions](../../docs/decisions/README.md) (în turcă).
+Fiecare platformă are propria versiune, etichetă (`linux-v…`, `android-v…`) și flux CI, așa că una poate fi lansată fără să le atingă pe celelalte. Cum funcționează ramurile și versiunile: [docs/development.md](../../docs/development.md) și [docs/versioning.md](../../docs/versioning.md). Reguli de design: [docs/design.md](../../docs/design.md) și decizii de arhitectură: [docs/decisions](../../docs/decisions/README.md).
 
 </details>
 

@@ -96,7 +96,7 @@ flowchart LR
 3. Ze verbinden rechtstreeks via **QUIC** (TLS 1.3 met vastgepinde ruwe publieke sleutels) en voeren **Noise XXpsk3 met ML-KEM-768** uit, dat is ontworpen om ook toekomstige kwantumcomputers te weerstaan.
 4. Bestanden worden in blokken versleuteld (STREAM), zodat elk stuk bij aankomst wordt geauthenticeerd.
 
-Het protocol is beschreven in *TotalDrop Protocol v0*. Beslissingen die bij de implementatie zijn genomen staan in [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), en wat elke server wel en niet kan zien staat in het [dreigingsmodel](../../docs/threat-model.md) (in het Turks) en het [privacybeleid](https://totaldrop.app/privacy).
+Het protocol is beschreven in *TotalDrop Protocol v0*. Beslissingen die bij de implementatie zijn genomen staan in [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), en wat elke server wel en niet kan zien staat in het [dreigingsmodel](../../docs/threat-model.md) en het [privacybeleid](https://totaldrop.app/privacy).
 
 ---
 
@@ -141,7 +141,7 @@ Je kunt ook helpen door [bugs te melden](https://github.com/totaldrop-app/totald
 
 De bibliotheken hebben permissieve licenties, zodat iedereen op het protocol kan voortbouwen; de apps zijn GPL en de servers AGPL. Zie [LICENSING.md](../../LICENSING.md).
 
-Elk platform heeft een eigen versie, tag (`linux-v…`, `android-v…`) en CI-workflow, zodat er één kan uitkomen zonder de andere aan te raken. Hoe branches en releases werken: [docs/development.md](../../docs/development.md) (in het Turks) en [docs/versioning.md](../../docs/versioning.md). Ontwerpregels: [docs/design.md](../../docs/design.md) en architectuurbeslissingen: [docs/decisions](../../docs/decisions/README.md) (in het Turks).
+Elk platform heeft een eigen versie, tag (`linux-v…`, `android-v…`) en CI-workflow, zodat er één kan uitkomen zonder de andere aan te raken. Hoe branches en releases werken: [docs/development.md](../../docs/development.md) en [docs/versioning.md](../../docs/versioning.md). Ontwerpregels: [docs/design.md](../../docs/design.md) en architectuurbeslissingen: [docs/decisions](../../docs/decisions/README.md).
 
 </details>
 

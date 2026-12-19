@@ -96,7 +96,7 @@ flowchart LR
 3. Пристрої з'єднуються напряму через **QUIC** (TLS 1.3 із закріпленими необробленими відкритими ключами) і виконують **Noise XXpsk3 з ML-KEM-768**, який розроблено так, щоб він устояв і перед майбутніми квантовими комп'ютерами.
 4. Файли шифруються частинами (STREAM), тож кожна частина перевіряється на автентичність щойно надходить.
 
-Протокол описано в документі *TotalDrop Protocol v0*. Рішення, ухвалені під час його реалізації, зібрано в [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), а що кожен сервер може й не може бачити, описано в [моделі загроз](../../docs/threat-model.md) (турецькою) і [політиці конфіденційності](https://totaldrop.app/privacy).
+Протокол описано в документі *TotalDrop Protocol v0*. Рішення, ухвалені під час його реалізації, зібрано в [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), а що кожен сервер може й не може бачити, описано в [моделі загроз](../../docs/threat-model.md) і [політиці конфіденційності](https://totaldrop.app/privacy).
 
 ---
 
@@ -141,7 +141,7 @@ TotalDrop залишається безкоштовним, бо люди доп�
 
 Бібліотеки мають дозвільні ліцензії, щоб будь-хто міг будувати на основі протоколу; застосунки — під GPL, сервери — під AGPL. Див. [LICENSING.md](../../LICENSING.md).
 
-Кожна платформа має власну версію, тег (`linux-v…`, `android-v…`) і процес CI, тож одну можна випустити, не зачіпаючи інших. Як влаштовано гілки й випуски: [docs/development.md](../../docs/development.md) (турецькою) і [docs/versioning.md](../../docs/versioning.md). Правила дизайну: [docs/design.md](../../docs/design.md) і архітектурні рішення: [docs/decisions](../../docs/decisions/README.md) (турецькою).
+Кожна платформа має власну версію, тег (`linux-v…`, `android-v…`) і процес CI, тож одну можна випустити, не зачіпаючи інших. Як влаштовано гілки й випуски: [docs/development.md](../../docs/development.md) і [docs/versioning.md](../../docs/versioning.md). Правила дизайну: [docs/design.md](../../docs/design.md) і архітектурні рішення: [docs/decisions](../../docs/decisions/README.md).
 
 </details>
 

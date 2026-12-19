@@ -96,7 +96,7 @@ flowchart LR
 3. Vinaunganishwa moja kwa moja kupitia **QUIC** (TLS 1.3 pamoja na funguo ghafi za umma zilizobanwa) na huendesha **Noise XXpsk3 pamoja na ML-KEM-768**, ambayo imeundwa kustahimili kompyuta za kwanta za siku zijazo.
 4. Faili husimbwa fiche kwa vipande (STREAM), kwa hiyo kila kipande huthibitishwa kinapofika.
 
-Itifaki imeelezwa katika *TotalDrop Protocol v0*. Maamuzi yaliyofanywa wakati wa kuitekeleza yako katika [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), na kile ambacho kila seva inaweza na isichoweza kuona kiko katika [mfano wa vitisho](../../docs/threat-model.md) (kwa Kituruki) na [sera ya faragha](https://totaldrop.app/privacy).
+Itifaki imeelezwa katika *TotalDrop Protocol v0*. Maamuzi yaliyofanywa wakati wa kuitekeleza yako katika [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), na kile ambacho kila seva inaweza na isichoweza kuona kiko katika [mfano wa vitisho](../../docs/threat-model.md) na [sera ya faragha](https://totaldrop.app/privacy).
 
 ---
 
@@ -141,7 +141,7 @@ Unaweza pia kusaidia kwa [kuripoti hitilafu](https://github.com/totaldrop-app/to
 
 Maktaba zina leseni huru ili mtu yeyote aweze kujenga juu ya itifaki; programu ni GPL na seva ni AGPL. Tazama [LICENSING.md](../../LICENSING.md).
 
-Kila mfumo una toleo lake, tagi (`linux-v…`, `android-v…`) na mtiririko wa kazi wa CI, kwa hiyo mmoja unaweza kutolewa bila kugusa mingine. Jinsi matawi na matoleo yanavyofanya kazi: [docs/development.md](../../docs/development.md) (kwa Kituruki) na [docs/versioning.md](../../docs/versioning.md). Kanuni za muundo: [docs/design.md](../../docs/design.md) na maamuzi ya usanifu: [docs/decisions](../../docs/decisions/README.md) (kwa Kituruki).
+Kila mfumo una toleo lake, tagi (`linux-v…`, `android-v…`) na mtiririko wa kazi wa CI, kwa hiyo mmoja unaweza kutolewa bila kugusa mingine. Jinsi matawi na matoleo yanavyofanya kazi: [docs/development.md](../../docs/development.md) na [docs/versioning.md](../../docs/versioning.md). Kanuni za muundo: [docs/design.md](../../docs/design.md) na maamuzi ya usanifu: [docs/decisions](../../docs/decisions/README.md).
 
 </details>
 

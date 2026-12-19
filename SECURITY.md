@@ -43,7 +43,7 @@ TotalDrop does not:
 - protect files on a device that is already compromised, or check whether a file you receive is harmful;
 - have an independent security audit yet.
 
-The [threat model](docs/threat-model.md) (in Turkish) lists every threat, how it is countered and what risk remains.
+The [threat model](docs/threat-model.md) lists every threat, how it is countered and what risk remains.
 
 ## Scope
 

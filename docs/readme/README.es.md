@@ -96,7 +96,7 @@ flowchart LR
 3. Se conectan directamente mediante **QUIC** (TLS 1.3 con claves públicas en bruto fijadas) y ejecutan **Noise XXpsk3 con ML-KEM-768**, que está diseñado para resistir a los futuros ordenadores cuánticos.
 4. Los archivos se cifran por bloques (STREAM), de modo que cada fragmento se autentica al llegar.
 
-El protocolo se describe en *TotalDrop Protocol v0*. Las decisiones tomadas al implementarlo están en [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), y lo que cada servidor puede ver y lo que no, en el [modelo de amenazas](../../docs/threat-model.md) (en turco) y la [política de privacidad](https://totaldrop.app/privacy).
+El protocolo se describe en *TotalDrop Protocol v0*. Las decisiones tomadas al implementarlo están en [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), y lo que cada servidor puede ver y lo que no, en el [modelo de amenazas](../../docs/threat-model.md) y la [política de privacidad](https://totaldrop.app/privacy).
 
 ---
 
@@ -141,7 +141,7 @@ También puedes ayudar [informando de errores](https://github.com/totaldrop-app/
 
 Las bibliotecas tienen licencias permisivas para que cualquiera pueda construir sobre el protocolo; las aplicaciones son GPL y los servidores, AGPL. Consulta [LICENSING.md](../../LICENSING.md).
 
-Cada plataforma tiene su propia versión, su propia etiqueta (`linux-v…`, `android-v…`) y su propio flujo de trabajo de CI, así que una puede publicarse sin tocar las demás. Cómo funcionan las ramas y las versiones: [docs/development.md](../../docs/development.md) (en turco) y [docs/versioning.md](../../docs/versioning.md). Reglas de diseño: [docs/design.md](../../docs/design.md) y decisiones de arquitectura: [docs/decisions](../../docs/decisions/README.md) (en turco).
+Cada plataforma tiene su propia versión, su propia etiqueta (`linux-v…`, `android-v…`) y su propio flujo de trabajo de CI, así que una puede publicarse sin tocar las demás. Cómo funcionan las ramas y las versiones: [docs/development.md](../../docs/development.md) y [docs/versioning.md](../../docs/versioning.md). Reglas de diseño: [docs/design.md](../../docs/design.md) y decisiones de arquitectura: [docs/decisions](../../docs/decisions/README.md).
 
 </details>
 

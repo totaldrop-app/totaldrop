@@ -96,7 +96,7 @@ flowchart LR
 3. Urządzenia łączą się bezpośrednio przez **QUIC** (TLS 1.3 z przypiętymi surowymi kluczami publicznymi) i wykonują **Noise XXpsk3 z ML-KEM-768**, który zaprojektowano tak, by wytrzymał także przyszłe komputery kwantowe.
 4. Pliki są szyfrowane fragmentami (STREAM), więc każdy fragment jest uwierzytelniany w chwili, gdy dociera.
 
-Protokół jest opisany w dokumencie *TotalDrop Protocol v0*. Decyzje podjęte podczas jego implementacji znajdują się w [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), a to, co każdy serwer może, a czego nie może zobaczyć, opisują [model zagrożeń](../../docs/threat-model.md) (po turecku) i [polityka prywatności](https://totaldrop.app/privacy).
+Protokół jest opisany w dokumencie *TotalDrop Protocol v0*. Decyzje podjęte podczas jego implementacji znajdują się w [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), a to, co każdy serwer może, a czego nie może zobaczyć, opisują [model zagrożeń](../../docs/threat-model.md) i [polityka prywatności](https://totaldrop.app/privacy).
 
 ---
 
@@ -141,7 +141,7 @@ Możesz też pomóc, [zgłaszając błędy](https://github.com/totaldrop-app/tot
 
 Biblioteki mają licencje permisywne, aby każdy mógł budować na protokole; aplikacje są na GPL, a serwery na AGPL. Zobacz [LICENSING.md](../../LICENSING.md).
 
-Każda platforma ma własną wersję, tag (`linux-v…`, `android-v…`) i proces CI, więc jedną można wydać, nie ruszając pozostałych. Jak działają gałęzie i wydania: [docs/development.md](../../docs/development.md) (po turecku) i [docs/versioning.md](../../docs/versioning.md). Zasady projektowe: [docs/design.md](../../docs/design.md) i decyzje architektoniczne: [docs/decisions](../../docs/decisions/README.md) (po turecku).
+Każda platforma ma własną wersję, tag (`linux-v…`, `android-v…`) i proces CI, więc jedną można wydać, nie ruszając pozostałych. Jak działają gałęzie i wydania: [docs/development.md](../../docs/development.md) i [docs/versioning.md](../../docs/versioning.md). Zasady projektowe: [docs/design.md](../../docs/design.md) i decyzje architektoniczne: [docs/decisions](../../docs/decisions/README.md).
 
 </details>
 

@@ -96,7 +96,7 @@ flowchart LR
 3. 兩部裝置透過 **QUIC**（使用固定原始公開金鑰的 TLS 1.3）直接連線，並執行 **結合 ML-KEM-768 的 Noise XXpsk3**，其設計旨在抵禦未來的量子電腦。
 4. 檔案以區塊為單位加密（STREAM），因此每個區塊在抵達時都會經過驗證。
 
-協定記載於 *TotalDrop Protocol v0*。實作過程中做出的決定請見 [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md)，每部伺服器能看到什麼、不能看到什麼，請見 [威脅模型](../../docs/threat-model.md)（土耳其文）和 [隱私權政策](https://totaldrop.app/privacy)。
+協定記載於 *TotalDrop Protocol v0*。實作過程中做出的決定請見 [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md)，每部伺服器能看到什麼、不能看到什麼，請見 [威脅模型](../../docs/threat-model.md)和 [隱私權政策](https://totaldrop.app/privacy)。
 
 ---
 
@@ -141,7 +141,7 @@ TotalDrop 能保持免費，是因為大家出手相助。捐款用於支付中�
 
 程式庫採用寬鬆授權，讓任何人都能以這個協定為基礎進行開發；應用程式採用 GPL，伺服器採用 AGPL。詳見 [LICENSING.md](../../LICENSING.md)。
 
-每個平台都有自己的版本、標籤（`linux-v…`、`android-v…`）和 CI 工作流程，因此一個平台可以單獨發布，而不影響其他平台。分支和發布的流程：[docs/development.md](../../docs/development.md)（土耳其文）和 [docs/versioning.md](../../docs/versioning.md)。設計規則：[docs/design.md](../../docs/design.md)，架構決策：[docs/decisions](../../docs/decisions/README.md)（土耳其文）。
+每個平台都有自己的版本、標籤（`linux-v…`、`android-v…`）和 CI 工作流程，因此一個平台可以單獨發布，而不影響其他平台。分支和發布的流程：[docs/development.md](../../docs/development.md)和 [docs/versioning.md](../../docs/versioning.md)。設計規則：[docs/design.md](../../docs/design.md)，架構決策：[docs/decisions](../../docs/decisions/README.md)。
 
 </details>
 

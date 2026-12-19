@@ -96,7 +96,7 @@ flowchart LR
 3. یہ **QUIC** (پن کی گئی خام پبلک کلیدوں کے ساتھ TLS 1.3) پر براہ راست جڑتے ہیں اور **ML-KEM-768 کے ساتھ Noise XXpsk3** چلاتے ہیں، جسے مستقبل کے کوانٹم کمپیوٹرز کے مقابلے میں بھی ٹکنے کے لیے ڈیزائن کیا گیا ہے۔
 4. فائلیں ٹکڑوں میں انکرپٹ کی جاتی ہیں (STREAM)، اس لیے ہر ٹکڑے کی تصدیق اس کے پہنچتے ہی ہو جاتی ہے۔
 
-پروٹوکول *TotalDrop Protocol v0* میں بیان کیا گیا ہے۔ اسے نافذ کرتے وقت کیے گئے فیصلے [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md) میں ہیں، اور ہر سرور کیا دیکھ سکتا ہے اور کیا نہیں، یہ [خطرے کے ماڈل](../../docs/threat-model.md) (ترکی میں) اور [رازداری کی پالیسی](https://totaldrop.app/privacy) میں ہے۔
+پروٹوکول *TotalDrop Protocol v0* میں بیان کیا گیا ہے۔ اسے نافذ کرتے وقت کیے گئے فیصلے [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md) میں ہیں، اور ہر سرور کیا دیکھ سکتا ہے اور کیا نہیں، یہ [خطرے کے ماڈل](../../docs/threat-model.md) اور [رازداری کی پالیسی](https://totaldrop.app/privacy) میں ہے۔
 
 ---
 
@@ -141,7 +141,7 @@ TotalDrop اس لیے مفت ہے کہ لوگ اپنا حصہ ڈالتے ہیں�
 
 لائبریریاں نرم اجازتی لائسنسوں کے تحت ہیں تاکہ کوئی بھی پروٹوکول پر تعمیر کر سکے؛ ایپس GPL اور سرورز AGPL کے تحت ہیں۔ دیکھیں [LICENSING.md](../../LICENSING.md)۔
 
-ہر پلیٹ فارم کا اپنا ورژن، ٹیگ (`linux-v…`، `android-v…`) اور CI ورک فلو ہے، تاکہ ایک کو دوسروں کو چھیڑے بغیر جاری کیا جا سکے۔ برانچز اور ریلیزز کیسے کام کرتی ہیں: [docs/development.md](../../docs/development.md) (ترکی میں) اور [docs/versioning.md](../../docs/versioning.md)۔ ڈیزائن کے اصول: [docs/design.md](../../docs/design.md) اور آرکیٹیکچر کے فیصلے: [docs/decisions](../../docs/decisions/README.md) (ترکی میں)۔
+ہر پلیٹ فارم کا اپنا ورژن، ٹیگ (`linux-v…`، `android-v…`) اور CI ورک فلو ہے، تاکہ ایک کو دوسروں کو چھیڑے بغیر جاری کیا جا سکے۔ برانچز اور ریلیزز کیسے کام کرتی ہیں: [docs/development.md](../../docs/development.md) اور [docs/versioning.md](../../docs/versioning.md)۔ ڈیزائن کے اصول: [docs/design.md](../../docs/design.md) اور آرکیٹیکچر کے فیصلے: [docs/decisions](../../docs/decisions/README.md)۔
 
 </details>
 

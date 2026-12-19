@@ -38,6 +38,6 @@ TOTALDROP_TEST_SERVER_LIMITED=ws://127.0.0.1:8789 cargo test -p totaldrop-cli --
 Deploys run from CI, from `main` only, after the owner approves them in the
 `cloudflare` environment (`.github/workflows/deploy.yml`). A health probe
 (`server/tools/probe.mjs rendezvous`) follows every deploy. Setup and rollback
-are in [docs/process.md](../../docs/process.md), section "Dağıtım".
+are in [docs/process.md](../../docs/process.md), section "Deployment".
 
 The route in `wrangler.jsonc` attaches the Worker to the custom domain `rendezvous.totaldrop.app`. Cloudflare creates the DNS record itself.

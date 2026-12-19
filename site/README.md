@@ -80,7 +80,7 @@ CI, from `main` only, after a maintainer approves the `cloudflare` environment
 (`.github/workflows/deploy.yml`); `server/tools/probe.mjs site` then checks
 the home page, the download page, translated pages on both host names and the
 App Links file. Setup and rollback: [docs/process.md](../docs/process.md),
-"Dağıtım".
+"Deployment".
 
 ## Rules
 

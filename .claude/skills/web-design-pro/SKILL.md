@@ -36,7 +36,7 @@ built.
   script/style; the CSP in `site/public/_headers` stays strict
   (`script-src 'self'`, `style-src 'self'`).
 - **Claims match the code.** A size, limit, duration or price on the site is
-  backed by code and a test (`docs/process.md`, "Söz ile kod uyuşmuyor").
+  backed by code and a test (`docs/process.md`, "Promise and code out of sync").
 - **Asset versions:** after changing `styles.css`, `app.js`, `lang.js` or
   `msg.js`, run `node tools/asset-versions.mjs --write` and
   `node tools/privacy.mjs --write` in `site/`, or visitors keep stale files
@@ -65,6 +65,6 @@ everything else here is recommended practice, not yet in `docs/design.md`.
 ## Review and delivery
 
 Screenshots in the PR in light and dark, in Turkish, English, plus one RTL
-(Arabic) and one CJK (Japanese) (`docs/process.md`, "Bitti tanımı";
+(Arabic) and one CJK (Japanese) (`docs/process.md`, "Definition of done";
 `docs/design.md:19, :34`); phone (390 px) and desktop (1280 px) widths are
 the usual choice. Validate HTML and check every link and asset exists.

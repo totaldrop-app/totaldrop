@@ -96,7 +96,7 @@ flowchart LR
 3. 2台は **QUIC**（ピン留めした生の公開鍵を使う TLS 1.3）で直接つながり、**ML-KEM-768 を組み合わせた Noise XXpsk3** を実行します。これは将来の量子コンピューターにも耐えられるよう設計されています。
 4. ファイルはチャンク単位で暗号化される（STREAM）ため、各部分は届いた時点で認証されます。
 
-プロトコルは *TotalDrop Protocol v0* に記述されています。実装中に下した判断は [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md) に、各サーバーが何を見られて何を見られないかは [脅威モデル](../../docs/threat-model.md)（トルコ語）と [プライバシーポリシー](https://totaldrop.app/privacy) にまとめています。
+プロトコルは *TotalDrop Protocol v0* に記述されています。実装中に下した判断は [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md) に、各サーバーが何を見られて何を見られないかは [脅威モデル](../../docs/threat-model.md)と [プライバシーポリシー](https://totaldrop.app/privacy) にまとめています。
 
 ---
 
@@ -141,7 +141,7 @@ TotalDrop が無料であり続けられるのは、支えてくれる人がい�
 
 ライブラリは、誰でもプロトコルの上に構築できるよう寛容なライセンスにしています。アプリは GPL、サーバーは AGPL です。詳しくは [LICENSING.md](../../LICENSING.md) を参照してください。
 
-各プラットフォームには独自のバージョン、タグ（`linux-v…`、`android-v…`）、CI ワークフローがあるため、ほかに手を加えずに1つだけをリリースできます。ブランチとリリースの運用：[docs/development.md](../../docs/development.md)（トルコ語）と [docs/versioning.md](../../docs/versioning.md)。デザインのルール：[docs/design.md](../../docs/design.md)、アーキテクチャの決定：[docs/decisions](../../docs/decisions/README.md)（トルコ語）。
+各プラットフォームには独自のバージョン、タグ（`linux-v…`、`android-v…`）、CI ワークフローがあるため、ほかに手を加えずに1つだけをリリースできます。ブランチとリリースの運用：[docs/development.md](../../docs/development.md)と [docs/versioning.md](../../docs/versioning.md)。デザインのルール：[docs/design.md](../../docs/design.md)、アーキテクチャの決定：[docs/decisions](../../docs/decisions/README.md)。
 
 </details>
 

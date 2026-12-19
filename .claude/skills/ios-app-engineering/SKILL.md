@@ -1,6 +1,6 @@
 ---
 name: ios-app-engineering
-description: "Use when working on TotalDrop for iPhone and iPad (app/ios/ or a future ios/ folder): UI toolkit choice, Human Interface Guidelines, share extension, background transfers, privacy manifest, CI builds on GitHub macOS runners and App Store release."
+description: "Use when working on TotalDrop for iPhone and iPad (totaldrop-app/totaldrop-ios and totaldrop-app/totaldrop-ipados): UI toolkit choice, Human Interface Guidelines, share extension, background transfers, privacy manifest, CI builds on GitHub macOS runners and App Store release."
 ---
 
 # iOS and iPadOS (TotalDrop)

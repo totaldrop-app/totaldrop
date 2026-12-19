@@ -96,7 +96,7 @@ flowchart LR
 3. वे **QUIC** (पिन की गई raw सार्वजनिक कुंजियों के साथ TLS 1.3) पर सीधे कनेक्ट होते हैं और **ML-KEM-768 के साथ Noise XXpsk3** चलाते हैं, जिसे भविष्य के क्वांटम कंप्यूटरों के सामने भी टिके रहने के लिए डिज़ाइन किया गया है।
 4. फ़ाइलें टुकड़ों में एन्क्रिप्ट होती हैं (STREAM), इसलिए हर टुकड़ा पहुँचते ही प्रमाणित होता है।
 
-प्रोटोकॉल का विवरण *TotalDrop Protocol v0* में है। इसे लागू करते समय लिए गए फ़ैसले [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md) में हैं, और हर सर्वर क्या देख सकता है और क्या नहीं, यह [ख़तरा मॉडल](../../docs/threat-model.md) (तुर्की में) और [निजता नीति](https://totaldrop.app/privacy) में है।
+प्रोटोकॉल का विवरण *TotalDrop Protocol v0* में है। इसे लागू करते समय लिए गए फ़ैसले [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md) में हैं, और हर सर्वर क्या देख सकता है और क्या नहीं, यह [ख़तरा मॉडल](../../docs/threat-model.md) और [निजता नीति](https://totaldrop.app/privacy) में है।
 
 ---
 
@@ -141,7 +141,7 @@ TotalDrop मुफ़्त है क्योंकि लोग योगद
 
 लाइब्रेरी उदार (permissive) लाइसेंस में हैं ताकि कोई भी प्रोटोकॉल पर आगे निर्माण कर सके; ऐप GPL में हैं और सर्वर AGPL में। देखें [LICENSING.md](../../LICENSING.md)।
 
-हर प्लैटफ़ॉर्म का अपना वर्शन, टैग (`linux-v…`, `android-v…`) और CI वर्कफ़्लो है, ताकि कोई एक बाकियों को छुए बिना रिलीज़ हो सके। ब्रांच और रिलीज़ कैसे काम करते हैं: [docs/development.md](../../docs/development.md) (तुर्की में) और [docs/versioning.md](../../docs/versioning.md)। डिज़ाइन के नियम: [docs/design.md](../../docs/design.md) और आर्किटेक्चर के फ़ैसले: [docs/decisions](../../docs/decisions/README.md) (तुर्की में)।
+हर प्लैटफ़ॉर्म का अपना वर्शन, टैग (`linux-v…`, `android-v…`) और CI वर्कफ़्लो है, ताकि कोई एक बाकियों को छुए बिना रिलीज़ हो सके। ब्रांच और रिलीज़ कैसे काम करते हैं: [docs/development.md](../../docs/development.md) और [docs/versioning.md](../../docs/versioning.md)। डिज़ाइन के नियम: [docs/design.md](../../docs/design.md) और आर्किटेक्चर के फ़ैसले: [docs/decisions](../../docs/decisions/README.md)।
 
 </details>
 

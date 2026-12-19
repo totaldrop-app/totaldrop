@@ -206,7 +206,7 @@ templates):
      - **`totaldrop-app/.github`:** Holds organization-wide community health
        defaults (`GOVERNANCE.md`, `CONTRIBUTING.md`, `SECURITY.md`,
        `PULL_REQUEST_TEMPLATE.md`, issue templates), the canonical working
-       process (`docs/process.md`, replacing `docs/process.md` per
+       process (`docs/process.md`, renamed from `docs/surec.md` per
        [0019](0019-english-by-default.md) and linked from
        `totaldrop-core/docs/process.md`), and the canonical copies of files
        that GitHub and coding agents resolve only inside each checked-out

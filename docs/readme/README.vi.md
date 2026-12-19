@@ -96,7 +96,7 @@ flowchart LR
 3. Hai thiết bị kết nối trực tiếp qua **QUIC** (TLS 1.3 với khóa công khai thô được ghim) và chạy **Noise XXpsk3 với ML-KEM-768**, được thiết kế để chống chịu trước các máy tính lượng tử trong tương lai.
 4. Tệp được mã hóa theo từng khối (STREAM), nên mỗi phần đều được xác thực ngay khi đến nơi.
 
-Giao thức được mô tả trong *TotalDrop Protocol v0*. Các quyết định đưa ra khi triển khai nằm trong [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), còn những gì mỗi máy chủ có thể và không thể thấy nằm trong [mô hình mối đe dọa](../../docs/threat-model.md) (tiếng Thổ Nhĩ Kỳ) và [chính sách quyền riêng tư](https://totaldrop.app/privacy).
+Giao thức được mô tả trong *TotalDrop Protocol v0*. Các quyết định đưa ra khi triển khai nằm trong [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), còn những gì mỗi máy chủ có thể và không thể thấy nằm trong [mô hình mối đe dọa](../../docs/threat-model.md) và [chính sách quyền riêng tư](https://totaldrop.app/privacy).
 
 ---
 
@@ -141,7 +141,7 @@ Bạn cũng có thể giúp bằng cách [báo lỗi](https://github.com/totaldr
 
 Các thư viện dùng giấy phép dễ dãi để bất kỳ ai cũng có thể xây dựng dựa trên giao thức; các ứng dụng dùng GPL và các máy chủ dùng AGPL. Xem [LICENSING.md](../../LICENSING.md).
 
-Mỗi nền tảng có phiên bản, thẻ (`linux-v…`, `android-v…`) và quy trình CI riêng, nên một nền tảng có thể phát hành mà không ảnh hưởng đến các nền tảng khác. Cách hoạt động của nhánh và bản phát hành: [docs/development.md](../../docs/development.md) (tiếng Thổ Nhĩ Kỳ) và [docs/versioning.md](../../docs/versioning.md). Quy tắc thiết kế: [docs/design.md](../../docs/design.md) và các quyết định kiến trúc: [docs/decisions](../../docs/decisions/README.md) (tiếng Thổ Nhĩ Kỳ).
+Mỗi nền tảng có phiên bản, thẻ (`linux-v…`, `android-v…`) và quy trình CI riêng, nên một nền tảng có thể phát hành mà không ảnh hưởng đến các nền tảng khác. Cách hoạt động của nhánh và bản phát hành: [docs/development.md](../../docs/development.md) và [docs/versioning.md](../../docs/versioning.md). Quy tắc thiết kế: [docs/design.md](../../docs/design.md) và các quyết định kiến trúc: [docs/decisions](../../docs/decisions/README.md).
 
 </details>
 

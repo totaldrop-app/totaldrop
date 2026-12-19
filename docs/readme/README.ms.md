@@ -96,7 +96,7 @@ flowchart LR
 3. Peranti bersambung secara terus melalui **QUIC** (TLS 1.3 dengan kunci awam mentah yang disematkan) dan menjalankan **Noise XXpsk3 dengan ML-KEM-768**, yang direka bentuk untuk bertahan terhadap komputer kuantum masa depan.
 4. Fail disulitkan dalam cebisan (STREAM), jadi setiap bahagian disahkan sebaik sahaja ia tiba.
 
-Protokol ini diterangkan dalam *TotalDrop Protocol v0*. Keputusan yang dibuat semasa melaksanakannya ada dalam [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), dan apa yang boleh dan tidak boleh dilihat oleh setiap pelayan ada dalam [model ancaman](../../docs/threat-model.md) (dalam bahasa Turki) dan [dasar privasi](https://totaldrop.app/privacy).
+Protokol ini diterangkan dalam *TotalDrop Protocol v0*. Keputusan yang dibuat semasa melaksanakannya ada dalam [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md), dan apa yang boleh dan tidak boleh dilihat oleh setiap pelayan ada dalam [model ancaman](../../docs/threat-model.md) dan [dasar privasi](https://totaldrop.app/privacy).
 
 ---
 
@@ -141,7 +141,7 @@ Anda juga boleh membantu dengan [melaporkan pepijat](https://github.com/totaldro
 
 Pustaka-pustakanya berlesen permisif supaya sesiapa sahaja boleh membina di atas protokol ini; aplikasinya GPL dan pelayannya AGPL. Lihat [LICENSING.md](../../LICENSING.md).
 
-Setiap platform mempunyai versi, tag (`linux-v…`, `android-v…`) dan aliran kerja CI tersendiri, jadi satu platform boleh dikeluarkan tanpa menyentuh yang lain. Cara cabang dan keluaran berfungsi: [docs/development.md](../../docs/development.md) (dalam bahasa Turki) dan [docs/versioning.md](../../docs/versioning.md). Peraturan reka bentuk: [docs/design.md](../../docs/design.md) dan keputusan seni bina: [docs/decisions](../../docs/decisions/README.md) (dalam bahasa Turki).
+Setiap platform mempunyai versi, tag (`linux-v…`, `android-v…`) dan aliran kerja CI tersendiri, jadi satu platform boleh dikeluarkan tanpa menyentuh yang lain. Cara cabang dan keluaran berfungsi: [docs/development.md](../../docs/development.md) dan [docs/versioning.md](../../docs/versioning.md). Peraturan reka bentuk: [docs/design.md](../../docs/design.md) dan keputusan seni bina: [docs/decisions](../../docs/decisions/README.md).
 
 </details>
 
