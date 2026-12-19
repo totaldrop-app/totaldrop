@@ -11,7 +11,7 @@
 //! same way (GTK 4) or with the older `theme_*` names (GTK 3). This module
 //! turns those into a [`Palette`]; Adwaita stands in for anything missing.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use super::color::{Palette, Rgb, best_text};
@@ -328,7 +328,7 @@ const MAX_CSS_TOTAL: usize = 2 * 1024 * 1024;
 /// managers keep working, while GResources, non-relative targets, repeated
 /// files, depth-limited imports, and oversized trees are omitted.
 pub fn read_css(path: &Path) -> String {
-    let mut visited = HashSet::new();
+    let mut visited = HashMap::new();
     let mut remaining = MAX_CSS_TOTAL;
     read_css_at(path, IMPORT_DEPTH, &mut visited, &mut remaining)
 }
@@ -336,16 +336,18 @@ pub fn read_css(path: &Path) -> String {
 fn read_css_at(
     path: &Path,
     depth: u8,
-    visited: &mut HashSet<PathBuf>,
+    visited: &mut HashMap<PathBuf, u8>,
     remaining: &mut usize,
 ) -> String {
     let Ok(canon) = std::fs::canonicalize(path) else {
         *remaining = remaining.saturating_sub(64);
         return String::new();
     };
-    if !visited.insert(canon.clone()) {
+    let prev = visited.get(&canon).copied();
+    if prev.is_some_and(|prev_depth| prev_depth >= depth) {
         return String::new();
     }
+    let already_emitted = prev.is_some();
     let file_limit =
         (*remaining).min(usize::try_from(super::THEME_FILE_MAX).unwrap_or(usize::MAX)) as u64;
     if file_limit == 0 {
@@ -354,8 +356,10 @@ fn read_css_at(
     let (text, consumed) = super::read_bounded_counted(&canon, file_limit);
     *remaining = remaining.saturating_sub(consumed.max(64));
     let Some(text) = text else {
+        visited.insert(canon, u8::MAX);
         return String::new();
     };
+    visited.insert(canon, depth);
     let text = strip_comments(&text);
     let mut out = String::new();
     let parent = path.parent();
@@ -375,8 +379,10 @@ fn read_css_at(
             }
             continue;
         }
-        out.push_str(statement);
-        out.push(';');
+        if !already_emitted {
+            out.push_str(statement);
+            out.push(';');
+        }
     }
     out
 }
@@ -745,11 +751,31 @@ mod tests {
 
         std::fs::write(theme.join("d4.css"), "@define-color deep #999999;").unwrap();
         std::fs::write(theme.join("d3.css"), "@import \"d4.css\";").unwrap();
-        let mut visited = HashSet::new();
+        let mut visited = HashMap::new();
         let mut remaining = MAX_CSS_TOTAL;
         let depth0 = read_css_at(&theme.join("d3.css"), 0, &mut visited, &mut remaining);
         assert!(!depth0.contains("@import"));
         assert!(!depth0.contains("#999999"));
+
+        // A depth-0 visit to z.css via x -> y -> z must not block expanding
+        // z.css's imports when gtk.css later imports z.css directly, and must
+        // not emit z.css's own rules twice.
+        std::fs::write(theme.join("deep-leaf.css"), "@define-color dl #13579b;").unwrap();
+        std::fs::write(
+            theme.join("z.css"),
+            "@import \"deep-leaf.css\"; @define-color zc #2468ac;",
+        )
+        .unwrap();
+        std::fs::write(theme.join("y.css"), "@import \"z.css\";").unwrap();
+        std::fs::write(theme.join("x.css"), "@import \"y.css\";").unwrap();
+        std::fs::write(
+            theme.join("revisit.css"),
+            "@import \"x.css\"; @import \"z.css\";",
+        )
+        .unwrap();
+        let revisited = read_css(&theme.join("revisit.css"));
+        assert_eq!(revisited.matches("#13579b").count(), 1);
+        assert_eq!(revisited.matches("#2468ac").count(), 1);
 
         // Repeated/diamond imports are each read at most once.
         std::fs::write(theme.join("leaf.css"), "@define-color c1 #abcdef;").unwrap();
@@ -778,7 +804,7 @@ mod tests {
         // Invalid UTF-8 reads and failed canonicalize calls charge the budget.
         let bad_utf8 = theme.join("bad-utf8.css");
         std::fs::write(&bad_utf8, vec![0xffu8; 180]).unwrap();
-        let mut visited = HashSet::new();
+        let mut visited = HashMap::new();
         let mut remaining = 200usize;
         assert!(read_css_at(&bad_utf8, IMPORT_DEPTH, &mut visited, &mut remaining).is_empty());
         assert_eq!(remaining, 20);
