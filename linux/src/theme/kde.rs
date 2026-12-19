@@ -31,7 +31,7 @@ pub struct Globals {
 /// Read `kdeglobals`, or nothing if it is missing.
 pub fn read() -> Globals {
     kdeglobals()
-        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|p| super::read_bounded(&p, super::THEME_FILE_MAX))
         .map(|t| parse(&t))
         .unwrap_or_default()
 }

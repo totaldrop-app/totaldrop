@@ -444,7 +444,7 @@
     "totaldrop-core = { version = \"0.2.0-beta.6\", path = \"../crates/totaldrop-core\" }",
     "totaldrop-l10n = { version = \"0.2.0-beta.6\", path = \"../crates/totaldrop-l10n\" }"
   ],
-  "linux/qml/ResultPanel.qml:135": [
+  "linux/qml/ResultPanel.qml:136": [
     "onClicked: Qt.openUrlExternally(r.folderUrl)"
   ],
   "linux/src/bridge/stage.rs:101": [
@@ -457,22 +457,22 @@
     "#[qproperty(QString, state, READ, NOTIFY)]",
     "#[qproperty(i32, offer_files, cxx_name = \"offerFiles\")]"
   ],
-  "linux/src/bridge/transfer.rs:649": [
+  "linux/src/bridge/transfer.rs:686": [
     "fn start_send(mut self: Pin<&mut Self>, source: Source, strong: bool) {"
   ],
-  "linux/src/bridge/transfer.rs:666": [
+  "linux/src/bridge/transfer.rs:703": [
     "Source::Paths(paths) => PreparedSend::new(&opts, paths.clone()).await,"
   ],
-  "linux/src/bridge/transfer.rs:702": [
+  "linux/src/bridge/transfer.rs:739": [
     ".run_with(Self::events(thread.clone(), g), stop)"
   ],
-  "linux/src/bridge/transfer.rs:720": [
+  "linux/src/bridge/transfer.rs:757": [
     "fn receive(mut self: Pin<&mut Self>, code: &QString) {"
   ],
-  "linux/src/bridge/transfer.rs:731": [
+  "linux/src/bridge/transfer.rs:768": [
     "match IncomingOffer::connect_with(&opts, &code, &stop).await {"
   ],
-  "linux/src/bridge/transfer.rs:807": [
+  "linux/src/bridge/transfer.rs:844": [
     ".accept_with(&dest, Self::events(thread.clone(), g), &stop)"
   ],
   "linux/src/instance.rs:528": [
@@ -488,10 +488,10 @@
     "std::env::var_os(\"WAYLAND_DISPLAY\").is_some() || std::env::var_os(\"DISPLAY\").is_some();",
     "unsafe { std::env::set_var(\"QT_QPA_PLATFORMTHEME\", \"gtk3\") };"
   ],
-  "linux/src/main.rs:81": [
+  "linux/src/main.rs:84": [
     "if std::env::var_os(\"QT_QUICK_CONTROLS_STYLE\").is_none() {"
   ],
-  "linux/src/settings.rs:12-17": [
+  "linux/src/settings.rs:17-22": [
     "pub struct Settings {",
     "pub privacy_mode: bool,"
   ],
@@ -501,30 +501,24 @@
   "linux/src/sleep.rs:203": [
     "assert!(std::env::var_os(\"CI\").is_none(), \"{why}\");"
   ],
-  "linux/src/theme/host.rs:26": [
-    "std::env::var_os(\"SNAP\").is_some()"
+  "linux/src/theme/host.rs:66-79": [
+    "let is_snap = std::env::var_os(\"SNAP\").is_some();",
+    "qt_qpa_platformtheme: std::env::var(\"QT_QPA_PLATFORMTHEME\").unwrap_or_default(),"
   ],
-  "linux/src/theme/host.rs:42": [
-    "std::env::var_os(\"SNAP_REAL_HOME\"),"
+  "linux/src/theme/host.rs:73": [
+    "xdg_runtime_dir: std::env::var_os(\"XDG_RUNTIME_DIR\"),"
   ],
-  "linux/src/theme/host.rs:67": [
-    ".then(|| std::env::var_os(\"HOST_XDG_CONFIG_HOME\"))"
+  "linux/src/theme/host.rs:75-77": [
+    "totaldrop_theme: std::env::var(\"TOTALDROP_THEME\")",
+    ".filter(|s| !s.is_empty()),"
   ],
-  "linux/src/theme/host.rs:80": [
-    ".then(|| std::env::var_os(\"HOST_XDG_DATA_HOME\"))"
+  "linux/src/theme/hyprland.rs:55-62": [
+    "fn socket_dir() -> Option<PathBuf> {",
+    "}"
   ],
-  "linux/src/theme/hyprland.rs:17": [
-    "let sig = std::env::var_os(\"HYPRLAND_INSTANCE_SIGNATURE\")?;"
-  ],
-  "linux/src/theme/hyprland.rs:18": [
-    "let runtime = std::env::var_os(\"XDG_RUNTIME_DIR\")?;"
-  ],
-  "linux/src/theme/mod.rs:67": [
-    "forced: std::env::var(\"TOTALDROP_THEME\")"
-  ],
-  "linux/src/theme/mod.rs:70-72": [
-    "desktop: var(\"XDG_CURRENT_DESKTOP\"),",
-    "omarchy: omarchy::theme_dir().is_some(),"
+  "linux/src/theme/mod.rs:99-105": [
+    "let e = host::env();",
+    "}"
   ],
   "server/relay-worker/src/count.ts:36": [
     "export function noteGiven(att: Counted, after: number): boolean {"

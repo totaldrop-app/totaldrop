@@ -45,8 +45,8 @@ fn has_qml_module(rel: &str) -> bool {
 /// - Everywhere else, unless the person chose a platform theme: GTK's, so
 ///   Qt follows the desktop's icon theme, font and colour scheme. Controls
 ///   are Fusion, coloured from the desktop theme by the QML side.
-fn choose_style(session: &theme::Session) -> &'static str {
-    if session.is_kde() {
+fn choose_style(is_kde: bool) -> &'static str {
+    if is_kde {
         if has_qml_module("org/kde/desktop") {
             return "org.kde.desktop";
         }
@@ -76,18 +76,27 @@ fn main() {
         }
         return;
     }
-    let session = theme::Session::current();
-    let style = choose_style(&session);
+    let is_kde = std::env::var("XDG_CURRENT_DESKTOP")
+        .unwrap_or_default()
+        .split(':')
+        .any(|d| d.eq_ignore_ascii_case("kde"));
+    let style = choose_style(is_kde);
     if std::env::var_os("QT_QUICK_CONTROLS_STYLE").is_none() {
         QQuickStyle::set_style(&QString::from(style));
     }
     QQuickStyle::set_fallback_style(&QString::from("Fusion"));
     bridge::surface::use_true_colour();
 
+    // Snapshot every environment variable read by Rust code (theme, settings,
+    // downloads, l10n) while still single-threaded, before RUNTIME or Qt
+    // spawn worker threads (#770).
+    theme::host::init_env();
+    let _ = bridge::texts::strings();
+
     // One window per session: a later launch hands its files to the
     // running window and exits (#178). The connection serves the window's
     // D-Bus interface for as long as it runs. This starts the runtime's
-    // threads, so it comes after the environment is set above.
+    // threads, so it comes after the environment is set and snapshotted above.
     let cwd = std::env::current_dir().unwrap_or_default();
     let request = instance::Request::from_args(std::env::args_os().skip(1), &cwd);
     let _bus = match runtime::RUNTIME.block_on(instance::claim(&request)) {

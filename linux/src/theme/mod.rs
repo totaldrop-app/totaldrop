@@ -17,7 +17,41 @@ pub mod kde;
 pub mod omarchy;
 pub mod portal;
 
+use std::io::Read;
+use std::path::Path;
+
 use color::Palette;
+
+/// Maximum size of a single desktop theme file read into memory (#770).
+pub(crate) const THEME_FILE_MAX: u64 = 1024 * 1024;
+
+/// Read a regular UTF-8 file up to `limit` bytes, returning `None` for
+/// special files (FIFOs, devices, directories) or files exceeding `limit` (#770).
+pub(crate) fn read_bounded(path: &Path, limit: u64) -> Option<String> {
+    // Open with O_NONBLOCK so a FIFO swapped in at `path` (TOCTOU) cannot
+    // block the calling thread during open; then check file type and size
+    // directly on the opened descriptor (#770).
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(libc::O_NONBLOCK);
+    }
+    let file = opts.open(path).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() || meta.len() > limit {
+        return None;
+    }
+    let mut buf = Vec::with_capacity(usize::try_from(meta.len().min(limit)).unwrap_or(0));
+    file.take(limit.saturating_add(1))
+        .read_to_end(&mut buf)
+        .ok()?;
+    if u64::try_from(buf.len()).unwrap_or(u64::MAX) > limit {
+        return None;
+    }
+    String::from_utf8(buf).ok()
+}
 
 /// Which facility gives the colours.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,15 +94,13 @@ pub struct Session {
 }
 
 impl Session {
-    /// Read the facts from the environment.
+    /// Read the facts from the startup environment snapshot.
     pub fn current() -> Self {
-        let var = |k| std::env::var(k).unwrap_or_default();
+        let e = host::env();
         Self {
-            forced: std::env::var("TOTALDROP_THEME")
-                .ok()
-                .filter(|s| !s.is_empty()),
-            desktop: var("XDG_CURRENT_DESKTOP"),
-            platform_theme: var("QT_QPA_PLATFORMTHEME"),
+            forced: e.totaldrop_theme.clone(),
+            desktop: e.xdg_current_desktop.clone(),
+            platform_theme: e.qt_qpa_platformtheme.clone(),
             omarchy: omarchy::theme_dir().is_some(),
         }
     }
@@ -330,5 +362,36 @@ mod tests {
         assert!(look.palette.dark);
         assert_eq!(look.palette.accent.hex(), "#3584e4");
         assert!(look.reduced_motion);
+    }
+
+    #[test]
+    fn read_bounded_enforces_size_and_file_type() {
+        let d = std::env::temp_dir().join(format!("totaldrop-theme-bound-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let small = d.join("small.txt");
+        let big = d.join("big.txt");
+        std::fs::write(&small, "hello").unwrap();
+        std::fs::write(&big, "0123456789").unwrap();
+        assert_eq!(read_bounded(&small, 8).as_deref(), Some("hello"));
+        assert_eq!(read_bounded(&big, 8), None);
+        assert_eq!(read_bounded(&d, 64), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_bounded_rejects_fifo_without_blocking() {
+        let d = std::env::temp_dir().join(format!("totaldrop-theme-fifo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let fifo = d.join("theme.conf");
+        let status = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(status.success(), "mkfifo failed");
+        assert_eq!(read_bounded(&fifo, THEME_FILE_MAX), None);
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

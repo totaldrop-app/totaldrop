@@ -108,9 +108,13 @@ ApplicationWindow {
             if (code !== "") break
         }
         const files = args.filter(a => a.startsWith("/"))
-        const screens = { "--screen=send": sendPage, "--screen=receive": receivePage, "--screen=settings": settingsPage }
+        const screens = new Map([
+            ["--screen=send", sendPage],
+            ["--screen=receive", receivePage],
+            ["--screen=settings", settingsPage],
+        ])
         let page = null
-        for (const a of args) if (screens[a]) page = screens[a]
+        for (const a of args) if (screens.has(a)) page = screens.get(a)
         if (code !== "") show(receivePage, { initialCode: code })
         else if (files.length > 0) show(sendPage, { initialFiles: files })
         // "Send clipboard": Send with the clipboard's text filled in (#326).
