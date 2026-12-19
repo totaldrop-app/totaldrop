@@ -22,7 +22,7 @@ RUN set -eu; \
       build-essential $cross_pkg debhelper devscripts fakeroot lld qemu-user \
       ca-certificates curl git lintian \
       qt6-base-dev-tools qt6-declarative-dev-tools \
-      "pkgconf:$DEB_ARCH" "qt6-base-dev:$DEB_ARCH" "qt6-declarative-dev:$DEB_ARCH" \
+      "pkgconf:$DEB_ARCH" "libxcb1-dev:$DEB_ARCH" "qt6-base-dev:$DEB_ARCH" "qt6-declarative-dev:$DEB_ARCH" \
     && rm -rf /var/lib/apt/lists/*
 ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH
 # rustup-init from a fixed rustup release, checked against its sha256
