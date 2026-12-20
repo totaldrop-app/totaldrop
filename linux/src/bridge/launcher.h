@@ -89,6 +89,7 @@ inline bool open_web_url_cpp(const QString &url)
     if (!valid_strict_web_url(url))
         return false;
     return QDesktopServices::openUrl(QUrl(url, QUrl::StrictMode));
+}
 
 #if QT_CONFIG(xcb)
 inline xcb_connection_t *x11_connection()
