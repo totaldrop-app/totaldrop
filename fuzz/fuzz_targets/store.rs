@@ -7,15 +7,25 @@
 //! encode -> decode round trip without changing value.
 
 use libfuzzer_sys::fuzz_target;
+use totaldrop_proto::limits;
 use totaldrop_proto::store::{
     AbuseReport, LinkManifest, PowChallenge, PowSolution, StoreAllocRequest, StoreAllocResponse,
     StoreErrorBody, StoreRoute, chunk_path, container_path, finalize_path, manifest_path,
     parse_route, report_path, sanitize_abuse_note,
 };
+use totaldrop_proto::wire::WireError;
 
 fuzz_target!(|data: &[u8]| {
     if let Ok(m) = LinkManifest::decode(data) {
-        assert_eq!(LinkManifest::decode(&m.encode()), Ok(m));
+        let encoded = m.encode();
+        if encoded.len() > limits::MAX_MANIFEST_BYTES {
+            assert_eq!(
+                LinkManifest::decode(&encoded),
+                Err(WireError::Limit("manifest size"))
+            );
+        } else {
+            assert_eq!(LinkManifest::decode(&encoded), Ok(m));
+        }
     }
     if let Ok(c) = PowChallenge::decode(data) {
         assert_eq!(PowChallenge::decode(&c.encode()), Ok(c));
