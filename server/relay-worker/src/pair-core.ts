@@ -442,7 +442,9 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
         }
       }
     } else {
-      const waiting = this.live().filter((o) => attachment(o)?.key === null).length;
+      const waiting = this.live().filter(
+        (o) => attachment(o)?.key === null && attachment(o)?.preauth === undefined,
+      ).length;
       if (waiting >= MAX_WAITING || this.host.getWebSockets().length >= MAX_SOCKETS) return 409;
     }
     const server = makeServer();
@@ -539,6 +541,29 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
     if (this.totals.isExpired(effectiveNow, this.sessionTime())) {
       await this.expireSession();
       return;
+    }
+    if (freshAtt.preauth === undefined) {
+      const sockets = this.host.getWebSockets();
+      let authenticatedSockets = 0;
+      let ownAuthSockets = 0;
+      for (const o of sockets) {
+        const att = attachment(o);
+        if (att !== null && (att.key !== null || att.preauth !== undefined)) {
+          authenticatedSockets += 1;
+          if (att.key === keyHex || att.preauth === keyHex) {
+            ownAuthSockets += 1;
+          }
+        }
+      }
+      if (
+        ownAuthSockets >= MAX_SOCKETS_PER_KEY ||
+        authenticatedSockets >= MAX_SOCKETS ||
+        sockets.length > MAX_TOTAL_SOCKETS
+      ) {
+        this.shut(ws, 1008, "limit reached");
+        await this.schedule(effectiveNow);
+        return;
+      }
     }
     if (!this.totals.admitSignIn(effectiveNow, this.sessionTime(), this.sessionBytes())) {
       this.shut(ws, 1008, "limit reached");

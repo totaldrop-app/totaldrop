@@ -131,24 +131,37 @@ pub(crate) async fn open_ws_with_headers(
     max: usize,
     extra: &[(&str, &str)],
 ) -> Result<Ws> {
+    open_ws_with_headers_status(url, max, extra)
+        .await
+        .map_err(|(_, err)| err)
+}
+
+/// Like [`open_ws_with_headers`], preserving an HTTP rejection status code
+/// when the Upgrade handshake fails with an HTTP response (#78).
+pub(crate) async fn open_ws_with_headers_status(
+    url: &str,
+    max: usize,
+    extra: &[(&str, &str)],
+) -> std::result::Result<Ws, (Option<u16>, Error)> {
     use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
     use tokio_tungstenite::tungstenite::http::header::{HeaderName, HeaderValue};
 
-    check_url(url)?;
+    check_url(url).map_err(|e| (None, e))?;
     let mut request = url
         .into_client_request()
-        .map_err(|e| Error::Rendezvous(e.to_string()))?;
+        .map_err(|e| (None, Error::Rendezvous(e.to_string())))?;
     for &(name, value) in extra {
         let name = HeaderName::from_bytes(name.as_bytes())
-            .map_err(|e| Error::Rendezvous(e.to_string()))?;
-        let value = HeaderValue::from_str(value).map_err(|e| Error::Rendezvous(e.to_string()))?;
+            .map_err(|e| (None, Error::Rendezvous(e.to_string())))?;
+        let value =
+            HeaderValue::from_str(value).map_err(|e| (None, Error::Rendezvous(e.to_string())))?;
         request.headers_mut().insert(name, value);
     }
     let mut config = WebSocketConfig::default();
     config.max_message_size = Some(max);
     config.max_frame_size = Some(max);
     let connector = if url.starts_with("wss://") {
-        Connector::Rustls(tls_config()?)
+        Connector::Rustls(tls_config().map_err(|e| (None, e))?)
     } else {
         Connector::Plain
     };
@@ -162,8 +175,14 @@ pub(crate) async fn open_ws_with_headers(
         ),
     )
     .await
-    .map_err(|_| Error::Rendezvous("connection timed out".into()))?
-    .map_err(|e| Error::Rendezvous(e.to_string()))?;
+    .map_err(|_| (None, Error::Rendezvous("connection timed out".into())))?
+    .map_err(|e| {
+        let status = match &e {
+            tokio_tungstenite::tungstenite::Error::Http(resp) => Some(resp.status().as_u16()),
+            _ => None,
+        };
+        (status, Error::Rendezvous(e.to_string()))
+    })?;
     Ok(ws)
 }
 

@@ -742,12 +742,22 @@ async fn run(url: &str, own: &EndpointKey, peer: [u8; 32], c: Conn<'_>) -> Resul
     let connect_sig = own.sign(&wire::connect_signed_bytes(&pair, now_secs))?;
     let auth_header = wire::format_auth_header(&own.public(), now_secs, &connect_sig);
     let dial = tokio::time::timeout(CONNECT_WAIT, async {
-        let mut ws = crate::rendezvous::open_ws_with_headers(
+        let mut ws = match crate::rendezvous::open_ws_with_headers_status(
             &url,
             wire::MAX_MESSAGE,
             &[(wire::AUTH_HEADER, &auth_header)],
         )
-        .await?;
+        .await
+        {
+            Ok(ws) => ws,
+            Err((Some(403), _)) => {
+                // If the device clock is >60 s off, the relay rejects the signed
+                // Upgrade header with 403. Retry once without the header; TDR0
+                // still authenticates the socket (#78).
+                crate::rendezvous::open_ws_with_headers(&url, wire::MAX_MESSAGE, &[]).await?
+            }
+            Err((_, err)) => return Err(err),
+        };
         let challenge = match ws.next().await {
             Some(Ok(Message::Binary(b))) => wire::parse_challenge(&b),
             _ => None,
@@ -2249,9 +2259,9 @@ mod tests {
         assert_eq!(datagrams, vec![&[0x33u8; 32][..], &[0x44u8; 32][..]]);
     }
 
-    /// #78: the client signs `CONNECT_CONTEXT || pair_name` with its endpoint
-    /// key and sends `X-TotalDrop-Auth` on HTTP Upgrade, while still completing
-    /// the `TDR0` challenge -> hello -> ok exchange.
+    /// #78: the client signs `CONNECT_CONTEXT || pair_name || "." || unix_secs`
+    /// with its endpoint key and sends `X-TotalDrop-Auth` on HTTP Upgrade,
+    /// while still completing the `TDR0` challenge -> hello -> ok exchange.
     #[tokio::test]
     #[allow(clippy::result_large_err)] // fixed by tungstenite's handshake callback
     async fn link_sends_valid_connect_auth_header_on_upgrade() {
@@ -2306,6 +2316,79 @@ mod tests {
             .expect("Ed25519 upgrade signature must verify");
 
         // The TDR0 challenge -> hello -> ok handshake remains intact.
+        let challenge = EndpointKey::generate().unwrap().public();
+        ws.send(Message::Binary(wire::challenge(&challenge).into()))
+            .await
+            .unwrap();
+        let hello = match ws.next().await.unwrap().unwrap() {
+            Message::Binary(b) => wire::parse_hello(&b).unwrap(),
+            other => panic!("expected binary hello, got {other:?}"),
+        };
+        assert_eq!(hello.0, own.public());
+        ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, hello.0)
+            .verify(&wire::signed_bytes(&challenge), &hello.1)
+            .expect("TDR0 hello signature must verify");
+        ws.send(Message::Binary(wire::ok().into())).await.unwrap();
+    }
+
+    /// #78: when the relay returns HTTP 403 to the signed Upgrade (e.g. device
+    /// clock >60 s off), the client retries once without `X-TotalDrop-Auth` and
+    /// completes the `TDR0` challenge -> hello -> ok exchange.
+    #[tokio::test]
+    #[allow(clippy::result_large_err)] // fixed by tungstenite's handshake callback
+    async fn link_retries_without_auth_header_after_403() {
+        use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+
+        let relay = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}/v0/relay", relay.local_addr().unwrap());
+        let (own, peer) = (
+            Arc::new(EndpointKey::generate().unwrap()),
+            EndpointKey::generate().unwrap(),
+        );
+        let (_out, pipes) = pipes();
+        let gate = Gate::default();
+        gate.open();
+        let _link = spawn_with(url, Arc::clone(&own), peer.public(), pipes, gate, LIMITS);
+
+        // First attempt carries X-TotalDrop-Auth; reject it with HTTP 403.
+        let (stream1, _) = tokio::time::timeout(Duration::from_secs(5), relay.accept())
+            .await
+            .expect("first connect did not arrive")
+            .unwrap();
+        let mut saw_auth = false;
+        let err = tokio_tungstenite::accept_hdr_async(
+            tokio_tungstenite::MaybeTlsStream::Plain(stream1),
+            |req: &Request, _resp: Response| {
+                saw_auth = req.headers().contains_key(wire::AUTH_HEADER);
+                let mut r = ErrorResponse::new(None);
+                *r.status_mut() = tokio_tungstenite::tungstenite::http::StatusCode::FORBIDDEN;
+                Err::<Response, ErrorResponse>(r)
+            },
+        )
+        .await;
+        assert!(err.is_err());
+        assert!(saw_auth, "first attempt must send X-TotalDrop-Auth");
+
+        // Second attempt omits X-TotalDrop-Auth and completes TDR0 sign-in.
+        let (stream2, _) = tokio::time::timeout(Duration::from_secs(5), relay.accept())
+            .await
+            .expect("unsigned fallback did not arrive")
+            .unwrap();
+        let mut second_had_auth = true;
+        let mut ws = tokio_tungstenite::accept_hdr_async(
+            tokio_tungstenite::MaybeTlsStream::Plain(stream2),
+            |req: &Request, resp: Response| {
+                second_had_auth = req.headers().contains_key(wire::AUTH_HEADER);
+                Ok(resp)
+            },
+        )
+        .await
+        .unwrap();
+        assert!(
+            !second_had_auth,
+            "fallback attempt must omit X-TotalDrop-Auth"
+        );
+
         let challenge = EndpointKey::generate().unwrap().public();
         ws.send(Message::Binary(wire::challenge(&challenge).into()))
             .await

@@ -345,17 +345,26 @@ struct PairSocketGuard {
 }
 
 impl PairSocketGuard {
-    /// Marks an unsigned socket as authenticated once it passes `TDR0` sign-in.
-    fn promote_auth(&mut self, ktag: Tag) {
+    /// Marks an unsigned socket as authenticated once it passes `TDR0` sign-in,
+    /// enforcing the same per-key and per-pair ceilings as pre-auth Upgrade (#78).
+    fn promote_auth(&mut self, ktag: Tag) -> bool {
         if self.auth_key.is_some() {
-            return;
+            return true;
         }
         let mut state = lock_waiting(&self.waiting);
         let entry = state.sockets.entry(self.ptag).or_default();
+        let own_auth = entry.by_key.get(&ktag).copied().unwrap_or(0);
+        if own_auth >= MAX_SOCKETS_PER_KEY
+            || entry.auth_total >= MAX_SOCKETS
+            || entry.total > MAX_TOTAL_SOCKETS
+        {
+            return false;
+        }
         entry.auth_total = entry.auth_total.saturating_add(1);
         let count = entry.by_key.entry(ktag).or_insert(0);
         *count = count.saturating_add(1);
         self.auth_key = Some(ktag);
+        true
     }
 }
 
@@ -784,7 +793,18 @@ impl Relay {
         } else {
             tokio::time::timeout(IO_TIMEOUT, sign_in).await
         };
+        let still_owns_slot = match waiting_guard.as_ref().map(|g| (&g.slot, g.id)) {
+            Some((WaitingSlot::Preauth { ptag, ktag }, wait_id)) => lock_waiting(&self.waiting)
+                .preauth
+                .get(&(*ptag, *ktag))
+                .is_some_and(|(wid, _)| *wid == wait_id),
+            _ => true,
+        };
         drop(waiting_guard);
+        if !still_owns_slot {
+            close_and_wait(&mut ws, CloseCode::Normal, "replaced").await;
+            return;
+        }
         let key = match signed_in {
             Ok(SignIn::Ok(key)) => key,
             Ok(SignIn::Mismatch) => {
@@ -809,8 +829,11 @@ impl Relay {
             key_tag(&self.secret, &pair.1),
         );
         let ktag = if second_side { ktags.1 } else { ktags.0 };
-        if let Some(guard) = socket_guard.as_mut() {
-            guard.promote_auth(ktag);
+        if let Some(guard) = socket_guard.as_mut()
+            && !guard.promote_auth(ktag)
+        {
+            close_and_wait(&mut ws, CloseCode::Policy, "limit reached").await;
+            return;
         }
 
         let admitted = {
@@ -1032,8 +1055,22 @@ impl Relay {
             else {
                 break;
             };
-            // Slow the sender down instead of dropping: TCP pushes back.
-            budget.spend(size).await;
+            // Slow the sender down instead of dropping: TCP pushes back, while
+            // staying bounded by the pair deadline (#78).
+            let Some(until_end) = deadline
+                .checked_duration_since(Instant::now())
+                .filter(|w| !w.is_zero())
+            else {
+                session_over = true;
+                break;
+            };
+            if tokio::time::timeout(until_end, budget.spend(size))
+                .await
+                .is_err()
+            {
+                session_over = true;
+                break;
+            }
             if let Some(target) = target {
                 // A full queue drops, like a busy network; QUIC recovers.
                 // Same message with the source key in place of the target's.
@@ -2642,5 +2679,87 @@ mod tests {
             lock_waiting(&relay.waiting).is_empty(),
             "waiting/sockets state leaked entries after closing all held sockets"
         );
+    }
+
+    #[tokio::test]
+    async fn preauth_waiters_do_not_block_unsigned_upgrade() {
+        let (url, _stun, _relay, _task) = spawn_local(Config::default()).await.unwrap();
+        let (ka, a) = keypair();
+        let (kb, b) = keypair();
+        let pair_str = wire::pair_name(&a, &b);
+        let ab = format!("{url}/{pair_str}");
+
+        let (mut wa, _) =
+            tokio_tungstenite::connect_async(connect_request_with_auth(&ab, &pair_str, &ka, &a))
+                .await
+                .unwrap();
+        assert!(next_frame(&mut wa, Duration::from_secs(2)).await.is_some());
+        let (mut wb, _) =
+            tokio_tungstenite::connect_async(connect_request_with_auth(&ab, &pair_str, &kb, &b))
+                .await
+                .unwrap();
+        assert!(next_frame(&mut wb, Duration::from_secs(2)).await.is_some());
+
+        let (mut wu, resp) = tokio_tungstenite::connect_async(&ab).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::SWITCHING_PROTOCOLS);
+        assert!(next_frame(&mut wu, Duration::from_secs(2)).await.is_some());
+
+        drop((wa, wb, wu));
+    }
+
+    #[test]
+    fn promote_auth_enforces_all_three_ceilings() {
+        let ptag = [1u8; 32];
+        let ka = [2u8; 32];
+
+        // 1. MAX_SOCKETS_PER_KEY (16)
+        let waiting = Arc::new(std::sync::Mutex::new(WaitingState::default()));
+        {
+            let mut st = lock_waiting(&waiting);
+            let entry = st.sockets.entry(ptag).or_default();
+            entry.total = MAX_SOCKETS_PER_KEY + 1;
+            entry.auth_total = MAX_SOCKETS_PER_KEY;
+            entry.by_key.insert(ka, MAX_SOCKETS_PER_KEY);
+        }
+        let mut guard = PairSocketGuard {
+            waiting: Arc::clone(&waiting),
+            ptag,
+            auth_key: None,
+        };
+        assert!(!guard.promote_auth(ka));
+        assert!(guard.auth_key.is_none());
+
+        // 2. MAX_SOCKETS (32)
+        {
+            let mut st = lock_waiting(&waiting);
+            let entry = st.sockets.entry(ptag).or_default();
+            entry.total = MAX_SOCKETS + 1;
+            entry.auth_total = MAX_SOCKETS;
+            entry.by_key.insert(ka, 0);
+        }
+        assert!(!guard.promote_auth(ka));
+        assert!(guard.auth_key.is_none());
+
+        // 3. MAX_TOTAL_SOCKETS (64)
+        {
+            let mut st = lock_waiting(&waiting);
+            let entry = st.sockets.entry(ptag).or_default();
+            entry.total = MAX_TOTAL_SOCKETS + 1;
+            entry.auth_total = 0;
+            entry.by_key.insert(ka, 0);
+        }
+        assert!(!guard.promote_auth(ka));
+        assert!(guard.auth_key.is_none());
+
+        // Allowed right at MAX_TOTAL_SOCKETS (64) when auth counters have room.
+        {
+            let mut st = lock_waiting(&waiting);
+            let entry = st.sockets.entry(ptag).or_default();
+            entry.total = MAX_TOTAL_SOCKETS;
+            entry.auth_total = MAX_SOCKETS - 1;
+            entry.by_key.insert(ka, MAX_SOCKETS_PER_KEY - 1);
+        }
+        assert!(guard.promote_auth(ka));
+        assert_eq!(guard.auth_key, Some(ka));
     }
 }

@@ -1649,3 +1649,98 @@ test("pipelined concurrent hello frames are rejected by signingIn with zero OK f
     assert.equal(sB.backing.closeCalls.length, 0);
   }
 });
+
+test("two pre-auth waiters do not block an unsigned upgrade under MAX_WAITING (#78)", async () => {
+  const [a, b, pairName] = await generatePairIdentities();
+  const doEnv = new FakeDurableObjectEnv();
+  const { core } = doEnv.wake();
+
+  assert.equal(
+    await core.accept(pairName, () => new FakeSocket(), 1_000, {
+      header: await signConnectHeader(a, pairName, 1_000),
+    }),
+    101,
+  );
+  assert.equal(
+    await core.accept(pairName, () => new FakeSocket(), 1_010, {
+      header: await signConnectHeader(b, pairName, 1_010),
+    }),
+    101,
+  );
+  assert.equal(
+    await core.accept(pairName, () => new FakeSocket(), 1_020),
+    101,
+    "pre-auth waiters must not consume unsigned MAX_WAITING slots",
+  );
+});
+
+test("legacy hello promotion enforces MAX_SOCKETS_PER_KEY, MAX_SOCKETS, and MAX_TOTAL_SOCKETS (#78)", async () => {
+  const [a, b, pairName] = await generatePairIdentities();
+
+  // Case 1: MAX_SOCKETS_PER_KEY (16) authenticated sockets for A -> unsigned hello closes 1008.
+  {
+    const doEnv = new FakeDurableObjectEnv();
+    const { core } = doEnv.wake();
+    let legacy!: FakeSocket;
+    assert.equal(await core.accept(pairName, () => (legacy = new FakeSocket()), 1_000), 101);
+    for (let i = 0; i < MAX_SOCKETS_PER_KEY; i++) {
+      let ws!: FakeSocket;
+      assert.equal(
+        await core.accept(pairName, () => (ws = new FakeSocket()), 1_010 + i, {
+          header: await signConnectHeader(a, pairName, 1_010 + i),
+        }),
+        101,
+      );
+      if (i < MAX_SOCKETS_PER_KEY - 1) ws.backing.readyState = CLOSING;
+    }
+    await core.onMessage(legacy, await signHello(a, legacy.backing.sent[0]!), 1_100);
+    assert.equal(legacy.readyState, CLOSING);
+    assert.deepEqual(legacy.backing.closeCalls.at(-1), { code: 1008, reason: "limit reached" });
+    assert.equal((legacy.deserializeAttachment() as Attachment).key, null);
+    assert.equal(legacy.backing.sent.length, 1, "must not send OK when ceiling is exceeded");
+  }
+
+  // Case 2: MAX_SOCKETS (32) authenticated sockets (A=15, B=17) -> unsigned hello(A) closes 1008.
+  {
+    const doEnv = new FakeDurableObjectEnv();
+    const { core } = doEnv.wake();
+    let legacy!: FakeSocket;
+    assert.equal(await core.accept(pairName, () => (legacy = new FakeSocket()), 2_000), 101);
+    for (let i = 0; i < MAX_SOCKETS_PER_KEY - 1; i++) {
+      const ws = new FakeSocket();
+      ws.backing.readyState = CLOSING;
+      ws.serializeAttachment({ challenge: "00".repeat(32), key: a.hex, since: 2_010 + i });
+      doEnv.addSocket(ws, [pairName]);
+    }
+    for (let i = 0; i < MAX_SOCKETS - (MAX_SOCKETS_PER_KEY - 1); i++) {
+      const ws = new FakeSocket();
+      ws.backing.readyState = CLOSING;
+      ws.serializeAttachment({ challenge: "00".repeat(32), key: b.hex, since: 2_100 + i });
+      doEnv.addSocket(ws, [pairName]);
+    }
+    await core.onMessage(legacy, await signHello(a, legacy.backing.sent[0]!), 2_200);
+    assert.equal(legacy.readyState, CLOSING);
+    assert.deepEqual(legacy.backing.closeCalls.at(-1), { code: 1008, reason: "limit reached" });
+    assert.equal((legacy.deserializeAttachment() as Attachment).key, null);
+    assert.equal(legacy.backing.sent.length, 1);
+  }
+
+  // Case 3: MAX_TOTAL_SOCKETS (64) exceeded (65 total sockets, 0 auth) -> unsigned hello(A) closes 1008.
+  {
+    const doEnv = new FakeDurableObjectEnv();
+    const { core } = doEnv.wake();
+    let legacy!: FakeSocket;
+    assert.equal(await core.accept(pairName, () => (legacy = new FakeSocket()), 3_000), 101);
+    for (let i = 0; i < MAX_TOTAL_SOCKETS; i++) {
+      const ws = new FakeSocket();
+      ws.backing.readyState = CLOSING;
+      ws.serializeAttachment({ challenge: "00".repeat(32), key: null, since: 3_010 + i });
+      doEnv.addSocket(ws, [pairName]);
+    }
+    await core.onMessage(legacy, await signHello(a, legacy.backing.sent[0]!), 3_200);
+    assert.equal(legacy.readyState, CLOSING);
+    assert.deepEqual(legacy.backing.closeCalls.at(-1), { code: 1008, reason: "limit reached" });
+    assert.equal((legacy.deserializeAttachment() as Attachment).key, null);
+    assert.equal(legacy.backing.sent.length, 1);
+  }
+});
