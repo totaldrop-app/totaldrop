@@ -428,17 +428,17 @@
     "/// Reads `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LC_NUMERIC` and `LANG`.",
     "if !c_locale && let Some(list) = get(\"LANGUAGE\") {"
   ],
-  "crates/totaldrop-proto/src/lib.rs:107": [
+  "crates/totaldrop-proto/src/lib.rs:108": [
     "pub fn validate_path<S: AsRef<str>>(segments: &[S]) -> Result<SafePath, PathError> {"
   ],
-  "crates/totaldrop-proto/src/lib.rs:16-36": [
+  "crates/totaldrop-proto/src/lib.rs:17-37": [
     "pub mod limits {",
     "}"
   ],
-  "crates/totaldrop-proto/src/lib.rs:189": [
+  "crates/totaldrop-proto/src/lib.rs:190": [
     "pub struct TransferCode {"
   ],
-  "crates/totaldrop-proto/src/lib.rs:72": [
+  "crates/totaldrop-proto/src/lib.rs:73": [
     "pub struct SafePath(Vec<String>);"
   ],
   "crates/totaldrop-proto/src/relay.rs:157": [

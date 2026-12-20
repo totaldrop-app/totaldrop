@@ -271,7 +271,7 @@ Step by step:
    generates the code on the device, and claims the mailbox
    (`crates/totaldrop-core/src/lib.rs:473-484`;
    `crates/totaldrop-core/src/rendezvous.rs:242` `allocate`, `crates/totaldrop-core/src/rendezvous.rs:279`
-   `Mailbox::claim`; `crates/totaldrop-proto/src/lib.rs:189`
+   `Mailbox::claim`; `crates/totaldrop-proto/src/lib.rs:190`
    `TransferCode`).
 4. `run_with` (`crates/totaldrop-core/src/lib.rs:533`):
    - UDP socket (`crates/totaldrop-core/src/transport.rs:309`
@@ -290,7 +290,7 @@ Step by step:
      and `hints` (`crates/totaldrop-core/src/pairing.rs:240-244`; addresses
      are encrypted).
    - `transport::endpoint` (`crates/totaldrop-core/src/transport.rs:441`)
-     and paths (`crates/totaldrop-core/src/lib.rs:294` `paths_to`): the
+     and paths (`crates/totaldrop-core/src/lib.rs:295` `paths_to`): the
      relay connection (`crates/totaldrop-core/src/relay.rs:462` `spawn`)
      and all direct candidates are tried together; `sender_connection`
      (`crates/totaldrop-core/src/transport.rs:607`) → `connect_any`
@@ -301,7 +301,7 @@ Step by step:
      `path::Fallback` (`crates/totaldrop-core/src/path.rs:177`) watches
      the path, switching to the relay after 8 s of silence
      (`crates/totaldrop-core/src/path.rs:148` `FALLBACK_SILENCE`). The state
-     is a named type: `Keep` (`crates/totaldrop-core/src/lib.rs:345`).
+     is a named type: `Keep` (`crates/totaldrop-core/src/lib.rs:346`).
    - `secure::handshake_on` (`crates/totaldrop-core/src/secure.rs:135`):
      Noise XXpsk3 (`crates/totaldrop-core/src/secure.rs:16`), followed by
      ML-KEM-768 and four verification words
@@ -403,9 +403,9 @@ The Rust servers are the second implementation of the same protocol:
 
 | Structure | Location | What it holds |
 | --- | --- | --- |
-| `TransferCode` | `crates/totaldrop-proto/src/lib.rs:189` | Nameplate + words; parsing and canonical form |
-| `limits` | `crates/totaldrop-proto/src/lib.rs:16-36` | 100,000 entries, 16 MiB manifest, depth 64, 1 MiB chunk, 10 s rendezvous I/O timeout |
-| `SafePath` | `crates/totaldrop-proto/src/lib.rs:72`, `crates/totaldrop-proto/src/lib.rs:107` `validate_path` | Validated relative path |
+| `TransferCode` | `crates/totaldrop-proto/src/lib.rs:190` | Nameplate + words; parsing and canonical form |
+| `limits` | `crates/totaldrop-proto/src/lib.rs:17-37` | 100,000 entries, 16 MiB manifest, depth 64, 1 MiB chunk, 10 s rendezvous I/O timeout |
+| `SafePath` | `crates/totaldrop-proto/src/lib.rs:73`, `crates/totaldrop-proto/src/lib.rs:108` `validate_path` | Validated relative path |
 | `ClientMessage` / `ServerMessage` | `crates/totaldrop-proto/src/wire.rs:86`, `crates/totaldrop-proto/src/wire.rs:200` | Rendezvous wire messages (CBOR) |
 | `Certificate`, `Hints` | `crates/totaldrop-proto/src/wire.rs:344`, `crates/totaldrop-proto/src/wire.rs:536` | Device certificate; addresses, endpoint key, relay URL |
 | `Manifest`, `Entry`, `Control`, `DataHeader` | `crates/totaldrop-proto/src/wire.rs:789`, `crates/totaldrop-proto/src/wire.rs:658`, `crates/totaldrop-proto/src/wire.rs:916`, `crates/totaldrop-proto/src/wire.rs:1230` | Offer, entries, control messages, data stream header |
