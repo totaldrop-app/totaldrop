@@ -316,37 +316,37 @@
   "crates/totaldrop-core/src/secure.rs:16": [
     "const NOISE_XXPSK3: &str = \"Noise_XXpsk3_25519_ChaChaPoly_BLAKE2b\";"
   ],
-  "crates/totaldrop-core/src/transfer.rs:1345": [
+  "crates/totaldrop-core/src/transfer.rs:1355": [
     "pub async fn receive_offer(chan: &mut SecureChannel, peer: &Certificate) -> Result<VerifiedOffer> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:1415": [
+  "crates/totaldrop-core/src/transfer.rs:1425": [
     "pub async fn decline(chan: &mut SecureChannel, offer: &VerifiedOffer) -> Result<()> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:1493": [
+  "crates/totaldrop-core/src/transfer.rs:1503": [
     "fn place_no_clobber(tmp: &Path, dir: &Path, name: &str) -> Result<PathBuf> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:1525": [
+  "crates/totaldrop-core/src/transfer.rs:1535": [
     "fn check_beneath(dest: &Path, path: &Path) -> Result<()> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:1542": [
+  "crates/totaldrop-core/src/transfer.rs:1552": [
     "fn make_dir(path: &Path) -> Result<bool> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:1799": [
+  "crates/totaldrop-core/src/transfer.rs:1809": [
     "pub async fn accept_text("
   ],
-  "crates/totaldrop-core/src/transfer.rs:1943": [
+  "crates/totaldrop-core/src/transfer.rs:1953": [
     "pub async fn accept("
   ],
-  "crates/totaldrop-core/src/transfer.rs:601": [
+  "crates/totaldrop-core/src/transfer.rs:611": [
     "const PARALLEL_STREAMS: usize = 4;"
   ],
-  "crates/totaldrop-core/src/transfer.rs:642": [
+  "crates/totaldrop-core/src/transfer.rs:652": [
     "pub fn text_entry(text: &str, name: &str) -> Result<SourceEntry> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:753": [
+  "crates/totaldrop-core/src/transfer.rs:763": [
     "pub fn scan(paths: &[PathBuf]) -> Result<(Vec<SourceEntry>, usize)> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:959": [
+  "crates/totaldrop-core/src/transfer.rs:969": [
     "pub async fn send_files("
   ],
   "crates/totaldrop-core/src/transport.rs:1137": [
