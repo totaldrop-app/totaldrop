@@ -14,10 +14,10 @@ Bugün korunanlar ile henüz yalnızca tasarımda olanlar ayrı yazılır.
 | Varlık | Kimden saklanır | Durum |
 | --- | --- | --- |
 | Dosyaların içeriği, adları ve klasör yapısı | Sunucular, ağdaki herkes, kodu bilmeyen herkes | Var |
-| Dosya boyutları | Sunucular ve ağ gözlemcisi şifreli trafiğin toplam boyutunu görür; gizlilik modunda / `--pad` ile teklif 4 KiB katına, iki taraf da destekliyorsa her dosya ve metnin son parçası 1 MiB'a doldurulur (#39) | Kısmen (1 MiB altı gizlenir; toplam hacim ve zamanlama görünür kalır) |
+| Dosya boyutları | Sunucular ve ağ gözlemcisi şifreli trafiğin toplam boyutunu görür; CLI `--pad` / `--full-privacy` ile teklif 4 KiB katına, iki taraf da destekliyorsa her dosya ve metnin son parçası 64, 128, 256, 512 veya 1024 KiB kovalarına doldurulur (#39) | Kısmen (dosya boyutu kovası içinde gizlenir; kova sınıfı, parça sayısı, toplam hacim ve zamanlama görünür kalır; bu sürümde GUI değil CLI `--pad` / `--full-privacy` gerekir) |
 | Kullanıcının kimliği | Herkes: hesap gerekmez | Var; isteğe bağlı, sunucuda tutulmayan hesap (Hayalet halka) [tasarımda](hesap.md) |
 | Kim kime gönderdi | Varsayılan modda sunucular iki cihazın IP adreslerini aynı anda görür; `--proxy` / Tor (ve `.onion` sunucuları) ile istemci IP'si sunuculardan da gizlenir (#39) | Kısmen (zamanlama ve çıkış/giriş korelasyonu kalır) |
-| IP adresi | Gizlilik modunda karşı cihazdan; `--proxy` (SOCKS5h/Tor) ile buluşma ve aktarma sunucularından da (#39) | Var: komut satırında `--relay-only`, `--full-privacy`, `--proxy`; uygulamalarda Ayarlar → "Adresimi karşı cihazdan gizle" (boyut dolgusu dahil; GUI vekil sunucu ayarı sonraki adımda) |
+| IP adresi | Gizlilik modunda karşı cihazdan; Tor veya farklı bir genel çıkış IP adresine sahip `--proxy` (`SOCKS5h`) ile buluşma ve aktarma sunucularından da (#39) | Var: komut satırında `--relay-only`, `--full-privacy`, `--proxy`; uygulamalarda Ayarlar → "Adresimi karşı cihazdan gizle" (bu sürümde boyut dolgusu CLI `--pad` / `--full-privacy` gerektirir; GUI vekil sunucu ayarı sonraki adımda) |
 | Alıcının diski | Kötü niyetli gönderen (yol dışına yazma, üzerine yazma) | Var |
 
 ## Saldırganlar

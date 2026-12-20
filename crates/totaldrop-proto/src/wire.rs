@@ -918,7 +918,9 @@ pub const MANIFEST_PAD_BYTES: usize = 4096;
 ///
 /// Only the **final chunk** of each entry is rounded up to the next power of
 /// two in `[MIN_PADDED_CHUNK, CHUNK_SIZE]` (`64 KiB`, `128 KiB`, `256 KiB`,
-/// `512 KiB`, `1 MiB`), preventing 10x amplification on folders of small files.
+/// `512 KiB`, `1 MiB`). This cuts small-file padding overhead by 16x compared
+/// to flat `1 MiB` padding, though a folder of tiny files (`< 64 KiB`) still
+/// pads each file to the `64 KiB` minimum (for example, `1 KiB` -> `64 KiB`).
 /// Entries `<= 64 KiB` hide exact lengths within the `64 KiB` bucket and
 /// single-chunk entries `64 KiB..=1 MiB` reveal only their bucket class,
 /// whereas multi-chunk entries (`> 1 MiB`) still reveal their total length to

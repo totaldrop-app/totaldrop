@@ -2507,3 +2507,30 @@ async fn full_privacy_transfer_over_authenticated_socks5h_onion_with_padding() {
     std::fs::remove_dir_all(src).unwrap();
     std::fs::remove_dir_all(dest).unwrap();
 }
+
+#[test]
+fn cli_code_ignores_invalid_proxy_env_while_send_rejects_it() {
+    let bin = env!("CARGO_BIN_EXE_totaldrop");
+    let code_out = std::process::Command::new(bin)
+        .env("TOTALDROP_PROXY", "not-a-valid-proxy")
+        .args(["code", "7-harbor-rocket"])
+        .output()
+        .unwrap();
+    assert!(
+        code_out.status.success(),
+        "expected `totaldrop code` to succeed despite invalid TOTALDROP_PROXY: {code_out:?}"
+    );
+    let stdout = String::from_utf8_lossy(&code_out.stdout);
+    assert!(stdout.contains("7-harbor-rocket"), "{stdout:?}");
+
+    let send_out = std::process::Command::new(bin)
+        .env("TOTALDROP_PROXY", "not-a-valid-proxy")
+        .args(["send", "--text", "hi"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        send_out.status.code(),
+        Some(2),
+        "expected `totaldrop send` to reject invalid TOTALDROP_PROXY with exit 2: {send_out:?}"
+    );
+}

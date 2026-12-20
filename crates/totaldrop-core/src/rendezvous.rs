@@ -21,10 +21,11 @@ use crate::proxy::ProxyConfig;
 pub const DEFAULT_SERVER: &str = "wss://rendezvous.totaldrop.app";
 
 /// What the check below says about a server address it refuses.
-pub(crate) const BAD_ADDRESS: [&str; 6] = [
+pub(crate) const BAD_ADDRESS: [&str; 7] = [
     "invalid server address",
     "the server address must not contain a user name",
     "unencrypted ws:// is only allowed for a server on this machine",
+    "unencrypted ws:// loopback target is not allowed over a remote proxy",
     "the server address must start with wss://",
     "an .onion server address requires a SOCKS5h proxy",
     "invalid v3 .onion server address",
@@ -963,6 +964,10 @@ mod tests {
                 assert!(
                     matches!(err, Error::Rendezvous(ref m) if m.contains("remote proxy")),
                     "{url} via {proxy:?}: {err:?}"
+                );
+                assert!(
+                    err.is_bad_server_address(),
+                    "expected is_bad_server_address() for {url} via {proxy:?}: {err:?}"
                 );
             }
             assert!(parse_ws_target(url, true, true).is_ok(), "{url}");

@@ -1373,6 +1373,7 @@ impl VerifiedOffer {
             content_key: ContentKey::from_bytes([4; 32]),
             paths: Vec::new(),
             reports: false,
+            padded_chunks: false,
             summary: OfferSummary {
                 top_level: Vec::new(),
                 files: 0,

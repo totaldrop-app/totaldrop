@@ -580,6 +580,14 @@ fn check_padded_hosted_relay_cap(
     Ok(())
 }
 
+fn check_selected_padded_hosted_relay_cap(
+    entries: &[transfer::SourceEntry],
+    paths: &PathOptions,
+    remote_addr: std::net::SocketAddr,
+) -> Result<()> {
+    check_padded_hosted_relay_cap(entries, paths, path::is_relay(remote_addr))
+}
+
 impl PreparedSend {
     /// Scan and hash `paths`, reserve a nameplate and make a code.
     pub async fn new(opts: &SendOptions, paths: Vec<PathBuf>) -> Result<Self> {
@@ -722,6 +730,14 @@ impl PreparedSend {
             };
             let (conn, send, recv) =
                 transport::sender_connection(&endpoint, &paths, accept_timeout).await?;
+            if let Err(err) = check_selected_padded_hosted_relay_cap(
+                &self.entries,
+                &self.paths,
+                conn.remote_address(),
+            ) {
+                conn.close(0u32.into(), b"failed");
+                return Err(err);
+            }
             fallback.watch_closing(conn.remote_address());
             // The receiver meets us on the relay only if it is also its own.
             let shared = shares_relay(&paired.hints, &self.paths);
@@ -2097,8 +2113,33 @@ mod tests {
         // Self-hosted custom --relay is never blocked by hosted cap.
         let custom = PathOptions {
             relay: "wss://relay.example.org/v0/relay".into(),
-            ..hosted
+            ..hosted.clone()
         };
         assert!(check_padded_hosted_relay_cap(&many_tiny, &custom, true).is_ok());
+
+        // Direct-enabled sender paired with a relay-only receiver: blocked once
+        // the hosted relay connection is selected, allowed on direct peer or custom relay.
+        let direct_sender_hosted = PathOptions {
+            relay_only: false,
+            ..hosted
+        };
+        let selected_err = check_selected_padded_hosted_relay_cap(
+            &many_tiny,
+            &direct_sender_hosted,
+            path::RELAY_PEER,
+        )
+        .unwrap_err();
+        assert!(
+            matches!(selected_err, Error::Connect(ref m) if m.contains("relay limit exceeded")),
+            "{selected_err:?}"
+        );
+        let direct_peer: std::net::SocketAddr = "192.0.2.10:4433".parse().unwrap();
+        assert!(
+            check_selected_padded_hosted_relay_cap(&many_tiny, &direct_sender_hosted, direct_peer)
+                .is_ok()
+        );
+        assert!(
+            check_selected_padded_hosted_relay_cap(&many_tiny, &custom, path::RELAY_PEER).is_ok()
+        );
     }
 }
