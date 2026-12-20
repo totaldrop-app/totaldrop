@@ -94,7 +94,8 @@ struct Cli {
     #[arg(long, global = true)]
     pad: bool,
     /// Full privacy mode: implies --relay-only and --pad. Combine with --proxy
-    /// (for example Tor) to hide your IP address from the servers too.
+    /// using Tor or a proxy with a different public egress IP to hide your
+    /// public IP address from the servers too.
     #[arg(long, global = true)]
     full_privacy: bool,
     #[command(subcommand)]
@@ -1021,6 +1022,19 @@ fn main() -> ExitCode {
             }
         }
     }
+    if let Command::Code { code } = cli.command {
+        return match TransferCode::parse(&code) {
+            Ok(c) => {
+                println!("code:      {c}");
+                println!("canonical: {}", c.canonical());
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                errln(&format!("totaldrop: invalid code: {e}"));
+                ExitCode::from(2)
+            }
+        };
+    }
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -1052,19 +1066,7 @@ fn main() -> ExitCode {
     let signal = SignalStop::new();
     let sending = matches!(cli.command, Command::Send { .. });
     let result = match cli.command {
-        Command::Code { code } => {
-            return match TransferCode::parse(&code) {
-                Ok(c) => {
-                    println!("code:      {c}");
-                    println!("canonical: {}", c.canonical());
-                    ExitCode::SUCCESS
-                }
-                Err(e) => {
-                    errln(&format!("totaldrop: invalid code: {e}"));
-                    ExitCode::from(2)
-                }
-            };
-        }
+        Command::Code { .. } => return ExitCode::SUCCESS,
         Command::Send {
             paths,
             text,

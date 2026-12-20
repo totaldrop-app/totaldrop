@@ -161,7 +161,7 @@ fn an_invalid_code_exits_with_2() {
 #[test]
 fn relay_only_without_a_relay_exits_with_2() {
     let out = totaldrop("ws://127.0.0.1:1")
-        .args(["--relay-only", "code", "7-harbor-rocket"])
+        .args(["--relay-only", "send", "--text", "hi"])
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
@@ -933,14 +933,9 @@ mod unix_signals {
 
 #[test]
 fn proxy_and_full_privacy_validation_exits_with_2() {
-    // Invalid --proxy URL exits 2.
+    // Invalid --proxy URL exits 2 on send.
     let out = totaldrop("ws://127.0.0.1:1")
-        .args([
-            "--proxy",
-            "http://127.0.0.1:9050",
-            "code",
-            "7-harbor-rocket",
-        ])
+        .args(["--proxy", "http://127.0.0.1:9050", "send", "--text", "hi"])
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
@@ -950,13 +945,28 @@ fn proxy_and_full_privacy_validation_exits_with_2() {
         stderr(&out)
     );
 
-    // Invalid TOTALDROP_PROXY env var exits 2; empty TOTALDROP_PROXY disables proxy cleanly.
+    // Invalid TOTALDROP_PROXY env var exits 2 on send and receive, while local
+    // `code` remains unaffected.
+    let out = totaldrop("ws://127.0.0.1:1")
+        .env("TOTALDROP_PROXY", "not-a-proxy")
+        .args(["send", "--text", "hi"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+
+    let out = totaldrop("ws://127.0.0.1:1")
+        .env("TOTALDROP_PROXY", "not-a-proxy")
+        .args(["receive", "7-harbor-rocket", "--yes"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+
     let out = totaldrop("ws://127.0.0.1:1")
         .env("TOTALDROP_PROXY", "not-a-proxy")
         .args(["code", "7-harbor-rocket"])
         .output()
         .unwrap();
-    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+    assert!(out.status.success(), "{}", stderr(&out));
 
     let out = totaldrop("ws://127.0.0.1:1")
         .env("TOTALDROP_PROXY", "")
@@ -970,8 +980,9 @@ fn proxy_and_full_privacy_validation_exits_with_2() {
         .args([
             "--proxy",
             "socks5h://127.0.0.1:9050",
-            "code",
-            "7-harbor-rocket",
+            "send",
+            "--text",
+            "hi",
         ])
         .output()
         .unwrap();
@@ -980,7 +991,7 @@ fn proxy_and_full_privacy_validation_exits_with_2() {
 
     // --full-privacy with empty relay exits 2 and names --full-privacy.
     let out = totaldrop("ws://127.0.0.1:1")
-        .args(["--full-privacy", "code", "7-harbor-rocket"])
+        .args(["--full-privacy", "send", "--text", "hi"])
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));

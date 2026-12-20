@@ -11,13 +11,14 @@ Cloudflare Workers (`server/rendezvous-worker`) do not natively expose v3
 
 ## 1. Install and start `totaldrop-rendezvous`
 
-Install the binary to `/usr/local/bin/totaldrop-rendezvous` and the hardened
-systemd unit from `totaldrop-rendezvous.service` to
+From the repository root, install the binary to
+`/usr/local/bin/totaldrop-rendezvous` and the hardened systemd unit from
+`server/totaldrop-rendezvous/deploy/totaldrop-rendezvous.service` to
 `/etc/systemd/system/totaldrop-rendezvous.service`:
 
 ```sh
 sudo install -m 0755 target/release/totaldrop-rendezvous /usr/local/bin/totaldrop-rendezvous
-sudo install -m 0644 totaldrop-rendezvous.service /etc/systemd/system/totaldrop-rendezvous.service
+sudo install -m 0644 server/totaldrop-rendezvous/deploy/totaldrop-rendezvous.service /etc/systemd/system/totaldrop-rendezvous.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now totaldrop-rendezvous
 ```

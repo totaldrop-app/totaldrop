@@ -858,11 +858,13 @@ pre-code human cryptography review package lives in
     setting) hides exact manifest sizes (to 4 KiB multiples) and hides exact
     entry sizes up to 64 KiB (single-chunk entries between 64 KiB and 1 MiB
     reveal only their power-of-two bucket class: `128 KiB`, `256 KiB`,
-    `512 KiB`, or `1 MiB`) without breaking older peers or inflating
-    small-file folders by 10×. Because only the **final chunk** of each
-    entry is bucketed, multi-chunk entries (`> 1 MiB`) still reveal their
-    total size to 1 MiB granularity through their full 1 MiB chunks, and
-    the relay server observes the frame count.
+    `512 KiB`, or `1 MiB`) without breaking older peers. Using a `64 KiB`
+    per-file minimum reduces small-file padding by 16× relative to flat
+    `1 MiB` padding, though folders of tiny files (`< 64 KiB`) still expand
+    to `64 KiB` per file (for example, `1 KiB` → `64 KiB`). Because only the
+    **final chunk** of each entry is bucketed, multi-chunk entries (`> 1 MiB`)
+    still reveal their total size to 1 MiB granularity through their full
+    1 MiB chunks, and the relay server observes the frame count.
     - `offer` field 9 (`padding`): optional byte string of all `0x00`
       bytes, outside the signed manifest fields 1–4 and protected by the
       session keys. When enabled, the sender chooses the length so the
