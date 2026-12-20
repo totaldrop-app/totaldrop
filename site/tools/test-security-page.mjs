@@ -31,7 +31,13 @@ test("/security/ preserves Beam Drop mark, translates SVG <text>, and matches fo
   let lemmaCount = 0;
   for (const model of models) {
     assert.ok(html.includes(model), `/security/ must list formal/${model}`);
-    lemmaCount += read(`formal/${model}`).split(/\r?\n/).filter((line) => /^\s*lemma\s+/.test(line)).length;
+    const perModel = read(`formal/${model}`).split(/\r?\n/).filter((line) => /^\s*lemma\s+/.test(line)).length;
+    assert.match(
+      html,
+      new RegExp(`<code>${model.replace(/\./g, "\\.")}</code></a></td>\\s*<td>${perModel}</td>`),
+      `/security/ lemma count mismatch for formal/${model}`
+    );
+    lemmaCount += perModel;
   }
   const mutantCount = (read("formal/mutants.py").match(/"name"\s*:/g) || []).length;
 

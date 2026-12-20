@@ -24,7 +24,7 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" fetchpriority="low" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=37cee6eada">
+  <link rel="stylesheet" href="/styles.css?v=9355f5d9e7">
   <script src="/lang.js?v=57a7ce214c" data-redirect></script>
 </head>
 <body data-page="security">
@@ -209,7 +209,7 @@
               <th scope="row"><code>A3</code></th>
               <td><a href="https://github.com/totaldrop-app/totaldrop/blob/main/formal/hayalet-halka-tazelik.spthy"><code>hayalet-halka-tazelik.spthy</code></a></td>
               <td>5</td>
-              <td data-i18n="secp.f.a3">Rotation settling, writer freshness, ring secret confidentiality, and replay rejection.</td>
+              <td data-i18n="secp.f.a3">Rotation settling and writer freshness, closing A2's rotate-branch gap.</td>
             </tr>
             <tr>
               <th scope="row"><code>A4a</code></th>
@@ -221,7 +221,7 @@
               <th scope="row"><code>A4b</code></th>
               <td><a href="https://github.com/totaldrop-app/totaldrop/blob/main/formal/hayalet-halka-sikimod.spthy"><code>hayalet-halka-sikimod.spthy</code></a></td>
               <td>14</td>
-              <td data-i18n="secp.f.a4b">Strict verification mode and protection against downgrade attacks.</td>
+              <td data-i18n="secp.f.a4b">Strict mode delayed proposals (72-hour witness wait), targeted rejection, queue ordering, and staying-member authorization for removal.</td>
             </tr>
             <tr>
               <th scope="row"><code>A4c</code></th>
@@ -230,10 +230,10 @@
               <td data-i18n="secp.f.a4c">Fork resolution, late forks, phrase rotation, policy transitions, and competing recoveries.</td>
             </tr>
             <tr>
-              <th scope="row"><code>Privacy</code></th>
+              <th scope="row"><code>A3b</code></th>
               <td><a href="https://github.com/totaldrop-app/totaldrop/blob/main/formal/hayalet-halka-gizlilik.spthy"><code>hayalet-halka-gizlilik.spthy</code></a></td>
               <td>14</td>
-              <td data-i18n="secp.f.priv">Server-blind metadata protection and cross-session unlinkability.</td>
+              <td data-i18n="secp.f.priv">Ring secret confidentiality, offer authenticity, and post-removal send/receive freshness.</td>
             </tr>
           </tbody>
         </table>
@@ -253,7 +253,7 @@
         <li><code>hybrid_certificate.rs</code><span data-i18n="secp.fz.cert">Mailbox hybrid certificate parser</span></li>
         <li><code>message.rs</code><span data-i18n="secp.fz.msg">Localization message formatter</span></li>
         <li><code>path.rs</code><span data-i18n="secp.fz.path">Path confinement &amp; traversal rejection</span></li>
-        <li><code>portmap.rs</code><span data-i18n="secp.fz.portmap">PCP / NAT-PMP / UPnP responses</span></li>
+        <li><code>portmap.rs</code><span data-i18n="secp.fz.portmap">PCP / NAT-PMP responses</span></li>
         <li><code>relay.rs</code><span data-i18n="secp.fz.relay">Relay control &amp; framing packets</span></li>
         <li><code>relay_directory.rs</code><span data-i18n="secp.fz.dir">Signed community relay directory</span></li>
         <li><code>web_url.rs</code><span data-i18n="secp.fz.web_url">Web URL and share-link parser</span></li>
@@ -277,7 +277,7 @@
         </div>
         <div>
           <dt data-i18n="secp.p3.t">Report a vulnerability</dt>
-          <dd data-i18n="secp.p3.d">Use GitHub private vulnerability reporting or email security@totaldrop.app. Disclosure policies and PGP details live in SECURITY.md and /.well-known/security.txt.</dd>
+          <dd data-i18n="secp.p3.d">Use GitHub private vulnerability reporting or email security@totaldrop.app. Disclosure policy and contact details live in SECURITY.md and /.well-known/security.txt.</dd>
         </div>
         <div>
           <dt data-i18n="secp.p4.t">No browser transfers by design</dt>
@@ -302,11 +302,11 @@
       <a href="https://www.bestpractices.dev/projects/16332">OpenSSF Best Practices</a>
       <a href="https://github.com/totaldrop-app/totaldrop/releases.atom" data-i18n="foot.rss">RSS</a>
       <a href="/security/" aria-current="page" data-i18n="nav.security">Security</a>
-      <a href="/roadmap/" data-i18n="foot.roadmap">Roadmap</a>
-      <a href="/team/" data-i18n="foot.team">Team</a>
-      <a href="/donate/" data-i18n="foot.donate">Donate</a>
-      <a href="/brand/" data-i18n="foot.brand">Brand</a>
-      <a href="/privacy" data-i18n="foot.privacy">Privacy</a>
+      <a href="https://totaldrop.app/roadmap/" data-i18n="foot.roadmap">Roadmap</a>
+      <a href="https://totaldrop.app/team/" data-i18n="foot.team">Team</a>
+      <a href="https://totaldrop.app/donate/" data-i18n="foot.donate">Donate</a>
+      <a href="https://totaldrop.app/brand/" data-i18n="foot.brand">Brand</a>
+      <a href="https://totaldrop.app/privacy" data-i18n="foot.privacy">Privacy</a>
       <a href="mailto:hello@totaldrop.app">hello@totaldrop.app</a>
     </p>
   </footer>

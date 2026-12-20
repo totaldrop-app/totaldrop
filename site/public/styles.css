@@ -1176,6 +1176,7 @@ pre.cmd {
 }
 .sec-diagram-wrap figcaption { color: var(--text-2); font-size: 0.9375rem; max-width: 52rem; }
 .sec-diagram { width: 100%; height: auto; display: block; direction: ltr; }
+.sec-diagram text { unicode-bidi: plaintext; }
 .sd-boundary { fill: var(--bg-raised); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 5; }
 .sd-badge { font-family: var(--mono); font-size: 11px; font-weight: 600; fill: var(--accent); }
 .sd-node { fill: var(--surface); stroke: var(--rule); stroke-width: 1.5; }
