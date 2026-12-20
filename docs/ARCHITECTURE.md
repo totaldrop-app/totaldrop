@@ -261,8 +261,8 @@ Step by step:
    calls `send()` (`crates/totaldrop-cli/src/main.rs:634`).
 2. `PreparedSend::new` scans files on a separate thread
    (`crates/totaldrop-core/src/lib.rs:456`,
-   `crates/totaldrop-core/src/transfer.rs:753` `scan`). For sending text,
-   `PreparedSend::text` (`crates/totaldrop-core/src/lib.rs:467`, `crates/totaldrop-core/src/transfer.rs:642` `text_entry`).
+   `crates/totaldrop-core/src/transfer.rs:763` `scan`). For sending text,
+   `PreparedSend::text` (`crates/totaldrop-core/src/lib.rs:467`, `crates/totaldrop-core/src/transfer.rs:652` `text_entry`).
 3. `ready` generates device keys, allocates a nameplate from rendezvous,
    generates the code on the device, and claims the mailbox
    (`crates/totaldrop-core/src/lib.rs:472-483`;
@@ -303,9 +303,9 @@ Step by step:
      ML-KEM-768 and four verification words
      (`crates/totaldrop-crypto/src/channel.rs:116` `session_keys`,
      `crates/totaldrop-crypto/src/channel.rs:131` `verification_indices`).
-   - `transfer::send_files` (`crates/totaldrop-core/src/transfer.rs:959`):
+   - `transfer::send_files` (`crates/totaldrop-core/src/transfer.rs:969`):
      manifest, 4 parallel streams
-     (`crates/totaldrop-core/src/transfer.rs:601`), chunks encrypted with
+     (`crates/totaldrop-core/src/transfer.rs:611`), chunks encrypted with
      STREAM (`crates/totaldrop-crypto/src/lib.rs:148` `EntryCipher`).
 5. Exit: `main` maps the result to an exit code
    (`crates/totaldrop-cli/src/main.rs:1056-1081`): 0 on success, 130 on
@@ -329,15 +329,15 @@ Step by step:
    using their own server).
 4. `transport::receiver_connection` (`crates/totaldrop-core/src/transport.rs:575`),
    `secure::handshake` (`crates/totaldrop-core/src/secure.rs:108`), `transfer::receive_offer`
-   (`crates/totaldrop-core/src/transfer.rs:1345`): the manifest is
+   (`crates/totaldrop-core/src/transfer.rs:1355`): the manifest is
    validated and nothing is written to disk.
 5. Once the user accepts, `accept_with` (`crates/totaldrop-cli/src/main.rs:840` → `crates/totaldrop-core/src/lib.rs:840`) →
-   `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:1943`).
-   Write path: `check_beneath` (`crates/totaldrop-core/src/transfer.rs:1525`),
-   `make_dir` which does not follow symlinks (`crates/totaldrop-core/src/transfer.rs:1542`),
-   and `place_no_clobber` which refuses to overwrite (`crates/totaldrop-core/src/transfer.rs:1493`).
-   For text, `accept_text` (`crates/totaldrop-core/src/transfer.rs:1799`);
-   for declining, `decline` (`crates/totaldrop-core/src/transfer.rs:1415`).
+   `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:1953`).
+   Write path: `check_beneath` (`crates/totaldrop-core/src/transfer.rs:1535`),
+   `make_dir` which does not follow symlinks (`crates/totaldrop-core/src/transfer.rs:1552`),
+   and `place_no_clobber` which refuses to overwrite (`crates/totaldrop-core/src/transfer.rs:1503`).
+   For text, `accept_text` (`crates/totaldrop-core/src/transfer.rs:1809`);
+   for declining, `decline` (`crates/totaldrop-core/src/transfer.rs:1425`).
 
 ### 2.3 The same flow in the apps
 

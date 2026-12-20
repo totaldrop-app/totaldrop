@@ -564,7 +564,17 @@ impl PlacementGate {
             });
             let res = pre.and_then(|()| {
                 let mut st = part.state.lock();
-                if st.cleaned {
+                // Close the TOCTOU window after `cleanup.abandon()` sets `st.abandoned`
+                // (before `clean_blocking()` later sets `st.cleaned`) for all production
+                // calls (`gate.hook.is_none()`) and whenever `pre_publish` is active.
+                // When `gate.hook` is `Some` without `pre_publish`, it is the #92 test
+                // hook simulating an already-in-flight `place_no_clobber`.
+                if st.cleaned
+                    || ((gate.pre_publish.is_some() || gate.hook.is_none())
+                        && (st.abandoned
+                            || gate.halted.load(Ordering::SeqCst)
+                            || stop_check.is_stopped()))
+                {
                     return Err(Error::Stopped);
                 }
                 let r = place_no_clobber(&part.path, &dir, &name);
@@ -2566,21 +2576,23 @@ where
         .filter(|dir| dir.parent() == Some(canonical_dir.as_path()))
         .cloned()
         .collect();
-    let mut failed_dir_roots: Vec<PathBuf> = Vec::new();
+    let mut failed_dir_roots: HashSet<&std::ffi::OsStr> = HashSet::new();
     for (slot, (_, to)) in renames.iter().enumerate() {
         if top_file_slots_set.contains(&slot) {
             continue;
         }
         let canonical_top = canonical_dir.join(to);
+        let has_ok_files = top_dirs_with_ok_files.contains(&slot);
         if top_dirs_present.contains(&slot)
-            && created_top_dirs.contains(&canonical_top)
-            && (!top_dirs_with_files.contains(&slot) || top_dirs_with_ok_files.contains(&slot))
+            && (has_ok_files
+                || (created_top_dirs.contains(&canonical_top)
+                    && !top_dirs_with_files.contains(&slot)))
         {
             if let Some(out_slot) = top_placed.get_mut(slot) {
                 *out_slot = Some(dest.join(to));
             }
-        } else if top_dirs_with_files.contains(&slot) {
-            failed_dir_roots.push(canonical_top);
+        } else if top_dirs_with_files.contains(&slot) && !has_ok_files {
+            failed_dir_roots.insert(std::ffi::OsStr::new(to));
         }
     }
     if !failed_dir_roots.is_empty() {
@@ -2588,7 +2600,16 @@ where
             .lock()
             .dirs
             .iter()
-            .filter(|dir| failed_dir_roots.iter().any(|root| dir.starts_with(root)))
+            .filter(|dir| {
+                dir.strip_prefix(&canonical_dir)
+                    .ok()
+                    .and_then(|rel| rel.components().next())
+                    .and_then(|c| match c {
+                        std::path::Component::Normal(name) => Some(name),
+                        _ => None,
+                    })
+                    .is_some_and(|name| failed_dir_roots.contains(name))
+            })
             .cloned()
             .collect();
         if !dirs_to_remove.is_empty() {
@@ -5914,16 +5935,8 @@ mod tests {
         let (sender, receiver) =
             crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
         let (schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
-        let dest = std::env::temp_dir().join(format!(
-            "td-891-order-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        let _ = std::fs::remove_dir_all(&dest);
-        std::fs::create_dir_all(&dest).unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let dest = tmp.path().to_path_buf();
 
         let top_payload = b"top-level-file";
         let nested_payload = b"nested-file";
@@ -6013,7 +6026,6 @@ mod tests {
             report.placed,
             vec![dest.join("report (2).txt"), dest.join("Nested")]
         );
-        let _ = std::fs::remove_dir_all(&dest);
     }
 
     #[tokio::test]
@@ -6022,16 +6034,8 @@ mod tests {
         let (sender, receiver) =
             crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
         let (schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
-        let dest = std::env::temp_dir().join(format!(
-            "td-891-dir-err-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        let _ = std::fs::remove_dir_all(&dest);
-        std::fs::create_dir_all(&dest).unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let dest = tmp.path().to_path_buf();
 
         let payload = b"dir-hook-fail";
         let entries = vec![bytes_entry(
@@ -6082,26 +6086,17 @@ mod tests {
         );
         let _ = send.await;
         assert_eq!(std::fs::read_dir(&dest).unwrap().count(), 0);
-        let _ = std::fs::remove_dir_all(&dest);
 
-        // 2. Fail on verified staged .part file before placement.
+        // 2. Fail on verified staged .part file inside a newly created directory.
         let (sender2, receiver2) =
             crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
         let (schan2, mut rchan2, skeys2, scert2) = secure_pair(&sender2, &receiver2).await;
-        let dest2 = std::env::temp_dir().join(format!(
-            "td-891-part-err-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        let _ = std::fs::remove_dir_all(&dest2);
-        std::fs::create_dir_all(&dest2).unwrap();
+        let tmp2 = tempfile::tempdir().unwrap();
+        let dest2 = tmp2.path().to_path_buf();
 
         let payload2 = b"part-hook-fail";
         let entries2 = vec![bytes_entry(
-            &["secret.bin"],
+            &["Nested", "secret.bin"],
             payload2,
             *blake3::hash(payload2).as_bytes(),
         )];
@@ -6121,11 +6116,15 @@ mod tests {
             })
         };
         let offer2 = receive_offer(&mut rchan2, &scert2).await.unwrap();
-        let part_hook: PrePublishHook = Arc::new(|_p: &Path| {
-            Err(std::io::Error::new(
-                std::io::ErrorKind::Unsupported,
-                "simulated ENOTSUP",
-            ))
+        let part_hook: PrePublishHook = Arc::new(|p: &Path| {
+            if p.is_dir() {
+                Ok(())
+            } else {
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::Unsupported,
+                    "simulated ENOTSUP",
+                ))
+            }
         });
         let err2 = accept_with_hook(
             &receiver2,
@@ -6144,7 +6143,6 @@ mod tests {
         );
         let _ = send2.await;
         assert_eq!(std::fs::read_dir(&dest2).unwrap().count(), 0);
-        let _ = std::fs::remove_dir_all(&dest2);
     }
 
     #[tokio::test]
@@ -6152,20 +6150,12 @@ mod tests {
         let (sender, receiver) =
             crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
         let (schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
-        let base = std::env::temp_dir().join(format!(
-            "td-891-failed-placed-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        let _ = std::fs::remove_dir_all(&base);
-        let real_dest = base.join("real");
+        let tmp = tempfile::tempdir().unwrap();
+        let real_dest = tmp.path().join("real");
         std::fs::create_dir_all(&real_dest).unwrap();
         #[cfg(unix)]
         let dest = {
-            let link = base.join("link");
+            let link = tmp.path().join("link");
             std::os::unix::fs::symlink(&real_dest, &link).unwrap();
             link
         };
@@ -6240,7 +6230,91 @@ mod tests {
         assert!(real_dest.join("Mixed").join("ok.txt").is_file());
         assert!(!real_dest.join("Mixed").join("bad.txt").exists());
         assert!(real_dest.join("OnlyDir").is_dir());
-        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[tokio::test]
+    async fn placed_includes_raced_preexisting_top_level_dir_with_ok_files() {
+        let (sender, receiver) =
+            crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+        let (schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let dest = tmp.path().to_path_buf();
+        let real_dest = std::fs::canonicalize(&dest).unwrap();
+
+        let good = b"raced-root-ok";
+        let good_hash = *blake3::hash(good).as_bytes();
+        let entries = vec![
+            SourceEntry {
+                entry: Entry {
+                    path: vec!["FirstDir".to_owned()],
+                    kind: EntryKind::Dir,
+                    size: 0,
+                    hash: None,
+                    mtime: None,
+                },
+                source: None,
+            },
+            bytes_entry(&["RacedRoot", "ok.txt"], good, good_hash),
+            SourceEntry {
+                entry: Entry {
+                    path: vec!["RacedRoot", "empty_sub"]
+                        .into_iter()
+                        .map(str::to_owned)
+                        .collect(),
+                    kind: EntryKind::Dir,
+                    size: 0,
+                    hash: None,
+                    mtime: None,
+                },
+                source: None,
+            },
+        ];
+        let send = {
+            let sender = sender.clone();
+            tokio::spawn(async move {
+                send_files(
+                    &sender,
+                    schan,
+                    &skeys,
+                    entries,
+                    false,
+                    Arc::new(|_, _| {}),
+                    &Stop::new(),
+                )
+                .await
+            })
+        };
+
+        let offer = receive_offer(&mut rchan, &scert).await.unwrap();
+        let raced_root = real_dest.join("RacedRoot");
+        let report = accept_with_all_and_pre_publish_hooks(
+            &receiver,
+            rchan,
+            offer,
+            &dest,
+            Arc::new(|_, _| {}),
+            &Stop::new(),
+            None,
+            |p| fs4::available_space(p),
+            probe_destination_writable,
+            move |p| {
+                if p.file_name().and_then(|n| n.to_str()) == Some("FirstDir") {
+                    std::fs::create_dir(&raced_root).unwrap();
+                }
+            },
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        let _ = send.await;
+        assert_eq!((report.files_ok, report.files_failed), (1, 0));
+        assert_eq!(
+            report.placed,
+            vec![dest.join("FirstDir"), dest.join("RacedRoot")]
+        );
+        assert!(real_dest.join("RacedRoot").join("ok.txt").is_file());
+        assert!(real_dest.join("RacedRoot").join("empty_sub").is_dir());
     }
 
     #[tokio::test]
@@ -6248,16 +6322,8 @@ mod tests {
         let (sender, receiver) =
             crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
         let (schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
-        let dest = std::env::temp_dir().join(format!(
-            "td-891-stop-part-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        let _ = std::fs::remove_dir_all(&dest);
-        std::fs::create_dir_all(&dest).unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let dest = tmp.path().to_path_buf();
 
         let payload = b"stop-during-part-hook";
         let entries = vec![bytes_entry(
@@ -6305,6 +6371,5 @@ mod tests {
         );
         let _ = send.await;
         assert_eq!(std::fs::read_dir(&dest).unwrap().count(), 0);
-        let _ = std::fs::remove_dir_all(&dest);
     }
 }
