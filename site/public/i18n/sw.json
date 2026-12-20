@@ -352,6 +352,8 @@
   "don.b1": "Kikoa cha totaldrop.app",
   "don.b1.f": "Anwani ya tovuti na ya kila seva, iliyosajiliwa kwa bei ya gharama na Cloudflare",
   "don.b1.w": "Sasa",
+  "don.b10": "Vifaa vya majaribio na uundaji",
+  "don.b10.f": "Kompyuta, simu, kompyuta kibao, saa na vifaa vya mkononi halisi (Mac, iPhone, iPad, Windows, Steam Deck na Wear OS) vinavyotumika kujenga na kujaribu programu asilia kwenye vifaa halisi. Hununuliwa tu kadiri michango inavyoruhusu, au hutolewa moja kwa moja kama vifaa vya majaribio.",
   "don.b2": "Cloudflare Workers Paid",
   "don.b2.f": "Tovuti, seva ya kukutanisha na seva ya kati. Bure hadi trafiki ya seva ya kati ipite viwango vya bure vya kila siku; kisha USD 5 kwa mwezi pamoja na maombi milioni 1 na GB-sekunde 400,000",
   "don.b2.w": "Seva ya kati ikiwa na shughuli nyingi",

@@ -352,6 +352,8 @@
   "don.b1": "Domain totaldrop.app",
   "don.b1.f": "Alamat laman dan setiap pelayan, didaftarkan pada harga kos dengan Cloudflare",
   "don.b1.w": "Sekarang",
+  "don.b10": "Perkakasan ujian dan pembangunan",
+  "don.b10.f": "Komputer, telefon, tablet, jam tangan dan peranti pegang fizikal (Mac, iPhone, iPad, Windows, Steam Deck dan Wear OS) yang digunakan untuk membina dan menguji aplikasi natif pada peranti sebenar. Dibeli hanya mengikut kemampuan sumbangan, atau disumbangkan terus sebagai perkakasan ujian.",
   "don.b2": "Cloudflare Workers Paid",
   "don.b2.f": "Laman, pelayan pertemuan dan pelayan geganti. Percuma sehingga trafik geganti melepasi had percuma harian; kemudian 5 USD sebulan termasuk 1 juta permintaan dan 400,000 GB-saat",
   "don.b2.w": "Apabila geganti menjadi sibuk",

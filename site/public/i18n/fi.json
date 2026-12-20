@@ -352,6 +352,8 @@
   "don.b1": "Verkkotunnus totaldrop.app",
   "don.b1.f": "Sivuston ja kaikkien palvelimien osoite, rekisteröity omakustannushintaan Cloudflarella",
   "don.b1.w": "Nyt",
+  "don.b10": "Testaus- ja kehityslaitteisto",
+  "don.b10.f": "Fyysiset tietokoneet, puhelimet, tabletit, kellot ja käsikonsolit (Mac, iPhone, iPad, Windows, Steam Deck ja Wear OS), joilla natiivisovelluksia rakennetaan ja testataan oikeilla laitteilla. Hankitaan vain lahjoitusten salliessa tai saadaan suoraan testilaitteistona.",
   "don.b2": "Cloudflare Workers Paid",
   "don.b2.f": "Sivusto, kohtauspalvelin ja välityspalvelin. Ilmainen, kunnes välitetty liikenne ylittää päivittäiset ilmaisrajat; sen jälkeen 5 USD kuukaudessa, sisältää 1 miljoona pyyntöä ja 400 000 GB-sekuntia",
   "don.b2.w": "Kun välityspalvelin kiireistyy",

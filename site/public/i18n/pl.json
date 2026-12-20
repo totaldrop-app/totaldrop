@@ -352,6 +352,8 @@
   "don.b1": "Domena totaldrop.app",
   "don.b1.f": "Adres strony i wszystkich serwerów, zarejestrowany w Cloudflare po kosztach",
   "don.b1.w": "Teraz",
+  "don.b10": "Sprzęt do testów i rozwoju",
+  "don.b10.f": "Fizyczne komputery, telefony, tablety, zegarki i konsole przenośne (Mac, iPhone, iPad, Windows, Steam Deck i Wear OS) używane do budowania i testowania natywnych aplikacji na prawdziwych urządzeniach. Kupowany wyłącznie w miarę możliwości darowizn albo przekazywany bezpośrednio jako sprzęt testowy.",
   "don.b2": "Cloudflare Workers Paid",
   "don.b2.f": "Strona, serwer spotkań i serwer pośredniczący. Za darmo, dopóki ruch przez serwer pośredniczący nie przekroczy darmowych limitów dziennych; potem 5 USD miesięcznie, w tym 1 milion żądań i 400 000 GB-sekund",
   "don.b2.w": "Gdy serwer pośredniczący będzie obciążony",

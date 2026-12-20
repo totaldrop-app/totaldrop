@@ -352,6 +352,8 @@
   "don.b1": "totaldrop.app 網域",
   "don.b1.f": "網站和所有伺服器的位址，以成本價在 Cloudflare 註冊",
   "don.b1.w": "現在",
+  "don.b10": "測試與開發硬體",
+  "don.b10.f": "用於在真實裝置上建置與測試原生應用的實體電腦、手機、平板、手錶與掌機（Mac、iPhone、iPad、Windows、Steam Deck 與 Wear OS）。僅在捐款允許時購置，或由社群直接提供測試硬體。",
   "don.b2": "Cloudflare Workers Paid",
   "don.b2.f": "網站、中介伺服器和中繼伺服器。在中繼流量超過每日免費額度之前免費；之後每月 5 USD，包含 100 萬次請求和 40 萬 GB-秒",
   "don.b2.w": "中繼使用量增加時",

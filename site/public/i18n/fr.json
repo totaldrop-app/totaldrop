@@ -352,6 +352,8 @@
   "don.b1": "Domaine totaldrop.app",
   "don.b1.f": "L'adresse du site et de tous les serveurs, enregistrée à prix coûtant chez Cloudflare",
   "don.b1.w": "Maintenant",
+  "don.b10": "Matériel de test et de développement",
+  "don.b10.f": "Ordinateurs, téléphones, tablettes, montres et consoles portables physiques (Mac, iPhone, iPad, Windows, Steam Deck et Wear OS) utilisés pour compiler et tester les applications natives sur des appareils réels. Acheté uniquement selon ce que permettent les dons, ou fourni directement comme matériel de test.",
   "don.b2": "Cloudflare Workers Paid",
   "don.b2.f": "Le site, le serveur de rendez-vous et le serveur relais. Gratuit tant que le trafic relayé reste sous les limites quotidiennes gratuites ; ensuite 5 USD par mois, avec 1 million de requêtes et 400 000 Go-secondes inclus",
   "don.b2.w": "Quand le relais sera chargé",

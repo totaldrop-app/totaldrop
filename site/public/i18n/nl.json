@@ -352,6 +352,8 @@
   "don.b1": "Domein totaldrop.app",
   "don.b1.f": "Het adres van de site en van alle servers, tegen kostprijs geregistreerd bij Cloudflare",
   "don.b1.w": "Nu",
+  "don.b10": "Test- en ontwikkelhardware",
+  "don.b10.f": "Fysieke computers, telefoons, tablets, horloges en handhelds (Mac, iPhone, iPad, Windows, Steam Deck en Wear OS) waarmee native apps op echte apparaten worden gebouwd en getest. Alleen aangeschaft voor zover donaties dat toelaten, of rechtstreeks als testhardware bijgedragen.",
   "don.b2": "Cloudflare Workers Paid",
   "don.b2.f": "De site, de ontmoetingsserver en de relayserver. Gratis tot het relayverkeer de gratis daglimieten overschrijdt; daarna 5 USD per maand met 1 miljoen verzoeken en 400.000 GB-seconden inbegrepen",
   "don.b2.w": "Als de relayserver druk wordt",

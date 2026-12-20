@@ -352,6 +352,8 @@
   "don.b1": "totaldrop.app 域名",
   "don.b1.f": "网站和所有服务器的地址，在 Cloudflare 以成本价注册",
   "don.b1.w": "现在",
+  "don.b10": "测试与开发硬件",
+  "don.b10.f": "用于在真实设备上构建和测试原生应用的实体电脑、手机、平板、手表和掌机（Mac、iPhone、iPad、Windows、Steam Deck 和 Wear OS）。仅在捐款允许时购置，或由社区直接提供测试硬件。",
   "don.b2": "Cloudflare Workers Paid",
   "don.b2.f": "网站、中介服务器和中继服务器。在中继流量超过每日免费额度之前免费；之后每月 5 USD，包含 100 万次请求和 40 万 GB-秒",
   "don.b2.w": "中继繁忙时",

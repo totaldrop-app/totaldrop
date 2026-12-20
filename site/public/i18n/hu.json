@@ -352,6 +352,8 @@
   "don.b1": "A totaldrop.app domain",
   "don.b1.f": "Az oldal és minden szerver címe, önköltségi áron regisztrálva a Cloudflare-nél",
   "don.b1.w": "Most",
+  "don.b10": "Tesztelési és fejlesztési hardver",
+  "don.b10.f": "Fizikai számítógépek, telefonok, táblagépek, órák és kézi konzolok (Mac, iPhone, iPad, Windows, Steam Deck és Wear OS), amelyeken valódi eszközökön építjük és teszteljük a natív alkalmazásokat. Csak az adományok erejéig vásároljuk meg, vagy közvetlenül teszthardverként érkezik.",
   "don.b2": "Cloudflare Workers Paid",
   "don.b2.f": "Az oldal, a találkozási szerver és a továbbító szerver. Ingyenes, amíg a továbbított forgalom túl nem lépi az ingyenes napi kereteket; utána havi 5 USD, benne 1 millió kérés és 400 000 GB-másodperc",
   "don.b2.w": "Amikor a továbbító szerver leterhelt lesz",

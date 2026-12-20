@@ -352,6 +352,8 @@
   "don.b1": "Tên miền totaldrop.app",
   "don.b1.f": "Địa chỉ của trang web và mọi máy chủ, đăng ký với Cloudflare theo giá gốc",
   "don.b1.w": "Hiện tại",
+  "don.b10": "Phần cứng kiểm thử và phát triển",
+  "don.b10.f": "Máy tính, điện thoại, máy tính bảng, đồng hồ và máy cầm tay thực tế (Mac, iPhone, iPad, Windows, Steam Deck và Wear OS) dùng để biên dịch và kiểm thử ứng dụng gốc trên thiết bị thật. Chỉ mua trong phạm vi khoản đóng góp cho phép, hoặc được đóng góp trực tiếp làm thiết bị kiểm thử.",
   "don.b2": "Cloudflare Workers Paid",
   "don.b2.f": "Trang web, máy chủ điểm hẹn và máy chủ chuyển tiếp. Miễn phí cho đến khi lưu lượng chuyển tiếp vượt hạn mức miễn phí hằng ngày; sau đó 5 USD mỗi tháng, đã gồm 1 triệu yêu cầu và 400.000 GB-giây",
   "don.b2.w": "Khi máy chủ chuyển tiếp bận",

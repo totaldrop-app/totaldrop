@@ -352,6 +352,8 @@
   "don.b1": "Domínio totaldrop.app",
   "don.b1.f": "O endereço do site e de todos os servidores, registrado a preço de custo na Cloudflare",
   "don.b1.w": "Agora",
+  "don.b10": "Hardware de testes e desenvolvimento",
+  "don.b10.f": "Computadores, celulares, tablets, relógios e portáteis físicos (Mac, iPhone, iPad, Windows, Steam Deck e Wear OS) usados para compilar e testar aplicativos nativos em dispositivos reais. Comprado apenas conforme as doações permitem, ou contribuído diretamente como hardware de teste.",
   "don.b2": "Cloudflare Workers Paid",
   "don.b2.f": "O site, o servidor de encontro e o servidor de retransmissão. Gratuito até o tráfego retransmitido passar dos limites diários gratuitos; depois, 5 USD por mês com 1 milhão de solicitações e 400.000 GB-segundos incluídos",
   "don.b2.w": "Quando a retransmissão ficar movimentada",
