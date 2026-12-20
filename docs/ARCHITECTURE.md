@@ -289,14 +289,14 @@ Step by step:
      `confirm` (certificate, `crates/totaldrop-core/src/pairing.rs:224-234`),
      and `hints` (`crates/totaldrop-core/src/pairing.rs:240-244`; addresses
      are encrypted).
-   - `transport::endpoint` (`crates/totaldrop-core/src/transport.rs:441`)
+   - `transport::endpoint` (`crates/totaldrop-core/src/transport.rs:443`)
      and paths (`crates/totaldrop-core/src/lib.rs:295` `paths_to`): the
      relay connection (`crates/totaldrop-core/src/relay.rs:462` `spawn`)
      and all direct candidates are tried together; `sender_connection`
-     (`crates/totaldrop-core/src/transport.rs:607`) → `connect_any`
-     (`crates/totaldrop-core/src/transport.rs:713`). The reverse direction
+     (`crates/totaldrop-core/src/transport.rs:631`) → `connect_any`
+     (`crates/totaldrop-core/src/transport.rs:737`). The reverse direction
      starts after 400 ms and the relay after 1200 ms
-     (`crates/totaldrop-core/src/transport.rs:547`, `crates/totaldrop-core/src/transport.rs:551`).
+     (`crates/totaldrop-core/src/transport.rs:571`, `crates/totaldrop-core/src/transport.rs:575`).
    - If a direct path wins, the relay connection is parked and
      `path::Fallback` (`crates/totaldrop-core/src/path.rs:177`) watches
      the path, switching to the relay after 8 s of silence
@@ -310,7 +310,7 @@ Step by step:
    - `transfer::send_files` (`crates/totaldrop-core/src/transfer.rs:969`):
      manifest, 4 parallel streams
      (`crates/totaldrop-core/src/transfer.rs:611`), chunks encrypted with
-     STREAM (`crates/totaldrop-crypto/src/lib.rs:164` `EntryCipher`).
+     STREAM (`crates/totaldrop-crypto/src/lib.rs:170` `EntryCipher`).
 5. Exit: `main` maps the result to an exit code
    (`crates/totaldrop-cli/src/main.rs:1056-1081`): 0 on success, 130 on
    cancellation, 1 on error, 2 on usage error (invalid code, privacy mode
@@ -331,7 +331,7 @@ Step by step:
    the receiver's own setting** (`crates/totaldrop-core/src/lib.rs:239`
    `receiver_relay`; #68: so a sender cannot learn the receiver's address
    using their own server).
-4. `transport::receiver_connection` (`crates/totaldrop-core/src/transport.rs:575`),
+4. `transport::receiver_connection` (`crates/totaldrop-core/src/transport.rs:599`),
    `secure::handshake` (`crates/totaldrop-core/src/secure.rs:108`), `transfer::receive_offer`
    (`crates/totaldrop-core/src/transfer.rs:1355`): the manifest is
    validated and nothing is written to disk.
@@ -411,7 +411,7 @@ The Rust servers are the second implementation of the same protocol:
 | `Manifest`, `Entry`, `Control`, `DataHeader` | `crates/totaldrop-proto/src/wire.rs:789`, `crates/totaldrop-proto/src/wire.rs:658`, `crates/totaldrop-proto/src/wire.rs:916`, `crates/totaldrop-proto/src/wire.rs:1230` | Offer, entries, control messages, data stream header |
 | `Batch` | `crates/totaldrop-proto/src/relay.rs:157` | Relay frames (custom binary format) |
 | `DeviceKeys` | `crates/totaldrop-crypto/src/identity.rs:66` | Ed25519 + ML-DSA-65 + X25519 + ML-KEM-768 keys regenerated for every transfer |
-| `Cpace`, `MailboxCipher`, `Sealer`/`Opener`, `EntryCipher` | `crates/totaldrop-crypto/src/cpace.rs:144`, `crates/totaldrop-crypto/src/channel.rs:32`, `crates/totaldrop-crypto/src/channel.rs:166`/`crates/totaldrop-crypto/src/channel.rs:172`, `crates/totaldrop-crypto/src/lib.rs:164` | Key agreement and encryption states |
+| `Cpace`, `MailboxCipher`, `Sealer`/`Opener`, `EntryCipher` | `crates/totaldrop-crypto/src/cpace.rs:144`, `crates/totaldrop-crypto/src/channel.rs:32`, `crates/totaldrop-crypto/src/channel.rs:166`/`crates/totaldrop-crypto/src/channel.rs:172`, `crates/totaldrop-crypto/src/lib.rs:170` | Key agreement and encryption states |
 | `SendOptions`, `ReceiveOptions`, `PathOptions` | `crates/totaldrop-core/src/lib.rs:418`, `crates/totaldrop-core/src/lib.rs:675`, `crates/totaldrop-core/src/lib.rs:156` | Inputs to the client engine |
 | `PreparedSend`, `IncomingOffer` | `crates/totaldrop-core/src/lib.rs:438`, `crates/totaldrop-core/src/lib.rs:694` | Two-stage objects of the public API |
 | `Event` | `crates/totaldrop-core/src/lib.rs:52` | Events sent to the UI (`Waiting`, `Connected`, `Progress`, …) |
@@ -488,7 +488,7 @@ not counted.
 | `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LC_NUMERIC`, `LANG` | `totaldrop-l10n` (`crates/totaldrop-l10n/src/locale.rs:91-109`) | Interface language and number formatting (gettext order) |
 | `TOTALDROP_TEST_SERVER`, `TOTALDROP_TEST_SERVER_LIMITED`, `TOTALDROP_TEST_RELAY`, `TOTALDROP_TEST_RELAY_LIMITED` | End-to-end tests (`crates/totaldrop-cli/tests/end_to_end.rs:28`, `crates/totaldrop-cli/tests/end_to_end.rs:49`, `crates/totaldrop-cli/tests/end_to_end.rs:80`, `crates/totaldrop-cli/tests/end_to_end.rs:95`) | Runs tests against Workers (`wrangler dev`) instead of the Rust servers (`.github/workflows/server.yml:118-121`) |
 | `SESSION_BYTES`, `SESSION_TIME_MS` | Relay Worker vars (`server/relay-worker/src/pair-core.ts:188-196`) | Per-key byte limit and per-pair time limit; unset in production, CI passes low values to local `wrangler dev --var` (`.github/workflows/server.yml:104`) |
-| `TOTALDROP_REQUIRE_IPV6` | Core tests (`crates/totaldrop-core/src/transport.rs:1137`) | Fails the test instead of skipping on machines without IPv6 |
+| `TOTALDROP_REQUIRE_IPV6` | Core tests (`crates/totaldrop-core/src/transport.rs:1930`) | Fails the test instead of skipping on machines without IPv6 |
 | `CI` | Linux tests (`linux/src/instance.rs:956`, `linux/src/sleep.rs:203`) | Adjusts checks that require a desktop session in CI |
 | `TOTALDROP_UNSIGNED_RELEASE`, `ANDROID_UPLOAD_STORE_FILE`, `ANDROID_UPLOAD_PASSWORD`, `ANDROID_UPLOAD_ALIAS`, `TOTALDROP_REQUIRE_RELEASE_KEY` | Android build (`app/android/app/build.gradle.kts:18-63`) | CI sets `TOTALDROP_UNSIGNED_RELEASE=1` in a secret-free `build` job and signs the unsigned AAB artifact afterwards in an isolated `sign` job with no checkout or build steps (`.github/workflows/android-release.yml:104-151`); local release builds can supply `ANDROID_UPLOAD_STORE_FILE` (with `TOTALDROP_REQUIRE_RELEASE_KEY` failing if unsigned unless `TOTALDROP_UNSIGNED_RELEASE=1` is set, which takes precedence) |
 | `CLOUDFLARE_API_TOKEN` | Deploy step only (`.github/workflows/deploy.yml:155`) | Guarded by the `cloudflare` environment approval |
@@ -715,7 +715,7 @@ affairs; if work is needed, an issue is opened.
 
 - **Cryptography confinement:** All protocol cryptography lives strictly in
   `crates/totaldrop-crypto` (suite `TD0`: CPace, BLAKE3 key derivation via
-  immutable context strings in `crates/totaldrop-crypto/src/lib.rs:29-52`,
+  immutable context strings in `crates/totaldrop-crypto/src/lib.rs:29-56`,
   `ChaCha20Poly1305` STREAM chunks, hybrid `Ed25519 + ML-DSA-65` and
   `X25519 + ML-KEM-768` device keys) and `crates/totaldrop-core` (QUIC raw
   public keys, Noise `XXpsk3` + `ML-KEM-768`). UI layers (`app/lib/`,
@@ -763,7 +763,7 @@ affairs; if work is needed, an issue is opened.
 ## 9. Error handling policy
 
 - **Opaque cryptographic errors:** `totaldrop_crypto::Error`
-  (`crates/totaldrop-crypto/src/lib.rs:82-90`) exposes only three variants
+  (`crates/totaldrop-crypto/src/lib.rs:88-96`) exposes only three variants
   (`Inauthentic`, `Malformed`, `Random`) with no oracle-leaking detail.
 - **Secret-free core errors + localized causes:** `totaldrop_core::Error`
   (`crates/totaldrop-core/src/error.rs:10-38`) keeps English technical
