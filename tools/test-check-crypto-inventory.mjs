@@ -161,13 +161,13 @@ test("catches missing inventory crate, unknown direct deps, malformed system alg
 
   const unknownCryptoDep = realInputs();
   const cryptoPkg = unknownCryptoDep.metadata.packages.find((p) => p.name === "totaldrop-crypto");
-  cryptoPkg.dependencies.push({ name: "hmac", kind: null, features: [], uses_default_features: true });
-  assert.ok(checkAll(unknownCryptoDep).some((e) => e.includes('totaldrop-crypto: direct dependency "hmac"')));
+  cryptoPkg.dependencies.push({ name: "hkdf", kind: null, features: [], uses_default_features: true });
+  assert.ok(checkAll(unknownCryptoDep).some((e) => e.includes('totaldrop-crypto: direct dependency "hkdf"')));
 
   const unknownCoreDep = realInputs();
   const corePkg = unknownCoreDep.metadata.packages.find((p) => p.name === "totaldrop-core");
-  corePkg.dependencies.push({ name: "subtle", kind: null, features: [], uses_default_features: true });
-  assert.ok(checkAll(unknownCoreDep).some((e) => e.includes('totaldrop-core: direct dependency "subtle"')));
+  corePkg.dependencies.push({ name: "aes-gcm", kind: null, features: [], uses_default_features: true });
+  assert.ok(checkAll(unknownCoreDep).some((e) => e.includes('totaldrop-core: direct dependency "aes-gcm"')));
 
   const missingAlgorithms = realInputs();
   delete missingAlgorithms.inventory.systems[0].algorithms;
