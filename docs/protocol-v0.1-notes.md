@@ -753,7 +753,7 @@ pre-code human cryptography review package lives in
       key). Any retry, resume-from-scratch, or content edit MUST generate a
       fresh random `link_key` and allocate a new `container_id`; the store
       server also enforces immutability by refusing duplicate `PUT …/manifest`
-      or `PUT …/chunk/<entry>/<idx>` writes with HTTP `409 Conflict` (item 29).
+      or `PUT …/chunks/<entry>/<idx>` writes with HTTP `409 Conflict` (item 29).
 
 29. **Store HTTP API, stateless HMAC-SHA-256 / SHA-256 PoW, expiry,
     revocation and abuse reporting** (#36 — *pending ADR 0027/0028; wire
@@ -782,9 +782,8 @@ pre-code human cryptography review package lives in
       - A `PowSolution` `{1: nonce, 2: difficulty_bits, 3: expires_at, 4: mac, 5: counter (u64)}`
         is valid iff `difficulty_bits <= 32` (`MAX_POW_DIFFICULTY = 32` is
         strictly a wire/parser safety ceiling, not an operational default;
-        servers issue mobile-friendly difficulties, typically `16..=20`
-        leading zero bits so phones solve challenges in under a second),
-        `now < expires_at`, `mac`
+        servers issue lower difficulties, typically `16..=20` leading zero
+        bits), `now < expires_at`, `mac`
         verifies in constant time, `nonce` has not been spent yet (held in
         a single-use replay set until `expires_at`), and
         `leading_zero_bits(SHA-256("totaldrop TD0 store pow" || nonce || [difficulty_bits] || u64be(expires_at) || mac || u64be(counter))) >= difficulty_bits`

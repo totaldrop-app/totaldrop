@@ -463,7 +463,7 @@ pub fn verify_pow(
 
 /// Verify a complete stateless proof-of-work solution in one call:
 ///
-/// 1. Rejects expired challenges (`now_unix_secs > expires_at`).
+/// 1. Rejects expired challenges (`now_unix_secs >= expires_at`).
 /// 2. Authenticates `(nonce, difficulty_bits, expires_at)` against `secret`
 ///    in constant time via [`verify_pow_mac`].
 /// 3. Verifies that `counter` meets `difficulty_bits` leading zero bits via
@@ -480,7 +480,7 @@ pub fn verify_pow_solution(
     mac: &[u8; POW_MAC_SIZE],
     counter: u64,
 ) -> bool {
-    if now_unix_secs > expires_at {
+    if now_unix_secs >= expires_at {
         return false;
     }
     if !verify_pow_mac(server_secret, nonce, difficulty_bits, expires_at, mac) {
@@ -753,6 +753,15 @@ mod tests {
         let counter = solve_pow(&nonce, difficulty, expires_at, &mac, 100_000).unwrap();
         assert!(verify_pow(&nonce, difficulty, expires_at, &mac, counter));
         assert!(verify_pow_solution(
+            &secret,
+            &nonce,
+            difficulty,
+            expires_at,
+            expires_at - 1,
+            &mac,
+            counter
+        ));
+        assert!(!verify_pow_solution(
             &secret, &nonce, difficulty, expires_at, expires_at, &mac, counter
         ));
         assert!(!verify_pow_solution(
@@ -765,7 +774,13 @@ mod tests {
             counter
         ));
         assert!(!verify_pow_solution(
-            &secret, &nonce, difficulty, expires_at, expires_at, &bad_mac, counter
+            &secret,
+            &nonce,
+            difficulty,
+            expires_at,
+            expires_at - 1,
+            &bad_mac,
+            counter
         ));
         let wrong_secret = [0x99; 32];
         assert!(!verify_pow_solution(
@@ -773,7 +788,7 @@ mod tests {
             &nonce,
             difficulty,
             expires_at,
-            expires_at,
+            expires_at - 1,
             &mac,
             counter
         ));
@@ -786,7 +801,7 @@ mod tests {
             &nonce,
             difficulty,
             expires_at,
-            expires_at,
+            expires_at - 1,
             &mac,
             wrong_counter
         ));
