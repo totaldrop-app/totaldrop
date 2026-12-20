@@ -644,6 +644,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Le texte déjà saisi est conservé ; le presse-papiers n’a pas été utilisé.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'Les fichiers déjà sélectionnés sont conservés ; le presse-papiers n’a pas été utilisé.';
+
+  @override
   String get sendTextShortened =>
       'Seul le début du texte est affiché ; il est envoyé en entier.';
 

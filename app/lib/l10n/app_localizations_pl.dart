@@ -640,6 +640,10 @@ class AppLocalizationsPl extends AppLocalizations {
       'Wpisany tekst został zachowany, schowek nie został użyty.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'Wybrane pliki zostały zachowane, schowek nie został użyty.';
+
+  @override
   String get sendTextShortened =>
       'Widoczny jest tylko początek tekstu, wysłany zostanie cały.';
 

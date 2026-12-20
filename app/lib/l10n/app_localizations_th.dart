@@ -602,6 +602,10 @@ class AppLocalizationsTh extends AppLocalizations {
       'ข้อความที่พิมพ์ไว้ยังอยู่ และไม่ได้ใช้คลิปบอร์ด';
 
   @override
+  String get sendClipboardFilesKept =>
+      'ไฟล์ที่เลือกไว้ยังอยู่ และไม่ได้ใช้คลิปบอร์ด';
+
+  @override
   String get sendTextShortened => 'แสดงเฉพาะตอนต้นของข้อความ แต่จะส่งทั้งหมด';
 
   @override

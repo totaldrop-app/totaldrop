@@ -635,6 +635,10 @@ class AppLocalizationsRo extends AppLocalizations {
       'Textul deja scris a fost păstrat; clipboardul nu a fost folosit.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'Fișierele deja selectate au fost păstrate; clipboardul nu a fost folosit.';
+
+  @override
   String get sendTextShortened =>
       'Se afișează doar începutul textului; se trimite tot.';
 

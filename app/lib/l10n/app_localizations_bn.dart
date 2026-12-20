@@ -613,6 +613,10 @@ class AppLocalizationsBn extends AppLocalizations {
       'আগে লেখা লেখাটি রাখা হয়েছে, ক্লিপবোর্ড ব্যবহার করা হয়নি।';
 
   @override
+  String get sendClipboardFilesKept =>
+      'আগে বেছে নেওয়া ফাইলগুলো রাখা হয়েছে, ক্লিপবোর্ড ব্যবহার করা হয়নি।';
+
+  @override
   String get sendTextShortened =>
       'লেখার শুধু শুরুটা দেখানো হচ্ছে, পুরোটাই পাঠানো হবে।';
 

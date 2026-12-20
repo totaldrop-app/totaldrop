@@ -634,6 +634,10 @@ class AppLocalizationsCs extends AppLocalizations {
       'Napsaný text zůstal, schránka nebyla použita.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'Vybrané soubory zůstaly, schránka nebyla použita.';
+
+  @override
   String get sendTextShortened =>
       'Zobrazen je jen začátek textu, odešle se celý.';
 

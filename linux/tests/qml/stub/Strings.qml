@@ -128,6 +128,7 @@ QtObject {
         receiveTextHidden: "The text holds hidden characters, shown as U+…. Copying gives the text exactly as it came.",
         sendTextHidden: "The text holds hidden characters, such as direction marks. They are sent with it.",
         sendClipboardKept: "The text already typed is kept; the clipboard was not used.",
+        sendClipboardFilesKept: "The files already selected are kept; the clipboard was not used.",
         sendTextShortened: "Only the beginning of the text is shown; all of it is sent.",
         receiveTextShortened: "Only the beginning of the text is shown. Copy text copies all of it.",
         copyText: "Copy text",

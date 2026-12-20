@@ -626,6 +626,10 @@ class AppLocalizationsNb extends AppLocalizations {
       'Teksten som alt er skrevet, er beholdt; utklippstavlen ble ikke brukt.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'Filene som alt er valgt, er beholdt; utklippstavlen ble ikke brukt.';
+
+  @override
   String get sendTextShortened =>
       'Bare begynnelsen av teksten vises; hele teksten sendes.';
 

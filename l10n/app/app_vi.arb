@@ -168,6 +168,7 @@
   "receiveTextHidden": "Văn bản có ký tự ẩn, được hiển thị dưới dạng U+…. Khi sao chép, bạn nhận được văn bản đúng như khi đến.",
   "sendTextHidden": "Văn bản có ký tự ẩn, chẳng hạn dấu chỉ hướng. Các ký tự này cũng được gửi kèm.",
   "sendClipboardKept": "Văn bản đã gõ được giữ nguyên; không dùng bảng nhớ tạm.",
+  "sendClipboardFilesKept": "Các tệp đã chọn được giữ nguyên; không dùng bảng nhớ tạm.",
   "sendTextShortened": "Chỉ hiển thị phần đầu của văn bản; toàn bộ sẽ được gửi.",
   "receiveTextShortened": "Chỉ hiển thị phần đầu của văn bản. Sao chép văn bản sẽ sao chép toàn bộ.",
   "copyText": "Sao chép văn bản",

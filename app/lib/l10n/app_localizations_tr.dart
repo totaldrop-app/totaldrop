@@ -610,6 +610,10 @@ class AppLocalizationsTr extends AppLocalizations {
   String get sendClipboardKept => 'Yazılmış metin korundu, pano kullanılmadı.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'Seçili dosyalar korundu, pano kullanılmadı.';
+
+  @override
   String get sendTextShortened =>
       'Metnin yalnızca başı gösteriliyor, tamamı gönderilir.';
 

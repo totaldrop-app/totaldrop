@@ -632,6 +632,10 @@ class AppLocalizationsDe extends AppLocalizations {
       'Der bereits eingegebene Text bleibt erhalten; die Zwischenablage wurde nicht verwendet.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'Die bereits ausgewählten Dateien bleiben erhalten; die Zwischenablage wurde nicht verwendet.';
+
+  @override
   String get sendTextShortened =>
       'Nur der Anfang des Textes wird angezeigt; gesendet wird der ganze Text.';
 

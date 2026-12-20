@@ -638,6 +638,10 @@ class AppLocalizationsIt extends AppLocalizations {
       'Il testo già scritto è stato mantenuto; gli appunti non sono stati usati.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'I file già selezionati sono stati mantenuti; gli appunti non sono stati usati.';
+
+  @override
   String get sendTextShortened =>
       'Viene mostrato solo l’inizio del testo; viene inviato per intero.';
 

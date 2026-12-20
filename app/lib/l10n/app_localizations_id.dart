@@ -611,6 +611,10 @@ class AppLocalizationsId extends AppLocalizations {
       'Teks yang sudah diketik tetap disimpan; papan klip tidak digunakan.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'File yang sudah dipilih tetap disimpan; papan klip tidak digunakan.';
+
+  @override
   String get sendTextShortened =>
       'Hanya awal teks yang ditampilkan; seluruhnya dikirim.';
 

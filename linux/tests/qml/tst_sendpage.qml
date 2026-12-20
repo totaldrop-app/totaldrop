@@ -45,11 +45,13 @@ Item {
             const page = make({ initialFiles: ["/tmp/example.txt"] })
             compare(page.mode, "files")
             compare(page.hasInput, true)
+            compare(page.filesNotice, "")
 
             page.pasteClipboard()
             compare(page.mode, "files")
             compare(page.hasInput, true)
             compare(page.pasteWhenActive, false)
+            compare(page.filesNotice, Strings.s.sendClipboardFilesKept)
         }
 
         function test_deferredPasteSkipsWhenFilesAreStaged() {
@@ -63,6 +65,7 @@ Item {
             if (!page.hasInput) page.pasteClipboard()
             compare(page.mode, "files")
             compare(page.hasInput, true)
+            compare(page.filesNotice, "")
         }
 
         function test_emptyPagePasteClipboardSwitchesToTextMode() {
@@ -72,6 +75,7 @@ Item {
 
             page.pasteClipboard()
             compare(page.mode, "text")
+            compare(page.filesNotice, "")
         }
     }
 }

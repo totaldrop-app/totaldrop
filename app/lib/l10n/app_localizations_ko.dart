@@ -584,6 +584,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get sendClipboardKept => '이미 입력한 텍스트는 그대로 두었으며 클립보드는 사용하지 않았습니다.';
 
   @override
+  String get sendClipboardFilesKept => '이미 선택한 파일은 그대로 두었으며 클립보드는 사용하지 않았습니다.';
+
+  @override
   String get sendTextShortened => '텍스트의 앞부분만 표시됩니다. 전체가 전송됩니다.';
 
   @override

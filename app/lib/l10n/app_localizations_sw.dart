@@ -621,6 +621,10 @@ class AppLocalizationsSw extends AppLocalizations {
       'Maandishi yaliyokwisha andikwa yamebaki; ubao wa kunakili haukutumika.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'Faili zilizokwisha chaguliwa zimebaki; ubao wa kunakili haukutumika.';
+
+  @override
   String get sendTextShortened =>
       'Mwanzo wa maandishi pekee unaonyeshwa; yote yanatumwa.';
 

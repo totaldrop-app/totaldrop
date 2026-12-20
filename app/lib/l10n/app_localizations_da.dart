@@ -624,6 +624,10 @@ class AppLocalizationsDa extends AppLocalizations {
       'Den skrevne tekst er bevaret; udklipsholderen blev ikke brugt.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'De allerede valgte filer er bevaret; udklipsholderen blev ikke brugt.';
+
+  @override
   String get sendTextShortened =>
       'Kun begyndelsen af teksten vises; hele teksten sendes.';
 

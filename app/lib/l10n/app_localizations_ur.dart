@@ -624,6 +624,10 @@ class AppLocalizationsUr extends AppLocalizations {
       'پہلے سے لکھا متن رکھا گیا ہے، کلپ بورڈ استعمال نہیں ہوا۔';
 
   @override
+  String get sendClipboardFilesKept =>
+      'پہلے سے منتخب فائلیں رکھی گئی ہیں، کلپ بورڈ استعمال نہیں ہوا۔';
+
+  @override
   String get sendTextShortened =>
       'متن کا صرف آغاز دکھایا گیا ہے، پورا متن بھیجا جائے گا۔';
 

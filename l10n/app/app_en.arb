@@ -242,6 +242,8 @@
   "@sendTextHidden": {"description": "Send screen: the text to send holds invisible control or direction characters; they are sent as they are"},
   "sendClipboardKept": "The text already typed is kept; the clipboard was not used.",
   "@sendClipboardKept": {"description": "Send screen: Send clipboard was chosen while the text box already held typed text, so the clipboard was not pasted"},
+  "sendClipboardFilesKept": "The files already selected are kept; the clipboard was not used.",
+  "@sendClipboardFilesKept": {"description": "Send screen: Send clipboard was chosen while files were already selected, so the clipboard was not pasted"},
   "sendTextShortened": "Only the beginning of the text is shown; all of it is sent.",
   "@sendTextShortened": {"description": "Send screen: a very long pasted text is shown only in part; the whole text is still sent"},
   "receiveTextShortened": "Only the beginning of the text is shown. Copy text copies all of it.",

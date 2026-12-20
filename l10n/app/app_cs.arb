@@ -168,6 +168,7 @@
   "receiveTextHidden": "Text obsahuje skryté znaky, zobrazené jako U+…. Zkopírováním získáte text přesně tak, jak dorazil.",
   "sendTextHidden": "Text obsahuje skryté znaky, například značky směru. Odešlou se spolu s ním.",
   "sendClipboardKept": "Napsaný text zůstal, schránka nebyla použita.",
+  "sendClipboardFilesKept": "Vybrané soubory zůstaly, schránka nebyla použita.",
   "sendTextShortened": "Zobrazen je jen začátek textu, odešle se celý.",
   "receiveTextShortened": "Zobrazen je jen začátek textu. Kopírovat text zkopíruje celý.",
   "copyText": "Kopírovat text",
