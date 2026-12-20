@@ -27,33 +27,16 @@ ApplicationWindow {
     // desktop theme: it is left alone.
     property bool paletteOverridden: false
     function applyPalette() {
-        const p = win.palette
         if (Theme.system && !Theme.highContrast) {
             if (!win.paletteOverridden) return
-            const s = Theme.sys
-            p.window = s.window
-            p.windowText = s.windowText
-            p.base = s.base
-            p.alternateBase = s.alternateBase
-            p.text = s.text
-            p.button = s.button
-            p.buttonText = s.buttonText
-            p.brightText = s.brightText
-            p.highlight = s.highlight
-            p.highlightedText = s.highlightedText
-            p.accent = s.accent !== undefined ? s.accent : s.highlight
-            p.placeholderText = s.placeholderText
-            p.link = s.link
-            p.mid = s.mid
-            p.midlight = s.midlight
-            p.light = s.light
-            p.dark = s.dark
-            p.shadow = s.shadow
-            p.toolTipBase = s.toolTipBase
-            p.toolTipText = s.toolTipText
+            // Clear the palette resolve mask (QQuickWindow::resetPalette) so
+            // Active, Inactive, and Disabled groups resume inheriting live
+            // system palette updates instead of freezing copied Active colors.
+            win.palette = undefined
             win.paletteOverridden = false
             return
         }
+        const p = win.palette
         p.window = Theme.background
         p.windowText = Theme.ink
         p.base = Theme.background

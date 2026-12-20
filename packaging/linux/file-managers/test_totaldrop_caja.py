@@ -6,9 +6,7 @@
 #
 #   python3 -I packaging/linux/file-managers/test_totaldrop_caja.py
 
-import contextlib
 import importlib.util
-import io
 import pathlib
 import sys
 import types

@@ -179,18 +179,26 @@ pub async fn watch_kde_globals(mut on_change: impl FnMut(kde::Globals)) {
 
 /// The GTK theme's name (`gtk-theme`), checking GNOME, Cinnamon, and MATE
 /// interface settings.
-pub async fn gtk_theme() -> Option<String> {
-    let s = Settings::new().await.ok()?;
-    if let Ok(name) = s.read::<String>(GNOME_INTERFACE, "gtk-theme").await {
+async fn read_gtk_theme(s: &Settings, preferred_ns: Option<&str>) -> Option<String> {
+    if let Some(ns) = preferred_ns
+        && let Ok(name) = s.read::<String>(ns, "gtk-theme").await
+    {
         return Some(name);
     }
-    if let Ok(name) = s.read::<String>(CINNAMON_INTERFACE, "gtk-theme").await {
-        return Some(name);
-    }
-    if let Ok(name) = s.read::<String>(MATE_INTERFACE, "gtk-theme").await {
-        return Some(name);
+    for ns in [GNOME_INTERFACE, CINNAMON_INTERFACE, MATE_INTERFACE] {
+        if preferred_ns == Some(ns) {
+            continue;
+        }
+        if let Ok(name) = s.read::<String>(ns, "gtk-theme").await {
+            return Some(name);
+        }
     }
     None
+}
+
+pub async fn gtk_theme() -> Option<String> {
+    let s = Settings::new().await.ok()?;
+    read_gtk_theme(&s, None).await
 }
 
 /// Call `on_change` with the GTK theme's name each time it changes, as
@@ -202,12 +210,11 @@ pub async fn watch_gtk_theme(mut on_change: impl FnMut(Option<String>)) {
         return;
     };
     while let Some(setting) = changes.next().await {
-        if (setting.namespace() == GNOME_INTERFACE
-            || setting.namespace() == CINNAMON_INTERFACE
-            || setting.namespace() == MATE_INTERFACE)
+        let ns = setting.namespace();
+        if (ns == GNOME_INTERFACE || ns == CINNAMON_INTERFACE || ns == MATE_INTERFACE)
             && setting.key() == "gtk-theme"
         {
-            on_change(gtk_theme().await);
+            on_change(read_gtk_theme(&s, Some(ns)).await);
         }
     }
 }
