@@ -557,6 +557,8 @@ pub fn parse_route(path: &str) -> Option<StoreRoute> {
             if usize::try_from(entry).ok()? >= limits::MAX_ENTRIES {
                 return None;
             }
+            // Explicit invariant guard in case `limits::MAX_CHUNKS` is ever
+            // lowered below `u32::MAX + 1`.
             if u64::from(index) >= limits::MAX_CHUNKS {
                 return None;
             }
