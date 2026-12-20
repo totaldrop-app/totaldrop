@@ -432,17 +432,23 @@
       "#macos": "soon",
       "#ios": "soon",
     };
+    function activateOsKey(key) {
+      const tab = osCtrl.tabs.find((item) => item.dataset && item.dataset.osTab === key);
+      if (tab) osCtrl.activate(tab, { focus: false, scroll: false });
+    }
     function pickOsFromHashOrDevice() {
       const hashTarget = hashMap[(location.hash || "").toLowerCase()];
       const key = hashTarget
         || (detectedPlatform === "android" ? "android"
           : ["windows", "macos", "ios"].includes(detectedPlatform) ? "soon"
           : "linux");
-      const tab = osCtrl.tabs.find((item) => item.dataset && item.dataset.osTab === key);
-      if (tab) osCtrl.activate(tab, { focus: false, scroll: false });
+      activateOsKey(key);
     }
     pickOsFromHashOrDevice();
-    window.addEventListener("hashchange", pickOsFromHashOrDevice);
+    window.addEventListener("hashchange", () => {
+      const hashTarget = hashMap[(location.hash || "").toLowerCase()];
+      if (hashTarget) activateOsKey(hashTarget);
+    });
   }
 
   // Open the collapsible 35-language directory when jumping to #languages.
