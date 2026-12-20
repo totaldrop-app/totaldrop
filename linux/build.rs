@@ -87,13 +87,25 @@ fn pkg_config_libs(pkg: &str) -> Result<Vec<String>, Box<dyn Error>> {
     Ok(flags.split_whitespace().map(str::to_owned).collect())
 }
 
+fn is_cross_compile() -> bool {
+    match (env::var_os("HOST"), env::var_os("TARGET")) {
+        (Some(host), Some(target)) => host != target,
+        _ => false,
+    }
+}
+
 fn wayland_scanner_program() -> std::ffi::OsString {
     if let Some(env_scanner) = env::var_os("WAYLAND_SCANNER")
         && !env_scanner.is_empty()
     {
         return env_scanner;
     }
-    if let Some(pc_scanner) = pkg_config_var("wayland-scanner", "wayland_scanner") {
+    // `wayland-scanner` runs on the build host during code generation, so skip
+    // target `pkg-config` when cross-compiling (e.g. sysrooted Arch ARM/RISC-V
+    // builds where `wayland-scanner.pc` points at a target-arch binary).
+    if !is_cross_compile()
+        && let Some(pc_scanner) = pkg_config_var("wayland-scanner", "wayland_scanner")
+    {
         return pc_scanner.into();
     }
     "wayland-scanner".into()
