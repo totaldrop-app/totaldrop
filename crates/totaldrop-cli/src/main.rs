@@ -785,9 +785,9 @@ async fn send_offline_link(
     store: String,
     ttl_secs: u64,
     what: What,
+    stop: Stop,
 ) -> Result<(), Failure> {
-    eprintln!("{}", s.get("cliPreparing", &[]));
-    let stop = stop_on_ctrl_c(&s);
+    errln(&s.get("cliPreparing", &[]));
     let opts = StoreSendOptions {
         store_url: store,
         ttl_secs,
@@ -832,9 +832,9 @@ async fn revoke_link(
     store: String,
     link: String,
     token: String,
+    stop: Stop,
 ) -> Result<(), Failure> {
     let id = container_id_from_arg(&link)?;
-    let stop = stop_on_ctrl_c(&s);
     let opts = StoreReceiveOptions::new(store);
     delete_link_with_token(&opts, id, &token, &stop).await?;
     eprintln!("{}", s.get("cliLinkRevoked", &[]));
@@ -846,9 +846,9 @@ async fn report_link(
     store: String,
     link: String,
     category: AbuseCategory,
+    stop: Stop,
 ) -> Result<(), Failure> {
     let id = container_id_from_arg(&link)?;
-    let stop = stop_on_ctrl_c(&s);
     let opts = StoreReceiveOptions::new(store);
     report_abuse(&opts, id, category, None, &stop).await?;
     eprintln!("{}", s.get("cliLinkReported", &[]));
@@ -921,7 +921,7 @@ async fn receive(
         return Err(Failure::Shown);
     }
     if OfflineLink::looks_like_link(&code) {
-        return receive_offline_link(s, store, code, dest, yes).await;
+        return receive_offline_link(s, store, code, dest, yes, stop).await;
     }
     let (code, line) = connecting_line(&s, &code).map_err(totaldrop_core::Error::Code)?;
     errln(&line);
@@ -1038,8 +1038,8 @@ async fn receive_offline_link(
     link: String,
     dest: PathBuf,
     yes: bool,
+    stop: Stop,
 ) -> Result<(), Failure> {
-    let stop = stop_on_ctrl_c(&s);
     eprintln!("{}", s.get("cliConnectingLink", &[]));
     let opts = StoreReceiveOptions::new(store);
     let incoming = IncomingLink::fetch(&opts, &link, &stop).await?;
@@ -1274,7 +1274,10 @@ fn main() -> ExitCode {
                 Some(raw) => match parse_expires(&raw) {
                     Ok(secs) => secs,
                     Err(()) => {
-                        errln(&format!("totaldrop: {}", strings.get("cliErrInvalidExpires", &[])));
+                        errln(&format!(
+                            "totaldrop: {}",
+                            strings.get("cliErrInvalidExpires", &[])
+                        ));
                         return ExitCode::from(2);
                     }
                 },
@@ -1287,13 +1290,16 @@ fn main() -> ExitCode {
                 &mut std::io::stdin().lock(),
                 std::io::stdin().is_terminal(),
             ) {
-                Ok(what) if link => run_then_release(
-                    &runtime,
-                    &signal.stop,
-                    STOPPING,
-                    send_offline_link(strings, store_url(cli.store), ttl_secs, what),
-                    async {},
-                ),
+                Ok(what) if link => {
+                    let stop = signal.install(&runtime, &strings);
+                    run_then_release(
+                        &runtime,
+                        &signal.stop,
+                        STOPPING,
+                        send_offline_link(strings, store_url(cli.store), ttl_secs, what, stop),
+                        async {},
+                    )
+                }
                 // A port the router opened over UPnP is closed with an HTTP
                 // request, which dies with the runtime; wait for it, briefly
                 // (#406), also after a panic (#433) or a signal (#527).
@@ -1326,23 +1332,30 @@ fn main() -> ExitCode {
             ),
             totaldrop_core::portmap::released(),
         ),
-        Command::Revoke { link, token } => run_then_release(
-            &runtime,
-            &signal.stop,
-            STOPPING,
-            revoke_link(strings, store_url(cli.store), link, token),
-            async {},
-        ),
-        Command::Report { link, category } => {
-            let Some(cat) = AbuseCategory::parse(category.trim()) else {
-                errln(&format!("totaldrop: {}", strings.get("cliErrInvalidCategory", &[])));
-                return ExitCode::from(2);
-            };
+        Command::Revoke { link, token } => {
+            let stop = signal.install(&runtime, &strings);
             run_then_release(
                 &runtime,
                 &signal.stop,
                 STOPPING,
-                report_link(strings, store_url(cli.store), link, cat),
+                revoke_link(strings, store_url(cli.store), link, token, stop),
+                async {},
+            )
+        }
+        Command::Report { link, category } => {
+            let Some(cat) = AbuseCategory::parse(category.trim()) else {
+                errln(&format!(
+                    "totaldrop: {}",
+                    strings.get("cliErrInvalidCategory", &[])
+                ));
+                return ExitCode::from(2);
+            };
+            let stop = signal.install(&runtime, &strings);
+            run_then_release(
+                &runtime,
+                &signal.stop,
+                STOPPING,
+                report_link(strings, store_url(cli.store), link, cat, stop),
                 async {},
             )
         }
@@ -1490,8 +1503,7 @@ mod tests {
         ARG_HELP, COMMAND_HELP, Cli, Command, What, ask, connecting_line, destination_error_line,
         detail_line, error_key, folder_not_kept_line, format_duration, help, now_unix_secs,
         parse_expires, paths, proc_status_ignores_sighup, resolve_relay, run_then_release,
-        save_prompt, shown_text,
-        what_to_send,
+        save_prompt, shown_text, what_to_send,
     };
     use clap::FromArgMatches as _;
     use totaldrop_core::relay_directory::{DirectorySigningKey, sign_relay_directory};
