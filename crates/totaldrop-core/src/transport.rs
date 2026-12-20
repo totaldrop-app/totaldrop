@@ -3723,16 +3723,15 @@ mod tests {
                 sender_fallback.moved()
                     && ws_relay.accepts.load(Ordering::SeqCst) > accepts_after_migrate
                     && sender_fallback.rerouted_total() > 0
+                    && ws_relay.bytes.load(Ordering::SeqCst) > bytes_after_migrate
             })
             .await,
-            "sender did not fall back onto the parked WebSocket relay (moved={}, accepts={}, rerouted={})",
+            "sender did not fall back onto the parked WebSocket relay (moved={}, accepts={}, rerouted={}, bytes={} vs {})",
             sender_fallback.moved(),
             ws_relay.accepts.load(Ordering::SeqCst),
-            sender_fallback.rerouted_total()
-        );
-        assert!(
-            ws_relay.bytes.load(Ordering::SeqCst) > bytes_after_migrate,
-            "reconnected relay did not carry fallback datagrams"
+            sender_fallback.rerouted_total(),
+            ws_relay.bytes.load(Ordering::SeqCst),
+            bytes_after_migrate
         );
 
         // 4. Heal direct UDP -> receiver's direct packets wake sender via
