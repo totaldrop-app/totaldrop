@@ -632,6 +632,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'تم الإبقاء على النص المكتوب، ولم تُستخدم الحافظة.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'تم الإبقاء على الملفات المحددة، ولم تُستخدم الحافظة.';
+
+  @override
   String get sendTextShortened => 'يظهر بداية النص فقط، ويُرسَل كله.';
 
   @override

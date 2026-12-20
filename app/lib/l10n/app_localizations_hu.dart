@@ -615,6 +615,10 @@ class AppLocalizationsHu extends AppLocalizations {
       'A már beírt szöveg megmaradt, a vágólap nem lett felhasználva.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'A már kiválasztott fájlok megmaradtak, a vágólap nem lett felhasználva.';
+
+  @override
   String get sendTextShortened =>
       'Csak a szöveg eleje látható, a teljes szöveg elküldésre kerül.';
 

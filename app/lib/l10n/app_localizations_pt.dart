@@ -638,6 +638,10 @@ class AppLocalizationsPt extends AppLocalizations {
       'O texto já digitado foi mantido; a área de transferência não foi usada.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'Os arquivos já selecionados foram mantidos; a área de transferência não foi usada.';
+
+  @override
   String get sendTextShortened =>
       'Só o início do texto é mostrado; ele é enviado inteiro.';
 
@@ -1392,6 +1396,10 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   @override
   String get sendClipboardKept =>
       'O texto já digitado foi mantido; a área de transferência não foi usada.';
+
+  @override
+  String get sendClipboardFilesKept =>
+      'Os arquivos já selecionados foram mantidos; a área de transferência não foi usada.';
 
   @override
   String get sendTextShortened =>
@@ -2150,6 +2158,10 @@ class AppLocalizationsPtPt extends AppLocalizationsPt {
   @override
   String get sendClipboardKept =>
       'O texto já escrito foi mantido; a área de transferência não foi utilizada.';
+
+  @override
+  String get sendClipboardFilesKept =>
+      'Os ficheiros já selecionados foram mantidos; a área de transferência não foi utilizada.';
 
   @override
   String get sendTextShortened =>

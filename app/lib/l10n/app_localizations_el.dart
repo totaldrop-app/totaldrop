@@ -634,6 +634,10 @@ class AppLocalizationsEl extends AppLocalizations {
       'Το κείμενο που έχει ήδη γραφτεί διατηρήθηκε· το πρόχειρο δεν χρησιμοποιήθηκε.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'Τα αρχεία που έχουν ήδη επιλεγεί διατηρήθηκαν· το πρόχειρο δεν χρησιμοποιήθηκε.';
+
+  @override
   String get sendTextShortened =>
       'Εμφανίζεται μόνο η αρχή του κειμένου· αποστέλλεται ολόκληρο.';
 

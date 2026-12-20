@@ -634,6 +634,10 @@ class AppLocalizationsUk extends AppLocalizations {
       'Уже набраний текст збережено, буфер обміну не використано.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'Уже вибрані файли збережено, буфер обміну не використано.';
+
+  @override
   String get sendTextShortened =>
       'Показано лише початок тексту, надіслано буде весь текст.';
 

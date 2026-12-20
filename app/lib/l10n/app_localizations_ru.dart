@@ -637,6 +637,10 @@ class AppLocalizationsRu extends AppLocalizations {
       'Уже набранный текст сохранён, буфер обмена не использован.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'Уже выбранные файлы сохранены, буфер обмена не использован.';
+
+  @override
   String get sendTextShortened =>
       'Показано только начало текста, отправлен будет весь текст.';
 

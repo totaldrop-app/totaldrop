@@ -626,6 +626,10 @@ class AppLocalizationsSv extends AppLocalizations {
       'Den text som redan skrivits behölls; urklippet användes inte.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'De filer som redan valts behölls; urklippet användes inte.';
+
+  @override
   String get sendTextShortened =>
       'Bara början av texten visas; hela texten skickas.';
 

@@ -608,6 +608,10 @@ class AppLocalizationsVi extends AppLocalizations {
       'Văn bản đã gõ được giữ nguyên; không dùng bảng nhớ tạm.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'Các tệp đã chọn được giữ nguyên; không dùng bảng nhớ tạm.';
+
+  @override
   String get sendTextShortened =>
       'Chỉ hiển thị phần đầu của văn bản; toàn bộ sẽ được gửi.';
 

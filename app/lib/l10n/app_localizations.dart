@@ -1118,6 +1118,12 @@ abstract class AppLocalizations {
   /// **'The text already typed is kept; the clipboard was not used.'**
   String get sendClipboardKept;
 
+  /// Send screen: Send clipboard was chosen while files were already selected, so the clipboard was not pasted
+  ///
+  /// In en, this message translates to:
+  /// **'The files already selected are kept; the clipboard was not used.'**
+  String get sendClipboardFilesKept;
+
   /// Send screen: a very long pasted text is shown only in part; the whole text is still sent
   ///
   /// In en, this message translates to:

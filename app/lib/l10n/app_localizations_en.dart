@@ -624,6 +624,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The text already typed is kept; the clipboard was not used.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'The files already selected are kept; the clipboard was not used.';
+
+  @override
   String get sendTextShortened =>
       'Only the beginning of the text is shown; all of it is sent.';
 

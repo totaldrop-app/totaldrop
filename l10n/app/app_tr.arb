@@ -168,6 +168,7 @@
   "receiveTextHidden": "Metinde gizli karakterler var, U+… olarak gösteriliyor. Kopyalayınca metin geldiği gibi kopyalanır.",
   "sendTextHidden": "Metinde yön işareti gibi gizli karakterler var. Bunlar da metinle birlikte gönderilir.",
   "sendClipboardKept": "Yazılmış metin korundu, pano kullanılmadı.",
+  "sendClipboardFilesKept": "Seçili dosyalar korundu, pano kullanılmadı.",
   "sendTextShortened": "Metnin yalnızca başı gösteriliyor, tamamı gönderilir.",
   "receiveTextShortened": "Metnin yalnızca başı gösteriliyor. Metni kopyala, tamamını kopyalar.",
   "copyText": "Metni kopyala",

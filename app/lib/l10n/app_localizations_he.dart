@@ -619,6 +619,9 @@ class AppLocalizationsHe extends AppLocalizations {
   String get sendClipboardKept => 'הטקסט שכבר הוקלד נשמר; הלוח לא שימש.';
 
   @override
+  String get sendClipboardFilesKept => 'הקבצים שכבר נבחרו נשמרו; הלוח לא שימש.';
+
+  @override
   String get sendTextShortened => 'רק תחילת הטקסט מוצגת; הוא נשלח במלואו.';
 
   @override

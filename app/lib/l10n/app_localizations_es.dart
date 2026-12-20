@@ -636,6 +636,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'Se conserva el texto ya escrito; no se usó el portapapeles.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'Se conservan los archivos ya seleccionados; no se usó el portapapeles.';
+
+  @override
   String get sendTextShortened =>
       'Solo se muestra el comienzo del texto; se envía completo.';
 

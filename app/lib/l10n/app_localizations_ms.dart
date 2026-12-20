@@ -614,6 +614,10 @@ class AppLocalizationsMs extends AppLocalizations {
       'Teks yang sudah ditaip dikekalkan; papan keratan tidak digunakan.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'Fail yang sudah dipilih dikekalkan; papan keratan tidak digunakan.';
+
+  @override
   String get sendTextShortened =>
       'Hanya permulaan teks ditunjukkan; keseluruhannya dihantar.';
 

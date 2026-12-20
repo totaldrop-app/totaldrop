@@ -41,6 +41,7 @@ Page {
     readonly property real textBytes: transfer.textBytes(outgoing)
     readonly property bool textTooLong: textBytes > transfer.maxText()
     property string textNotice: ""
+    property string filesNotice: ""
     // "Send clipboard" asked while the window had no keyboard focus: on
     // Wayland the clipboard is readable only with it.
     property bool pasteWhenActive: false
@@ -68,9 +69,11 @@ Page {
     // already typed is kept, and a staged file list is kept.
     function pasteClipboard() {
         if (files.count > 0 && !page.textMode) {
+            page.filesNotice = Strings.s.sendClipboardFilesKept
             createButton.forceActiveFocus()
             return
         }
+        page.filesNotice = ""
         page.mode = "text"
         page.textNotice = ""
         if (textBox.text !== "" || page.bigText !== "") {
@@ -110,6 +113,7 @@ Page {
         textBox.clear()
     }
     function sendIt() {
+        page.filesNotice = ""
         if (page.textMode) page.transfer.sendText(page.outgoing, page.strong)
         else page.transfer.send(page.paths(), page.strong)
     }
@@ -140,7 +144,10 @@ Page {
         onActivated: page.goBack()
     }
 
-    ListModel { id: files }
+    ListModel {
+        id: files
+        onCountChanged: page.filesNotice = ""
+    }
 
     function add(paths) {
         // Files asked to be sent show the file list.
@@ -377,6 +384,13 @@ Page {
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
                     Layout.leftMargin: strongSwitch.indicator ? strongSwitch.indicator.width + strongSwitch.spacing : 0
+                }
+                Label {
+                    visible: page.filesNotice !== ""
+                    text: page.filesNotice
+                    color: Theme.error
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
                 }
                 PrimaryButton {
                     id: createButton
@@ -616,15 +630,11 @@ Page {
                     onClicked: { page.clearText(); textBox.forceActiveFocus() }
                 }
                 SecondaryButton {
-                    // Back to files when nothing is typed or a file draft is staged.
-                    visible: (textBox.text === "" && page.bigText === "") || files.count > 0
+                    // Back to files, while nothing is typed.
+                    visible: textBox.text === "" && page.bigText === ""
                     text: Strings.s.sendAddFiles
                     icon.name: Theme.icon("list-add")
-                    onClicked: {
-                        const hadFiles = files.count > 0 && (textBox.text !== "" || page.bigText !== "")
-                        page.mode = "files"
-                        if (!hadFiles) page.transfer.pickFiles(Strings.s.pickTitle)
-                    }
+                    onClicked: { page.mode = "files"; page.transfer.pickFiles(Strings.s.pickTitle) }
                 }
                 Item { Layout.fillWidth: true }
                 Label {

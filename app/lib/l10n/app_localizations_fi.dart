@@ -626,6 +626,10 @@ class AppLocalizationsFi extends AppLocalizations {
       'Jo kirjoitettu teksti säilytettiin, leikepöytää ei käytetty.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'Jo valitut tiedostot säilytettiin, leikepöytää ei käytetty.';
+
+  @override
   String get sendTextShortened =>
       'Tekstistä näytetään vain alku, koko teksti lähetetään.';
 

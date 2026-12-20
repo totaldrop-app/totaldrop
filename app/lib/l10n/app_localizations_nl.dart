@@ -632,6 +632,10 @@ class AppLocalizationsNl extends AppLocalizations {
       'De al getypte tekst is bewaard; het klembord is niet gebruikt.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'De al geselecteerde bestanden zijn bewaard; het klembord is niet gebruikt.';
+
+  @override
   String get sendTextShortened =>
       'Alleen het begin van de tekst wordt getoond; de hele tekst wordt verzonden.';
 

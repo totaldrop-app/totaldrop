@@ -343,6 +343,42 @@ enum SessionEnd {
     Closed,
 }
 
+async fn await_on_session<T, A>(
+    session_path: &str,
+    session_closed: &mut zbus::proxy::SignalStream<'static>,
+    activated: &mut std::pin::Pin<Box<A>>,
+    callbacks: &Callbacks,
+    fut: impl std::future::Future<Output = T>,
+) -> Result<T, SessionEnd>
+where
+    A: futures_util::Stream<Item = ashpd::desktop::global_shortcuts::Activated>,
+{
+    tokio::pin!(fut);
+    loop {
+        tokio::select! {
+            biased;
+            closed = session_closed.next() => {
+                return if closed.is_some() {
+                    Err(SessionEnd::Closed)
+                } else {
+                    Err(SessionEnd::Stop)
+                };
+            }
+            ev = activated.next() => {
+                let Some(ev) = ev else {
+                    return Err(SessionEnd::Stop);
+                };
+                if session_matches(Some(session_path), ev.session_handle().as_str())
+                    && ev.shortcut_id() == SEND_CLIPBOARD_ID
+                {
+                    (callbacks.activated)(activation_token(ev.options()));
+                }
+            }
+            res = &mut fut => return Ok(res),
+        }
+    }
+}
+
 async fn run_session(
     conn: &zbus::Connection,
     hyprland: bool,
@@ -373,6 +409,32 @@ async fn run_session(
     let mut is_supported = supported(portal.version(), hyprland, &trigger, true);
 
     (callbacks.state)(is_supported, trigger.clone());
+
+    macro_rules! on_session {
+        ($fut:expr) => {
+            match await_on_session(
+                &session_path,
+                &mut session_closed,
+                &mut activated,
+                callbacks,
+                $fut,
+            )
+            .await
+            {
+                Ok(val) => val,
+                Err(SessionEnd::Closed) => {
+                    if is_supported || !trigger.is_empty() {
+                        (callbacks.state)(false, String::new());
+                    }
+                    return SessionEnd::Closed;
+                }
+                Err(SessionEnd::Stop) => {
+                    let _ = session.close().await;
+                    return SessionEnd::Stop;
+                }
+            }
+        };
+    }
 
     loop {
         tokio::select! {
@@ -421,70 +483,14 @@ async fn run_session(
                 };
                 let _guard = ResetConfiguring(&inner.configuring);
                 let parent = parent_window_identifier(req.parent_xid);
-                if !bound && !(portal.version() < 2 && bind_attempted) {
-                    bind_attempted = true;
-                    let item = NewShortcut::new(SEND_CLIPBOARD_ID, req.description);
-                    let Ok(request) = portal
-                        .bind_shortcuts(
-                            &session,
-                            &[item],
-                            parent.as_ref(),
-                            BindShortcutsOptions::default(),
-                        )
-                        .await
-                    else {
-                        is_supported = false;
-                        trigger.clear();
-                        (callbacks.state)(false, String::new());
-                        continue;
-                    };
-                    let resp = match request.response() {
-                        Ok(resp) => resp,
-                        Err(ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled)) => {
-                            continue;
-                        }
-                        Err(_) => {
-                            is_supported = false;
-                            trigger.clear();
-                            (callbacks.state)(false, String::new());
-                            continue;
-                        }
-                    };
-                    match trigger_from_portal(resp.shortcuts()) {
-                        Some(next_trigger) => {
-                            bound = true;
-                            if next_trigger.is_empty() && portal.version() >= 2 {
-                                // Portal v2 (e.g. KDE Plasma) binds silently and configures
-                                // keys in ConfigureShortcuts.
-                                open_configure_dialog(
-                                    &portal,
-                                    &session,
-                                    parent.as_ref(),
-                                    req.token.as_deref(),
-                                )
-                                .await;
-                                if let Some(Some(refreshed)) = refresh_from_list(&portal, &session).await {
-                                    trigger = refreshed;
-                                }
-                                is_supported = true;
-                                (callbacks.state)(is_supported, trigger.clone());
-                            } else {
-                                is_supported = supported(portal.version(), hyprland, &next_trigger, false);
-                                trigger = if is_supported { next_trigger } else { String::new() };
-                                (callbacks.state)(is_supported, trigger.clone());
-                            }
-                        }
-                        None if portal.version() < 2 => {
-                            is_supported = false;
-                            trigger.clear();
-                            (callbacks.state)(false, String::new());
-                        }
-                        None => {}
-                    }
-                } else if portal.version() >= 2 {
-                    open_configure_dialog(&portal, &session, parent.as_ref(), req.token.as_deref())
-                        .await;
-                    if let Some(found) = refresh_from_list(&portal, &session).await {
+                if bound && portal.version() >= 2 {
+                    on_session!(open_configure_dialog(
+                        &portal,
+                        &session,
+                        parent.as_ref(),
+                        req.token.as_deref(),
+                    ));
+                    if let Some(found) = on_session!(refresh_from_list(&portal, &session)) {
                         bound = found.is_some();
                         let refreshed = found.unwrap_or_default();
                         if !is_supported || refreshed != trigger {
@@ -493,11 +499,21 @@ async fn run_session(
                             (callbacks.state)(true, trigger.clone());
                         }
                     }
-                } else {
-                    // Portal v1 allows BindShortcuts once per session; recreate the
-                    // session so a v1 dialog backend can rebind.
+                    continue;
+                }
+
+                // The portal spec allows only one BindShortcuts attempt per
+                // session on every version; recreate the session before any
+                // second bind or after an already-bound v1 session.
+                let is_rebind = bind_attempted || bound;
+                if is_rebind {
                     let _ = session.close().await;
-                    let Ok(new_session) = portal.create_session(CreateSessionOptions::default()).await else {
+                    let Ok(Ok(new_session)) = tokio::time::timeout(
+                        SETUP_TIMEOUT,
+                        portal.create_session(CreateSessionOptions::default()),
+                    )
+                    .await
+                    else {
                         (callbacks.state)(false, String::new());
                         return SessionEnd::Stop;
                     };
@@ -514,61 +530,92 @@ async fn run_session(
                     session_path = next_path;
                     session_closed = new_closed;
                     session = new_session;
-                    bind_attempted = true;
-                    let item = NewShortcut::new(SEND_CLIPBOARD_ID, req.description);
-                    let rebound = match portal
-                        .bind_shortcuts(
-                            &session,
-                            &[item],
-                            parent.as_ref(),
-                            BindShortcutsOptions::default(),
-                        )
-                        .await
-                    {
-                        Ok(request) => match request.response() {
-                            Ok(resp) => Ok(trigger_from_portal(resp.shortcuts())),
-                            Err(err) => Err(matches!(
-                                err,
-                                ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled)
-                            )),
-                        },
-                        Err(_) => Err(false),
-                    };
-                    match rebound {
-                        Ok(Some(next_trigger)) => {
-                            bound = true;
-                            let next_supported = supported(portal.version(), hyprland, &next_trigger, false);
+                    bound = false;
+                }
+
+                bind_attempted = true;
+                let item = NewShortcut::new(SEND_CLIPBOARD_ID, req.description);
+                let outcome = match on_session!(portal.bind_shortcuts(
+                    &session,
+                    &[item],
+                    parent.as_ref(),
+                    BindShortcutsOptions::default(),
+                )) {
+                    Ok(request) => match request.response() {
+                        Ok(resp) => Ok(trigger_from_portal(resp.shortcuts())),
+                        Err(err) => Err(matches!(
+                            err,
+                            ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled)
+                        )),
+                    },
+                    Err(_) => Err(false),
+                };
+
+                match outcome {
+                    Ok(Some(next_trigger)) => {
+                        bound = true;
+                        if next_trigger.is_empty() && portal.version() >= 2 {
+                            // Portal v2 (e.g. KDE Plasma) binds silently and configures
+                            // keys in ConfigureShortcuts.
+                            on_session!(open_configure_dialog(
+                                &portal,
+                                &session,
+                                parent.as_ref(),
+                                req.token.as_deref(),
+                            ));
+                            if let Some(Some(refreshed)) =
+                                on_session!(refresh_from_list(&portal, &session))
+                            {
+                                trigger = refreshed;
+                            }
+                            is_supported = true;
+                            (callbacks.state)(is_supported, trigger.clone());
+                        } else {
+                            let next_supported =
+                                supported(portal.version(), hyprland, &next_trigger, false);
+                            let shown = if next_supported {
+                                next_trigger
+                            } else {
+                                String::new()
+                            };
+                            if !is_rebind || next_supported != is_supported || shown != trigger {
+                                is_supported = next_supported;
+                                trigger = shown;
+                                (callbacks.state)(is_supported, trigger.clone());
+                            }
+                        }
+                    }
+                    Ok(None) | Err(_) if is_rebind && portal.version() < 2 => {
+                        let cancelled = matches!(outcome, Err(true));
+                        if let Some(found) = on_session!(refresh_from_list(&portal, &session)) {
+                            bound = found.is_some();
+                            let next_trigger = found.unwrap_or_default();
+                            let next_supported = supported(
+                                portal.version(),
+                                hyprland,
+                                &next_trigger,
+                                cancelled && is_supported,
+                            );
                             if next_supported != is_supported || next_trigger != trigger {
                                 is_supported = next_supported;
                                 trigger = next_trigger;
                                 (callbacks.state)(is_supported, trigger.clone());
                             }
-                        }
-                        Ok(None) | Err(_) => {
-                            let cancelled = matches!(rebound, Err(true));
-                            if let Some(found) = refresh_from_list(&portal, &session).await {
-                                bound = found.is_some();
-                                let next_trigger = found.unwrap_or_default();
-                                let next_supported = supported(
-                                    portal.version(),
-                                    hyprland,
-                                    &next_trigger,
-                                    cancelled && is_supported,
-                                );
-                                if next_supported != is_supported || next_trigger != trigger {
-                                    is_supported = next_supported;
-                                    trigger = next_trigger;
-                                    (callbacks.state)(is_supported, trigger.clone());
-                                }
-                            } else {
-                                bound = false;
-                                if is_supported || !trigger.is_empty() {
-                                    is_supported = false;
-                                    trigger.clear();
-                                    (callbacks.state)(false, String::new());
-                                }
+                        } else {
+                            bound = false;
+                            if is_supported || !trigger.is_empty() {
+                                is_supported = false;
+                                trigger.clear();
+                                (callbacks.state)(false, String::new());
                             }
                         }
+                    }
+                    Err(true) => {}
+                    Ok(None) if portal.version() >= 2 => {}
+                    Ok(None) | Err(false) => {
+                        is_supported = false;
+                        trigger.clear();
+                        (callbacks.state)(false, String::new());
                     }
                 }
             }
@@ -863,6 +910,8 @@ mod tests {
         bind_outcome: MockBindOutcome,
         bound_trigger_on_configure: String,
         clear_shortcuts_on_create_session: bool,
+        stall_bind: bool,
+        bind_sessions: Vec<String>,
     }
 
     struct MockSession {
@@ -1004,7 +1053,7 @@ mod tests {
         async fn bind_shortcuts(
             &self,
             #[zbus(header)] hdr: zbus::message::Header<'_>,
-            _session_handle: OwnedObjectPath,
+            session_handle: OwnedObjectPath,
             shortcuts: Vec<(String, HashMap<String, zbus::OwnedVariant>)>,
             parent_window: String,
             options: HashMap<String, zbus::OwnedVariant>,
@@ -1016,16 +1065,20 @@ mod tests {
                 &token_of(&options, "handle_token"),
             );
             let ids: Vec<String> = shortcuts.into_iter().map(|(id, _)| id).collect();
-            let outcome = {
+            let (outcome, stall) = {
                 let mut st = self.state.lock().unwrap();
                 st.bind_calls += 1;
+                st.bind_sessions.push(session_handle.to_string());
                 st.last_bind_parent = parent_window;
                 let out = st.bind_outcome.clone();
                 if let MockBindOutcome::BindTrigger(ref trig) = out {
                     st.shortcuts = ids.iter().map(|id| (id.clone(), trig.clone())).collect();
                 }
-                out
+                (out, st.stall_bind)
             };
+            if stall {
+                return req;
+            }
             let conn = self.conn.clone();
             let req_emit = req.clone();
             tokio::spawn(async move {
@@ -2037,6 +2090,239 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(got_tok.as_deref(), Some("tok_after_reconnect"));
+
+        drop(handle);
+        let _ = tokio::time::timeout(Duration::from_secs(2), task).await;
+    }
+
+    #[tokio::test]
+    async fn portal_closed_during_bind_cancels_request_resets_configuring_and_reconnects() {
+        let Some(bus) = PrivateBus::start() else {
+            return skip_without_dbus("dbus-daemon is not installed");
+        };
+        let server = bus.connect().await;
+        let state = Arc::new(Mutex::new(MockState {
+            stall_bind: true,
+            ..MockState::default()
+        }));
+        server
+            .object_server()
+            .at(
+                "/org/freedesktop/portal/desktop",
+                MockPortal {
+                    conn: server.clone(),
+                    version: 2,
+                    state: Arc::clone(&state),
+                },
+            )
+            .await
+            .unwrap();
+        server
+            .request_name("org.freedesktop.portal.Desktop")
+            .await
+            .unwrap();
+
+        let client = bus.connect().await;
+        let client_name = client.unique_name().unwrap().to_string();
+        let (state_tx, mut state_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (act_tx, mut act_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (cmd_tx, cmd_rx) = tokio::sync::mpsc::channel(1);
+        let inner = Arc::new(HandleInner {
+            tx: cmd_tx,
+            configuring: AtomicBool::new(false),
+        });
+        let handle = Handle {
+            inner: Some(Arc::clone(&inner)),
+        };
+
+        let task = tokio::spawn(run_on_with_backoff(
+            client,
+            false,
+            false,
+            Callbacks {
+                state: Box::new(move |sup, trig| {
+                    let _ = state_tx.send((sup, trig));
+                }),
+                activated: Box::new(move |tok| {
+                    let _ = act_tx.send(tok);
+                }),
+            },
+            cmd_rx,
+            Arc::clone(&inner),
+            Duration::from_millis(10),
+            Duration::from_millis(40),
+        ));
+
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
+                .await
+                .unwrap()
+                .unwrap(),
+            (true, String::new())
+        );
+        let first_session = state.lock().unwrap().session_path.clone();
+
+        // Start a BindShortcuts request whose portal Response never arrives.
+        handle.configure("Send clipboard".to_owned(), None, None);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+        while state.lock().unwrap().bind_calls < 1 {
+            assert!(tokio::time::Instant::now() < deadline, "bind not called");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(inner.configuring.load(Ordering::Acquire));
+
+        // Activated still delivers while the request is in flight.
+        let opts: HashMap<&str, Variant<'_>> =
+            HashMap::from([("activation_token", Variant::from("tok_during_bind"))]);
+        server
+            .emit_signal(
+                Some(client_name.as_str()),
+                "/org/freedesktop/portal/desktop",
+                "org.freedesktop.portal.GlobalShortcuts",
+                "Activated",
+                &(
+                    ObjectPath::try_from(first_session.as_str()).unwrap(),
+                    SEND_CLIPBOARD_ID,
+                    1u64,
+                    opts,
+                ),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(3), act_rx.recv())
+                .await
+                .unwrap()
+                .unwrap()
+                .as_deref(),
+            Some("tok_during_bind")
+        );
+
+        // Portal emits Closed while BindShortcuts is still pending.
+        let closed_details: HashMap<&str, Variant<'_>> = HashMap::new();
+        server
+            .emit_signal(
+                Some(client_name.as_str()),
+                ObjectPath::try_from(first_session.as_str()).unwrap(),
+                "org.freedesktop.portal.Session",
+                "Closed",
+                &(closed_details,),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
+                .await
+                .unwrap()
+                .unwrap(),
+            (false, String::new())
+        );
+        wait_until_idle(&inner).await;
+
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
+                .await
+                .unwrap()
+                .unwrap(),
+            (true, String::new())
+        );
+        let second_session = state.lock().unwrap().session_path.clone();
+        assert_ne!(second_session, first_session);
+
+        drop(handle);
+        let _ = tokio::time::timeout(Duration::from_secs(2), task).await;
+    }
+
+    #[tokio::test]
+    async fn portal_v2_recreates_session_after_cancelled_or_empty_first_bind() {
+        let Some(bus) = PrivateBus::start() else {
+            return skip_without_dbus("dbus-daemon is not installed");
+        };
+        let server = bus.connect().await;
+        let state = Arc::new(Mutex::new(MockState {
+            bind_outcome: MockBindOutcome::ResponseCode(1),
+            bound_trigger_on_configure: "Meta+Shift+V".to_owned(),
+            ..MockState::default()
+        }));
+        server
+            .object_server()
+            .at(
+                "/org/freedesktop/portal/desktop",
+                MockPortal {
+                    conn: server.clone(),
+                    version: 2,
+                    state: Arc::clone(&state),
+                },
+            )
+            .await
+            .unwrap();
+        server
+            .request_name("org.freedesktop.portal.Desktop")
+            .await
+            .unwrap();
+
+        let client = bus.connect().await;
+        let (state_tx, mut state_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (cmd_tx, cmd_rx) = tokio::sync::mpsc::channel(1);
+        let inner = Arc::new(HandleInner {
+            tx: cmd_tx,
+            configuring: AtomicBool::new(false),
+        });
+        let handle = Handle {
+            inner: Some(Arc::clone(&inner)),
+        };
+
+        let task = tokio::spawn(run_on(
+            client,
+            false,
+            false,
+            Callbacks {
+                state: Box::new(move |sup, trig| {
+                    let _ = state_tx.send((sup, trig));
+                }),
+                activated: Box::new(|_| {}),
+            },
+            cmd_rx,
+            Arc::clone(&inner),
+        ));
+
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
+                .await
+                .unwrap()
+                .unwrap(),
+            (true, String::new())
+        );
+
+        // 1. Cancelled first bind on v2.
+        handle.configure("Send clipboard".to_owned(), None, None);
+        wait_until_idle(&inner).await;
+
+        // 2. Empty bind response on v2 must use a fresh session.
+        state.lock().unwrap().bind_outcome = MockBindOutcome::EmptyList;
+        handle.configure("Send clipboard".to_owned(), None, None);
+        wait_until_idle(&inner).await;
+
+        // 3. Third bind attempt must use a third fresh session and succeed.
+        state.lock().unwrap().bind_outcome = MockBindOutcome::BindTrigger(String::new());
+        handle.configure("Send clipboard".to_owned(), None, None);
+        let configured = tokio::time::timeout(Duration::from_secs(3), state_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(configured, (true, "Meta+Shift+V".to_owned()));
+        wait_until_idle(&inner).await;
+
+        {
+            let st = state.lock().unwrap();
+            assert_eq!(st.bind_calls, 3);
+            assert_eq!(st.create_session_calls, 3);
+            assert_eq!(st.bind_sessions.len(), 3);
+            assert_ne!(st.bind_sessions[0], st.bind_sessions[1]);
+            assert_ne!(st.bind_sessions[1], st.bind_sessions[2]);
+            assert_ne!(st.bind_sessions[0], st.bind_sessions[2]);
+        }
 
         drop(handle);
         let _ = tokio::time::timeout(Duration::from_secs(2), task).await;

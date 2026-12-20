@@ -623,6 +623,10 @@ class AppLocalizationsFa extends AppLocalizations {
       'متن نوشته‌شده حفظ شد و از کلیپ‌بورد استفاده نشد.';
 
   @override
+  String get sendClipboardFilesKept =>
+      'فایل‌های انتخاب‌شده حفظ شدند و از کلیپ‌بورد استفاده نشد.';
+
+  @override
   String get sendTextShortened =>
       'فقط ابتدای متن نشان داده می‌شود؛ همهٔ آن فرستاده می‌شود.';
 

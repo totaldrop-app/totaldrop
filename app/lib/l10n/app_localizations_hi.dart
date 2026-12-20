@@ -625,6 +625,10 @@ class AppLocalizationsHi extends AppLocalizations {
       'पहले से लिखा पाठ रखा गया है; क्लिपबोर्ड का उपयोग नहीं हुआ।';
 
   @override
+  String get sendClipboardFilesKept =>
+      'पहले से चुनी गई फ़ाइलें रखी गई हैं; क्लिपबोर्ड का उपयोग नहीं हुआ।';
+
+  @override
   String get sendTextShortened =>
       'पाठ का केवल आरंभ दिखाया गया है; पूरा पाठ भेजा जाएगा।';
 

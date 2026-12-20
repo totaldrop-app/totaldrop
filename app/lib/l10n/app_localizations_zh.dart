@@ -574,6 +574,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sendClipboardKept => '已输入的文本保持不变，未使用剪贴板。';
 
   @override
+  String get sendClipboardFilesKept => '已选的文件保持不变，未使用剪贴板。';
+
+  @override
   String get sendTextShortened => '只显示文本的开头，发送的是全文。';
 
   @override
@@ -1255,6 +1258,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get sendClipboardKept => '已输入的文本保持不变，未使用剪贴板。';
 
   @override
+  String get sendClipboardFilesKept => '已选的文件保持不变，未使用剪贴板。';
+
+  @override
   String get sendTextShortened => '只显示文本的开头，发送的是全文。';
 
   @override
@@ -1933,6 +1939,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get sendClipboardKept => '已輸入的文字保持不變，未使用剪貼簿。';
+
+  @override
+  String get sendClipboardFilesKept => '已選的檔案保持不變，未使用剪貼簿。';
 
   @override
   String get sendTextShortened => '只顯示文字的開頭，傳送的是全文。';
