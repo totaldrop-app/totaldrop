@@ -352,6 +352,8 @@
   "don.b1": "Domeniul totaldrop.app",
   "don.b1.f": "Adresa site-ului și a tuturor serverelor, înregistrată la preț de cost la Cloudflare",
   "don.b1.w": "Acum",
+  "don.b10": "Hardware pentru testare și dezvoltare",
+  "don.b10.f": "Calculatoare, telefoane, tablete, ceasuri și dispozitive portabile fizice (Mac, iPhone, iPad, Windows, Steam Deck și Wear OS) folosite pentru a construi și testa aplicațiile native pe dispozitive reale. Cumpărat doar în măsura donațiilor sau oferit direct ca hardware de testare.",
   "don.b2": "Cloudflare Workers Paid",
   "don.b2.f": "Site-ul, serverul de întâlnire și serverul releu. Gratuit până când traficul prin releu depășește limitele zilnice gratuite; apoi 5 USD pe lună, cu 1 milion de cereri și 400.000 GB-secunde incluse",
   "don.b2.w": "Când releul devine aglomerat",

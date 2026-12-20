@@ -352,6 +352,8 @@
   "don.b1": "Doména totaldrop.app",
   "don.b1.f": "Adresa webu a všech serverů, registrovaná u Cloudflare za nákladovou cenu",
   "don.b1.w": "Nyní",
+  "don.b10": "Hardware pro vývoj a testování",
+  "don.b10.f": "Fyzické počítače, telefony, tablety, hodinky a handheldy (Mac, iPhone, iPad, Windows, Steam Deck a Wear OS) používané k sestavování a testování nativních aplikací na skutečných zařízeních. Kupuje se jen podle možností darů, nebo je poskytován přímo jako testovací hardware.",
   "don.b2": "Cloudflare Workers Paid",
   "don.b2.f": "Web, server pro navázání spojení a zprostředkující server. Zdarma, dokud provoz přes zprostředkující server nepřekročí bezplatné denní limity; pak 5 USD měsíčně, včetně 1 milionu požadavků a 400 000 GB-sekund",
   "don.b2.w": "Až bude zprostředkující server vytížený",

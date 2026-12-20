@@ -352,6 +352,8 @@
   "don.b1": "Domain totaldrop.app",
   "don.b1.f": "Alamat situs dan setiap server, didaftarkan dengan harga pokok di Cloudflare",
   "don.b1.w": "Sekarang",
+  "don.b10": "Perangkat keras pengujian dan pengembangan",
+  "don.b10.f": "Komputer, ponsel, tablet, jam tangan, dan perangkat genggam fisik (Mac, iPhone, iPad, Windows, Steam Deck, dan Wear OS) yang digunakan untuk membangun dan menguji aplikasi native pada perangkat nyata. Dibeli hanya sesuai kemampuan donasi, atau disumbangkan langsung sebagai perangkat uji.",
   "don.b2": "Cloudflare Workers Paid",
   "don.b2.f": "Situs, server pertemuan, dan server relai. Gratis hingga lalu lintas relai melewati batas gratis harian; lalu 5 USD per bulan dengan 1 juta permintaan dan 400.000 GB-detik termasuk",
   "don.b2.w": "Saat relai mulai sibuk",

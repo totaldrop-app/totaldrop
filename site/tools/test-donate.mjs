@@ -89,3 +89,34 @@ test("monthly donation ledger includes November 2026 in sync with docs/bagis-dok
   assert.match(repoLedger, /\|\s*October 2026\s*\|\s*0 USD\s*\|\s*39\.20 USD\s*\|/);
 });
 
+test("donate priority table includes price-free test and development hardware row", () => {
+  assert.ok(
+    html.includes(
+      '<th scope="row" data-i18n="don.b10">Test and development hardware</th><td data-i18n="don.b10.f">Physical computers, phones, tablets, watches and handhelds (Mac, iPhone, iPad, Windows, Steam Deck and Wear OS) used to build and test native apps on real devices. Bought only as donations allow, or contributed directly as test hardware.</td><td class="when" data-i18n="don.b9.w">As donations allow</td><td class="cost" data-i18n="don.flex">No fixed amount</td>',
+    ),
+    "expected don.b10 hardware row reusing don.b9.w and don.flex with no fixed amount",
+  );
+});
+
+test("funding.json mirrors price-free test and development hardware plan in priority order (#912)", () => {
+  const manifest = JSON.parse(readFileSync(join(pub, "funding.json"), "utf8"));
+  const plans = manifest.funding?.plans;
+  assert.ok(Array.isArray(plans), "expected funding.plans array in site/public/funding.json");
+
+  const aiIdx = plans.findIndex((p) => p.guid === "ai-development-tools");
+  const hwIdx = plans.findIndex((p) => p.guid === "test-development-hardware");
+  const auditIdx = plans.findIndex((p) => p.guid === "independent-security-audit");
+
+  assert.notEqual(aiIdx, -1, "expected ai-development-tools plan in funding.json");
+  assert.notEqual(hwIdx, -1, "expected test-development-hardware plan in funding.json");
+  assert.notEqual(auditIdx, -1, "expected independent-security-audit plan in funding.json");
+  assert.equal(hwIdx, aiIdx + 1, "test-development-hardware should immediately follow ai-development-tools");
+  assert.ok(hwIdx < auditIdx, "test-development-hardware should precede independent-security-audit");
+
+  const hw = plans[hwIdx];
+  assert.equal(hw.status, "active");
+  assert.equal(hw.amount, 0);
+  assert.equal(hw.currency, "USD");
+  assert.equal(hw.frequency, "one-time");
+});
+

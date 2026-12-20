@@ -100,6 +100,16 @@
         "channels": ["github-sponsors", "buy-me-a-coffee"]
       },
       {
+        "guid": "test-development-hardware",
+        "status": "active",
+        "name": "Test and Development Hardware (No Fixed Amount)",
+        "description": "Physical computers, phones, tablets, watches, and handhelds (Mac, iPhone, iPad, Windows, Steam Deck, and Wear OS) used to build and test native apps on real devices. Bought only as donations allow, or contributed directly as test hardware.",
+        "amount": 0,
+        "currency": "USD",
+        "frequency": "one-time",
+        "channels": ["github-sponsors", "buy-me-a-coffee"]
+      },
+      {
         "guid": "independent-security-audit",
         "status": "active",
         "name": "Pre-1.0 Independent Security Audit",

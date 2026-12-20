@@ -352,6 +352,8 @@
   "don.b1": "totaldrop.app domain",
   "don.b1.f": "The address of the site and of every server, registered at cost with Cloudflare",
   "don.b1.w": "Now",
+  "don.b10": "Test and development hardware",
+  "don.b10.f": "Physical computers, phones, tablets, watches and handhelds (Mac, iPhone, iPad, Windows, Steam Deck and Wear OS) used to build and test native apps on real devices. Bought only as donations allow, or contributed directly as test hardware.",
   "don.b2": "Cloudflare Workers Paid",
   "don.b2.f": "The site, the rendezvous server and the relay. Free until relay traffic passes the free daily limits; then 5 USD a month with 1 million requests and 400,000 GB-seconds included",
   "don.b2.w": "When the relay gets busy",

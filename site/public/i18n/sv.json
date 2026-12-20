@@ -352,6 +352,8 @@
   "don.b1": "Domänen totaldrop.app",
   "don.b1.f": "Adressen till webbplatsen och alla servrar, registrerad till självkostnadspris hos Cloudflare",
   "don.b1.w": "Nu",
+  "don.b10": "Hårdvara för test och utveckling",
+  "don.b10.f": "Fysiska datorer, telefoner, surfplattor, klockor och handhållna enheter (Mac, iPhone, iPad, Windows, Steam Deck och Wear OS) som används för att bygga och testa inbyggda appar på riktiga enheter. Köps bara i den mån donationer tillåter, eller bidras direkt som testhårdvara.",
   "don.b2": "Cloudflare Workers Paid",
   "don.b2.f": "Webbplatsen, mötesservern och reläservern. Gratis tills relätrafiken passerar de dagliga gratisgränserna; därefter 5 USD i månaden med 1 miljon anrop och 400 000 GB-sekunder inkluderade",
   "don.b2.w": "När reläservern får mycket trafik",

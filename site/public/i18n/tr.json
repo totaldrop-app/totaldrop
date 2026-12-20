@@ -352,6 +352,8 @@
   "don.b1": "totaldrop.app alan adı",
   "don.b1.f": "Sitenin ve bütün sunucuların adresi; Cloudflare'de maliyet fiyatına kayıtlı",
   "don.b1.w": "Şimdi",
+  "don.b10": "Test ve geliştirme donanımı",
+  "don.b10.f": "Yerel uygulamaları gerçek cihazlarda derlemek ve test etmek için kullanılan fiziksel bilgisayarlar, telefonlar, tabletler, saatler ve el konsolları (Mac, iPhone, iPad, Windows, Steam Deck ve Wear OS). Yalnız bağışlar elverdiğince alınır ya da doğrudan test donanımı olarak katkı sunulur.",
   "don.b2": "Cloudflare Workers Paid",
   "don.b2.f": "Site, buluşma sunucusu ve aktarma sunucusu. Aktarma trafiği günlük ücretsiz sınırları aşana kadar ücretsiz; sonra ayda 5 USD, içinde 1 milyon istek ve 400.000 GB-saniye",
   "don.b2.w": "Aktarma yoğunlaşınca",
