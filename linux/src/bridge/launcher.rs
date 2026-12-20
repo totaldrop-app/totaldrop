@@ -11,7 +11,7 @@ use std::pin::Pin;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QStringList};
 
-use crate::instance::{self, Request};
+use crate::instance;
 use crate::shortcuts;
 
 #[cxx_qt::bridge]
