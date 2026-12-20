@@ -84,7 +84,7 @@ verified on `main` and planned architectural evolutions recorded in ADRs.
 - **Serverless Ghost Ring optional accounts (ADR 0013, Planned):**
   device-held identity rings with zero server account state
   (`docs/account.md`, `docs/ghost-ring-protocol-spec.md`, formally modeled
-  in `formal/hayalet-halka-*.spthy` and `formal/GhostRingTiming.tla`).
+  in `formal/ghost-ring-*.spthy` and `formal/GhostRingTiming.tla`).
   Key-derivation contexts `Purpose::LinkContent`, `Purpose::LinkManifest`,
   `Purpose::Inbox`, and `Purpose::Sync` are reserved in
   `crates/totaldrop-crypto/src/lib.rs:44-51`, but the account transfer

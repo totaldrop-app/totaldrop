@@ -161,7 +161,7 @@
   and the binaries inside it.
 - Like on Android, the release workflow (`windows-release.yml`) produces
   only an artifact; Ozan submits it to the Store through Partner Center
-  ([process.md](../process.md) "Release checklist" ("Sürüm listesi") and the
+  ([process.md](../process.md) "Release checklist" and the
   header comment of `android-release.yml`: Ozan uploads the CI-built bundle
   to Play Console). **To verify:** whether the Store submission API or
   `msstore` CLI can be used on an individual account, which requires an
