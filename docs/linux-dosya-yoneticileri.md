@@ -23,8 +23,8 @@ locations (SFTP, SMB) or items in the Trash, because TotalDrop reads the
 file from disk.
 
 The selection reaches the app without running a shell: Dolphin, Nautilus,
-PCManFM, Pantheon Files and Caja pass the desktop entry's URIs (`%U`),
-Thunar passes local paths (`%F`), and Nemo gives every address in double
+Pantheon Files and Caja pass the desktop entry's URIs (`%U`),
+PCManFM and Thunar pass local paths (`%F`), and Nemo gives every address in double
 quotes (`Quote=double`; GLib does not encode the characters `'`, `$`, `&`,
 `(`, `)` in file addresses). Files whose names start with `-` or contain
 spaces, quotes or `;` are not split and are not mistaken for options; the

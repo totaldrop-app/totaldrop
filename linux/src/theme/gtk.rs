@@ -825,8 +825,8 @@ fn eval_color_depth(value: &str, resolver: &mut Resolver<'_>, depth: u8) -> Opti
                 let l = unpre(w1 * l1 * c1.alpha + w2 * l2 * c2.alpha);
                 let c = unpre(w1 * c1_val * c1.alpha + w2 * c2_val * c2.alpha);
 
-                let p1_powerless = c1_val <= 1e-6 || c1.alpha == 0.0;
-                let p2_powerless = c2_val <= 1e-6 || c2.alpha == 0.0;
+                let p1_powerless = c1_val <= 1e-6;
+                let p2_powerless = c2_val <= 1e-6;
                 let h = if p1_powerless && p2_powerless {
                     0.0
                 } else if p1_powerless {
