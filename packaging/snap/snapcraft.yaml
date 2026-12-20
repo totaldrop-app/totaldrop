@@ -146,7 +146,10 @@ parts:
       cp -a "$CRAFT_PROJECT_DIR/packaging/linux" packaging/
     build-packages:
       - build-essential
+      - libwayland-bin
+      - libwayland-dev
       - pkg-config
+      - wayland-protocols
     build-environment:
       - PATH: "$CRAFT_STAGE/opt/rust/bin:/snap/kde-qt6-core24-sdk/current/usr/bin/qt6:${PATH}"
       # No build times in embedded Qt resources (#252, #266; packaging/check-versions.sh).

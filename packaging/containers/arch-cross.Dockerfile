@@ -43,7 +43,7 @@ RUN set -eu; \
       *) echo "unsupported Arch cross architecture: $ARCH_TARGET" >&2; exit 1 ;; \
     esac; \
     pacman -Syu --noconfirm --needed base-devel git rustup clang lld llvm pkgconf curl file \
-      qemu-user qt6-base qt6-declarative qt6-wayland qt6-svg xdg-desktop-portal \
+      qemu-user qt6-base qt6-declarative qt6-wayland qt6-svg wayland wayland-protocols xdg-desktop-portal \
       hicolor-icon-theme namcap; \
     S="/sysroot/$ARCH_TARGET"; \
     mkdir -p "$S/var/lib/pacman" "$S/var/cache/pacman/pkg" /etc/pacman-cross.d/hooks; \
@@ -109,7 +109,7 @@ RUN set -eu; \
     } > /etc/pacman-cross.conf; \
     for attempt in 1 2 3; do \
       pacman --config /etc/pacman-cross.conf --root "$S" --cachedir "$S/var/cache/pacman/pkg" \
-        --noconfirm --noscriptlet -Sy glibc libgcc libstdc++ gcc qt6-base qt6-declarative && break; \
+        --noconfirm --noscriptlet -Sy glibc libgcc libstdc++ gcc qt6-base qt6-declarative wayland wayland-protocols && break; \
       [ "$attempt" -lt 3 ] || exit 1; \
       sleep 5; \
     done; \

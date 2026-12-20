@@ -74,6 +74,10 @@ endif
 override_dh_auto_install:
 	packaging/linux/install.sh $(CURDIR)/debian/totaldrop /usr $(BIN_DIR)
 
+override_dh_shlibdeps:
+	dh_shlibdeps
+	grep -Eq 'qt6-base-private-abi' debian/totaldrop.substvars
+
 override_dh_auto_clean:
 
 override_dh_dwz:

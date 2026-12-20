@@ -120,6 +120,8 @@
             nativeBuildInputs = [
               pkgs.pkg-config
               pkgs.qt6.wrapQtAppsHook
+              pkgs.wayland-protocols
+              pkgs.wayland-scanner
             ];
 
             buildInputs = [
@@ -127,6 +129,7 @@
               pkgs.qt6.qtdeclarative
               pkgs.qt6.qtwayland
               pkgs.qt6.qtsvg
+              pkgs.wayland
             ];
 
             nativeCheckInputs = [
