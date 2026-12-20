@@ -42,7 +42,7 @@ test("/security/ preserves Beam Drop mark, translates SVG <text>, and matches fo
   const mutantCount = (read("formal/mutants.py").match(/"name"\s*:/g) || []).length;
 
   const targets = readdirSync(join(root, "fuzz", "fuzz_targets")).filter((f) => f.endsWith(".rs")).sort();
-  assert.equal(targets.length, 10);
+  assert.equal(targets.length, 12);
   for (const target of targets) {
     assert.ok(html.includes(target), `/security/ must list fuzz/fuzz_targets/${target}`);
   }
@@ -52,9 +52,9 @@ test("/security/ preserves Beam Drop mark, translates SVG <text>, and matches fo
   assert.match(html, new RegExp(`<dt data-i18n="sec\\.spec\\.fuzz">Fuzz targets</dt>\\s*<dd>${targets.length}</dd>`));
   assert.ok(html.includes(expectedSummary), `/security/ must display "${expectedSummary}"`);
   assert.ok(html.includes(`${lemmaCount} lemmas, and ${mutantCount} mutation tests`), "/security/ heading must match formal counts");
-  assert.match(en["meta.security.desc"], /eight Tamarin formal models, ten cargo-fuzz targets/);
-  assert.match(html, /<meta name="description" content="[^"]*eight Tamarin formal models, ten cargo-fuzz targets/);
-  assert.match(html, /<meta property="og:description" content="[^"]*eight Tamarin formal models, ten cargo-fuzz targets/);
+  assert.match(en["meta.security.desc"], /eight Tamarin formal models, twelve cargo-fuzz targets/);
+  assert.match(html, /<meta name="description" content="[^"]*eight Tamarin formal models, twelve cargo-fuzz targets/);
+  assert.match(html, /<meta property="og:description" content="[^"]*eight Tamarin formal models, twelve cargo-fuzz targets/);
   assert.match(html, /\/\.well-known\/security\.txt/);
   assert.match(html, /SECURITY\.md/);
   assert.match(html, /unsafe_code = "forbid"/);
