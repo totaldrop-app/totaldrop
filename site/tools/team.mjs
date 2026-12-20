@@ -245,7 +245,7 @@ async function listOrgRepos(org) {
     const list = await api(`orgs/${encodeURIComponent(org)}/repos?type=public&per_page=100&page=${page}`);
     if (!Array.isArray(list) || list.length === 0) break;
     for (const r of list) {
-      if (r && !r.archived && !r.fork && typeof r.full_name === "string" && r.size > 0) repos.push(r.full_name);
+      if (r && !r.archived && !r.fork && typeof r.full_name === "string" && /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(r.full_name) && r.size > 0) repos.push(r.full_name);
     }
     if (list.length < 100) break;
   }
@@ -639,6 +639,17 @@ async function main() {
   let snapshot;
   if (args.includes("--fetch") && errors.length === 0) {
     snapshot = await fetchSnapshot(config);
+    if (existsSync(SNAPSHOT)) {
+      const prev = JSON.parse(readFileSync(SNAPSHOT, "utf8"));
+      if (
+        prev &&
+        typeof prev.fetched === "string" &&
+        JSON.stringify({ profiles: prev.profiles, totals: prev.totals, areas: prev.areas }) ===
+          JSON.stringify({ profiles: snapshot.profiles, totals: snapshot.totals, areas: snapshot.areas })
+      ) {
+        snapshot.fetched = prev.fetched;
+      }
+    }
     writeFileSync(SNAPSHOT, JSON.stringify(snapshot, null, 2) + "\n");
   } else {
     snapshot = JSON.parse(readFileSync(SNAPSHOT, "utf8"));

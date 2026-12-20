@@ -59,7 +59,9 @@ jobs:
             exit 0
           fi
           branch="chore/team-sync"
-          git fetch origin "$branch" || true
+          git -c credential.helper= \
+            -c credential.helper='!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' \
+            fetch origin "refs/heads/$branch:refs/remotes/origin/$branch" || true
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$branch"
