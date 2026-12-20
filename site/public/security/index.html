@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Security architecture — TotalDrop</title>
-  <meta name="description" content="TotalDrop's cryptographic stack, trust boundaries, eight Tamarin formal models, ten cargo-fuzz targets, Rust memory safety, and verifiable release provenance.">
+  <meta name="description" content="TotalDrop's cryptographic stack, trust boundaries, eight Tamarin formal models, twelve cargo-fuzz targets, Rust memory safety, and verifiable release provenance.">
   <meta name="color-scheme" content="light dark">
   <meta name="text-scale" content="scale">
   <meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0F1116" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://totaldrop.app/security/">
   <meta property="og:title" content="Security architecture — TotalDrop">
-  <meta property="og:description" content="TotalDrop's cryptographic stack, trust boundaries, eight Tamarin formal models, ten cargo-fuzz targets, Rust memory safety, and verifiable release provenance.">
+  <meta property="og:description" content="TotalDrop's cryptographic stack, trust boundaries, eight Tamarin formal models, twelve cargo-fuzz targets, Rust memory safety, and verifiable release provenance.">
   <meta property="og:url" content="https://totaldrop.app/security/">
   <meta property="og:type" content="website">
   <meta property="og:image" content="https://totaldrop.app/social-preview.png">
@@ -59,7 +59,7 @@
         </div>
         <div>
           <dt data-i18n="sec.spec.fuzz">Fuzz targets</dt>
-          <dd>10</dd>
+          <dd>12</dd>
           <dd class="spec-sub"><code>cargo-fuzz</code></dd>
         </div>
         <div>
@@ -252,10 +252,12 @@
         <li><code>crypto_inputs.rs</code><span data-i18n="secp.fz.crypto">CPace, ML-KEM-768, PQ signatures, and URL parsers</span></li>
         <li><code>hybrid_certificate.rs</code><span data-i18n="secp.fz.cert">Mailbox hybrid certificate parser</span></li>
         <li><code>message.rs</code><span data-i18n="secp.fz.msg">Localization message formatter</span></li>
+        <li><code>offline_link.rs</code><span data-i18n="secp.fz.offline_link">Offline link URL parser and base64url codecs</span></li>
         <li><code>path.rs</code><span data-i18n="secp.fz.path">Path confinement &amp; traversal rejection</span></li>
         <li><code>portmap.rs</code><span data-i18n="secp.fz.portmap">PCP / NAT-PMP responses</span></li>
         <li><code>relay.rs</code><span data-i18n="secp.fz.relay">Relay control &amp; framing packets</span></li>
         <li><code>relay_directory.rs</code><span data-i18n="secp.fz.dir">Signed community relay directory</span></li>
+        <li><code>store.rs</code><span data-i18n="secp.fz.store">Store server CBOR codecs and HTTP route parser</span></li>
         <li><code>web_url.rs</code><span data-i18n="secp.fz.web_url">Web URL and share-link parser</span></li>
         <li><code>wire.rs</code><span data-i18n="secp.fz.wire">CBOR manifest and transfer wire frames</span></li>
       </ul>
