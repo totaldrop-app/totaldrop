@@ -444,7 +444,7 @@ select.lang {
   border-radius: var(--r-box); border: 1px solid var(--rule);
 }
 .app-shot img[src*="android"] { background: #ECECE8; }
-.app-shot img[src*="linux"] { background: #12151E; }
+.app-shot img[src*="linux"] { background: #0F1116; }
 .app-body { padding: var(--s24); display: flex; flex-direction: column; gap: var(--s16); flex: 1; }
 .app-body header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s8); flex-wrap: wrap; }
 .app-body p { color: var(--text-2); font-size: 0.975rem; }

@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" fetchpriority="low" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=7af59a5cab">
+  <link rel="stylesheet" href="/styles.css?v=ce91b060b8">
   <script src="/lang.js?v=f3b3dd05e7"></script>
 </head>
 <body data-page="notfound">
@@ -26,12 +26,27 @@
       <span>TotalDrop</span>
     </a>
     <nav class="top-nav" aria-label="Main" data-i18n-label="nav.label">
-      <a href="https://totaldrop.app/#why" data-i18n="nav.why">Why TotalDrop</a>
-      <a href="https://totaldrop.app/#how" data-i18n="nav.how">How it works</a>
-      <a href="https://totaldrop.app/#security" data-i18n="nav.security">Security</a>
+      <div class="top-links">
+        <a href="https://totaldrop.app/#security" data-i18n="nav.security">Security</a>
+        <a href="https://totaldrop.app/roadmap/" data-i18n="foot.roadmap">Roadmap</a>
+        <a href="https://totaldrop.app/team/" data-i18n="foot.team">Team</a>
+        <a href="https://totaldrop.app/donate/" data-i18n="foot.donate">Donate</a>
+        <a href="https://totaldrop.app/brand/" data-i18n="foot.brand">Brand</a>
+      </div>
       <a class="nav-dl" href="https://download.totaldrop.app/"><svg class="nav-dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span data-i18n="nav.download">Download</span></a>
       <button type="button" class="theme-toggle"><span class="theme-to-dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><span class="visually-hidden" data-i18n="theme.toDark">Switch to dark theme</span></span><span class="theme-to-light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><span class="visually-hidden" data-i18n="theme.toLight">Switch to light theme</span></span></button>
       <select class="lang" id="lang-select" aria-label="Language" data-i18n-label="lang.label" hidden></select>
+      <details class="nav-menu">
+        <summary class="nav-menu-btn" aria-label="Main" data-i18n-label="nav.label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+        <div class="nav-menu-panel">
+          <a href="https://totaldrop.app/#security" data-i18n="nav.security">Security</a>
+          <a href="https://totaldrop.app/roadmap/" data-i18n="foot.roadmap">Roadmap</a>
+          <a href="https://totaldrop.app/team/" data-i18n="foot.team">Team</a>
+          <a href="https://totaldrop.app/donate/" data-i18n="foot.donate">Donate</a>
+          <a href="https://totaldrop.app/brand/" data-i18n="foot.brand">Brand</a>
+          <a class="nav-menu-dl" href="https://download.totaldrop.app/" data-i18n="nav.download">Download</a>
+        </div>
+      </details>
     </nav>
   </header>
 
@@ -48,23 +63,37 @@
   </main>
 
   <footer class="foot">
-    <p data-i18n="foot.line">TotalDrop is open source and built in the open.</p>
-    <p class="foot-links">
-      <a href="https://github.com/totaldrop-app">GitHub</a>
-      <a href="https://x.com/totaldropapp" rel="me" aria-label="X: @totaldropapp">X</a>
-      <a href="https://www.instagram.com/totaldropapp/" rel="me" aria-label="Instagram: @totaldropapp">Instagram</a>
-      <a href="https://www.threads.com/@totaldropapp" rel="me" aria-label="Threads: @totaldropapp">Threads</a>
-      <a href="https://www.bestpractices.dev/projects/16332">OpenSSF Best Practices</a>
-      <a href="https://github.com/totaldrop-app/totaldrop/releases.atom" data-i18n="foot.rss">RSS</a>
-      <a href="https://totaldrop.app/roadmap/" data-i18n="foot.roadmap">Roadmap</a>
-      <a href="https://totaldrop.app/team/" data-i18n="foot.team">Team</a>
-      <a href="https://totaldrop.app/donate/" data-i18n="foot.donate">Donate</a>
-      <a href="https://totaldrop.app/brand/" data-i18n="foot.brand">Brand</a>
-      <a href="https://totaldrop.app/privacy" data-i18n="foot.privacy">Privacy</a>
-      <a href="mailto:hello@totaldrop.app">hello@totaldrop.app</a>
-    </p>
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="https://totaldrop.app/" aria-label="TotalDrop home" data-i18n-label="nav.home">
+          <svg class="mark" viewBox="0 0 112 112" aria-hidden="true"><path class="mk" d="M56.00 13.00L77.39 34.39L28.12 83.66A35.00 35.00 0 0 1 31.25 37.75ZM83.88 41.34A35.00 35.00 0 0 1 34.84 90.38Z"/></svg>
+          <span>TotalDrop</span>
+        </a>
+        <p data-i18n="foot.line">TotalDrop is open source and built in the open.</p>
+      </div>
+      <ul class="foot-col" role="list">
+        <li><a href="https://download.totaldrop.app/" data-i18n="nav.download">Download</a></li>
+        <li><a href="https://totaldrop.app/#security" data-i18n="nav.security">Security</a></li>
+        <li><a href="https://totaldrop.app/roadmap/" data-i18n="foot.roadmap">Roadmap</a></li>
+        <li><a href="https://github.com/totaldrop-app/totaldrop/releases.atom" data-i18n="foot.rss">RSS</a></li>
+      </ul>
+      <ul class="foot-col" role="list">
+        <li><a href="https://totaldrop.app/team/" data-i18n="foot.team">Team</a></li>
+        <li><a href="https://totaldrop.app/brand/" data-i18n="foot.brand">Brand</a></li>
+        <li><a href="https://totaldrop.app/donate/" data-i18n="foot.donate">Donate</a></li>
+        <li><a href="https://www.bestpractices.dev/projects/16332">OpenSSF Best Practices</a></li>
+      </ul>
+      <ul class="foot-col" role="list">
+        <li><a href="https://totaldrop.app/privacy" data-i18n="foot.privacy">Privacy</a></li>
+        <li><a href="https://github.com/totaldrop-app">GitHub</a></li>
+        <li><a href="https://x.com/totaldropapp" rel="me" aria-label="X: @totaldropapp">X</a></li>
+        <li><a href="https://www.instagram.com/totaldropapp/" rel="me" aria-label="Instagram: @totaldropapp">Instagram</a></li>
+        <li><a href="https://www.threads.com/@totaldropapp" rel="me" aria-label="Threads: @totaldropapp">Threads</a></li>
+        <li><a href="mailto:hello@totaldrop.app">hello@totaldrop.app</a></li>
+      </ul>
+    </div>
   </footer>
 
-  <script src="/app.js?v=c93f736087" defer></script>
+  <script src="/app.js?v=70f4778648" defer></script>
 </body>
 </html>

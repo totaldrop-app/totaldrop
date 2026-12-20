@@ -56,7 +56,7 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" fetchpriority="low" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=7af59a5cab">
+  <link rel="stylesheet" href="/styles.css?v=ce91b060b8">
   <script src="/lang.js?v=f3b3dd05e7"></script>
 </head>
 <body>
@@ -68,13 +68,29 @@
       <span>TotalDrop</span>
     </a>
     <nav class="top-nav top-nav-links" aria-label="主選單">
-      <a href="https://totaldrop.app/#why">為什麼選擇 TotalDrop</a>
-      <a href="https://totaldrop.app/#security">安全性</a>
+      <div class="top-links">
+        <a href="https://totaldrop.app/#security">安全性</a>
+        <a href="https://totaldrop.app/roadmap/">開發藍圖</a>
+        <a href="https://totaldrop.app/team/">團隊</a>
+        <a href="https://totaldrop.app/donate/">捐款</a>
+        <a href="https://totaldrop.app/brand/">品牌</a>
+      </div>
       <a class="nav-dl" href="https://download.totaldrop.app/"><svg class="nav-dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>下載</span></a>
       <button type="button" class="theme-toggle"><span class="theme-to-dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><span class="visually-hidden">切換為深色主題</span></span><span class="theme-to-light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><span class="visually-hidden">切換為淺色主題</span></span></button>
+      <details class="nav-menu">
+        <summary class="nav-menu-btn" aria-label="主選單"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+        <div class="nav-menu-panel">
+          <a href="https://totaldrop.app/#security">安全性</a>
+          <a href="https://totaldrop.app/roadmap/">開發藍圖</a>
+          <a href="https://totaldrop.app/team/">團隊</a>
+          <a href="https://totaldrop.app/donate/">捐款</a>
+          <a href="https://totaldrop.app/brand/">品牌</a>
+          <a class="nav-menu-dl" href="https://download.totaldrop.app/">下載</a>
+        </div>
+      </details>
     </nav>
     <nav class="top-nav top-nav-keep" aria-label="語言">
-      <a href="#languages">語言</a>
+      <a class="lang-jump" href="#languages">語言</a>
     </nav>
   </header>
 
@@ -149,8 +165,12 @@
     </article>
 
     <nav class="lang-list" id="languages" aria-labelledby="languages-title">
-      <h2 id="languages-title">本政策的其他語言版本</h2>
-      <ul>
+      <div class="lang-bar-head">
+        <h2 id="languages-title">本政策的其他語言版本</h2>
+      </div>
+      <details class="lang-disclosure">
+        <summary class="lang-summary"><span class="lang-current" lang="zh-Hant">繁體中文</span> <span class="pill" dir="ltr">35</span></summary>
+        <ul>
         <li><a href="/privacy/ar" lang="ar" hreflang="ar" dir="rtl">العربية</a></li>
         <li><a href="/privacy/bn" lang="bn" hreflang="bn">বাংলা</a></li>
         <li><a href="/privacy/cs" lang="cs" hreflang="cs">Čeština</a></li>
@@ -186,12 +206,40 @@
         <li><a href="/privacy/vi" lang="vi" hreflang="vi">Tiếng Việt</a></li>
         <li><a href="/privacy/zh-Hans" lang="zh-Hans" hreflang="zh-Hans">简体中文</a></li>
         <li><a href="/privacy/zh-Hant" lang="zh-Hant" hreflang="zh-Hant" aria-current="page">繁體中文</a></li>
-      </ul>
+        </ul>
+      </details>
     </nav>
   </main>
 
   <footer class="foot">
-    <p>TotalDrop 是開放原始碼軟體，以公開的方式開發。</p>
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="https://totaldrop.app/" aria-label="TotalDrop 首頁">
+          <svg class="mark" viewBox="0 0 112 112" aria-hidden="true"><path class="mk" d="M56.00 13.00L77.39 34.39L28.12 83.66A35.00 35.00 0 0 1 31.25 37.75ZM83.88 41.34A35.00 35.00 0 0 1 34.84 90.38Z"/></svg>
+          <span>TotalDrop</span>
+        </a>
+        <p>TotalDrop 是開放原始碼軟體，以公開的方式開發。</p>
+      </div>
+      <ul class="foot-col" role="list">
+        <li><a href="https://download.totaldrop.app/">下載</a></li>
+        <li><a href="https://totaldrop.app/#security">安全性</a></li>
+        <li><a href="https://totaldrop.app/roadmap/">開發藍圖</a></li>
+        <li><a href="https://github.com/totaldrop-app/totaldrop/releases.atom">RSS</a></li>
+      </ul>
+      <ul class="foot-col" role="list">
+        <li><a href="https://totaldrop.app/team/">團隊</a></li>
+        <li><a href="https://totaldrop.app/brand/">品牌</a></li>
+        <li><a href="https://totaldrop.app/donate/">捐款</a></li>
+        <li><a href="https://www.bestpractices.dev/projects/16332">OpenSSF Best Practices</a></li>
+      </ul>
+      <ul class="foot-col" role="list">
+        <li><a href="https://totaldrop.app/privacy" aria-current="page">隱私權</a></li>
+        <li><a href="https://github.com/totaldrop-app">GitHub</a></li>
+        <li><a href="https://x.com/totaldropapp" rel="me" aria-label="X: @totaldropapp">X</a></li>
+        <li><a href="https://www.instagram.com/totaldropapp/" rel="me" aria-label="Instagram: @totaldropapp">Instagram</a></li>
+        <li><a href="https://www.threads.com/@totaldropapp" rel="me" aria-label="Threads: @totaldropapp">Threads</a></li>
+      </ul>
+    </div>
     <p class="foot-links"><a href="https://totaldrop.app/">totaldrop.app</a> <a href="mailto:privacy@totaldrop.app">privacy@totaldrop.app</a></p>
   </footer>
 </body>

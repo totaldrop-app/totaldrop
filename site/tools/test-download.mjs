@@ -646,4 +646,12 @@ test("OS console tabs auto-select by device and respond to URL hash and hashchan
   assert.equal(hashed.selected(), "android");
   assert.equal(hashed.panels[1].hidden, false);
   assert.equal(hashed.panels[2].hidden, "until-found");
+
+  // Unrelated anchor jumps must not reset a manually selected OS tab.
+  hashed.setHash("#cli");
+  assert.equal(hashed.selected(), "cli");
+  for (const anchor of ["#languages", "#dl-new", "#dl-req", "#dl-verify", "#dl-troubleshoot"]) {
+    hashed.setHash(anchor);
+    assert.equal(hashed.selected(), "cli", `${anchor} must keep manual OS tab`);
+  }
 });
