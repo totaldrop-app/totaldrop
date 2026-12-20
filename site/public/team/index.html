@@ -65,11 +65,11 @@
     <section class="dl-hero tm-hero" aria-labelledby="tm-title">
       <p class="eyebrow" data-i18n="tm.eyebrow">Team</p>
       <h1 id="tm-title" data-i18n="tm.title">The people behind TotalDrop</h1>
-      <p class="lede" data-i18n="tm.lede">TotalDrop is built in the open by its project lead and team, with AI assistants writing much of the code. Every change is public on GitHub, and every figure on this page comes from there.</p>
+      <p class="lede" data-i18n="tm.lede">TotalDrop is built in the open. Contributors are ordered by their public GitHub commits across TotalDrop repositories—highest first, with no titles—alongside the AI assistants and automation that help ship the code.</p>
       <!-- team:stats -->
       <dl class="tm-stats">
-        <div><dt data-i18n="tm.col.changes">Changes</dt><dd>854</dd></div>
-        <div><dt data-i18n="tm.s.people">People</dt><dd>3</dd></div>
+        <div><dt data-i18n="tm.col.changes">Changes</dt><dd data-tm-stat="changes">1076</dd></div>
+        <div><dt data-i18n="tm.s.people">People</dt><dd data-tm-stat="people">3</dd></div>
         <div><dt data-i18n="tm.s.areas">Disciplines</dt><dd>9</dd></div>
         <div><dt data-i18n="tm.s.langs">Languages</dt><dd>35</dd></div>
       </dl>
@@ -80,42 +80,55 @@
     <section class="block" aria-labelledby="tm-people">
       <h2 id="tm-people" data-i18n="tm.people.title">Who works on it</h2>
       <!-- team:people -->
-      <ul class="people">
-        <li class="person">
+      <ol class="people" role="list">
+        <li class="person is-top" data-login="ozdil" data-contributions="448">
           <img class="avatar" src="/team/avatars/ozdil.jpg" alt="" width="88" height="88" decoding="async">
           <div class="person-body">
-            <h3 dir="auto">Ozan Özdil</h3>
-            <p class="role" data-i18n="tm.role.maintainer">Founder and project lead</p>
+            <div class="person-head">
+              <h3 dir="auto">Ozan Özdil</h3>
+              <span class="rank-badge">#1</span>
+            </div>
             <p class="bio" data-i18n="tm.bio.ozdil">Leads product, design and releases.</p>
+            <div class="contrib-meter">
+              <svg class="contrib-bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="s-rank-1" x="0" width="90.87" height="6"/></svg>
+              <span class="person-pct">91%</span>
+            </div>
             <div class="person-foot">
-              <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>245</dd></dl>
+              <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>448</dd></dl>
               <ul class="links"><li><a class="icon-link" href="https://github.com/ozdil"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg><span class="visually-hidden">GitHub: <bdi>ozdil</bdi></span></a></li><li><a class="icon-link" href="https://ozanozdil.com/" rel="nofollow ugc"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.75 5.6 3.75 9S14.5 18.4 12 21M12 3C9.5 5.6 8.25 8.6 8.25 12S9.5 18.4 12 21"/></svg><span class="visually-hidden"><span data-i18n="tm.web">Web site</span>: <bdi>ozanozdil.com</bdi></span></a></li><li><a class="icon-link" href="https://buymeacoffee.com/ozdil" rel="nofollow"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h14v4.5a6.5 6.5 0 0 1-6.5 6.5h-1A6.5 6.5 0 0 1 3 13.5V9Z"/><path d="M17 10.5h1.25a3 3 0 0 1 0 6H16.6"/><path d="M7.5 2.5c-1 1.1-1 2.4 0 3.5M12.5 2.5c-1 1.1-1 2.4 0 3.5"/></svg><span class="visually-hidden" lang="en">Buy Me a Coffee: <bdi>ozdil</bdi></span></a></li></ul>
             </div>
           </div>
         </li>
-        <li class="person">
+        <li class="person" data-login="sadikkuzu" data-contributions="45">
           <img class="avatar" src="/team/avatars/sadikkuzu.jpg" alt="" width="88" height="88" decoding="async">
           <div class="person-body">
-            <h3 dir="auto">Sadık Kuzu</h3>
-            <p class="role" data-i18n="tm.role.principal">Principal engineer</p>
+            <div class="person-head">
+              <h3 dir="auto">Sadık Kuzu</h3>
+              <span class="rank-badge">#2</span>
+            </div>
             <ul class="tags"><li data-i18n="tm.a.core">Core and cryptography</li><li data-i18n="tm.a.cli">Command line</li></ul>
+            <div class="contrib-meter">
+              <svg class="contrib-bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="s-contributor" x="0" width="9.13" height="6"/></svg>
+              <span class="person-pct">9%</span>
+            </div>
             <div class="person-foot">
               <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>45</dd></dl>
               <ul class="links"><li><a class="icon-link" href="https://github.com/sadikkuzu"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg><span class="visually-hidden">GitHub: <bdi>sadikkuzu</bdi></span></a></li><li><a class="icon-link" href="https://sadikkuzu.com/linktree/" rel="nofollow ugc"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.75 5.6 3.75 9S14.5 18.4 12 21M12 3C9.5 5.6 8.25 8.6 8.25 12S9.5 18.4 12 21"/></svg><span class="visually-hidden"><span data-i18n="tm.web">Web site</span>: <bdi>sadikkuzu.com/linktree</bdi></span></a></li></ul>
             </div>
           </div>
         </li>
-        <li class="person">
+        <li class="person" data-login="zaforcan" data-contributions="0">
           <img class="avatar" src="/team/avatars/zaforcan.jpg" alt="" width="88" height="88" decoding="async">
           <div class="person-body">
-            <h3 dir="auto">Zafer Can</h3>
-            <p class="role" data-i18n="tm.role.contributor">Developer</p>
+            <div class="person-head">
+              <h3 dir="auto">Zafer Can</h3>
+            </div>
             <div class="person-foot">
               <ul class="links"><li><a class="icon-link" href="https://github.com/zaforcan"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg><span class="visually-hidden">GitHub: <bdi>zaforcan</bdi></span></a></li></ul>
             </div>
           </div>
         </li>
-      </ul>
+      </ol>
       <!-- /team:people -->
     </section>
 
@@ -124,35 +137,35 @@
       <p class="block-lede" data-i18n="tm.tools.lede">Software also writes changes here. Its work goes through the same checks and reviews as anyone's, and a maintainer approves or merges every change.</p>
       <!-- team:helpers -->
       <ul class="helpers">
-        <li class="helper">
+        <li class="helper" data-login="claude">
           <span class="avatar avatar-sign" aria-hidden="true">AI</span>
           <div class="person-body">
             <h3>Claude</h3>
             <p class="role" data-i18n="tm.role.ai">AI development assistant</p>
             <p data-i18n="tm.ai.d">Writes much of the code and runs the independent review of each pull request. It holds no role in the project: a maintainer makes or approves every merge, and the project lead approves every release and deployment.</p>
             <div class="person-foot">
-              <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>494</dd></dl>
+              <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>497</dd></dl>
             </div>
           </div>
         </li>
-        <li class="helper">
-          <span class="avatar avatar-sign" aria-hidden="true">AI</span>
-          <div class="person-body">
-            <h3>Antigravity (Gemini)</h3>
-            <p class="role" data-i18n="tm.role.ai">AI development assistant</p>
-            <p data-i18n="tm.ai.antigravity.d">Google DeepMind's Antigravity (powered by Gemini) pairs with the project lead on code, documentation, translations and pull request updates. Its commits appear under his GitHub account, and it holds no role in the project: a maintainer makes or approves every merge, and the project lead approves every release and deployment.</p>
-          </div>
-        </li>
-        <li class="helper">
+        <li class="helper" data-login="dependabot[bot]">
           <span class="avatar avatar-sign" aria-hidden="true">BOT</span>
           <div class="person-body">
             <h3>Dependabot</h3>
             <p class="role" data-i18n="tm.role.bot">Automation</p>
             <p data-i18n="tm.bot.d">Opens a pull request when a dependency has a new version. Each one is reviewed like any other change.</p>
             <div class="person-foot">
-              <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>68</dd></dl>
+              <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>83</dd></dl>
               <ul class="links"><li><a class="icon-link" href="https://github.com/apps/dependabot"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg><span class="visually-hidden">GitHub: <bdi>dependabot</bdi></span></a></li></ul>
             </div>
+          </div>
+        </li>
+        <li class="helper" data-login="antigravity">
+          <span class="avatar avatar-sign" aria-hidden="true">AI</span>
+          <div class="person-body">
+            <h3>Antigravity (Gemini)</h3>
+            <p class="role" data-i18n="tm.role.ai">AI development assistant</p>
+            <p data-i18n="tm.ai.antigravity.d">Google DeepMind's Antigravity (powered by Gemini) pairs with the project lead on code, documentation, translations and pull request updates. Its commits appear under his GitHub account, and it holds no role in the project: a maintainer makes or approves every merge, and the project lead approves every release and deployment.</p>
           </div>
         </li>
       </ul>
@@ -167,15 +180,15 @@
         <li class="area" id="core">
           <div class="area-head">
             <h3 id="core-title" data-i18n="tm.a.core">Core and cryptography</h3>
-            <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>115</dd></dl>
+            <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>127</dd></dl>
           </div>
           <p data-i18n="tm.a.core.d">The Rust library every app shares: the transfer protocol, encryption and the code that reads untrusted input, with its fuzz tests.</p>
-          <svg class="share" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="s-ai" x="0" width="62.61" height="8"/><rect class="s-maintainer" x="62.61" width="35.65" height="8"/><rect class="s-other" x="98.26" width="0.87" height="8"/><rect class="s-contributor" x="99.13" width="0.87" height="8"/></svg>
+          <svg class="share" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="s-ai" x="0" width="56.69" height="8"/><rect class="s-rank-1" x="56.69" width="41.73" height="8"/><rect class="s-other" x="98.43" width="0.79" height="8"/><rect class="s-contributor" x="99.21" width="0.79" height="8"/></svg>
           <table class="area-table" aria-labelledby="core-title">
             <thead><tr><th scope="col"><span class="visually-hidden" data-i18n="tm.col.who">Who</span></th><th scope="col"><span class="visually-hidden" data-i18n="tm.col.changes">Changes</span></th></tr></thead>
             <tbody>
               <tr class="s-ai"><th scope="row">Claude</th><td>72</td></tr>
-              <tr class="s-maintainer"><th scope="row"><bdi>Ozan Özdil</bdi></th><td>41</td></tr>
+              <tr class="s-rank-1"><th scope="row"><bdi>Ozan Özdil</bdi></th><td>53</td></tr>
               <tr class="s-other"><th scope="row"><span data-i18n="tm.others">Others without a linked GitHub account</span></th><td>1</td></tr>
               <tr class="s-contributor"><th scope="row"><bdi>Sadık Kuzu</bdi></th><td>1</td></tr>
             </tbody>
@@ -184,31 +197,31 @@
         <li class="area" id="formal">
           <div class="area-head">
             <h3 id="formal-title" data-i18n="tm.a.formal">Formal verification</h3>
-            <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>23</dd></dl>
+            <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>25</dd></dl>
           </div>
           <p data-i18n="tm.a.formal.d">Tamarin models that check the security of the account design before it is built.</p>
-          <svg class="share" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="s-ai" x="0" width="91.3" height="8"/><rect class="s-maintainer" x="91.3" width="8.7" height="8"/></svg>
+          <svg class="share" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="s-ai" x="0" width="84" height="8"/><rect class="s-rank-1" x="84" width="16" height="8"/></svg>
           <table class="area-table" aria-labelledby="formal-title">
             <thead><tr><th scope="col"><span class="visually-hidden" data-i18n="tm.col.who">Who</span></th><th scope="col"><span class="visually-hidden" data-i18n="tm.col.changes">Changes</span></th></tr></thead>
             <tbody>
               <tr class="s-ai"><th scope="row">Claude</th><td>21</td></tr>
-              <tr class="s-maintainer"><th scope="row"><bdi>Ozan Özdil</bdi></th><td>2</td></tr>
+              <tr class="s-rank-1"><th scope="row"><bdi>Ozan Özdil</bdi></th><td>4</td></tr>
             </tbody>
           </table>
         </li>
         <li class="area" id="android">
           <div class="area-head">
             <h3 id="android-title" data-i18n="tm.a.android">Android</h3>
-            <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>190</dd></dl>
+            <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>205</dd></dl>
           </div>
           <p data-i18n="tm.a.android.d">The Flutter app for phones and tablets, in Material 3 and in the system's colours.</p>
-          <svg class="share" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="s-ai" x="0" width="57.37" height="8"/><rect class="s-maintainer" x="57.37" width="32.11" height="8"/><rect class="s-bot" x="89.47" width="7.89" height="8"/><rect class="s-contributor" x="97.37" width="2.11" height="8"/><rect class="s-other" x="99.47" width="0.53" height="8"/></svg>
+          <svg class="share" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="s-ai" x="0" width="53.17" height="8"/><rect class="s-rank-1" x="53.17" width="35.61" height="8"/><rect class="s-bot" x="88.78" width="8.78" height="8"/><rect class="s-contributor" x="97.56" width="1.95" height="8"/><rect class="s-other" x="99.51" width="0.49" height="8"/></svg>
           <table class="area-table" aria-labelledby="android-title">
             <thead><tr><th scope="col"><span class="visually-hidden" data-i18n="tm.col.who">Who</span></th><th scope="col"><span class="visually-hidden" data-i18n="tm.col.changes">Changes</span></th></tr></thead>
             <tbody>
               <tr class="s-ai"><th scope="row">Claude</th><td>109</td></tr>
-              <tr class="s-maintainer"><th scope="row"><bdi>Ozan Özdil</bdi></th><td>61</td></tr>
-              <tr class="s-bot"><th scope="row">Dependabot</th><td>15</td></tr>
+              <tr class="s-rank-1"><th scope="row"><bdi>Ozan Özdil</bdi></th><td>73</td></tr>
+              <tr class="s-bot"><th scope="row">Dependabot</th><td>18</td></tr>
               <tr class="s-contributor"><th scope="row"><bdi>Sadık Kuzu</bdi></th><td>4</td></tr>
               <tr class="s-other"><th scope="row"><span data-i18n="tm.others">Others without a linked GitHub account</span></th><td>1</td></tr>
             </tbody>
@@ -217,32 +230,32 @@
         <li class="area" id="linux">
           <div class="area-head">
             <h3 id="linux-title" data-i18n="tm.a.linux">Linux desktop</h3>
-            <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>158</dd></dl>
+            <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>171</dd></dl>
           </div>
           <p data-i18n="tm.a.linux.d">The Qt 6 app for KDE, GNOME, Hyprland and Omarchy, and its deb, rpm and Arch packages.</p>
-          <svg class="share" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="s-ai" x="0" width="60.76" height="8"/><rect class="s-maintainer" x="60.76" width="24.05" height="8"/><rect class="s-contributor" x="84.81" width="10.13" height="8"/><rect class="s-bot" x="94.94" width="5.06" height="8"/></svg>
+          <svg class="share" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="s-ai" x="0" width="56.14" height="8"/><rect class="s-rank-1" x="56.14" width="29.24" height="8"/><rect class="s-contributor" x="85.38" width="9.36" height="8"/><rect class="s-bot" x="94.74" width="5.26" height="8"/></svg>
           <table class="area-table" aria-labelledby="linux-title">
             <thead><tr><th scope="col"><span class="visually-hidden" data-i18n="tm.col.who">Who</span></th><th scope="col"><span class="visually-hidden" data-i18n="tm.col.changes">Changes</span></th></tr></thead>
             <tbody>
               <tr class="s-ai"><th scope="row">Claude</th><td>96</td></tr>
-              <tr class="s-maintainer"><th scope="row"><bdi>Ozan Özdil</bdi></th><td>38</td></tr>
+              <tr class="s-rank-1"><th scope="row"><bdi>Ozan Özdil</bdi></th><td>50</td></tr>
               <tr class="s-contributor"><th scope="row"><bdi>Sadık Kuzu</bdi></th><td>16</td></tr>
-              <tr class="s-bot"><th scope="row">Dependabot</th><td>8</td></tr>
+              <tr class="s-bot"><th scope="row">Dependabot</th><td>9</td></tr>
             </tbody>
           </table>
         </li>
         <li class="area" id="cli">
           <div class="area-head">
             <h3 id="cli-title" data-i18n="tm.a.cli">Command line</h3>
-            <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>82</dd></dl>
+            <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>86</dd></dl>
           </div>
           <p data-i18n="tm.a.cli.d">The totaldrop command, for terminals and scripts.</p>
-          <svg class="share" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="s-ai" x="0" width="56.1" height="8"/><rect class="s-maintainer" x="56.1" width="37.8" height="8"/><rect class="s-contributor" x="93.9" width="4.88" height="8"/><rect class="s-other" x="98.78" width="1.22" height="8"/></svg>
+          <svg class="share" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="s-ai" x="0" width="53.49" height="8"/><rect class="s-rank-1" x="53.49" width="40.7" height="8"/><rect class="s-contributor" x="94.19" width="4.65" height="8"/><rect class="s-other" x="98.84" width="1.16" height="8"/></svg>
           <table class="area-table" aria-labelledby="cli-title">
             <thead><tr><th scope="col"><span class="visually-hidden" data-i18n="tm.col.who">Who</span></th><th scope="col"><span class="visually-hidden" data-i18n="tm.col.changes">Changes</span></th></tr></thead>
             <tbody>
               <tr class="s-ai"><th scope="row">Claude</th><td>46</td></tr>
-              <tr class="s-maintainer"><th scope="row"><bdi>Ozan Özdil</bdi></th><td>31</td></tr>
+              <tr class="s-rank-1"><th scope="row"><bdi>Ozan Özdil</bdi></th><td>35</td></tr>
               <tr class="s-contributor"><th scope="row"><bdi>Sadık Kuzu</bdi></th><td>4</td></tr>
               <tr class="s-other"><th scope="row"><span data-i18n="tm.others">Others without a linked GitHub account</span></th><td>1</td></tr>
             </tbody>
@@ -251,15 +264,15 @@
         <li class="area" id="site">
           <div class="area-head">
             <h3 id="site-title" data-i18n="tm.a.site">Web site</h3>
-            <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>151</dd></dl>
+            <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>163</dd></dl>
           </div>
           <p data-i18n="tm.a.site.d">totaldrop.app in 35 languages, without trackers or third-party requests.</p>
-          <svg class="share" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="s-ai" x="0" width="62.91" height="8"/><rect class="s-maintainer" x="62.91" width="33.77" height="8"/><rect class="s-contributor" x="96.69" width="3.31" height="8"/></svg>
+          <svg class="share" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="s-ai" x="0" width="58.28" height="8"/><rect class="s-rank-1" x="58.28" width="38.65" height="8"/><rect class="s-contributor" x="96.93" width="3.07" height="8"/></svg>
           <table class="area-table" aria-labelledby="site-title">
             <thead><tr><th scope="col"><span class="visually-hidden" data-i18n="tm.col.who">Who</span></th><th scope="col"><span class="visually-hidden" data-i18n="tm.col.changes">Changes</span></th></tr></thead>
             <tbody>
               <tr class="s-ai"><th scope="row">Claude</th><td>95</td></tr>
-              <tr class="s-maintainer"><th scope="row"><bdi>Ozan Özdil</bdi></th><td>51</td></tr>
+              <tr class="s-rank-1"><th scope="row"><bdi>Ozan Özdil</bdi></th><td>63</td></tr>
               <tr class="s-contributor"><th scope="row"><bdi>Sadık Kuzu</bdi></th><td>5</td></tr>
             </tbody>
           </table>
@@ -267,16 +280,16 @@
         <li class="area" id="servers">
           <div class="area-head">
             <h3 id="servers-title" data-i18n="tm.a.servers">Servers and infrastructure</h3>
-            <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>223</dd></dl>
+            <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>264</dd></dl>
           </div>
           <p data-i18n="tm.a.servers.d">The rendezvous and relay servers on Cloudflare, and the automated builds, checks and deployments.</p>
-          <svg class="share" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="s-ai" x="0" width="43.5" height="8"/><rect class="s-maintainer" x="43.5" width="31.84" height="8"/><rect class="s-bot" x="75.34" width="18.39" height="8"/><rect class="s-contributor" x="93.72" width="5.38" height="8"/><rect class="s-other" x="99.1" width="0.9" height="8"/></svg>
+          <svg class="share" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="s-rank-1" x="0" width="38.64" height="8"/><rect class="s-ai" x="38.64" width="36.74" height="8"/><rect class="s-bot" x="75.38" width="19.32" height="8"/><rect class="s-contributor" x="94.7" width="4.55" height="8"/><rect class="s-other" x="99.24" width="0.76" height="8"/></svg>
           <table class="area-table" aria-labelledby="servers-title">
             <thead><tr><th scope="col"><span class="visually-hidden" data-i18n="tm.col.who">Who</span></th><th scope="col"><span class="visually-hidden" data-i18n="tm.col.changes">Changes</span></th></tr></thead>
             <tbody>
+              <tr class="s-rank-1"><th scope="row"><bdi>Ozan Özdil</bdi></th><td>102</td></tr>
               <tr class="s-ai"><th scope="row">Claude</th><td>97</td></tr>
-              <tr class="s-maintainer"><th scope="row"><bdi>Ozan Özdil</bdi></th><td>71</td></tr>
-              <tr class="s-bot"><th scope="row">Dependabot</th><td>41</td></tr>
+              <tr class="s-bot"><th scope="row">Dependabot</th><td>51</td></tr>
               <tr class="s-contributor"><th scope="row"><bdi>Sadık Kuzu</bdi></th><td>12</td></tr>
               <tr class="s-other"><th scope="row"><span data-i18n="tm.others">Others without a linked GitHub account</span></th><td>2</td></tr>
             </tbody>
@@ -285,15 +298,15 @@
         <li class="area" id="l10n">
           <div class="area-head">
             <h3 id="l10n-title" data-i18n="tm.a.l10n">Translations</h3>
-            <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>78</dd></dl>
+            <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>83</dd></dl>
           </div>
           <p data-i18n="tm.a.l10n.d">Interface text in 35 languages and the rules for writing it.</p>
-          <svg class="share" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="s-ai" x="0" width="62.82" height="8"/><rect class="s-maintainer" x="62.82" width="35.9" height="8"/><rect class="s-contributor" x="98.72" width="1.28" height="8"/></svg>
+          <svg class="share" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="s-ai" x="0" width="59.04" height="8"/><rect class="s-rank-1" x="59.04" width="39.76" height="8"/><rect class="s-contributor" x="98.8" width="1.2" height="8"/></svg>
           <table class="area-table" aria-labelledby="l10n-title">
             <thead><tr><th scope="col"><span class="visually-hidden" data-i18n="tm.col.who">Who</span></th><th scope="col"><span class="visually-hidden" data-i18n="tm.col.changes">Changes</span></th></tr></thead>
             <tbody>
               <tr class="s-ai"><th scope="row">Claude</th><td>49</td></tr>
-              <tr class="s-maintainer"><th scope="row"><bdi>Ozan Özdil</bdi></th><td>28</td></tr>
+              <tr class="s-rank-1"><th scope="row"><bdi>Ozan Özdil</bdi></th><td>33</td></tr>
               <tr class="s-contributor"><th scope="row"><bdi>Sadık Kuzu</bdi></th><td>1</td></tr>
             </tbody>
           </table>
@@ -301,15 +314,15 @@
         <li class="area" id="docs">
           <div class="area-head">
             <h3 id="docs-title" data-i18n="tm.a.docs">Documentation and security</h3>
-            <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>331</dd></dl>
+            <dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>376</dd></dl>
           </div>
           <p data-i18n="tm.a.docs.d">Decision records, protocol notes, the threat model and the security policy.</p>
-          <svg class="share" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="s-ai" x="0" width="64.65" height="8"/><rect class="s-maintainer" x="64.65" width="29.61" height="8"/><rect class="s-contributor" x="94.26" width="5.14" height="8"/><rect class="s-other" x="99.4" width="0.6" height="8"/></svg>
+          <svg class="share" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="s-ai" x="0" width="56.91" height="8"/><rect class="s-rank-1" x="56.91" width="38.03" height="8"/><rect class="s-contributor" x="94.95" width="4.52" height="8"/><rect class="s-other" x="99.47" width="0.53" height="8"/></svg>
           <table class="area-table" aria-labelledby="docs-title">
             <thead><tr><th scope="col"><span class="visually-hidden" data-i18n="tm.col.who">Who</span></th><th scope="col"><span class="visually-hidden" data-i18n="tm.col.changes">Changes</span></th></tr></thead>
             <tbody>
               <tr class="s-ai"><th scope="row">Claude</th><td>214</td></tr>
-              <tr class="s-maintainer"><th scope="row"><bdi>Ozan Özdil</bdi></th><td>98</td></tr>
+              <tr class="s-rank-1"><th scope="row"><bdi>Ozan Özdil</bdi></th><td>143</td></tr>
               <tr class="s-contributor"><th scope="row"><bdi>Sadık Kuzu</bdi></th><td>17</td></tr>
               <tr class="s-other"><th scope="row"><span data-i18n="tm.others">Others without a linked GitHub account</span></th><td>2</td></tr>
             </tbody>
@@ -317,7 +330,7 @@
         </li>
       </ul>
       <!-- /team:areas -->
-      <p class="note"><span data-i18n="tm.data">Figures from GitHub. Last updated:</span> <!-- team:date --><time datetime="2026-12-03">2026-12-03</time><!-- /team:date --></p>
+      <p class="note"><span data-i18n="tm.data">Figures from GitHub. Last updated:</span> <!-- team:date --><time data-tm-updated datetime="2026-12-15">2026-12-15</time><!-- /team:date --></p>
     </section>
 
     <section class="block" id="join">
