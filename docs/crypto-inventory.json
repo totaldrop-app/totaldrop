@@ -44,6 +44,14 @@
       "owner": "Core Maintainers (@ozdil, @sadikkuzu)"
     },
     {
+      "name": "hmac",
+      "manifest": "crates/totaldrop-crypto/Cargo.toml",
+      "role": "HMAC-SHA-256 stateless proof-of-work challenge MAC computation and constant-time verification for offline links (link.rs)",
+      "algorithms": ["HMAC-SHA-256"],
+      "zeroize_enabled": false,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)"
+    },
+    {
       "name": "ml-kem",
       "manifest": "crates/totaldrop-crypto/Cargo.toml",
       "role": "NIST FIPS 203 ML-KEM-768 (TD0 hybrid handshake & X25519MLKEM768) and CNSA 2.0 ML-KEM-1024 (SecP384r1MLKEM1024)",
@@ -62,8 +70,16 @@
     {
       "name": "sha2",
       "manifest": "crates/totaldrop-crypto/Cargo.toml",
-      "role": "SHA-512 hash-to-group and transcript hashing in CPace (draft-irtf-cfrg-cpace)",
-      "algorithms": ["SHA-512"],
+      "role": "SHA-512 hash-to-group and transcript hashing in CPace (draft-irtf-cfrg-cpace), plus SHA-256 for offline link PoW and delete-token hashing (link.rs)",
+      "algorithms": ["SHA-512", "SHA-256"],
+      "zeroize_enabled": false,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)"
+    },
+    {
+      "name": "subtle",
+      "manifest": "crates/totaldrop-crypto/Cargo.toml",
+      "role": "Constant-time equality comparisons (ConstantTimeEq) for offline link delete-token hash verification (link.rs)",
+      "algorithms": ["Constant-time comparison"],
       "zeroize_enabled": false,
       "owner": "Core Maintainers (@ozdil, @sadikkuzu)"
     },
