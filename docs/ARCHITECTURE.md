@@ -543,12 +543,13 @@ Timeouts and limits come from the in-code defaults of `Config`
 
 ### 4.3 Feature flags
 
-There are **no** compile-time feature flags: no `Cargo.toml` defines a
-`[features]` table, and Android has no product flavors (checked with
-grep). The only compile-time define in Dart is `TOTALDROP_VERSION`
+There is one opt-in compile-time feature flag in the Rust workspace:
+`fuzzing` in `totaldrop-core` (`crates/totaldrop-core/Cargo.toml:36-39`),
+enabled only by `fuzz/Cargo.toml` to expose internal `PathSocket` receive and
+binding-check hooks without widening the default public API. Android has no
+product flavors. The only compile-time define in Dart is `TOTALDROP_VERSION`
 (`app/lib/main.dart:31-32`); it is only the version shown in Settings and
-does not change behaviour. Options that change behaviour are all at run
-time:
+does not change behaviour. Runtime options include:
 
 - **Privacy mode** (`PathOptions.relay_only`, `crates/totaldrop-core/src/lib.rs:166`):
   no addresses are advertised, and no direct connection or port mapping is

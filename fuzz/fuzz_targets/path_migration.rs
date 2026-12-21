@@ -511,6 +511,7 @@ fuzz_target!(|data: &[u8]| {
             }
 
             // Original slots from non-peer addresses must NEVER be rewritten.
+            let mut rewrote_to_relay = false;
             for i in 0..eff_count {
                 if canonical(orig_meta[i].addr) != peer_canon {
                     assert_eq!(meta[i].addr, orig_meta[i].addr);
@@ -524,6 +525,7 @@ fuzz_target!(|data: &[u8]| {
                 // not already RELAY_PEER), every segment in it must carry an
                 // authenticated main_conn DCID.
                 if !is_relay(peer) && is_relay(meta[i].addr) {
+                    rewrote_to_relay = true;
                     assert_eq!(meta[i].addr, relay_addr);
                     assert_eq!(meta[i].dst_ip, None);
                     let eff_len = meta[i].len.min(storage[i].len());
@@ -538,6 +540,9 @@ fuzz_target!(|data: &[u8]| {
                         );
                     }
                 }
+            }
+            if rewrote_to_relay {
+                assert!(heard, "rewriting main_conn slot to RELAY_PEER must record heard");
             }
 
             // Newly split overflow slots hold ONLY non-main ("other") segments.

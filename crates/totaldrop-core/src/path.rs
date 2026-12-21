@@ -2058,8 +2058,9 @@ pub mod fuzzing {
         if let Ok(mut r) = fb.0.routing.write() {
             r.state = target_state;
         }
+        fb.0.heard.store(u64::MAX, Ordering::Release);
         let out = fb.on_inner_recv(bufs, meta, count, ipv6);
-        let heard = fb.0.heard.load(Ordering::Acquire) != 0;
+        let heard = fb.0.heard.load(Ordering::Acquire) != u64::MAX;
         (out, heard, accepted)
     }
 }
