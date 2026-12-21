@@ -603,6 +603,286 @@ mkdir -p "$tmp/archpkgs-nl"
 expect_fail "build-arch-repo rejects newline-in-filename PoC" "$here/build-arch-repo.sh" "unsafe .pkg.tar.zst filename" \
   --pkgs "$tmp/archpkgs-nl" --out "$tmp/arch-bad-nl" --unsigned --no-repo-add
 
+# --- 4c. Pre-signing --sha256sums verification across APT, RPM, and Arch (#841) ---
+sums_mixed="$tmp/mixed.SHA256SUMS"
+: > "$sums_mixed"
+if [ -d "$tmp/debs" ]; then
+  for f in "$tmp/debs"/*.deb; do
+    printf '%s  %s\n' "$(sha256sum -- "$f" | awk '{print $1}')" "$(basename -- "$f")" >> "$sums_mixed"
+  done
+fi
+for f in "$tmp/rpms"/*.rpm; do
+  printf '%s  %s\n' "$(sha256sum -- "$f" | awk '{print $1}')" "$(basename -- "$f")" >> "$sums_mixed"
+done
+for f in "$tmp/archpkgs"/*.pkg.tar.zst; do
+  printf '%s  %s\n' "$(sha256sum -- "$f" | awk '{print $1}')" "$(basename -- "$f")" >> "$sums_mixed"
+done
+printf '%s  totaldrop-%s-x86_64.AppImage\n' "$src_sha256" "$ver" >> "$sums_mixed"
+
+# Valid mixed manifest succeeds on all three builders.
+if [ -d "$tmp/debs" ]; then
+  if SOURCE_DATE_EPOCH=1700000000 sh "$here/build-apt-repo.sh" \
+    --debs "$tmp/debs" --out "$tmp/apt-sums-ok" --sha256sums "$sums_mixed" --unsigned > "$tmp/out" 2>&1; then
+    pass_msg "build-apt-repo accepts valid mixed --sha256sums manifest"
+  else
+    fail_msg "build-apt-repo valid --sha256sums" "command failed: $(cat "$tmp/out")"
+  fi
+fi
+if SOURCE_DATE_EPOCH=1700000000 sh "$here/build-rpm-repo.sh" \
+  --rpms "$tmp/rpms" --distro fedora --out "$tmp/rpm-sums-ok" --sha256sums "$sums_mixed" --unsigned --no-createrepo > "$tmp/out" 2>&1; then
+  pass_msg "build-rpm-repo accepts valid mixed --sha256sums manifest"
+else
+  fail_msg "build-rpm-repo valid --sha256sums" "command failed: $(cat "$tmp/out")"
+fi
+if SOURCE_DATE_EPOCH=1700000000 sh "$here/build-arch-repo.sh" \
+  --pkgs "$tmp/archpkgs" --out "$tmp/arch-sums-ok" --sha256sums "$sums_mixed" --unsigned --no-repo-add > "$tmp/out" 2>&1; then
+  pass_msg "build-arch-repo accepts valid mixed --sha256sums manifest"
+else
+  fail_msg "build-arch-repo valid --sha256sums" "command failed: $(cat "$tmp/out")"
+fi
+
+# Tampered package digest fails closed AND preserves pre-existing $out_dir.
+if [ -d "$tmp/debs" ]; then
+  mkdir -p "$tmp/debs-tampered" "$tmp/apt-preserve/dists/stable"
+  cp "$tmp/debs"/*.deb "$tmp/debs-tampered/"
+  printf 'tampered' >> "$tmp/debs-tampered/totaldrop_0.3.0-beta.7-1_amd64.deb"
+  printf 'keep-apt' > "$tmp/apt-preserve/dists/stable/Release"
+  if SOURCE_DATE_EPOCH=1700000000 sh "$here/build-apt-repo.sh" \
+    --debs "$tmp/debs-tampered" --out "$tmp/apt-preserve" --sha256sums "$sums_mixed" --unsigned > "$tmp/out" 2>&1; then
+    fail_msg "build-apt-repo rejects tampered .deb" "unexpectedly succeeded"
+  elif grep -qF "SHA-256 mismatch" "$tmp/out" &&
+       [ "$(cat "$tmp/apt-preserve/dists/stable/Release")" = "keep-apt" ]; then
+    pass_msg "build-apt-repo rejects tampered .deb and preserves existing output"
+  else
+    fail_msg "build-apt-repo rejects tampered .deb" "wrong error or wiped output: $(cat "$tmp/out")"
+  fi
+
+  mkdir -p "$tmp/debs-unlisted"
+  cp "$tmp/debs"/*.deb "$tmp/debs-unlisted/"
+  cp "$tmp/debs/totaldrop_0.3.0-beta.7-1_amd64.deb" "$tmp/debs-unlisted/totaldrop_extra_amd64.deb"
+  if SOURCE_DATE_EPOCH=1700000000 sh "$here/build-apt-repo.sh" \
+    --debs "$tmp/debs-unlisted" --out "$tmp/apt-preserve" --sha256sums "$sums_mixed" --unsigned > "$tmp/out" 2>&1; then
+    fail_msg "build-apt-repo rejects unlisted .deb" "unexpectedly succeeded"
+  elif grep -qF "missing from --sha256sums" "$tmp/out" &&
+       [ "$(cat "$tmp/apt-preserve/dists/stable/Release")" = "keep-apt" ]; then
+    pass_msg "build-apt-repo rejects unlisted .deb and preserves existing output"
+  else
+    fail_msg "build-apt-repo rejects unlisted .deb" "wrong error or wiped output: $(cat "$tmp/out")"
+  fi
+
+  mkdir -p "$tmp/debs-sym"
+  ln -s "$tmp/debs/totaldrop_0.3.0-beta.7-1_amd64.deb" "$tmp/debs-sym/totaldrop_0.3.0-beta.7-1_amd64.deb"
+  if SOURCE_DATE_EPOCH=1700000000 sh "$here/build-apt-repo.sh" \
+    --debs "$tmp/debs-sym" --out "$tmp/apt-preserve" --sha256sums "$sums_mixed" --unsigned > "$tmp/out" 2>&1; then
+    fail_msg "build-apt-repo rejects symlinked .deb" "unexpectedly succeeded"
+  elif grep -qF "refusing symlinked or non-regular" "$tmp/out" &&
+       [ "$(cat "$tmp/apt-preserve/dists/stable/Release")" = "keep-apt" ]; then
+    pass_msg "build-apt-repo rejects symlinked .deb and preserves existing output"
+  else
+    fail_msg "build-apt-repo rejects symlinked .deb" "wrong error or wiped output: $(cat "$tmp/out")"
+  fi
+fi
+
+mkdir -p "$tmp/rpms-tampered" "$tmp/rpm-preserve/fedora/x86_64"
+cp "$tmp/rpms"/*.rpm "$tmp/rpms-tampered/"
+printf 'tampered' >> "$tmp/rpms-tampered/totaldrop-0.3.0~beta.7-1.x86_64.rpm"
+printf 'keep-rpm' > "$tmp/rpm-preserve/fedora/x86_64/sentinel.rpm"
+if SOURCE_DATE_EPOCH=1700000000 sh "$here/build-rpm-repo.sh" \
+  --rpms "$tmp/rpms-tampered" --distro fedora --out "$tmp/rpm-preserve" --sha256sums "$sums_mixed" --unsigned --no-createrepo > "$tmp/out" 2>&1; then
+  fail_msg "build-rpm-repo rejects tampered .rpm" "unexpectedly succeeded"
+elif grep -qF "SHA-256 mismatch" "$tmp/out" &&
+     [ "$(cat "$tmp/rpm-preserve/fedora/x86_64/sentinel.rpm")" = "keep-rpm" ]; then
+  pass_msg "build-rpm-repo rejects tampered .rpm and preserves existing output"
+else
+  fail_msg "build-rpm-repo rejects tampered .rpm" "wrong error or wiped output: $(cat "$tmp/out")"
+fi
+
+mkdir -p "$tmp/rpms-unlisted"
+cp "$tmp/rpms"/*.rpm "$tmp/rpms-unlisted/"
+: > "$tmp/rpms-unlisted/totaldrop-extra-1.x86_64.rpm"
+if SOURCE_DATE_EPOCH=1700000000 sh "$here/build-rpm-repo.sh" \
+  --rpms "$tmp/rpms-unlisted" --distro fedora --out "$tmp/rpm-preserve" --sha256sums "$sums_mixed" --unsigned --no-createrepo > "$tmp/out" 2>&1; then
+  fail_msg "build-rpm-repo rejects unlisted .rpm" "unexpectedly succeeded"
+elif grep -qF "missing from --sha256sums" "$tmp/out" &&
+     [ "$(cat "$tmp/rpm-preserve/fedora/x86_64/sentinel.rpm")" = "keep-rpm" ]; then
+  pass_msg "build-rpm-repo rejects unlisted .rpm and preserves existing output"
+else
+  fail_msg "build-rpm-repo rejects unlisted .rpm" "wrong error or wiped output: $(cat "$tmp/out")"
+fi
+
+mkdir -p "$tmp/rpms-sym"
+ln -s "$tmp/rpms/totaldrop-0.3.0~beta.7-1.x86_64.rpm" "$tmp/rpms-sym/totaldrop-0.3.0~beta.7-1.x86_64.rpm"
+if SOURCE_DATE_EPOCH=1700000000 sh "$here/build-rpm-repo.sh" \
+  --rpms "$tmp/rpms-sym" --distro fedora --out "$tmp/rpm-preserve" --sha256sums "$sums_mixed" --unsigned --no-createrepo > "$tmp/out" 2>&1; then
+  fail_msg "build-rpm-repo rejects symlinked .rpm" "unexpectedly succeeded"
+elif grep -qF "refusing symlinked or non-regular" "$tmp/out" &&
+     [ "$(cat "$tmp/rpm-preserve/fedora/x86_64/sentinel.rpm")" = "keep-rpm" ]; then
+  pass_msg "build-rpm-repo rejects symlinked .rpm and preserves existing output"
+else
+  fail_msg "build-rpm-repo rejects symlinked .rpm" "wrong error or wiped output: $(cat "$tmp/out")"
+fi
+
+no_stage_dirs() {
+  for s in "$1"/.stage.*; do
+    [ -e "$s" ] && return 1
+  done
+  return 0
+}
+
+mkdir -p "$tmp/archpkgs-tampered" "$tmp/arch-preserve/x86_64"
+cp "$tmp/archpkgs"/*.pkg.tar.zst "$tmp/archpkgs-tampered/"
+printf 'tampered' >> "$tmp/archpkgs-tampered/totaldrop-0.3.0_beta.7-1-x86_64.pkg.tar.zst"
+printf 'keep-arch' > "$tmp/arch-preserve/x86_64/sentinel.pkg.tar.zst"
+if SOURCE_DATE_EPOCH=1700000000 sh "$here/build-arch-repo.sh" \
+  --pkgs "$tmp/archpkgs-tampered" --out "$tmp/arch-preserve" --sha256sums "$sums_mixed" --unsigned --no-repo-add > "$tmp/out" 2>&1; then
+  fail_msg "build-arch-repo rejects tampered .pkg.tar.zst" "unexpectedly succeeded"
+elif grep -qF "SHA-256 mismatch" "$tmp/out" &&
+     [ "$(cat "$tmp/arch-preserve/x86_64/sentinel.pkg.tar.zst")" = "keep-arch" ] &&
+     no_stage_dirs "$tmp/arch-preserve"; then
+  pass_msg "build-arch-repo rejects tampered .pkg.tar.zst and preserves existing output"
+else
+  fail_msg "build-arch-repo rejects tampered .pkg.tar.zst" "wrong error, wiped output, or leftover .stage.*: $(cat "$tmp/out")"
+fi
+
+# Verify Arch checks SHA-256 BEFORE invoking bsdtar when repo-add is enabled.
+arch_spy="$tmp/arch-spy-bin"
+mkdir -p "$arch_spy"
+cp "$arch_stub/repo-add" "$arch_spy/repo-add"
+cat > "$arch_spy/bsdtar" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >> "$tmp/bsdtar-called"
+exec "$arch_stub/bsdtar" "\$@"
+EOF
+chmod +x "$arch_spy/bsdtar"
+: > "$tmp/bsdtar-called"
+if PATH="$arch_spy:$PATH" SOURCE_DATE_EPOCH=1700000000 sh "$here/build-arch-repo.sh" \
+  --pkgs "$tmp/archpkgs-tampered" --out "$tmp/arch-preserve" --sha256sums "$sums_mixed" --unsigned > "$tmp/out" 2>&1; then
+  fail_msg "build-arch-repo verifies SHA-256 before bsdtar" "unexpectedly succeeded"
+elif grep -qF "SHA-256 mismatch" "$tmp/out" &&
+     grep -qF "aarch64" "$tmp/bsdtar-called" &&
+     ! grep -qF "x86_64" "$tmp/bsdtar-called" &&
+     [ "$(cat "$tmp/arch-preserve/x86_64/sentinel.pkg.tar.zst")" = "keep-arch" ] &&
+     no_stage_dirs "$tmp/arch-preserve"; then
+  pass_msg "build-arch-repo verifies SHA-256 before invoking bsdtar"
+else
+  fail_msg "build-arch-repo verifies SHA-256 before bsdtar" "bsdtar invoked for tampered pkg or wrong error: $(cat "$tmp/out")"
+fi
+if PATH="$arch_stub:$PATH" SOURCE_DATE_EPOCH=1700000000 sh "$here/build-arch-repo.sh" \
+  --pkgs "$tmp/archpkgs" --out "$tmp/arch-sums-stub-ok" --sha256sums "$sums_mixed" --unsigned > "$tmp/out" 2>&1; then
+  pass_msg "build-arch-repo accepts valid --sha256sums with bsdtar/repo-add enabled"
+else
+  fail_msg "build-arch-repo valid --sha256sums with repo-add" "command failed: $(cat "$tmp/out")"
+fi
+
+mkdir -p "$tmp/archpkgs-unlisted"
+cp "$tmp/archpkgs"/*.pkg.tar.zst "$tmp/archpkgs-unlisted/"
+: > "$tmp/archpkgs-unlisted/totaldropextra-1.0-1-x86_64.pkg.tar.zst"
+if SOURCE_DATE_EPOCH=1700000000 sh "$here/build-arch-repo.sh" \
+  --pkgs "$tmp/archpkgs-unlisted" --out "$tmp/arch-preserve" --sha256sums "$sums_mixed" --unsigned --no-repo-add > "$tmp/out" 2>&1; then
+  fail_msg "build-arch-repo rejects unlisted .pkg.tar.zst" "unexpectedly succeeded"
+elif grep -qF "missing from --sha256sums" "$tmp/out" &&
+     [ "$(cat "$tmp/arch-preserve/x86_64/sentinel.pkg.tar.zst")" = "keep-arch" ] &&
+     no_stage_dirs "$tmp/arch-preserve"; then
+  pass_msg "build-arch-repo rejects unlisted .pkg.tar.zst and preserves existing output"
+else
+  fail_msg "build-arch-repo rejects unlisted .pkg.tar.zst" "wrong error, wiped output, or leftover .stage.*: $(cat "$tmp/out")"
+fi
+
+mkdir -p "$tmp/archpkgs-sym-sums"
+ln -s "$tmp/archpkgs/totaldrop-0.3.0_beta.7-1-x86_64.pkg.tar.zst" "$tmp/archpkgs-sym-sums/totaldrop-0.3.0_beta.7-1-x86_64.pkg.tar.zst"
+if SOURCE_DATE_EPOCH=1700000000 sh "$here/build-arch-repo.sh" \
+  --pkgs "$tmp/archpkgs-sym-sums" --out "$tmp/arch-preserve" --sha256sums "$sums_mixed" --unsigned --no-repo-add > "$tmp/out" 2>&1; then
+  fail_msg "build-arch-repo rejects symlinked .pkg.tar.zst with --sha256sums" "unexpectedly succeeded"
+elif grep -qF "refusing symlinked or non-regular" "$tmp/out" &&
+     [ "$(cat "$tmp/arch-preserve/x86_64/sentinel.pkg.tar.zst")" = "keep-arch" ] &&
+     no_stage_dirs "$tmp/arch-preserve"; then
+  pass_msg "build-arch-repo rejects symlinked .pkg.tar.zst and preserves existing output"
+else
+  fail_msg "build-arch-repo rejects symlinked .pkg.tar.zst with --sha256sums" "wrong error or wiped output: $(cat "$tmp/out")"
+fi
+
+# Edge-case valid manifests: '=' in path, leading '-', missing trailing newline, prefix collision.
+cp "$sums_mixed" "$tmp/foo=bar.sums"
+cp "$sums_mixed" "$tmp/-leading.sums"
+awk 'NR > 1 { print prev } { prev = $0 } END { printf "%s", prev }' "$sums_mixed" > "$tmp/no-newline.sums"
+zero_hex=$(printf '%064d' 0)
+{
+  printf '%s  totaldrop-0.3.0~beta.7-1.x86_64.rpm.bak\n' "$zero_hex"
+  printf '%s  totaldrop-0.3.0_beta.7-1-x86_64.pkg.tar.zst.bak\n' "$zero_hex"
+  cat "$sums_mixed"
+} > "$tmp/prefix-collision.sums"
+
+# Malformed, duplicate, empty, NUL, ANSI, missing, and symlinked --sha256sums manifests.
+upper_hex=$(printf '%064d' 0 | tr '0' 'A')
+printf '%s  totaldrop-0.3.0~beta.7-1.x86_64.rpm\n' "$upper_hex" > "$tmp/bad-upper.sums"
+printf '%s totaldrop-0.3.0~beta.7-1.x86_64.rpm\n' "$src_sha256" > "$tmp/bad-onespace.sums"
+printf '%s  sub/totaldrop-0.3.0~beta.7-1.x86_64.rpm\n' "$src_sha256" > "$tmp/bad-slash.sums"
+printf '%s  totaldrop-0.3.0~beta.7-1.x86_64.rpm\r\n' "$src_sha256" > "$tmp/bad-cr.sums"
+printf '%s  totaldrop-0.3.0~beta.7-1.x86_64.rpm\000extra\n' "$src_sha256" > "$tmp/bad-nul.sums"
+printf '%s  totaldrop-0.3.0~beta.7-1.x86_64.rpm\n%s  totaldrop-0.3.0~beta.7-1.x86_64.rpm\n' "$src_sha256" "$src_sha256" > "$tmp/bad-dup.sums"
+printf '\033[31mevil\033[0m\\033[32m\n' > "$tmp/bad-ansi.sums"
+: > "$tmp/bad-empty.sums"
+ln -s "$sums_mixed" "$tmp/bad-symlink.sums"
+
+esc=$(printf '\033')
+for builder in apt rpm arch; do
+  case $builder in
+    apt)
+      [ -d "$tmp/debs" ] || continue
+      script="$here/build-apt-repo.sh"
+      set -- --debs "$tmp/debs" --unsigned
+      ok_out="$tmp/apt-edge-ok"
+      bad_out="$tmp/apt-preserve"
+      sentinel="$tmp/apt-preserve/dists/stable/Release"
+      sentinel_val="keep-apt"
+      ;;
+    rpm)
+      script="$here/build-rpm-repo.sh"
+      set -- --rpms "$tmp/rpms" --distro fedora --unsigned --no-createrepo
+      ok_out="$tmp/rpm-edge-ok"
+      bad_out="$tmp/rpm-preserve"
+      sentinel="$tmp/rpm-preserve/fedora/x86_64/sentinel.rpm"
+      sentinel_val="keep-rpm"
+      ;;
+    arch)
+      script="$here/build-arch-repo.sh"
+      set -- --pkgs "$tmp/archpkgs" --unsigned --no-repo-add
+      ok_out="$tmp/arch-edge-ok"
+      bad_out="$tmp/arch-preserve"
+      sentinel="$tmp/arch-preserve/x86_64/sentinel.pkg.tar.zst"
+      sentinel_val="keep-arch"
+      ;;
+  esac
+  if SOURCE_DATE_EPOCH=1700000000 sh "$script" "$@" --out "$ok_out-eq" --sha256sums "$tmp/foo=bar.sums" > "$tmp/out" 2>&1 &&
+     (cd "$tmp" && SOURCE_DATE_EPOCH=1700000000 sh "$script" "$@" --out "$ok_out-dash" --sha256sums "-leading.sums" > "$tmp/out" 2>&1) &&
+     SOURCE_DATE_EPOCH=1700000000 sh "$script" "$@" --out "$ok_out-nonl" --sha256sums "$tmp/no-newline.sums" > "$tmp/out" 2>&1 &&
+     SOURCE_DATE_EPOCH=1700000000 sh "$script" "$@" --out "$ok_out-pfx" --sha256sums "$tmp/prefix-collision.sums" > "$tmp/out" 2>&1; then
+    pass_msg "$builder accepts =, leading-dash, no-trailing-newline, and prefix-collision manifests"
+  else
+    fail_msg "$builder valid --sha256sums edge cases" "failed: $(cat "$tmp/out")"
+  fi
+  expect_fail "$builder rejects empty --sha256sums" "$script" "requires a non-empty path" "$@" --out "$bad_out" --sha256sums ""
+  expect_fail "$builder rejects uppercase hex in --sha256sums" "$script" "malformed line" "$@" --out "$bad_out" --sha256sums "$tmp/bad-upper.sums"
+  expect_fail "$builder rejects single space in --sha256sums" "$script" "malformed line" "$@" --out "$bad_out" --sha256sums "$tmp/bad-onespace.sums"
+  expect_fail "$builder rejects path slash in --sha256sums" "$script" "malformed line" "$@" --out "$bad_out" --sha256sums "$tmp/bad-slash.sums"
+  expect_fail "$builder rejects CR in --sha256sums" "$script" "CR or NUL bytes" "$@" --out "$bad_out" --sha256sums "$tmp/bad-cr.sums"
+  expect_fail "$builder rejects NUL in --sha256sums" "$script" "CR or NUL bytes" "$@" --out "$bad_out" --sha256sums "$tmp/bad-nul.sums"
+  expect_fail "$builder rejects duplicate filename in --sha256sums" "$script" "duplicate filename" "$@" --out "$bad_out" --sha256sums "$tmp/bad-dup.sums"
+  expect_fail "$builder rejects empty --sha256sums manifest" "$script" "manifest is empty" "$@" --out "$bad_out" --sha256sums "$tmp/bad-empty.sums"
+  expect_fail "$builder rejects missing --sha256sums file" "$script" "not found or not a regular file" "$@" --out "$bad_out" --sha256sums "$tmp/does-not-exist.sums"
+  expect_fail "$builder rejects symlinked --sha256sums file" "$script" "not found or not a regular file" "$@" --out "$bad_out" --sha256sums "$tmp/bad-symlink.sums"
+  if SOURCE_DATE_EPOCH=1700000000 sh "$script" "$@" --out "$bad_out" --sha256sums "$tmp/bad-ansi.sums" > "$tmp/out" 2>&1; then
+    fail_msg "$builder sanitizes ANSI escapes in --sha256sums errors" "unexpectedly succeeded"
+  elif grep -qF "malformed line" "$tmp/out" &&
+       ! grep -qF "$esc" "$tmp/out" &&
+       [ "$(cat "$sentinel")" = "$sentinel_val" ] &&
+       { [ "$builder" != "arch" ] || no_stage_dirs "$bad_out"; }; then
+    pass_msg "$builder sanitizes ANSI escapes and preserves existing output on malformed manifest"
+  else
+    fail_msg "$builder sanitizes ANSI escapes and preserves existing output" "ESC leaked, output wiped, or leftover .stage.*: $(cat "$tmp/out")"
+  fi
+done
+
 # --- 5. Fedora COPR & openSUSE OBS ---
 co_out="$tmp/copr-obs"
 if sh "$here/prepare-copr-obs.sh" --tag "linux-v$ver" --source-sha256 "$src_sha256" --out "$co_out" > "$tmp/out" 2>&1; then

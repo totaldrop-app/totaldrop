@@ -11,6 +11,7 @@
 #     --out <repo-dir> \
 #     [--repo-name totaldrop] \
 #     [--base-url https://pkg.totaldrop.app/arch] \
+#     [--sha256sums <SHA256SUMS>] \
 #     [--gpg-key <40-hex-fpr>[!] | --unsigned] \
 #     [--no-repo-add]
 #
@@ -33,8 +34,8 @@ export LC_ALL=C
 usage() {
   cat >&2 <<EOF
 Usage: $0 --pkgs <dir> --out <dir> [--repo-name <name>] \\
-         [--base-url <https-url>] [--gpg-key <40-hex-fpr>[!] | --unsigned] \\
-         [--no-repo-add]
+         [--base-url <https-url>] [--sha256sums <file>] \\
+         [--gpg-key <40-hex-fpr>[!] | --unsigned] [--no-repo-add]
 EOF
   exit 2
 }
@@ -89,6 +90,7 @@ pkgs_dir=
 out_dir=
 repo_name=totaldrop
 base_url=https://pkg.totaldrop.app/arch
+sha256sums_file=
 gpg_key=
 unsigned=0
 no_repo_add=0
@@ -107,6 +109,10 @@ while [ $# -gt 0 ]; do
   --base-url)
     [ $# -ge 2 ] || usage
     base_url=$2; shift 2 ;;
+  --sha256sums)
+    [ $# -ge 2 ] || usage
+    [ -n "$2" ] || die "--sha256sums requires a non-empty path"
+    sha256sums_file=$2; shift 2 ;;
   --gpg-key)
     [ $# -ge 2 ] || usage
     gpg_key=$2; shift 2 ;;
@@ -206,6 +212,12 @@ if [ "$no_repo_add" -eq 0 ]; then
   command -v gzip >/dev/null 2>&1 || \
     die "gzip is required when repo-add is enabled for deterministic .db/.files repacking"
 fi
+if [ -n "$sha256sums_file" ]; then
+  command -v sha256sum >/dev/null 2>&1 || die "sha256sum is required when --sha256sums is set"
+  case $sha256sums_file in -*) sha256sums_file="./$sha256sums_file" ;; esac
+  [ -f "$sha256sums_file" ] && [ ! -L "$sha256sums_file" ] || \
+    die "--sha256sums file not found or not a regular file: $sha256sums_file"
+fi
 if [ -n "$gpg_key" ]; then
   command -v gpg >/dev/null 2>&1 || die "gpg is required when --gpg-key is set"
 fi
@@ -228,11 +240,47 @@ trap 'cleanup; trap - HUP; kill -HUP $$' HUP
 tmp=$(mktemp -d)
 : > "$tmp/seen-pkgs"
 
-# Validate all candidate .pkg.tar.zst entries deterministically using C-locale
-# shell globbing (never newline-delimited find/read, which embedded newlines
-# could split). Reject dotfiles, unsafe chars, symlinks, non-regular files,
-# malformed names, mismatched .PKGINFO metadata, and duplicate pkgnames per arch.
+validate_sha256sums_manifest() {
+  [ -n "$sha256sums_file" ] || return 0
+  # Snapshot once into $tmp so later validation and lookups never reopen a live path.
+  cp -P -- "$sha256sums_file" "$tmp/SHA256SUMS"
+  [ -f "$tmp/SHA256SUMS" ] && [ ! -L "$tmp/SHA256SUMS" ] || \
+    die "--sha256sums file not found or not a regular file: $sha256sums_file"
+  [ "$(LC_ALL=C tr -cd '\r\000' < "$tmp/SHA256SUMS" | wc -c | tr -d ' ')" = "0" ] || \
+    die "malformed --sha256sums manifest: CR or NUL bytes are not allowed"
+  : > "$tmp/sha256-names"
+  while IFS= read -r line || [ -n "$line" ]; do
+    if ! printf '%s\n' "$line" | LC_ALL=C grep -Eq '^[0-9a-f]{64}  [A-Za-z0-9][A-Za-z0-9._+~-]*$'; then
+      die "malformed line in --sha256sums manifest: $line"
+    fi
+    fname=${line#*  }
+    if grep -qxF -- "$fname" "$tmp/sha256-names"; then
+      die "duplicate filename in --sha256sums manifest: $fname"
+    fi
+    printf '%s\n' "$fname" >> "$tmp/sha256-names"
+  done < "$tmp/SHA256SUMS"
+  [ -s "$tmp/sha256-names" ] || die "--sha256sums manifest is empty"
+}
+
+verify_pkg_sha256() {
+  [ -n "$sha256sums_file" ] || return 0
+  pkg_path=$1
+  pkg_base=$2
+  expected=$(TARGET="$pkg_base" LC_ALL=C awk 'BEGIN { t = ENVIRON["TARGET"] } index($0, "  ") == 65 && substr($0, 67) == t { print substr($0, 1, 64); exit }' < "$tmp/SHA256SUMS")
+  [ -n "$expected" ] || die "package missing from --sha256sums manifest: $pkg_base"
+  actual=$(sha256sum < "$pkg_path" | awk '{print $1}')
+  [ "$actual" = "$expected" ] || die "SHA-256 mismatch for $pkg_base (expected $expected, got $actual)"
+}
+
+validate_sha256sums_manifest
+
+# Stage and validate all candidate .pkg.tar.zst entries in a single pass inside
+# $tmp/staged using C-locale shell globbing (never newline-delimited find/read,
+# which embedded newlines could split). Verify SHA-256 on the staged copy BEFORE
+# parsing .PKGINFO with bsdtar, and defer creating $out_dir/.stage.XXXXXX until
+# every package passes validation so failures leave $out_dir completely untouched.
 found=0
+arches=
 for pkg_path in "$pkgs_dir"/*.pkg.tar.zst "$pkgs_dir"/.*.pkg.tar.zst; do
   [ -e "$pkg_path" ] || [ -L "$pkg_path" ] || continue
   found=1
@@ -271,9 +319,17 @@ for pkg_path in "$pkgs_dir"/*.pkg.tar.zst "$pkgs_dir"/.*.pkg.tar.zst; do
     die "malformed Arch package filename (invalid pkgrel): $base" ;;
   esac
 
+  mkdir -p -- "$tmp/staged/$arch"
+  staged="$tmp/staged/$arch/$base"
+  cp -P -- "$pkg_path" "$staged"
+  [ -f "$staged" ] && [ ! -L "$staged" ] || \
+    die "refusing symlinked or non-regular package file: $base"
+  verify_pkg_sha256 "$staged" "$base"
+
   if [ "$no_repo_add" -eq 0 ]; then
-    # Use -q (stop at first .PKGINFO member) to match repo-add's bsdtar -xOqf.
-    bsdtar -xOqf "$pkg_path" .PKGINFO > "$tmp/pkginfo" 2>/dev/null || \
+    # Use -q (stop at first .PKGINFO member) to match repo-add's bsdtar -xOqf,
+    # and parse only the already-staged, SHA-256-verified copy.
+    bsdtar -xOqf "$staged" .PKGINFO > "$tmp/pkginfo" 2>/dev/null || \
       die "failed to extract .PKGINFO from $base"
     arch_lines=$(grep -Ec '^arch[[:space:]]*=' "$tmp/pkginfo" || true)
     pkg_arch=$(sed -n 's/^arch = //p' "$tmp/pkginfo")
@@ -298,8 +354,16 @@ for pkg_path in "$pkgs_dir"/*.pkg.tar.zst "$pkgs_dir"/.*.pkg.tar.zst; do
     die "duplicate package '${seen_key#*:}' for architecture '$arch' in $pkgs_dir"
   fi
   printf '%s\n' "$seen_key" >> "$tmp/seen-pkgs"
+  touch -d "@$SOURCE_DATE_EPOCH" -- "$staged"
+  case " $arches " in
+  *" $arch "*) ;;
+  *) arches="${arches:+$arches }$arch" ;;
+  esac
 done
 [ "$found" -eq 1 ] || die "no .pkg.tar.zst files found in $pkgs_dir"
+
+arches=$(printf '%s\n' $arches | sort | tr '\n' ' ' | sed 's/ $//')
+[ -n "$arches" ] || die "no packages staged from $pkgs_dir"
 
 # Stage all outputs inside $out_dir/.stage.XXXXXX (same filesystem for mv) so
 # any signing, repo-add, or repacking error leaves pre-existing $out_dir intact.
@@ -308,24 +372,11 @@ if [ ! -d "$out_dir" ]; then
   out_created=1
 fi
 stage_dir=$(mktemp -d "$out_dir/.stage.XXXXXX")
-
-arches=
-for pkg_path in "$pkgs_dir"/*.pkg.tar.zst; do
-  [ -e "$pkg_path" ] || continue
-  base=${pkg_path##*/}
-  stem=${base%.pkg.tar.zst}
-  arch=${stem##*-}
+for arch in $arches; do
   mkdir -p -- "$stage_dir/$arch"
-  cp -P -- "$pkg_path" "$stage_dir/$arch/$base"
-  touch -d "@$SOURCE_DATE_EPOCH" -- "$stage_dir/$arch/$base"
-  case " $arches " in
-  *" $arch "*) ;;
-  *) arches="${arches:+$arches }$arch" ;;
-  esac
+  cp -P -- "$tmp/staged/$arch/"*.pkg.tar.zst "$stage_dir/$arch/"
+  touch -d "@$SOURCE_DATE_EPOCH" -- "$stage_dir/$arch/"*.pkg.tar.zst
 done
-
-arches=$(printf '%s\n' $arches | sort | tr '\n' ' ' | sed 's/ $//')
-[ -n "$arches" ] || die "no packages staged from $pkgs_dir"
 
 materialize_symlink() {
   link=$1
@@ -379,7 +430,8 @@ for arch in $arches; do
     # repo-add (embeds %PGPSIG% on legacy pacman 6.0 and provides the sidecar
     # .sig required by pacman 6.1+ / 7+).
     for pkg in "$arch_dir"/*.pkg.tar.zst; do
-      [ -f "$pkg" ] || continue
+      [ -e "$pkg" ] || [ -L "$pkg" ] || continue
+      [ -f "$pkg" ] && [ ! -L "$pkg" ] || die "expected regular staged package: $pkg"
       gpg --batch --yes --no-armor --digest-algo SHA256 --local-user "$gpg_key" \
         --detach-sign --output "${pkg}.sig" -- "$pkg"
       touch -d "@$SOURCE_DATE_EPOCH" -- "${pkg}.sig"
