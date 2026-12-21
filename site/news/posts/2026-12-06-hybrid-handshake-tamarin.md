@@ -35,7 +35,7 @@ The formal workflow downloads fixed versions of **Tamarin 1.12.0** and **Maude 3
 
 ## Preparing Protocol v1 hybrid device certificates
 
-In `#42`, we also added FIPS 204 **ML-DSA-65** alongside Ed25519 in `crates/totaldrop-crypto/src/identity.rs` for upcoming Protocol v1 device certificates, complete with domain-separated cross-key binding, `ZeroizeOnDrop` seed protection, and a dedicated `cargo-fuzz` harness (`fuzz/fuzz_targets/hybrid_certificate.rs`, part of TotalDrop's 9 fuzz targets). Protocol v0 remains active on the wire until the full v1 handshake cutover and threat-model revision are complete.
+In `#42`, we also added FIPS 204 **ML-DSA-65** alongside Ed25519 in `crates/totaldrop-crypto/src/identity.rs` for upcoming Protocol v1 device certificates, complete with domain-separated cross-key binding, `ZeroizeOnDrop` seed protection, and a dedicated `cargo-fuzz` harness (`fuzz/fuzz_targets/hybrid_certificate.rs`, part of TotalDrop's 9 fuzz targets at the time). Protocol v0 remains active on the wire until the full v1 handshake cutover and threat-model revision are complete.
 
 ## Verify and read more
 

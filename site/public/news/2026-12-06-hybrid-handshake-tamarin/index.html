@@ -83,7 +83,7 @@
       </ul>
       <p>The formal workflow downloads fixed versions of <strong>Tamarin 1.12.0</strong> and <strong>Maude 3.5.1</strong> and verifies both archives against pinned SHA-256 digests before running a single proof. See <a href="https://github.com/totaldrop-app/totaldrop/blob/main/formal/README.md">formal/README.md</a> for instructions to reproduce every check locally.</p>
       <h2>Preparing Protocol v1 hybrid device certificates</h2>
-      <p>In <code>#42</code>, we also added FIPS 204 <strong>ML-DSA-65</strong> alongside Ed25519 in <code>crates/totaldrop-crypto/src/identity.rs</code> for upcoming Protocol v1 device certificates, complete with domain-separated cross-key binding, <code>ZeroizeOnDrop</code> seed protection, and a dedicated <code>cargo-fuzz</code> harness (<code>fuzz/fuzz_targets/hybrid_certificate.rs</code>, part of TotalDrop's 9 fuzz targets). Protocol v0 remains active on the wire until the full v1 handshake cutover and threat-model revision are complete.</p>
+      <p>In <code>#42</code>, we also added FIPS 204 <strong>ML-DSA-65</strong> alongside Ed25519 in <code>crates/totaldrop-crypto/src/identity.rs</code> for upcoming Protocol v1 device certificates, complete with domain-separated cross-key binding, <code>ZeroizeOnDrop</code> seed protection, and a dedicated <code>cargo-fuzz</code> harness (<code>fuzz/fuzz_targets/hybrid_certificate.rs</code>, part of TotalDrop's 9 fuzz targets at the time). Protocol v0 remains active on the wire until the full v1 handshake cutover and threat-model revision are complete.</p>
       <h2>Verify and read more</h2>
       <ul>
         <li><strong>Security overview:</strong> Read the plain-language <a href="/#security">Security overview</a> on the homepage.</li>
