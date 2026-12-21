@@ -1063,6 +1063,7 @@ async fn transfer_with(
 
 #[tokio::test(flavor = "multi_thread")]
 async fn relay_only_transfer_goes_through_the_relay() {
+    let _heavy = shared_relay_heavy_lock().await;
     let server = server().await;
     let (relay_url, stun, relay) = relay().await;
     let src = scratch("src");
@@ -1562,6 +1563,7 @@ async fn cutting_one_relay_socket_mid_transfer_still_finishes() {
     use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
     use tokio::io::AsyncReadExt as _;
 
+    let _heavy = shared_relay_heavy_lock().await;
     let server = server().await;
     let (relay_url, _stun, _relay) = relay().await;
     let (upstream, relay_path) = match relay_url.strip_prefix("ws://") {
@@ -1724,6 +1726,23 @@ async fn limited_relay_lock() -> tokio::sync::MutexGuard<'static, ()> {
     LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
         .lock()
         .await
+}
+
+/// Serialize multi-MiB transfers and buffer-flood tests when sharing the
+/// single-threaded local `relay` Worker (`TOTALDROP_TEST_RELAY`), so
+/// concurrent 40-144 MiB floods do not starve wall-clock latency checks
+/// (#911). Returns `None` for isolated in-process Rust relays so default
+/// `cargo test` runs stay fully parallel.
+async fn shared_relay_heavy_lock() -> Option<tokio::sync::MutexGuard<'static, ()>> {
+    static LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> = std::sync::OnceLock::new();
+    if !relay_probes() {
+        return None;
+    }
+    Some(
+        LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
+            .lock()
+            .await,
+    )
 }
 
 /// Reconnecting on the same pair does not reset a key's byte limit on either
@@ -1936,6 +1955,7 @@ async fn the_cloudflare_relay_drops_for_a_receiver_that_never_answers() {
     if !relay_probes() {
         return;
     }
+    let _heavy = shared_relay_heavy_lock().await;
     let (relay, _stun, _r) = relay().await;
     let (a, b) = (
         EndpointKey::generate().unwrap(),
@@ -1963,6 +1983,7 @@ async fn signing_in_again_does_not_get_round_the_bound() {
     if !relay_probes() {
         return;
     }
+    let _heavy = shared_relay_heavy_lock().await;
     let (relay, _stun, _r) = relay().await;
     let (a, b) = (
         EndpointKey::generate().unwrap(),
@@ -1992,6 +2013,7 @@ async fn signing_in_again_does_not_get_round_the_bound() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_relay_passes_everything_to_a_receiver_that_answers() {
     use totaldrop_core::transport::EndpointKey;
+    let _heavy = shared_relay_heavy_lock().await;
     let (relay, _stun, _r) = relay().await;
     let (a, b) = (
         EndpointKey::generate().unwrap(),
@@ -2091,6 +2113,17 @@ async fn delayed_ws_url(ws_url: &str, one_way: Duration) -> String {
 /// finishes within Linux's 1.5 s window-close budget once the peer closes.
 #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
 async fn stopped_relay_transfer_ends_within_window_close_budget() {
+    let _heavy = shared_relay_heavy_lock().await;
+    // Native in-process Rust relay enforces the strict 1.5 s window-close
+    // budget (`quit::STOPPING`, guarding against passive `3 * PTO` drains).
+    // Local single-threaded `wrangler dev` (`workerd`) gets 500 ms of V8/IPC
+    // scheduling slack while still failing strictly below `STOP_NOTICE`
+    // (2.0 s) and `STOP_NOTICE + STOP_CLOSE_WAIT` (2.35 s) (#359, #911).
+    let close_budget = if relay_probes() {
+        Duration::from_millis(2000)
+    } else {
+        Duration::from_millis(1500)
+    };
     let server = server().await;
     let (raw_relay, _stun, _relay) = relay().await;
     let relay_url = delayed_ws_url(&raw_relay, Duration::from_millis(80)).await;
@@ -2152,8 +2185,8 @@ async fn stopped_relay_transfer_ends_within_window_close_budget() {
                 .elapsed();
             assert!(matches!(s, Err(Error::Stopped)), "{s:?}");
             assert!(
-                elapsed < Duration::from_millis(1500),
-                "PreparedSend::run_with took {elapsed:?} after stop (exceeds 1.5 s window-close budget)"
+                elapsed < close_budget,
+                "PreparedSend::run_with took {elapsed:?} after stop (exceeds {close_budget:?} budget)"
             );
             let r = tokio::time::timeout(Duration::from_secs(10), recv)
                 .await
@@ -2181,8 +2214,8 @@ async fn stopped_relay_transfer_ends_within_window_close_budget() {
                 .elapsed();
             assert!(matches!(r, Err(Error::Stopped)), "{r:?}");
             assert!(
-                elapsed < Duration::from_millis(1500),
-                "IncomingOffer::accept_with took {elapsed:?} after stop (exceeds 1.5 s window-close budget)"
+                elapsed < close_budget,
+                "IncomingOffer::accept_with took {elapsed:?} after stop (exceeds {close_budget:?} budget)"
             );
             let s = tokio::time::timeout(Duration::from_secs(10), sender)
                 .await
