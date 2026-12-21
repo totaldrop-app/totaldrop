@@ -24,7 +24,7 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" fetchpriority="low" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=9355f5d9e7">
+  <link rel="stylesheet" href="/styles.css?v=cf742b8dbb">
   <script src="/lang.js?v=57a7ce214c" data-redirect></script>
 </head>
 <body data-page="security">
@@ -82,39 +82,41 @@
         <p data-i18n="secp.arch.lede">Rendezvous and relay servers operate completely outside the cryptographic trust boundary. Keys exist only inside the two endpoints' Rust core.</p>
       </div>
       <figure class="sec-diagram-wrap">
-        <svg class="sec-diagram" viewBox="0 0 880 320" role="img" aria-label="Trust boundary diagram showing end-to-end encryption between Sender and Receiver outside the Rendezvous and Blind Relay servers" data-i18n-label="secp.arch.alt">
-          <rect class="sd-boundary" x="24" y="20" width="832" height="162" rx="18"/>
-          <text class="sd-badge" x="44" y="46" data-i18n="secp.sd.boundary">E2E ENCRYPTED TRUST BOUNDARY · CPace + Noise XXpsk3 + ML-KEM-768 + BLAKE3</text>
+        <div class="sec-diagram-scroll" tabindex="0" role="region" aria-labelledby="secp-arch-title">
+          <svg class="sec-diagram" viewBox="0 0 880 320" role="img" aria-label="Trust boundary diagram showing end-to-end encryption between Sender and Receiver outside the Rendezvous and Blind Relay servers" data-i18n-label="secp.arch.alt">
+            <rect class="sd-boundary" x="24" y="20" width="832" height="162" rx="18"/>
+            <text class="sd-badge" x="44" y="46" data-i18n="secp.sd.boundary">E2E ENCRYPTED TRUST BOUNDARY · CPace + Noise XXpsk3 + ML-KEM-768 + BLAKE3</text>
 
-          <rect class="sd-node sd-peer" x="40" y="68" width="244" height="92" rx="14"/>
-          <text class="sd-title" x="162" y="102" text-anchor="middle" data-i18n="secp.sd.sender">Sender Device</text>
-          <text class="sd-sub" x="162" y="124" text-anchor="middle" data-i18n="secp.sd.sender.sub1">Rust core · forbid(unsafe)</text>
-          <text class="sd-sub" x="162" y="144" text-anchor="middle" data-i18n="secp.sd.sender.sub2">Keys + 4-word SAS</text>
+            <rect class="sd-node sd-peer" x="40" y="68" width="244" height="92" rx="14"/>
+            <text class="sd-title" x="162" y="102" text-anchor="middle" data-i18n="secp.sd.sender">Sender Device</text>
+            <text class="sd-sub" x="162" y="124" text-anchor="middle" data-i18n="secp.sd.sender.sub1">Rust core · forbid(unsafe)</text>
+            <text class="sd-sub" x="162" y="144" text-anchor="middle" data-i18n="secp.sd.sender.sub2">Keys + 4-word SAS</text>
 
-          <rect class="sd-node sd-peer" x="596" y="68" width="244" height="92" rx="14"/>
-          <text class="sd-title" x="718" y="102" text-anchor="middle" data-i18n="secp.sd.receiver">Receiver Device</text>
-          <text class="sd-sub" x="718" y="124" text-anchor="middle" data-i18n="secp.sd.receiver.sub1">Rust core · forbid(unsafe)</text>
-          <text class="sd-sub" x="718" y="144" text-anchor="middle" data-i18n="secp.sd.receiver.sub2">Keys + 4-word SAS</text>
+            <rect class="sd-node sd-peer" x="596" y="68" width="244" height="92" rx="14"/>
+            <text class="sd-title" x="718" y="102" text-anchor="middle" data-i18n="secp.sd.receiver">Receiver Device</text>
+            <text class="sd-sub" x="718" y="124" text-anchor="middle" data-i18n="secp.sd.receiver.sub1">Rust core · forbid(unsafe)</text>
+            <text class="sd-sub" x="718" y="144" text-anchor="middle" data-i18n="secp.sd.receiver.sub2">Keys + 4-word SAS</text>
 
-          <line class="sd-direct" x1="284" y1="114" x2="596" y2="114"/>
-          <rect class="sd-pill" x="312" y="96" width="256" height="36" rx="18"/>
-          <text class="sd-pill-text" x="440" y="119" text-anchor="middle" data-i18n="secp.sd.direct">Direct QUIC (TLS 1.3 RPK)</text>
+            <line class="sd-direct" x1="284" y1="114" x2="596" y2="114"/>
+            <rect class="sd-pill" x="312" y="96" width="256" height="36" rx="18"/>
+            <text class="sd-pill-text" x="440" y="119" text-anchor="middle" data-i18n="secp.sd.direct">Direct QUIC (TLS 1.3 RPK)</text>
 
-          <rect class="sd-node sd-srv" x="122" y="218" width="296" height="82" rx="14"/>
-          <text class="sd-title" x="270" y="248" text-anchor="middle" data-i18n="secp.sd.rdv">rendezvous.totaldrop.app</text>
-          <text class="sd-sub" x="270" y="270" text-anchor="middle" data-i18n="secp.sd.rdv.sub1">Sees IP + prefix number only</text>
-          <text class="sd-sub" x="270" y="288" text-anchor="middle" data-i18n="secp.sd.rdv.sub2">Never words, filenames, or keys</text>
+            <rect class="sd-node sd-srv" x="122" y="218" width="296" height="82" rx="14"/>
+            <text class="sd-title" x="270" y="248" text-anchor="middle" data-i18n="secp.sd.rdv">rendezvous.totaldrop.app</text>
+            <text class="sd-sub" x="270" y="270" text-anchor="middle" data-i18n="secp.sd.rdv.sub1">Sees IP + prefix number</text>
+            <text class="sd-sub" x="270" y="288" text-anchor="middle" data-i18n="secp.sd.rdv.sub2">Never words, filenames, or keys</text>
 
-          <rect class="sd-node sd-srv" x="462" y="218" width="296" height="82" rx="14"/>
-          <text class="sd-title" x="610" y="248" text-anchor="middle" data-i18n="secp.sd.relay">relay.totaldrop.app</text>
-          <text class="sd-sub" x="610" y="270" text-anchor="middle" data-i18n="secp.sd.relay.sub1">Sees IP, transfer keys, byte counts</text>
-          <text class="sd-sub" x="610" y="288" text-anchor="middle" data-i18n="secp.sd.relay.sub2">Never plaintext · privacy / fallback</text>
+            <rect class="sd-node sd-srv" x="462" y="218" width="296" height="82" rx="14"/>
+            <text class="sd-title" x="610" y="248" text-anchor="middle" data-i18n="secp.sd.relay">relay.totaldrop.app</text>
+            <text class="sd-sub" x="610" y="270" text-anchor="middle" data-i18n="secp.sd.relay.sub1">Sees IP, transfer keys, byte counts</text>
+            <text class="sd-sub" x="610" y="288" text-anchor="middle" data-i18n="secp.sd.relay.sub2">Never plaintext · privacy / fallback</text>
 
-          <line class="sd-link" x1="180" y1="160" x2="220" y2="218"/>
-          <line class="sd-link" x1="700" y1="160" x2="340" y2="218"/>
-          <line class="sd-link" x1="210" y1="160" x2="540" y2="218"/>
-          <line class="sd-link" x1="718" y1="160" x2="670" y2="218"/>
-        </svg>
+            <line class="sd-link" x1="180" y1="160" x2="220" y2="218"/>
+            <line class="sd-link" x1="700" y1="160" x2="340" y2="218"/>
+            <line class="sd-link" x1="210" y1="160" x2="540" y2="218"/>
+            <line class="sd-link" x1="718" y1="160" x2="670" y2="218"/>
+          </svg>
+        </div>
         <figcaption data-i18n="secp.arch.cap">The direct QUIC tunnel and any relayed ciphertext remain encrypted end to end between Sender and Receiver. Rendezvous sees IP addresses and the numeric prefix; the relay sees IP addresses, transfer keys, and byte counts. Neither server sees words, filenames, encryption keys, or plaintext.</figcaption>
       </figure>
     </section>
@@ -197,13 +199,13 @@
               <th scope="row"><code>A1</code></th>
               <td><a href="https://github.com/totaldrop-app/totaldrop/blob/main/formal/hayalet-halka-zincir.spthy"><code>hayalet-halka-zincir.spthy</code></a></td>
               <td>7</td>
-              <td data-i18n="secp.f.a1">Ghost Ring membership chain integrity across create, add, remove, and key rotation under single-algorithm compromise.</td>
+              <td data-i18n="secp.f.a1">Ghost Ring membership chain integrity: create, add and remove under single-algorithm compromise, and key rotation signed by a member's IK.</td>
             </tr>
             <tr>
               <th scope="row"><code>A2</code></th>
               <td><a href="https://github.com/totaldrop-app/totaldrop/blob/main/formal/hayalet-halka-gunluk.spthy"><code>hayalet-halka-gunluk.spthy</code></a></td>
               <td>8</td>
-              <td data-i18n="secp.f.a2">Multi-valued transparency log, witness cosigning, and enforced inclusion proofs.</td>
+              <td data-i18n="secp.f.a2">Multi-valued transparency log: accepted records are logged and peers share a single view of membership changes, assuming an honest-witness threshold.</td>
             </tr>
             <tr>
               <th scope="row"><code>A3</code></th>
