@@ -318,10 +318,11 @@ async fn setup_portal(
         .await
         .ok()?
         .ok()?;
-    // Residual risk: if `create_session` itself times out after the portal
-    // creates the session object on the bus but before the `Request::Response`
-    // signal arrives, `ashpd` does not expose the unreturned `Session` handle
-    // to close; the portal cleans it up automatically when `conn` disconnects.
+    // Residual risk (shared with the rebind path in `run_session`): if
+    // `create_session` itself times out after the portal creates the session
+    // object on the bus but before the `Request::Response` signal arrives,
+    // `ashpd` does not expose the unreturned `Session` handle to close; the
+    // portal cleans it up automatically when `conn` disconnects.
     let session = tokio::time::timeout_at(
         deadline,
         portal.create_session(CreateSessionOptions::default()),
@@ -454,9 +455,12 @@ async fn refresh_from_list(
 enum SessionEnd {
     /// Window dropped its handle or the session bus went away: exit task.
     Stop,
-    /// Portal closed our session or disappeared from the bus (e.g. portal
-    /// restart, update, or crash): reconnect with backoff.
+    /// Portal closed our session without changing bus owner: reconnect with
+    /// backoff without re-registering the host app ID.
     Closed,
+    /// Portal disappeared from the bus or changed owner (e.g. restart or crash):
+    /// reconnect with backoff and re-register the host app ID.
+    OwnerChanged,
 }
 
 async fn await_on_session<T, A>(
@@ -464,6 +468,7 @@ async fn await_on_session<T, A>(
     session_closed: &mut zbus::proxy::SignalStream<'static>,
     owner_changed: &mut zbus::proxy::OwnerChangedStream<'static>,
     activated: &mut Pin<Box<A>>,
+    rx: &mut tokio::sync::mpsc::Receiver<Configure>,
     callbacks: &Callbacks,
     fut: impl std::future::Future<Output = T>,
 ) -> Result<T, SessionEnd>
@@ -483,10 +488,18 @@ where
             }
             owner = owner_changed.next() => {
                 return if owner.is_some() {
-                    Err(SessionEnd::Closed)
+                    Err(SessionEnd::OwnerChanged)
                 } else {
                     Err(SessionEnd::Stop)
                 };
+            }
+            cmd = rx.recv() => {
+                // `Handle::configure` gates concurrent sends with `configuring`,
+                // so during an active dialog only channel close (last handle
+                // dropped) requires action.
+                if cmd.is_none() {
+                    return Err(SessionEnd::Stop);
+                }
             }
             ev = activated.next() => {
                 let Some(ev) = ev else {
@@ -536,17 +549,18 @@ async fn run_session(
                 &mut session_closed,
                 &mut owner_changed,
                 &mut activated,
+                rx,
                 callbacks,
                 $fut,
             )
             .await
             {
                 Ok(val) => val,
-                Err(SessionEnd::Closed) => {
+                Err(end @ (SessionEnd::Closed | SessionEnd::OwnerChanged)) => {
                     // Keep the last known UI state during transient portal
                     // restarts; the reconnect loop falls back after repeated
                     // failures (#638).
-                    return SessionEnd::Closed;
+                    return end;
                 }
                 Err(SessionEnd::Stop) => {
                     close_session_bounded(session).await;
@@ -589,6 +603,9 @@ async fn run_session(
             if is_rebind {
                 close_session_bounded(session).await;
                 let rebind_deadline = tokio::time::Instant::now() + setup_timeout;
+                // Same `create_session` timeout residue documented in
+                // `setup_portal`: an unreturned session is cleaned up when
+                // `conn` disconnects.
                 let Ok(Ok(new_session)) = tokio::time::timeout_at(
                     rebind_deadline,
                     portal.create_session(CreateSessionOptions::default()),
@@ -752,9 +769,9 @@ async fn run_session(
             owner = owner_changed.next() => {
                 if owner.is_some() {
                     // Portal bus name disappeared or changed owner (e.g. hard
-                    // crash without emitting `Session::Closed`): reconnect with
-                    // backoff.
-                    return SessionEnd::Closed;
+                    // crash without emitting `Session::Closed`): reconnect and
+                    // re-register the host app ID with the new portal process.
+                    return SessionEnd::OwnerChanged;
                 }
                 close_session_bounded(session).await;
                 emit_state(callbacks, last_state, false, String::new());
@@ -794,6 +811,66 @@ async fn run_on(
     .await;
 }
 
+async fn portal_bus_owner(
+    conn: &zbus::Connection,
+    deadline: tokio::time::Instant,
+) -> Option<String> {
+    let reply = tokio::time::timeout_at(
+        deadline,
+        conn.call_method(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            Some("org.freedesktop.DBus"),
+            "GetNameOwner",
+            &"org.freedesktop.portal.Desktop",
+        ),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    reply.body().deserialize::<String>().ok()
+}
+
+/// Runs `org.freedesktop.host.portal.Registry.Register` with its own short
+/// budget so a stalled Registry backend cannot consume `setup_portal`'s
+/// deadline. Returns `false` if the command channel closed (handle dropped).
+async fn register_host_cancellable(
+    conn: &zbus::Connection,
+    setup_timeout: Duration,
+    rx: &mut tokio::sync::mpsc::Receiver<Configure>,
+    configuring: &AtomicBool,
+    pending_configure: &mut Option<Configure>,
+    accept_pending: bool,
+) -> bool {
+    let Ok(app_id) = ashpd::AppID::try_from(crate::APP_ID) else {
+        return true;
+    };
+    let register_timeout = REGISTER_HOST_TIMEOUT.min(setup_timeout);
+    let register_fut = tokio::time::timeout(
+        register_timeout,
+        ashpd::register_host_app_with_connection(conn.clone(), app_id),
+    );
+    tokio::pin!(register_fut);
+    loop {
+        tokio::select! {
+            _ = &mut register_fut => return true,
+            cmd = rx.recv() => {
+                let Some(req) = cmd else {
+                    if pending_configure.take().is_some() {
+                        configuring.store(false, Ordering::Release);
+                    }
+                    return false;
+                };
+                if accept_pending && pending_configure.is_none() {
+                    *pending_configure = Some(req);
+                } else {
+                    configuring.store(false, Ordering::Release);
+                }
+            }
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn run_on_with_timeouts(
     conn: zbus::Connection,
@@ -808,35 +885,29 @@ async fn run_on_with_timeouts(
 ) {
     let mut last_state: Option<(bool, String)> = None;
     let mut pending_configure: Option<Configure> = None;
+    let mut registered_owner: Option<String> = None;
 
-    if register_host && let Ok(app_id) = ashpd::AppID::try_from(crate::APP_ID) {
-        // Register once per D-Bus connection rather than on every session
-        // reconnect (#638); best-effort with its own short timeout so a stalled
-        // Registry backend cannot consume `setup_portal`'s deadline.
-        let register_timeout = REGISTER_HOST_TIMEOUT.min(setup_timeout);
-        let register_fut = tokio::time::timeout(
-            register_timeout,
-            ashpd::register_host_app_with_connection(conn.clone(), app_id),
-        );
-        tokio::pin!(register_fut);
-        loop {
-            tokio::select! {
-                _ = &mut register_fut => break,
-                cmd = rx.recv() => {
-                    let Some(req) = cmd else {
-                        if pending_configure.take().is_some() {
-                            configuring.store(false, Ordering::Release);
-                        }
-                        return;
-                    };
-                    if pending_configure.is_none() {
-                        pending_configure = Some(req);
-                    } else {
-                        configuring.store(false, Ordering::Release);
-                    }
-                }
-            }
+    if register_host {
+        let owner_timeout = REGISTER_HOST_TIMEOUT.min(setup_timeout);
+        let owner_before =
+            portal_bus_owner(&conn, tokio::time::Instant::now() + owner_timeout).await;
+        if !register_host_cancellable(
+            &conn,
+            setup_timeout,
+            &mut rx,
+            &configuring,
+            &mut pending_configure,
+            true,
+        )
+        .await
+        {
+            return;
         }
+        registered_owner = if owner_before.is_some() {
+            owner_before
+        } else {
+            portal_bus_owner(&conn, tokio::time::Instant::now() + owner_timeout).await
+        };
     }
 
     let initial_deadline = tokio::time::Instant::now() + setup_timeout;
@@ -862,7 +933,7 @@ async fn run_on_with_timeouts(
     };
 
     loop {
-        match run_session(
+        let mut needs_register = match run_session(
             &conn,
             hyprland,
             &callbacks,
@@ -876,8 +947,9 @@ async fn run_on_with_timeouts(
         .await
         {
             SessionEnd::Stop => return,
-            SessionEnd::Closed => {}
-        }
+            SessionEnd::Closed => false,
+            SessionEnd::OwnerChanged => true,
+        };
 
         // Portal closed the session or disappeared from the bus: recreate with
         // bounded exponential backoff while the window remains open.
@@ -901,8 +973,47 @@ async fn run_on_with_timeouts(
                     }
                 }
                 () = tokio::time::sleep_until(retry_at) => {
-                    let deadline = tokio::time::Instant::now() + setup_timeout;
                     let accept_pending = failed_attempts < RECONNECT_FALLBACK_ATTEMPTS;
+                    let owner_timeout = REGISTER_HOST_TIMEOUT.min(setup_timeout);
+                    if register_host {
+                        let current_owner =
+                            portal_bus_owner(&conn, tokio::time::Instant::now() + owner_timeout)
+                                .await;
+                        let owner_changed_since_register = current_owner
+                            .as_deref()
+                            .is_some_and(|owner| registered_owner.as_deref() != Some(owner));
+                        if needs_register || owner_changed_since_register {
+                            if !register_host_cancellable(
+                                &conn,
+                                setup_timeout,
+                                &mut rx,
+                                &configuring,
+                                &mut pending_configure,
+                                accept_pending,
+                            )
+                            .await
+                            {
+                                return;
+                            }
+                            // Wait until a bus owner is observed before clearing
+                            // `needs_register`, so a tick while the portal is
+                            // still down still re-registers once it returns.
+                            let owner_after = if current_owner.is_some() {
+                                current_owner
+                            } else {
+                                portal_bus_owner(
+                                    &conn,
+                                    tokio::time::Instant::now() + owner_timeout,
+                                )
+                                .await
+                            };
+                            if owner_after.is_some() {
+                                registered_owner = owner_after;
+                                needs_register = false;
+                            }
+                        }
+                    }
+                    let deadline = tokio::time::Instant::now() + setup_timeout;
                     match setup_portal_cancellable(
                         &conn,
                         deadline,
@@ -2616,6 +2727,7 @@ mod tests {
         let Some(bus) = PrivateBus::start() else {
             return skip_without_dbus("dbus-daemon is not installed");
         };
+        let register_host = !ashpd::is_sandboxed();
         let server = bus.connect().await;
         let state = Arc::new(Mutex::new(MockState {
             shortcuts: vec![(SEND_CLIPBOARD_ID.to_owned(), "Alt+Shift+V".to_owned())],
@@ -2634,6 +2746,16 @@ mod tests {
             .await
             .unwrap();
         server
+            .object_server()
+            .at(
+                "/org/freedesktop/portal/desktop",
+                MockRegistry {
+                    state: Arc::clone(&state),
+                },
+            )
+            .await
+            .unwrap();
+        server
             .request_name("org.freedesktop.portal.Desktop")
             .await
             .unwrap();
@@ -2644,7 +2766,7 @@ mod tests {
 
         let task = tokio::spawn(run_on_with_timeouts(
             client,
-            false,
+            register_host,
             false,
             Callbacks {
                 state: Box::new(move |sup, trig| {
@@ -2664,15 +2786,42 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(initial, (true, "Alt+Shift+V".to_owned()));
+        if register_host {
+            assert_eq!(state.lock().unwrap().register_calls, 1);
+        }
 
-        // Simulate a hard portal crash + restart without emitting `Session::Closed`.
+        // Simulate a hard portal crash + restart as a new bus owner without
+        // emitting `Session::Closed`.
+        let server2 = bus.connect().await;
+        server2
+            .object_server()
+            .at(
+                "/org/freedesktop/portal/desktop",
+                MockPortal {
+                    conn: server2.clone(),
+                    version: 2,
+                    state: Arc::clone(&state),
+                },
+            )
+            .await
+            .unwrap();
+        server2
+            .object_server()
+            .at(
+                "/org/freedesktop/portal/desktop",
+                MockRegistry {
+                    state: Arc::clone(&state),
+                },
+            )
+            .await
+            .unwrap();
         state.lock().unwrap().shortcuts =
             vec![(SEND_CLIPBOARD_ID.to_owned(), "Super+Shift+K".to_owned())];
         server
             .release_name("org.freedesktop.portal.Desktop")
             .await
             .unwrap();
-        server
+        server2
             .request_name("org.freedesktop.portal.Desktop")
             .await
             .unwrap();
@@ -2683,6 +2832,9 @@ mod tests {
             .unwrap();
         assert_eq!(recovered, (true, "Super+Shift+K".to_owned()));
         assert_eq!(state.lock().unwrap().create_session_calls, 2);
+        if register_host {
+            assert_eq!(state.lock().unwrap().register_calls, 2);
+        }
 
         drop(handle);
         tokio::time::timeout(Duration::from_secs(2), task)
