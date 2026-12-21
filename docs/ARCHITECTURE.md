@@ -293,10 +293,10 @@ Step by step:
      and paths (`crates/totaldrop-core/src/lib.rs:295` `paths_to`): the
      relay connection (`crates/totaldrop-core/src/relay.rs:505` `spawn`)
      and all direct candidates are tried together; `sender_connection`
-     (`crates/totaldrop-core/src/transport.rs:631`) → `connect_any`
-     (`crates/totaldrop-core/src/transport.rs:737`). The reverse direction
+     (`crates/totaldrop-core/src/transport.rs:630`) → `connect_any`
+     (`crates/totaldrop-core/src/transport.rs:736`). The reverse direction
      starts after 400 ms and the relay after 1200 ms
-     (`crates/totaldrop-core/src/transport.rs:571`, `crates/totaldrop-core/src/transport.rs:575`).
+     (`crates/totaldrop-core/src/transport.rs:570`, `crates/totaldrop-core/src/transport.rs:574`).
    - If a direct path wins, the relay connection is parked and
      `path::Fallback` (`crates/totaldrop-core/src/path.rs:120`) watches
      the path, switching to the relay after 8 s of silence
@@ -331,7 +331,7 @@ Step by step:
    the receiver's own setting** (`crates/totaldrop-core/src/lib.rs:239`
    `receiver_relay`; #68: so a sender cannot learn the receiver's address
    using their own server).
-4. `transport::receiver_connection` (`crates/totaldrop-core/src/transport.rs:599`),
+4. `transport::receiver_connection` (`crates/totaldrop-core/src/transport.rs:598`),
    `secure::handshake` (`crates/totaldrop-core/src/secure.rs:108`), `transfer::receive_offer`
    (`crates/totaldrop-core/src/transfer.rs:1680`): the manifest is
    validated and nothing is written to disk.
@@ -488,7 +488,7 @@ not counted.
 | `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LC_NUMERIC`, `LANG` | `totaldrop-l10n` (`crates/totaldrop-l10n/src/locale.rs:91-109`) | Interface language and number formatting (gettext order) |
 | `TOTALDROP_TEST_SERVER`, `TOTALDROP_TEST_SERVER_LIMITED`, `TOTALDROP_TEST_RELAY`, `TOTALDROP_TEST_RELAY_LIMITED` | End-to-end tests (`crates/totaldrop-cli/tests/end_to_end.rs:28`, `crates/totaldrop-cli/tests/end_to_end.rs:49`, `crates/totaldrop-cli/tests/end_to_end.rs:80`, `crates/totaldrop-cli/tests/end_to_end.rs:95`) | Runs tests against Workers (`wrangler dev`) instead of the Rust servers (`.github/workflows/server.yml:118-121`) |
 | `SESSION_BYTES`, `SESSION_TIME_MS` | Relay Worker vars (`server/relay-worker/src/pair-core.ts:214-230`) | Per-key byte limit and per-pair time limit; unset in production, CI passes low values to local `wrangler dev --var` (`.github/workflows/server.yml:104`) |
-| `TOTALDROP_REQUIRE_IPV6` | Core tests (`crates/totaldrop-core/src/transport.rs:1954`) | Fails the test instead of skipping on machines without IPv6 |
+| `TOTALDROP_REQUIRE_IPV6` | Core tests (`crates/totaldrop-core/src/transport.rs:1961`) | Fails the test instead of skipping on machines without IPv6 |
 | `CI` | Linux tests (`linux/src/instance.rs:956`, `linux/src/sleep.rs:203`) | Adjusts checks that require a desktop session in CI |
 | `TOTALDROP_UNSIGNED_RELEASE`, `ANDROID_UPLOAD_STORE_FILE`, `ANDROID_UPLOAD_PASSWORD`, `ANDROID_UPLOAD_ALIAS`, `TOTALDROP_REQUIRE_RELEASE_KEY` | Android build (`app/android/app/build.gradle.kts:18-63`) | CI sets `TOTALDROP_UNSIGNED_RELEASE=1` in a secret-free `build` job and signs the unsigned AAB artifact afterwards in an isolated `sign` job with no checkout or build steps (`.github/workflows/android-release.yml:106-153`); local release builds can supply `ANDROID_UPLOAD_STORE_FILE` (with `TOTALDROP_REQUIRE_RELEASE_KEY` failing if unsigned unless `TOTALDROP_UNSIGNED_RELEASE=1` is set, which takes precedence) |
 | `CLOUDFLARE_API_TOKEN` | Deploy step only (`.github/workflows/deploy.yml:155`) | Guarded by the `cloudflare` environment approval |

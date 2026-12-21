@@ -357,7 +357,7 @@
   "crates/totaldrop-core/src/transfer.rs:815": [
     "pub fn text_entry(text: &str, name: &str) -> Result<SourceEntry> {"
   ],
-  "crates/totaldrop-core/src/transport.rs:1954": [
+  "crates/totaldrop-core/src/transport.rs:1961": [
     "std::env::var_os(\"TOTALDROP_REQUIRE_IPV6\").is_none(),"
   ],
   "crates/totaldrop-core/src/transport.rs:309": [
@@ -366,19 +366,19 @@
   "crates/totaldrop-core/src/transport.rs:443": [
     "pub fn endpoint("
   ],
-  "crates/totaldrop-core/src/transport.rs:571": [
+  "crates/totaldrop-core/src/transport.rs:570": [
     "const REVERSE_DELAY: Duration = Duration::from_millis(400);"
   ],
-  "crates/totaldrop-core/src/transport.rs:575": [
+  "crates/totaldrop-core/src/transport.rs:574": [
     "const RELAY_DELAY: Duration = Duration::from_millis(1200);"
   ],
-  "crates/totaldrop-core/src/transport.rs:599": [
+  "crates/totaldrop-core/src/transport.rs:598": [
     "pub async fn receiver_connection("
   ],
-  "crates/totaldrop-core/src/transport.rs:631": [
+  "crates/totaldrop-core/src/transport.rs:630": [
     "pub async fn sender_connection("
   ],
-  "crates/totaldrop-core/src/transport.rs:737": [
+  "crates/totaldrop-core/src/transport.rs:736": [
     "pub async fn connect_any(endpoint: &quinn::Endpoint, paths: &Paths) -> Result<quinn::Connection> {"
   ],
   "crates/totaldrop-core/src/transport.rs:76": [
