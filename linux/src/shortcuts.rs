@@ -255,8 +255,11 @@ pub fn start(callbacks: Callbacks) -> Handle {
             return;
         };
         let register_host = !crate::theme::host::sandboxed();
+        let desktop = &crate::theme::host::env().xdg_current_desktop;
         let hyprland = crate::theme::hyprland::running()
-            || desktop_mentions_hyprland(std::env::var_os("XDG_CURRENT_DESKTOP").as_deref());
+            || desktop_mentions_hyprland(
+                (!desktop.is_empty()).then_some(std::ffi::OsStr::new(desktop)),
+            );
         run_on(conn, register_host, hyprland, callbacks, rx, configuring).await;
     });
     Handle { inner: Some(inner) }
