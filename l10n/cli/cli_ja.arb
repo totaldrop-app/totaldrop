@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "保存済みの連絡先の名前を変更します。",
   "cliHelpContactsTarget": "保存済みの連絡先名またはIDの接頭辞。",
   "cliHelpContactsNewName": "連絡先の新しいローカル名。",
-  "cliHelpSendContact": "転送コードを表示する代わりに保存済みの連絡先へ送信します。",
   "cliContactsEmpty": "保存済みの連絡先はありません。",
   "cliContactDeleted": "保存済みの連絡先 {name} を削除し、鍵を消去しました。",
   "cliContactBlocked": "保存済みの連絡先 {name} をブロックし、鍵を消去しました。",

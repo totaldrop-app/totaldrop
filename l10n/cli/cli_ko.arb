@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "저장된 연락처의 이름을 변경합니다.",
   "cliHelpContactsTarget": "저장된 연락처 이름 또는 ID 접두사입니다.",
   "cliHelpContactsNewName": "연락처의 새 로컬 이름입니다.",
-  "cliHelpSendContact": "전송 코드를 출력하는 대신 저장된 연락처로 보냅니다.",
   "cliContactsEmpty": "저장된 연락처가 없습니다.",
   "cliContactDeleted": "저장된 연락처 {name}을(를) 삭제하고 키를 지웠습니다.",
   "cliContactBlocked": "저장된 연락처 {name}을(를) 차단하고 키를 지웠습니다.",

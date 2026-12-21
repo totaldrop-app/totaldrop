@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "Byt namn på en sparad kontakt.",
   "cliHelpContactsTarget": "Namn eller ID-prefix för sparad kontakt.",
   "cliHelpContactsNewName": "Nytt lokalt namn för kontakten.",
-  "cliHelpSendContact": "Skicka till en sparad kontakt i stället för att skriva ut en överföringskod.",
   "cliContactsEmpty": "Inga sparade kontakter.",
   "cliContactDeleted": "Tog bort sparad kontakt {name} och raderade dess nycklar.",
   "cliContactBlocked": "Blockerade sparad kontakt {name} och raderade dess nycklar.",

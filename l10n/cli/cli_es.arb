@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "Renombrar un contacto guardado.",
   "cliHelpContactsTarget": "Nombre del contacto guardado o prefijo de ID.",
   "cliHelpContactsNewName": "Nuevo nombre local para el contacto.",
-  "cliHelpSendContact": "Enviar a un contacto guardado en lugar de mostrar un código de transferencia.",
   "cliContactsEmpty": "No hay contactos guardados.",
   "cliContactDeleted": "Se eliminó el contacto guardado {name} y se borraron sus claves.",
   "cliContactBlocked": "Se bloqueó el contacto guardado {name} y se borraron sus claves.",

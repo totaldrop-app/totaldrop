@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "محفوظ رابطے کا نام تبدیل کریں۔",
   "cliHelpContactsTarget": "محفوظ رابطے کا نام یا شناختی سابقہ۔",
   "cliHelpContactsNewName": "رابطے کے لیے نیا مقامی نام۔",
-  "cliHelpSendContact": "ٹرانسفر کوڈ دکھانے کے بجائے محفوظ رابطے کو بھیجیں۔",
   "cliContactsEmpty": "کوئی محفوظ رابطہ نہیں ہے۔",
   "cliContactDeleted": "محفوظ رابطہ {name} حذف کر دیا گیا اور اس کی کلیدیں مٹا دی گئیں۔",
   "cliContactBlocked": "محفوظ رابطہ {name} مسدود کر دیا گیا اور اس کی کلیدیں مٹا دی گئیں۔",

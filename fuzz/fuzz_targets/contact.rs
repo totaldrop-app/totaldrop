@@ -5,12 +5,15 @@
 //! Fuzz target for saved-contact CBOR wire parsers and petname guards (#38).
 
 use libfuzzer_sys::fuzz_target;
+use totaldrop_core::contact::ContactStore;
 use totaldrop_proto::contact::{
     ContactId, ContactRecord, EncryptedMeetEnvelope, MeetEnvelope, check_petname_confusable,
-    validate_petname,
+    unpad_meet_plaintext, validate_petname,
 };
 
 fuzz_target!(|data: &[u8]| {
+    let _ = unpad_meet_plaintext(data);
+    assert_eq!(ContactStore::fuzz_deserialize_store_plaintext(data), Ok(()));
     if let Ok(meet) = MeetEnvelope::from_cbor(data) {
         assert_eq!(MeetEnvelope::from_cbor(&meet.to_cbor()), Ok(meet));
     }

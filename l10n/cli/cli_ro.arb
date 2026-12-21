@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "Redenumește un contact salvat.",
   "cliHelpContactsTarget": "Numele contactului salvat sau prefixul ID-ului.",
   "cliHelpContactsNewName": "Noul nume local pentru contact.",
-  "cliHelpSendContact": "Trimite unui contact salvat în loc să afișezi un cod de transfer.",
   "cliContactsEmpty": "Nu există contacte salvate.",
   "cliContactDeleted": "Contactul salvat {name} a fost șters și cheile sale au fost șterse.",
   "cliContactBlocked": "Contactul salvat {name} a fost blocat și cheile sale au fost șterse.",

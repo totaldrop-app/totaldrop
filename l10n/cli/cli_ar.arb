@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "إعادة تسمية جهة اتصال محفوظة.",
   "cliHelpContactsTarget": "اسم جهة الاتصال المحفوظة أو بادئة المعرف.",
   "cliHelpContactsNewName": "الاسم المحلي الجديد لجهة الاتصال.",
-  "cliHelpSendContact": "الإرسال إلى جهة اتصال محفوظة بدلاً من طباعة رمز نقل.",
   "cliContactsEmpty": "لا توجد جهات اتصال محفوظة.",
   "cliContactDeleted": "تم حذف جهة الاتصال المحفوظة {name} ومسح مفاتيحها.",
   "cliContactBlocked": "تم حظر جهة الاتصال المحفوظة {name} ومسح مفاتيحها.",

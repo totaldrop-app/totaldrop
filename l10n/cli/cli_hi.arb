@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "सहेजे गए संपर्क का नाम बदलें।",
   "cliHelpContactsTarget": "सहेजे गए संपर्क का नाम या आईडी उपसर्ग।",
   "cliHelpContactsNewName": "संपर्क के लिए नया स्थानीय नाम।",
-  "cliHelpSendContact": "ट्रांसफर कोड प्रिंट करने के बजाय सहेजे गए संपर्क को भेजें।",
   "cliContactsEmpty": "कोई सहेजा गया संपर्क नहीं है।",
   "cliContactDeleted": "सहेजा गया संपर्क {name} हटा दिया गया और उसकी कुंजियां मिटा दी गईं।",
   "cliContactBlocked": "सहेजा गया संपर्क {name} ब्लॉक कर दिया गया और उसकी कुंजियां मिटा दी गईं।",

@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "Einen gespeicherten Kontakt umbenennen.",
   "cliHelpContactsTarget": "Name oder ID-Präfix eines gespeicherten Kontakts.",
   "cliHelpContactsNewName": "Neuer lokaler Name für den Kontakt.",
-  "cliHelpSendContact": "An einen gespeicherten Kontakt senden, statt einen Übertragungscode auszugeben.",
   "cliContactsEmpty": "Keine gespeicherten Kontakte.",
   "cliContactDeleted": "Gespeicherter Kontakt {name} wurde gelöscht und seine Schlüssel wurden entfernt.",
   "cliContactBlocked": "Gespeicherter Kontakt {name} wurde blockiert und seine Schlüssel wurden entfernt.",

@@ -260,9 +260,9 @@ There are no line numbers in the diagram; the checked references
 Step by step:
 
 1. `main` parses arguments, sets up the Tokio runtime, chooses the path
-   (`crates/totaldrop-cli/src/main.rs:981`, `crates/totaldrop-cli/src/main.rs:1027` → `crates/totaldrop-cli/src/main.rs:346` `paths()`),
-   enters the `Send` branch (`crates/totaldrop-cli/src/main.rs:1056`), and
-   calls `send()` (`crates/totaldrop-cli/src/main.rs:682`).
+   (`crates/totaldrop-cli/src/main.rs:973`, `crates/totaldrop-cli/src/main.rs:1019` → `crates/totaldrop-cli/src/main.rs:338` `paths()`),
+   enters the `Send` branch (`crates/totaldrop-cli/src/main.rs:1048`), and
+   calls `send()` (`crates/totaldrop-cli/src/main.rs:674`).
 2. `PreparedSend::new` scans files on a separate thread
    (`crates/totaldrop-core/src/lib.rs:456`,
    `crates/totaldrop-core/src/transfer.rs:763` `scan`). For sending text,
@@ -312,17 +312,17 @@ Step by step:
      (`crates/totaldrop-core/src/transfer.rs:611`), chunks encrypted with
      STREAM (`crates/totaldrop-crypto/src/lib.rs:164` `EntryCipher`).
 5. Exit: `main` maps the result to an exit code
-   (`crates/totaldrop-cli/src/main.rs:1137-1162`): 0 on success, 130 on
+   (`crates/totaldrop-cli/src/main.rs:1103-1128`): 0 on success, 130 on
    cancellation, 1 on error, 2 on usage error (invalid code, privacy mode
-   without a relay `crates/totaldrop-cli/src/main.rs:1028-1031`, clap's own
+   without a relay `crates/totaldrop-cli/src/main.rs:1020-1023`, clap's own
    errors), plus a sentence in the user's language and an English detail
-   line (`crates/totaldrop-cli/src/main.rs:1176` `error_key`,
-   `crates/totaldrop-cli/src/main.rs:1168` `detail_line`).
+   line (`crates/totaldrop-cli/src/main.rs:1142` `error_key`,
+   `crates/totaldrop-cli/src/main.rs:1134` `detail_line`).
 
 ### 2.2 `totaldrop receive <code>`
 
-1. `crates/totaldrop-cli/src/main.rs:1108` → `receive()` (`crates/totaldrop-cli/src/main.rs:751`) → `IncomingOffer::connect_with`
-   (`crates/totaldrop-cli/src/main.rs:805` → `crates/totaldrop-core/src/lib.rs:717`).
+1. `crates/totaldrop-cli/src/main.rs:1074` → `receive()` (`crates/totaldrop-cli/src/main.rs:743`) → `IncomingOffer::connect_with`
+   (`crates/totaldrop-cli/src/main.rs:797` → `crates/totaldrop-core/src/lib.rs:717`).
 2. `IncomingOffer::connect` (`crates/totaldrop-core/src/lib.rs:753`):
    parses the code (`TransferCode::parse`), claims the mailbox without a
    token (`crates/totaldrop-core/src/lib.rs:756`), and runs the same
@@ -335,7 +335,7 @@ Step by step:
    `secure::handshake` (`crates/totaldrop-core/src/secure.rs:108`), `transfer::receive_offer`
    (`crates/totaldrop-core/src/transfer.rs:1355`): the manifest is
    validated and nothing is written to disk.
-5. Once the user accepts, `accept_with` (`crates/totaldrop-cli/src/main.rs:888` → `crates/totaldrop-core/src/lib.rs:840`) →
+5. Once the user accepts, `accept_with` (`crates/totaldrop-cli/src/main.rs:880` → `crates/totaldrop-core/src/lib.rs:840`) →
    `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:1953`).
    Write path: `check_beneath` (`crates/totaldrop-core/src/transfer.rs:1535`),
    `make_dir` which does not follow symlinks (`crates/totaldrop-core/src/transfer.rs:1552`),
@@ -347,7 +347,7 @@ Step by step:
 
 | Entry point | Sending | Receiving |
 | --- | --- | --- |
-| CLI | `crates/totaldrop-cli/src/main.rs:700`, `crates/totaldrop-cli/src/main.rs:727` | `crates/totaldrop-cli/src/main.rs:805`, `crates/totaldrop-cli/src/main.rs:888` |
+| CLI | `crates/totaldrop-cli/src/main.rs:692`, `crates/totaldrop-cli/src/main.rs:719` | `crates/totaldrop-cli/src/main.rs:797`, `crates/totaldrop-cli/src/main.rs:880` |
 | Linux (QML → CXX-Qt) | `linux/src/bridge/transfer.rs:668` `start_send` → `linux/src/bridge/transfer.rs:685`, `linux/src/bridge/transfer.rs:721` | `linux/src/bridge/transfer.rs:739` `receive` → `linux/src/bridge/transfer.rs:750`, `linux/src/bridge/transfer.rs:826` |
 | Android (Dart → flutter_rust_bridge) | `app/rust/src/api/transfer.rs:392` `prepare_send` → `app/rust/src/api/transfer.rs:411`; `app/rust/src/api/transfer.rs:465` `run_send` → `app/rust/src/api/transfer.rs:478` | `app/rust/src/api/transfer.rs:558` `connect_receive` |
 
@@ -481,7 +481,7 @@ not counted.
 | Variable | Read by | What it does |
 | --- | --- | --- |
 | `TOTALDROP_SERVER`, `TOTALDROP_RELAY`, `TOTALDROP_STUN` | CLI (`crates/totaldrop-cli/src/main.rs:35`, `crates/totaldrop-cli/src/main.rs:40`, `crates/totaldrop-cli/src/main.rs:44`) | Environment equivalents of `--server`, `--relay`, `--stun` |
-| `TOTALDROP_TEST_GATEWAY` | CLI (`crates/totaldrop-cli/src/main.rs:333`) | In debug builds only (`cfg(debug_assertions)`), disables router port mapping (`""`) or points subprocess tests at a loopback (`127.0.0.1`) fake router |
+| `TOTALDROP_TEST_GATEWAY` | CLI (`crates/totaldrop-cli/src/main.rs:325`) | In debug builds only (`cfg(debug_assertions)`), disables router port mapping (`""`) or points subprocess tests at a loopback (`127.0.0.1`) fake router |
 | `TOTALDROP_THEME` | Linux (`linux/src/theme/mod.rs:67`) | Overrides the detected theme |
 | `XDG_CURRENT_DESKTOP`, `QT_QPA_PLATFORMTHEME`, `HYPRLAND_INSTANCE_SIGNATURE`, `HOST_XDG_CONFIG_HOME`, `HOST_XDG_DATA_HOME`, `SNAP`, `SNAP_REAL_HOME` | Linux theme detection (`linux/src/theme/mod.rs:70-72`, `linux/src/theme/hyprland.rs:17`, `linux/src/theme/host.rs:26`, `linux/src/theme/host.rs:42`, `linux/src/theme/host.rs:67`, `linux/src/theme/host.rs:80`) | Desktop integration; `HOST_*` locates the host's theme from inside Flatpak and `SNAP` / `SNAP_REAL_HOME` locate the host's theme and Downloads folder from inside Snap |
 | `XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID` | Linux single window (`linux/src/instance.rs:528`, `linux/src/instance.rs:532`) | Brings the existing window to the front on a second launch |
@@ -556,7 +556,7 @@ time:
 - **Port-mapping gateway** `portmap::Gateway` (`crates/totaldrop-core/src/portmap.rs:72`):
   `Auto` (default route's gateway, Linux only today), `Off`, or
   `At(address)` (tests; Android later) (`crates/totaldrop-core/src/portmap.rs:72-81`).
-- **Code strength** `--strong` (3 words instead of 2, `crates/totaldrop-cli/src/main.rs:693`).
+- **Code strength** `--strong` (3 words instead of 2, `crates/totaldrop-cli/src/main.rs:685`).
 
 ## 5. Tests, builds, and coverage
 

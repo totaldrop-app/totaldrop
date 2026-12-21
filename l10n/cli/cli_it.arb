@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "Rinomina un contatto salvato.",
   "cliHelpContactsTarget": "Nome del contatto salvato o prefisso ID.",
   "cliHelpContactsNewName": "Nuovo nome locale per il contatto.",
-  "cliHelpSendContact": "Invia a un contatto salvato invece di stampare un codice di trasferimento.",
   "cliContactsEmpty": "Nessun contatto salvato.",
   "cliContactDeleted": "Contatto salvato {name} eliminato e chiavi cancellate.",
   "cliContactBlocked": "Contatto salvato {name} bloccato e chiavi cancellate.",

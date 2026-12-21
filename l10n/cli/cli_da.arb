@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "Omdøb en gemt kontakt.",
   "cliHelpContactsTarget": "Navn eller ID-præfiks for gemt kontakt.",
   "cliHelpContactsNewName": "Nyt lokalt navn til kontakten.",
-  "cliHelpSendContact": "Send til en gemt kontakt i stedet for at udskrive en overførselskode.",
   "cliContactsEmpty": "Ingen gemte kontakter.",
   "cliContactDeleted": "Slettede gemt kontakt {name} og slettede dens nøgler.",
   "cliContactBlocked": "Blokerede gemt kontakt {name} og slettede dens nøgler.",

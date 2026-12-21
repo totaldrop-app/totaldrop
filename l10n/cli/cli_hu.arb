@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "Mentett névjegy átnevezése.",
   "cliHelpContactsTarget": "Mentett névjegy neve vagy azonosító-előtagja.",
   "cliHelpContactsNewName": "Új helyi név a névjegyhez.",
-  "cliHelpSendContact": "Küldés mentett névjegynek átviteli kód kiírása helyett.",
   "cliContactsEmpty": "Nincsenek mentett névjegyek.",
   "cliContactDeleted": "A(z) {name} mentett névjegy törölve, kulcsai megsemmisítve.",
   "cliContactBlocked": "A(z) {name} mentett névjegy letiltva, kulcsai megsemmisítve.",

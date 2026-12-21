@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "Nimeä tallennettu yhteystieto uudelleen.",
   "cliHelpContactsTarget": "Tallennetun yhteystiedon nimi tai tunnisteen etuliite.",
   "cliHelpContactsNewName": "Uusi paikallinen nimi yhteystiedolle.",
-  "cliHelpSendContact": "Lähetä tallennetulle yhteystiedolle siirtokoodin tulostamisen sijaan.",
   "cliContactsEmpty": "Ei tallennettuja yhteystietoja.",
   "cliContactDeleted": "Tallennettu yhteystieto {name} poistettiin ja sen avaimet tyhjennettiin.",
   "cliContactBlocked": "Tallennettu yhteystieto {name} estettiin ja sen avaimet tyhjennettiin.",

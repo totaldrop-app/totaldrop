@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "Kayıtlı bir kişiyi yeniden adlandır.",
   "cliHelpContactsTarget": "Kayıtlı kişi adı ya da kimlik ön eki.",
   "cliHelpContactsNewName": "Kişi için yeni yerel ad.",
-  "cliHelpSendContact": "Aktarım kodu göstermek yerine kayıtlı bir kişiye gönder.",
   "cliContactsEmpty": "Kayıtlı kişi yok.",
   "cliContactDeleted": "Kayıtlı kişi {name} silindi ve anahtarları temizlendi.",
   "cliContactBlocked": "Kayıtlı kişi {name} engellendi ve anahtarları temizlendi.",

@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "Đổi tên một liên hệ đã lưu.",
   "cliHelpContactsTarget": "Tên liên hệ đã lưu hoặc tiền tố ID.",
   "cliHelpContactsNewName": "Tên cục bộ mới cho liên hệ.",
-  "cliHelpSendContact": "Gửi tới một liên hệ đã lưu thay vì in mã truyền.",
   "cliContactsEmpty": "Không có liên hệ đã lưu nào.",
   "cliContactDeleted": "Đã xóa liên hệ đã lưu {name} và xóa sạch các khóa của nó.",
   "cliContactBlocked": "Đã chặn liên hệ đã lưu {name} và xóa sạch các khóa của nó.",

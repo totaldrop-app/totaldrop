@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "Badilisha jina la anwani iliyohifadhiwa.",
   "cliHelpContactsTarget": "Jina la anwani iliyohifadhiwa au kiambishi awali cha kitambulisho.",
   "cliHelpContactsNewName": "Jina jipya la karibu kwa anwani.",
-  "cliHelpSendContact": "Tuma kwa anwani iliyohifadhiwa badala ya kuchapisha msimbo wa uhamishaji.",
   "cliContactsEmpty": "Hakuna anwani zilizohifadhiwa.",
   "cliContactDeleted": "Anwani iliyohifadhiwa {name} imefutwa na funguo zake zimefutwa.",
   "cliContactBlocked": "Anwani iliyohifadhiwa {name} imezuiwa na funguo zake zimefutwa.",

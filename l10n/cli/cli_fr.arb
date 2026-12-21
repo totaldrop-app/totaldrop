@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "Renommer un contact enregistré.",
   "cliHelpContactsTarget": "Nom du contact enregistré ou préfixe d'identifiant.",
   "cliHelpContactsNewName": "Nouveau nom local pour le contact.",
-  "cliHelpSendContact": "Envoyer à un contact enregistré au lieu d'afficher un code de transfert.",
   "cliContactsEmpty": "Aucun contact enregistré.",
   "cliContactDeleted": "Contact enregistré {name} supprimé et ses clés effacées.",
   "cliContactBlocked": "Contact enregistré {name} bloqué et ses clés effacées.",

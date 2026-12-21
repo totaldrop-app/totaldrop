@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "تغییر نام یک مخاطب ذخیره‌شده.",
   "cliHelpContactsTarget": "نام مخاطب ذخیره‌شده یا پیشوند شناسه.",
   "cliHelpContactsNewName": "نام محلی جدید برای مخاطب.",
-  "cliHelpSendContact": "ارسال به یک مخاطب ذخیره‌شده به‌جای چاپ کد انتقال.",
   "cliContactsEmpty": "هیچ مخاطب ذخیره‌شده‌ای وجود ندارد.",
   "cliContactDeleted": "مخاطب ذخیره‌شده {name} حذف شد و کلیدهای آن پاک شدند.",
   "cliContactBlocked": "مخاطب ذخیره‌شده {name} مسدود شد و کلیدهای آن پاک شدند.",

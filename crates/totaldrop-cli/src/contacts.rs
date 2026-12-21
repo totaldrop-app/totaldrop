@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 //! Saved-contacts CLI commands (`#38`): `list`, `show`, `delete`, `block`,
-//! `rename`, and `--contact` / `--to` target preparation.
+//! and `rename`.
 //!
 //! Every untrusted string (contact petnames, IDs, user queries) is rendered
 //! through `totaldrop_l10n::reveal_controls` before writing to stdout/stderr.
@@ -10,16 +10,12 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use clap::Subcommand;
 use totaldrop_core::contact::{
-    ContactError, ContactStore, StoreKey, default_key_path_for, load_store_key, poll_inbox_slots,
-    random_meet_nonce, seal_meet_envelope,
+    ContactError, ContactStore, StoreKey, default_key_path_for, load_store_key,
 };
-use totaldrop_core::transport::EndpointKey;
 use totaldrop_l10n::{Arg, Strings, reveal_controls as visible};
-use totaldrop_proto::contact::{CONTACT_VERSION, MeetEnvelope};
 
 /// Actions under `totaldrop contacts`.
 #[derive(Subcommand)]
@@ -59,13 +55,6 @@ pub(crate) fn default_contacts_path() -> Option<PathBuf> {
 
 fn resolve_store_path(explicit: Option<PathBuf>) -> Option<PathBuf> {
     explicit.or_else(default_contacts_path)
-}
-
-fn now_utc_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
 }
 
 fn open_store_readonly(path: &Path) -> Result<Option<ContactStore>, ContactError> {
@@ -171,15 +160,11 @@ pub(crate) fn run_with_io(
                 }
             };
             let rec = entry.record();
-            let own_id = store.own_id();
-            let [_, (_, today_slot), _] = poll_inbox_slots(entry, &own_id, now_utc_secs());
-            let today_hex = totaldrop_proto::contact::ContactId(today_slot).short_hex();
             let _ = writeln!(out, "name:    {}", visible(&rec.petname));
             let _ = writeln!(out, "id:      {}", visible(&rec.id.to_hex()));
             let _ = writeln!(out, "kind:    device");
             let _ = writeln!(out, "trust:   {}", rec.trust_policy.as_str());
             let _ = writeln!(out, "created: {}", rec.created_at_utc);
-            let _ = writeln!(out, "inbox:   {}", visible(&today_hex));
             ExitCode::SUCCESS
         }
         ContactsAction::Delete { contact } => {
@@ -271,80 +256,6 @@ pub(crate) fn run_with_io(
                 s.get("cliContactRenamed", &[("name", Arg::Text(&safe_name))])
             );
             ExitCode::SUCCESS
-        }
-    }
-}
-
-/// Validate a `--contact` / `--to` target against the encrypted local contact
-/// store, derive its daily rotating inbox slot (`Purpose::Inbox`), and seal a
-/// single-use `"meet"` envelope (never carrying any file content key).
-pub(crate) fn prepare_send_contact(
-    s: &Strings,
-    contacts_file: Option<PathBuf>,
-    query: &str,
-    relay_url: Option<String>,
-) -> Result<(String, totaldrop_proto::contact::EncryptedMeetEnvelope), ExitCode> {
-    let mut stderr = std::io::stderr().lock();
-    let Some(path) = resolve_store_path(contacts_file) else {
-        let _ = writeln!(stderr, "totaldrop: {}", s.get("cliErrStorage", &[]));
-        return Err(ExitCode::FAILURE);
-    };
-    let store = match open_store_readonly(&path) {
-        Ok(Some(st)) => st,
-        Ok(None) => {
-            print_contact_error(s, &ContactError::NotFound, query, &mut stderr);
-            return Err(ExitCode::FAILURE);
-        }
-        Err(e) => {
-            print_contact_error(s, &e, query, &mut stderr);
-            return Err(ExitCode::FAILURE);
-        }
-    };
-    let contact = match store.resolve_contact(query) {
-        Ok(c) => c,
-        Err(e) => {
-            print_contact_error(s, &e, query, &mut stderr);
-            return Err(ExitCode::FAILURE);
-        }
-    };
-
-    let now = now_utc_secs();
-    let ep = match EndpointKey::generate() {
-        Ok(k) => k,
-        Err(_) => {
-            let _ = writeln!(stderr, "totaldrop: {}", s.get("cliErrOther", &[]));
-            return Err(ExitCode::FAILURE);
-        }
-    };
-    let nonce = match random_meet_nonce() {
-        Ok(n) => n,
-        Err(e) => {
-            print_contact_error(s, &e, query, &mut stderr);
-            return Err(ExitCode::FAILURE);
-        }
-    };
-    let room_hint = match totaldrop_core::contact::random_room_hint() {
-        Ok(r) => r,
-        Err(e) => {
-            print_contact_error(s, &e, query, &mut stderr);
-            return Err(ExitCode::FAILURE);
-        }
-    };
-    let env = MeetEnvelope {
-        version: CONTACT_VERSION,
-        nonce,
-        sender_id: store.own_id(),
-        sent_at_utc: now,
-        expires_at_utc: now.saturating_add(3600),
-        room_hint,
-        endpoint_key: ep.public(),
-        relay_url: relay_url.filter(|u| !u.is_empty()),
-    };
-    match seal_meet_envelope(contact.secret(), &contact.record().id, &env) {
-        Ok(enc) => Ok((visible(&contact.record().petname), enc)),
-        Err(e) => {
-            print_contact_error(s, &e, query, &mut stderr);
-            Err(ExitCode::FAILURE)
         }
     }
 }

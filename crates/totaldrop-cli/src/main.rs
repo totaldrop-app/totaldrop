@@ -103,12 +103,6 @@ enum Command {
         /// Use a three-word code (33 bits) instead of two.
         #[arg(long)]
         strong: bool,
-        /// Send to a saved contact instead of printing a transfer code.
-        #[arg(long, visible_alias = "to", conflicts_with = "strong")]
-        contact: Option<String>,
-        /// Path to the encrypted saved contacts store.
-        #[arg(long, env = "TOTALDROP_CONTACTS_FILE")]
-        contacts_file: Option<PathBuf>,
     },
     /// Receive files with a transfer code, for example 7-harbor-rocket.
     Receive {
@@ -184,7 +178,7 @@ fn printer(s: Arc<Strings>) -> Events {
 
 /// Help text keys of the arguments, by command (`""` for the top level) and
 /// argument id.
-const ARG_HELP: [(&str, &str, &str); 23] = [
+const ARG_HELP: [(&str, &str, &str); 21] = [
     ("", "server", "cliHelpServer"),
     ("", "relay", "cliHelpRelay"),
     ("", "stun", "cliHelpStun"),
@@ -200,8 +194,6 @@ const ARG_HELP: [(&str, &str, &str); 23] = [
     ("send", "paths", "cliHelpSendPaths"),
     ("send", "strong", "cliHelpSendStrong"),
     ("send", "text", "cliHelpSendText"),
-    ("send", "contact", "cliHelpSendContact"),
-    ("send", "contacts_file", "cliHelpContactsFile"),
     ("receive", "code", "cliHelpReceiveCode"),
     ("receive", "out", "cliHelpReceiveOut"),
     ("receive", "yes", "cliHelpReceiveYes"),
@@ -1057,8 +1049,6 @@ fn main() -> ExitCode {
             paths,
             text,
             strong,
-            contact,
-            contacts_file,
         } => match what_to_send(
             &strings,
             paths,
@@ -1070,38 +1060,14 @@ fn main() -> ExitCode {
             // request, which dies with the runtime; wait for it, briefly
             // (#406), also after a panic (#433) or a signal (#527).
             Ok(what) => {
-                if let Some(target) = contact {
-                    let relay_opt = if route.relay.is_empty() {
-                        None
-                    } else {
-                        Some(route.relay.clone())
-                    };
-                    match contacts::prepare_send_contact(
-                        &strings,
-                        contacts_file,
-                        &target,
-                        relay_opt,
-                    ) {
-                        Ok((_petname, _enc)) => {
-                            Ok(Some(Err(Failure::Core(totaldrop_core::Error::Rendezvous(
-                                "contact inbox transport awaits server deployment (#37)".into(),
-                            )))))
-                        }
-                        Err(code) => {
-                            runtime.shutdown_background();
-                            return code;
-                        }
-                    }
-                } else {
-                    let stop = signal.install(&runtime, &strings);
-                    run_then_release(
-                        &runtime,
-                        &signal.stop,
-                        STOPPING,
-                        send(strings, server(cli.server), route, what, strong, stop),
-                        totaldrop_core::portmap::released(),
-                    )
-                }
+                let stop = signal.install(&runtime, &strings);
+                run_then_release(
+                    &runtime,
+                    &signal.stop,
+                    STOPPING,
+                    send(strings, server(cli.server), route, what, strong, stop),
+                    totaldrop_core::portmap::released(),
+                )
             }
             Err(e) => Ok(Some(Err(e))),
         },

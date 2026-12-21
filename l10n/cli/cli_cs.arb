@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "Přejmenovat uložený kontakt.",
   "cliHelpContactsTarget": "Název uloženého kontaktu nebo předpona ID.",
   "cliHelpContactsNewName": "Nový místní název pro kontakt.",
-  "cliHelpSendContact": "Poslat uloženému kontaktu místo vypsání přenosového kódu.",
   "cliContactsEmpty": "Žádné uložené kontakty.",
   "cliContactDeleted": "Uložený kontakt {name} byl smazán a jeho klíče byly vymazány.",
   "cliContactBlocked": "Uložený kontakt {name} byl zablokován a jeho klíče byly vymazány.",

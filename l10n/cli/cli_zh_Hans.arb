@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "重命名已保存的联系人。",
   "cliHelpContactsTarget": "已保存联系人名称或 ID 前缀。",
   "cliHelpContactsNewName": "联系人的新本地名称。",
-  "cliHelpSendContact": "发送给已保存的联系人，而不打印传输码。",
   "cliContactsEmpty": "没有已保存的联系人。",
   "cliContactDeleted": "已删除已保存的联系人 {name} 并擦除其密钥。",
   "cliContactBlocked": "已拉黑已保存的联系人 {name} 并擦除其密钥。",

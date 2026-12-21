@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "Ubah nama kontak tersimpan.",
   "cliHelpContactsTarget": "Nama kontak tersimpan atau awalan ID.",
   "cliHelpContactsNewName": "Nama lokal baru untuk kontak.",
-  "cliHelpSendContact": "Kirim ke kontak tersimpan alih-alih mencetak kode transfer.",
   "cliContactsEmpty": "Tidak ada kontak tersimpan.",
   "cliContactDeleted": "Kontak tersimpan {name} dihapus dan kuncinya dibersihkan.",
   "cliContactBlocked": "Kontak tersimpan {name} diblokir dan kuncinya dibersihkan.",

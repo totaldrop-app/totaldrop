@@ -88,8 +88,8 @@ async fn saved_contact_end_to_end_file_text_and_zeroized_delete() {
         alice_for_bob.secret().as_bytes()
     );
 
-    let mut store_a = ContactStore::new(keys_a);
-    let mut store_b = ContactStore::new(keys_b);
+    let mut store_a = ContactStore::new(keys_a).unwrap();
+    let mut store_b = ContactStore::new(keys_b).unwrap();
     store_a.add_contact(bob_for_alice).unwrap();
     store_b.add_contact(alice_for_bob).unwrap();
 
@@ -137,23 +137,29 @@ async fn saved_contact_end_to_end_file_text_and_zeroized_delete() {
     let enc_received =
         totaldrop_proto::contact::EncryptedMeetEnvelope::from_cbor(&enc_wire).unwrap();
 
-    // 4. Bob polls {day-1, day, day+1} UTC slots, opens the "meet" envelope,
-    //    and rejects replaying the same envelope.
-    let alice_entry = store_b.get(&alice_id).unwrap();
-    let bob_slots = poll_inbox_slots(alice_entry, &bob_id, now + 120);
+    // 4. Bob polls {day-1, day, day+1} UTC slots, accepts and persists the
+    //    "meet" envelope BEFORE starting the handshake, and rejects replay both
+    //    in memory and after reloading from disk.
+    let bob_slots = poll_inbox_slots(store_b.get(&alice_id).unwrap(), &bob_id, now + 120);
     assert!(bob_slots.iter().any(|(_, id)| *id == enc_received.inbox_id));
 
-    let mut replay = MeetReplayGuard::new();
-    let (sender_id, opened_meet) =
-        open_meet_envelope(&store_b, &mut replay, &enc_received, now + 120)
-            .unwrap()
-            .unwrap();
+    let (sender_id, opened_meet) = store_b
+        .accept_and_persist_meet_envelope(&enc_received, now + 120, &path_b, &key_b)
+        .unwrap()
+        .unwrap();
     assert_eq!(sender_id, alice_id);
     assert_eq!(opened_meet, meet);
     assert!(matches!(
-        open_meet_envelope(&store_b, &mut replay, &enc_received, now + 121),
+        store_b.accept_and_persist_meet_envelope(&enc_received, now + 121, &path_b, &key_b),
         Err(ContactError::EnvelopeReplayed)
     ));
+    let mut reloaded_after_meet = ContactStore::load(&path_b, &key_b).unwrap();
+    assert!(matches!(
+        reloaded_after_meet.open_meet_envelope(&enc_received, now + 122),
+        Err(ContactError::EnvelopeReplayed)
+    ));
+    let alice_entry = store_b.get(&alice_id).unwrap();
+    let mut replay = MeetReplayGuard::new();
 
     // 5. Run real Noise_KK + ML-KEM-768 handshake over loopback QUIC without a code!
     let (chan_a, chan_b) = tokio::join!(

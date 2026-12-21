@@ -106,33 +106,33 @@
     "totaldrop-relay = { version = \"0.1.0-beta.1\", path = \"../../server/totaldrop-relay\" }",
     "totaldrop-rendezvous = { version = \"0.1.0-beta.1\", path = \"../../server/totaldrop-rendezvous\" }"
   ],
-  "crates/totaldrop-cli/src/main.rs:1027": [
+  "crates/totaldrop-cli/src/main.rs:1019": [
     "let route = paths(cli.relay, cli.stun, cli.relay_only);"
   ],
-  "crates/totaldrop-cli/src/main.rs:1028-1031": [
+  "crates/totaldrop-cli/src/main.rs:1020-1023": [
     "if route.relay_only && route.relay.is_empty() {",
     "}"
   ],
-  "crates/totaldrop-cli/src/main.rs:1056": [
+  "crates/totaldrop-cli/src/main.rs:1048": [
     "Command::Send {"
   ],
-  "crates/totaldrop-cli/src/main.rs:1108": [
+  "crates/totaldrop-cli/src/main.rs:1074": [
     "Command::Receive { code, out, yes } => run_then_release("
   ],
-  "crates/totaldrop-cli/src/main.rs:1137-1162": [
+  "crates/totaldrop-cli/src/main.rs:1103-1128": [
     "match result {",
     "}"
   ],
-  "crates/totaldrop-cli/src/main.rs:1168": [
+  "crates/totaldrop-cli/src/main.rs:1134": [
     "fn detail_line(e: &totaldrop_core::Error) -> String {"
   ],
-  "crates/totaldrop-cli/src/main.rs:1176": [
+  "crates/totaldrop-cli/src/main.rs:1142": [
     "fn error_key(e: &totaldrop_core::Error, sending: bool) -> &'static str {"
   ],
-  "crates/totaldrop-cli/src/main.rs:333": [
+  "crates/totaldrop-cli/src/main.rs:325": [
     "if let Ok(val) = std::env::var(\"TOTALDROP_TEST_GATEWAY\") {"
   ],
-  "crates/totaldrop-cli/src/main.rs:346": [
+  "crates/totaldrop-cli/src/main.rs:338": [
     "fn paths(relay: Option<String>, stun: Option<String>, relay_only: bool) -> PathOptions {"
   ],
   "crates/totaldrop-cli/src/main.rs:35": [
@@ -144,28 +144,28 @@
   "crates/totaldrop-cli/src/main.rs:44": [
     "#[arg(long, global = true, env = \"TOTALDROP_STUN\")]"
   ],
-  "crates/totaldrop-cli/src/main.rs:682": [
+  "crates/totaldrop-cli/src/main.rs:674": [
     "async fn send("
   ],
-  "crates/totaldrop-cli/src/main.rs:693": [
+  "crates/totaldrop-cli/src/main.rs:685": [
     "words: if strong { 3 } else { 2 },"
   ],
-  "crates/totaldrop-cli/src/main.rs:700": [
+  "crates/totaldrop-cli/src/main.rs:692": [
     "What::Files(files) => PreparedSend::new(&opts, files.clone()).await,"
   ],
-  "crates/totaldrop-cli/src/main.rs:727": [
+  "crates/totaldrop-cli/src/main.rs:719": [
     "let report = prepared.run_with(printer(Arc::clone(&s)), stop).await?;"
   ],
-  "crates/totaldrop-cli/src/main.rs:751": [
+  "crates/totaldrop-cli/src/main.rs:743": [
     "async fn receive("
   ],
-  "crates/totaldrop-cli/src/main.rs:805": [
+  "crates/totaldrop-cli/src/main.rs:797": [
     "IncomingOffer::connect_with(&ReceiveOptions { server, paths }, &code, &stop).await?;"
   ],
-  "crates/totaldrop-cli/src/main.rs:888": [
+  "crates/totaldrop-cli/src/main.rs:880": [
     ".accept_with(&dest, printer(Arc::clone(&s)), &stop)"
   ],
-  "crates/totaldrop-cli/src/main.rs:981": [
+  "crates/totaldrop-cli/src/main.rs:973": [
     "fn main() -> ExitCode {"
   ],
   "crates/totaldrop-cli/tests/end_to_end.rs:28": [

@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "שינוי שם של איש קשר שמור.",
   "cliHelpContactsTarget": "שם איש קשר שמור או קידומת מזהה.",
   "cliHelpContactsNewName": "שם מקומי חדש לאיש הקשר.",
-  "cliHelpSendContact": "שליחה לאיש קשר שמור במקום הדפסת קוד העברה.",
   "cliContactsEmpty": "אין אנשי קשר שמורים.",
   "cliContactDeleted": "איש הקשר השמור {name} נמחק והמפתחות שלו נמחקו.",
   "cliContactBlocked": "איש הקשר השמור {name} נחסם והמפתחות שלו נמחקו.",

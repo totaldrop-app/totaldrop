@@ -6,7 +6,7 @@
 //! single-use `"meet"` envelopes with replay protection, encrypted local
 //! persistence (`0600` atomic temp-rename), and silent zeroized deletion/blocking.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -23,7 +23,7 @@ use totaldrop_crypto::identity::{DeviceKeys, DeviceSeeds};
 use totaldrop_proto::contact::{
     CONTACT_VERSION, ContactId, ContactIdentity, ContactRecord, ContactWireError,
     EncryptedMeetEnvelope, MeetEnvelope, PetnameError, TrustPolicy, check_petname_confusable,
-    validate_petname,
+    pad_meet_plaintext, petname_keys, unpad_meet_plaintext, validate_petname,
 };
 use totaldrop_proto::english_word;
 use totaldrop_proto::wire::Certificate;
@@ -37,6 +37,11 @@ pub const INBOX_TTL_SECS: u64 = 48 * 3600;
 
 /// Default maximum number of single-use `"meet"` nonces retained by [`MeetReplayGuard`].
 pub const DEFAULT_REPLAY_CAPACITY: usize = 4096;
+
+/// Default maximum number of unexpired single-use `"meet"` nonces retained per
+/// contact by [`MeetReplayGuard`], preventing one sender from exhausting the
+/// global replay cache for other contacts.
+pub const DEFAULT_PER_CONTACT_REPLAY_QUOTA: usize = 64;
 
 /// Maximum number of saved contacts or blocked IDs accepted when loading a store.
 const MAX_STORE_ENTRIES: usize = 10_000;
@@ -63,6 +68,8 @@ pub enum ContactError {
     EnvelopeExpired,
     /// The `"meet"` envelope's single-use nonce was already consumed.
     EnvelopeReplayed,
+    /// The `"meet"` replay cache reached its per-contact or global unexpired limit.
+    ReplayCapacityExceeded,
     /// The `"meet"` envelope failed AEAD authentication or sender-ID binding.
     EnvelopeInauthentic,
     /// The peer's pinned identity did not match its [`ContactId`] or key sizes.
@@ -97,6 +104,9 @@ impl core::fmt::Display for ContactError {
             ContactError::DuplicateContact => f.write_str("contact is already saved"),
             ContactError::EnvelopeExpired => f.write_str("meet envelope expired"),
             ContactError::EnvelopeReplayed => f.write_str("meet envelope nonce already used"),
+            ContactError::ReplayCapacityExceeded => {
+                f.write_str("meet envelope replay cache is full")
+            }
             ContactError::EnvelopeInauthentic => f.write_str("meet envelope failed authentication"),
             ContactError::InvalidIdentity => f.write_str("invalid contact identity"),
             ContactError::InvalidSignature => f.write_str("contact certificate signature invalid"),
@@ -158,13 +168,11 @@ pub fn contact_id_for_identity(identity: &ContactIdentity) -> Result<ContactId, 
 }
 
 /// Derive this device's own [`ContactId`] from its [`DeviceKeys`].
-#[must_use]
-pub fn own_contact_id(keys: &DeviceKeys) -> ContactId {
+pub fn own_contact_id(keys: &DeviceKeys) -> Result<ContactId, ContactError> {
     let ek = keys.kem_public();
-    // `DeviceKeys::kem_public()` always produces `KEM_PUBLIC_SIZE` bytes.
-    let raw =
-        derive_contact_id(&keys.static_public(), &keys.signing_public(), &ek).unwrap_or([0u8; 32]);
-    ContactId(raw)
+    let raw = derive_contact_id(&keys.static_public(), &keys.signing_public(), &ek)
+        .map_err(|_| ContactError::InvalidIdentity)?;
+    Ok(ContactId(raw))
 }
 
 /// Derive the 4 English verification words (`Purpose::Sas`) from a pairing or
@@ -182,8 +190,8 @@ pub fn sas_words(
 }
 
 /// One saved contact: its public record paired with its shared 32-byte
-/// [`ContactSecret`]. Secret bytes are explicitly zeroized on drop.
-#[derive(Clone)]
+/// [`ContactSecret`]. Secret bytes are explicitly zeroized on drop and
+/// intentionally do not implement `Clone`.
 pub struct SavedContact {
     record: ContactRecord,
     secret: ContactSecret,
@@ -360,38 +368,61 @@ pub fn poll_inbox_slots(
 
 /// Bounded fail-closed anti-replay cache tracking consumed single-use `"meet"`
 /// nonces, ordered by expiry so expired entries are always purged before
-/// capacity checks. Unexpired nonces are never evicted.
+/// capacity checks. Unexpired nonces are never evicted, and each sender is
+/// capped by a per-contact quota so one contact cannot starve others.
 #[derive(Debug)]
 pub struct MeetReplayGuard {
     capacity: usize,
-    by_expiry: BTreeSet<(u64, [u8; 32])>,
+    per_contact_quota: usize,
+    by_expiry: BTreeSet<(u64, [u8; 32], ContactId)>,
     seen: HashSet<[u8; 32]>,
+    per_sender: HashMap<ContactId, usize>,
 }
 
 impl MeetReplayGuard {
-    /// Create a replay guard retaining up to `capacity` nonces (at least 1).
+    /// Create a replay guard retaining up to `capacity` nonces globally and
+    /// `per_contact_quota` unexpired nonces per sender (each at least 1).
     #[must_use]
-    pub fn with_capacity(capacity: usize) -> Self {
+    pub fn with_quotas(capacity: usize, per_contact_quota: usize) -> Self {
         let cap = capacity.max(1);
+        let quota = per_contact_quota.max(1).min(cap);
         Self {
             capacity: cap,
+            per_contact_quota: quota,
             by_expiry: BTreeSet::new(),
             seen: HashSet::with_capacity(cap.min(256)),
+            per_sender: HashMap::new(),
         }
     }
 
-    /// Create a replay guard with [`DEFAULT_REPLAY_CAPACITY`].
+    /// Create a replay guard retaining up to `capacity` nonces (at least 1)
+    /// with the per-contact quota equal to `capacity`.
+    #[must_use]
+    pub fn with_capacity(capacity: usize) -> Self {
+        let cap = capacity.max(1);
+        Self::with_quotas(cap, cap)
+    }
+
+    /// Create a replay guard with [`DEFAULT_REPLAY_CAPACITY`] and
+    /// [`DEFAULT_PER_CONTACT_REPLAY_QUOTA`].
     #[must_use]
     pub fn new() -> Self {
-        Self::with_capacity(DEFAULT_REPLAY_CAPACITY)
+        Self::with_quotas(DEFAULT_REPLAY_CAPACITY, DEFAULT_PER_CONTACT_REPLAY_QUOTA)
     }
 
     /// Purge every entry whose expiry is at or before `now_utc`.
     pub fn prune_expired(&mut self, now_utc: u64) {
-        while let Some(&(exp, _)) = self.by_expiry.first() {
+        while let Some(&(exp, _, _)) = self.by_expiry.first() {
             if exp <= now_utc {
-                if let Some((_, old_nonce)) = self.by_expiry.pop_first() {
+                if let Some((_, old_nonce, old_sender)) = self.by_expiry.pop_first() {
                     self.seen.remove(&old_nonce);
+                    if let Some(count) = self.per_sender.get_mut(&old_sender) {
+                        if *count <= 1 {
+                            self.per_sender.remove(&old_sender);
+                        } else {
+                            *count = count.saturating_sub(1);
+                        }
+                    }
                 }
             } else {
                 break;
@@ -399,34 +430,55 @@ impl MeetReplayGuard {
         }
     }
 
-    /// Return the currently tracked `(expires_at_utc, nonce)` entries in
-    /// ascending expiry order for encrypted store persistence.
-    pub fn entries(&self) -> impl ExactSizeIterator<Item = &(u64, [u8; 32])> {
+    /// Return the currently tracked `(expires_at_utc, nonce, sender_id)`
+    /// entries in ascending expiry order for encrypted store persistence.
+    pub fn entries(&self) -> impl ExactSizeIterator<Item = &(u64, [u8; 32], ContactId)> {
         self.by_expiry.iter()
     }
 
-    /// Reconstruct a replay guard from persisted `(expires_at_utc, nonce)`
+    /// Reconstruct a replay guard from persisted `(expires_at_utc, nonce, sender_id)`
     /// entries, failing with [`ContactError::StoreCorrupted`] on duplicate
-    /// nonces or capacity overflow.
-    pub fn from_entries(
+    /// nonces, per-contact overflow, or global capacity overflow.
+    pub fn from_entries_with_quotas(
         capacity: usize,
-        entries: impl IntoIterator<Item = (u64, [u8; 32])>,
+        per_contact_quota: usize,
+        entries: impl IntoIterator<Item = (u64, [u8; 32], ContactId)>,
     ) -> Result<Self, ContactError> {
-        let mut guard = Self::with_capacity(capacity);
-        for (exp, nonce) in entries {
-            if guard.by_expiry.len() >= guard.capacity || !guard.seen.insert(nonce) {
+        let mut guard = Self::with_quotas(capacity, per_contact_quota);
+        for (exp, nonce, sender_id) in entries {
+            let sender_count = guard.per_sender.get(&sender_id).copied().unwrap_or(0);
+            if guard.by_expiry.len() >= guard.capacity
+                || sender_count >= guard.per_contact_quota
+                || !guard.seen.insert(nonce)
+            {
                 return Err(ContactError::StoreCorrupted);
             }
-            guard.by_expiry.insert((exp, nonce));
+            guard.by_expiry.insert((exp, nonce, sender_id));
+            guard
+                .per_sender
+                .insert(sender_id, sender_count.saturating_add(1));
         }
         Ok(guard)
     }
 
-    /// Check and atomically consume `nonce`. Returns `Err(EnvelopeReplayed)`
-    /// if `nonce` was already consumed or if the guard is full of unexpired
-    /// nonces (failing closed instead of evicting unexpired replay records).
+    /// Reconstruct a replay guard from persisted `(expires_at_utc, nonce, sender_id)`
+    /// entries with the per-contact quota equal to `capacity`.
+    pub fn from_entries(
+        capacity: usize,
+        entries: impl IntoIterator<Item = (u64, [u8; 32], ContactId)>,
+    ) -> Result<Self, ContactError> {
+        let cap = capacity.max(1);
+        Self::from_entries_with_quotas(cap, cap, entries)
+    }
+
+    /// Check and atomically consume `nonce` for `sender_id`. Returns
+    /// `Err(EnvelopeReplayed)` if `nonce` was already consumed or
+    /// `Err(ReplayCapacityExceeded)` if the per-contact quota or global
+    /// capacity is full of unexpired nonces (failing closed instead of
+    /// evicting unexpired replay records).
     pub fn check_and_record(
         &mut self,
+        sender_id: ContactId,
         nonce: [u8; 32],
         expires_at_utc: u64,
         now_utc: u64,
@@ -435,12 +487,28 @@ impl MeetReplayGuard {
         if self.seen.contains(&nonce) {
             return Err(ContactError::EnvelopeReplayed);
         }
-        if self.by_expiry.len() >= self.capacity {
-            return Err(ContactError::EnvelopeReplayed);
+        let sender_count = self.per_sender.get(&sender_id).copied().unwrap_or(0);
+        if sender_count >= self.per_contact_quota || self.by_expiry.len() >= self.capacity {
+            return Err(ContactError::ReplayCapacityExceeded);
         }
         self.seen.insert(nonce);
-        self.by_expiry.insert((expires_at_utc, nonce));
+        self.by_expiry.insert((expires_at_utc, nonce, sender_id));
+        self.per_sender
+            .insert(sender_id, sender_count.saturating_add(1));
         Ok(())
+    }
+
+    fn rollback_nonce(&mut self, sender_id: ContactId, nonce: [u8; 32], expires_at_utc: u64) {
+        if self.by_expiry.remove(&(expires_at_utc, nonce, sender_id)) {
+            self.seen.remove(&nonce);
+            if let Some(count) = self.per_sender.get_mut(&sender_id) {
+                if *count <= 1 {
+                    self.per_sender.remove(&sender_id);
+                } else {
+                    *count = count.saturating_sub(1);
+                }
+            }
+        }
     }
 }
 
@@ -450,7 +518,7 @@ impl Default for MeetReplayGuard {
     }
 }
 
-/// Seal a validated single-use [`MeetEnvelope`] into an
+/// Seal a validated single-use [`MeetEnvelope`] into a fixed-size padded
 /// [`EncryptedMeetEnvelope`] addressed to `recipient_id`'s daily rotating
 /// inbox slot.
 pub fn seal_meet_envelope(
@@ -463,7 +531,8 @@ pub fn seal_meet_envelope(
     let dir = InboxDirection::new(envelope.sender_id.0, recipient_id.0);
     let inbox_id = derive_inbox_id(secret, dir, day);
     let salt = random_salt()?;
-    let plain = Zeroizing::new(envelope.to_cbor());
+    let raw_cbor = Zeroizing::new(envelope.to_cbor());
+    let plain = Zeroizing::new(pad_meet_plaintext(&raw_cbor)?);
     let ciphertext = crypto_seal_meet(secret, &inbox_id, dir, day, &salt, &plain)?;
     Ok(EncryptedMeetEnvelope {
         version: envelope.version,
@@ -480,8 +549,12 @@ pub fn seal_meet_envelope(
 /// - Unknown, deleted, or locally blocked contacts (or inbox slots outside
 ///   `{day - 1, day, day + 1}` UTC) are **silently ignored** (`Ok(None)`),
 ///   revealing nothing to the sender or network.
-/// - Matched active contacts enforce AEAD authentication, sender-ID match,
-///   expiry bounds, and single-use nonce replay rejection.
+/// - Matched active contacts enforce AEAD authentication, fixed-bucket
+///   padding, sender-ID match, expiry bounds, and single-use nonce replay
+///   rejection.
+/// - **Caller invariant:** persist the updated replay guard to disk BEFORE
+///   starting the live handshake so a crash cannot allow replaying the nonce.
+///   Prefer [`ContactStore::accept_and_persist_meet_envelope`].
 pub fn open_meet_envelope(
     store: &ContactStore,
     replay: &mut MeetReplayGuard,
@@ -520,7 +593,8 @@ pub fn open_meet_envelope(
         )
         .map_err(|_| ContactError::EnvelopeInauthentic)?,
     );
-    let envelope = MeetEnvelope::from_cbor(&plain)?;
+    let unpadded = unpad_meet_plaintext(&plain).map_err(|_| ContactError::EnvelopeInauthentic)?;
+    let envelope = MeetEnvelope::from_cbor(unpadded)?;
     if envelope.sender_id != contact.record.id || utc_day(envelope.sent_at_utc) != encrypted.utc_day
     {
         return Err(ContactError::EnvelopeInauthentic);
@@ -530,7 +604,12 @@ pub fn open_meet_envelope(
     {
         return Err(ContactError::EnvelopeExpired);
     }
-    replay.check_and_record(envelope.nonce, envelope.expires_at_utc, now_utc)?;
+    replay.check_and_record(
+        contact.record.id,
+        envelope.nonce,
+        envelope.expires_at_utc,
+        now_utc,
+    )?;
     Ok(Some((contact.record.id, envelope)))
 }
 
@@ -558,21 +637,20 @@ impl core::fmt::Debug for ContactStore {
 
 impl ContactStore {
     /// Create an empty store backed by `own_keys`.
-    #[must_use]
-    pub fn new(own_keys: DeviceKeys) -> Self {
-        let own_id = own_contact_id(&own_keys);
-        Self {
+    pub fn new(own_keys: DeviceKeys) -> Result<Self, ContactError> {
+        let own_id = own_contact_id(&own_keys)?;
+        Ok(Self {
             own_keys,
             own_id,
             contacts: Vec::new(),
             blocked: BTreeSet::new(),
             replay_guard: MeetReplayGuard::new(),
-        }
+        })
     }
 
     /// Generate fresh [`DeviceKeys`] and create an empty store.
     pub fn generate() -> Result<Self, ContactError> {
-        Ok(Self::new(DeviceKeys::generate()?))
+        Self::new(DeviceKeys::generate()?)
     }
 
     /// Borrow this store's persistent anti-replay guard for `"meet"` envelopes.
@@ -587,9 +665,11 @@ impl ContactStore {
     }
 
     /// Open and authenticate an [`EncryptedMeetEnvelope`] against this store's
-    /// contacts and persistent replay guard, recording the consumed nonce so
-    /// subsequent [`ContactStore::save`] persists anti-replay state across
-    /// restarts.
+    /// contacts and persistent replay guard.
+    ///
+    /// **Caller invariant:** persist the store via [`ContactStore::save`]
+    /// BEFORE starting the live handshake so a crash cannot allow replaying
+    /// the nonce. Prefer [`ContactStore::accept_and_persist_meet_envelope`].
     pub fn open_meet_envelope(
         &mut self,
         encrypted: &EncryptedMeetEnvelope,
@@ -599,6 +679,27 @@ impl ContactStore {
         let res = open_meet_envelope(self, &mut guard, encrypted, now_utc);
         self.replay_guard = guard;
         res
+    }
+
+    /// Open, authenticate, replay-check, and durably persist the consumed
+    /// nonce to `store_path` BEFORE returning `Ok(Some(...))`. Rolls back the
+    /// in-memory nonce record if persisting fails.
+    pub fn accept_and_persist_meet_envelope(
+        &mut self,
+        encrypted: &EncryptedMeetEnvelope,
+        now_utc: u64,
+        store_path: &Path,
+        key: &StoreKey,
+    ) -> Result<Option<(ContactId, MeetEnvelope)>, ContactError> {
+        let Some((sender_id, envelope)) = self.open_meet_envelope(encrypted, now_utc)? else {
+            return Ok(None);
+        };
+        if let Err(err) = self.save(store_path, key) {
+            self.replay_guard
+                .rollback_nonce(sender_id, envelope.nonce, envelope.expires_at_utc);
+            return Err(err);
+        }
+        Ok(Some((sender_id, envelope)))
     }
 
     /// Borrow this device's long-term keys.
@@ -778,9 +879,10 @@ impl ContactStore {
         let replay_count =
             u32::try_from(replay_entries.len()).map_err(|_| ContactError::StoreCorrupted)?;
         buf.extend_from_slice(&replay_count.to_be_bytes());
-        for &(exp, nonce) in replay_entries {
+        for &(exp, nonce, sender_id) in replay_entries {
             buf.extend_from_slice(&exp.to_be_bytes());
             buf.extend_from_slice(&nonce);
+            buf.extend_from_slice(&sender_id.0);
         }
         Ok(buf)
     }
@@ -833,51 +935,87 @@ impl ContactStore {
             }
         }
 
-        let replay_guard = if version == 1 {
-            let replay_count =
-                usize::try_from(cursor.read_u32()?).map_err(|_| ContactError::StoreCorrupted)?;
-            if replay_count > DEFAULT_REPLAY_CAPACITY {
-                return Err(ContactError::StoreCorrupted);
-            }
-            let mut entries = Vec::with_capacity(replay_count);
-            for _ in 0..replay_count {
-                let exp = cursor.read_u64()?;
-                let nonce = cursor.read_array::<32>()?;
-                entries.push((exp, nonce));
-            }
-            MeetReplayGuard::from_entries(DEFAULT_REPLAY_CAPACITY, entries)?
-        } else {
-            MeetReplayGuard::new()
-        };
+        let replay_count =
+            usize::try_from(cursor.read_u32()?).map_err(|_| ContactError::StoreCorrupted)?;
+        if replay_count > DEFAULT_REPLAY_CAPACITY {
+            return Err(ContactError::StoreCorrupted);
+        }
+        let mut entries = Vec::with_capacity(replay_count);
+        for _ in 0..replay_count {
+            let exp = cursor.read_u64()?;
+            let nonce = cursor.read_array::<32>()?;
+            let sender_id = ContactId(cursor.read_array::<32>()?);
+            entries.push((exp, nonce, sender_id));
+        }
+        let replay_guard = MeetReplayGuard::from_entries_with_quotas(
+            DEFAULT_REPLAY_CAPACITY,
+            DEFAULT_PER_CONTACT_REPLAY_QUOTA,
+            entries,
+        )?;
 
         if !cursor.is_empty() {
             return Err(ContactError::StoreCorrupted);
         }
 
-        // Enforce every ContactStore invariant (no self-contact, no duplicates,
-        // no active+blocked overlap, canonical petnames, no confusable petnames).
-        let mut store = Self::new(own_keys);
+        // Enforce every ContactStore invariant in a single O(N) pass (no
+        // self-contact, no duplicates, no active+blocked overlap, canonical
+        // petnames, no case-folded or confusable petnames).
+        let mut store = Self::new(own_keys).map_err(|_| ContactError::StoreCorrupted)?;
         if blocked.contains(&store.own_id) {
             return Err(ContactError::StoreCorrupted);
         }
         store.blocked = blocked;
+        let mut seen_ids = HashSet::with_capacity(raw_contacts.len());
+        let mut seen_lower = HashSet::with_capacity(raw_contacts.len());
+        let mut seen_skel = HashSet::with_capacity(raw_contacts.len());
         for saved in raw_contacts {
-            let original_name = saved.record.petname.clone();
-            let clean =
-                validate_petname(&original_name).map_err(|_| ContactError::StoreCorrupted)?;
-            if clean != original_name {
+            if saved.record.id == store.own_id
+                || store.blocked.contains(&saved.record.id)
+                || !seen_ids.insert(saved.record.id)
+            {
                 return Err(ContactError::StoreCorrupted);
             }
-            store
-                .add_contact(saved)
+            let clean = validate_petname(&saved.record.petname)
                 .map_err(|_| ContactError::StoreCorrupted)?;
+            if clean != saved.record.petname {
+                return Err(ContactError::StoreCorrupted);
+            }
+            let (lower, skel) = petname_keys(&clean);
+            if !seen_lower.insert(lower) || (!skel.is_empty() && !seen_skel.insert(skel)) {
+                return Err(ContactError::StoreCorrupted);
+            }
+            store.contacts.push(saved);
         }
         store.replay_guard = replay_guard;
         Ok(store)
     }
 
+    /// Fuzz entry point exercising `deserialize_plaintext` and verifying
+    /// round-trip consistency on accepted inputs.
+    #[doc(hidden)]
+    pub fn fuzz_deserialize_store_plaintext(plain: &[u8]) -> Result<(), &'static str> {
+        if plain.first() != Some(&1) || plain.len() > 64 * 1024 {
+            return Ok(());
+        }
+        if let Ok(store) = Self::deserialize_plaintext(plain)
+            && let Ok(re_bytes) = store.serialize_plaintext()
+        {
+            let store2 = Self::deserialize_plaintext(&re_bytes)
+                .map_err(|_| "re-serialized contact store failed to deserialize")?;
+            if store2.own_id() != store.own_id()
+                || store2.contacts().len() != store.contacts().len()
+                || store2.blocked_ids() != store.blocked_ids()
+                || store2.replay_guard().entries().len() != store.replay_guard().entries().len()
+            {
+                return Err("re-serialized contact store differed from original");
+            }
+        }
+        Ok(())
+    }
+
     /// Encrypt and atomically persist the contact store to `path` with `0600`
-    /// permissions on Unix (write-to-sibling-temp + `sync_all` + rename).
+    /// permissions on Unix (write-to-sibling-temp + `sync_all` + rename +
+    /// parent-directory `fsync`).
     pub fn save(&self, path: &Path, key: &StoreKey) -> Result<(), ContactError> {
         let plain = self.serialize_plaintext()?;
         let salt = random_salt()?;
@@ -963,23 +1101,38 @@ pub fn load_store_key(key_path: &Path) -> Result<StoreKey, ContactError> {
 /// persist a fresh `0600` key if `key_path` does not yet exist.
 ///
 /// Concurrent first-run callers never clobber each other: creation uses an
-/// exclusive link/create (`O_CREAT | O_EXCL` semantics) and loops to read the
-/// winner's key on `AlreadyExists`.
+/// exclusive link/create (`O_CREAT | O_EXCL` semantics with sibling `.lock`
+/// fallback when hard links are unsupported) and loops to read the winner's
+/// key on `AlreadyExists`. Short reads are briefly retried.
 pub fn load_or_create_store_key(key_path: &Path) -> Result<StoreKey, ContactError> {
-    for _ in 0..8 {
+    load_or_create_store_key_with_link(key_path, |src, dst| fs::hard_link(src, dst))
+}
+
+fn load_or_create_store_key_with_link<F>(
+    key_path: &Path,
+    link_fn: F,
+) -> Result<StoreKey, ContactError>
+where
+    F: Fn(&Path, &Path) -> std::io::Result<()>,
+{
+    for attempt in 0..8 {
         match File::open(key_path) {
             Ok(mut f) => {
                 let mut buf = Zeroizing::new(Vec::with_capacity(33));
                 std::io::Read::by_ref(&mut f)
                     .take(33)
                     .read_to_end(&mut buf)?;
+                if buf.len() < 32 && attempt < 7 {
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                    continue;
+                }
                 let raw = <[u8; 32]>::try_from(buf.as_slice())
                     .map_err(|_| ContactError::StoreCorrupted)?;
                 return Ok(StoreKey::from_bytes(raw));
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 let key = StoreKey::generate()?;
-                match create_private_exclusive(key_path, key.as_bytes()) {
+                match create_private_exclusive_with_link(key_path, key.as_bytes(), &link_fn) {
                     Ok(()) => return Ok(key),
                     Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
                     Err(err) => return Err(ContactError::Io(err)),
@@ -1013,6 +1166,126 @@ fn ensure_private_dir(parent: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+fn sync_parent_dir(parent: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        File::open(parent)?.sync_all()?;
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = parent;
+    }
+    Ok(())
+}
+
+fn lock_path_for(path: &Path) -> PathBuf {
+    let mut os = path.as_os_str().to_os_string();
+    os.push(".lock");
+    PathBuf::from(os)
+}
+
+fn path_entry_exists(path: &Path) -> std::io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+fn lock_matches_path(lock_file: &File, lock_path: &Path) -> std::io::Result<bool> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        let fmeta = lock_file.metadata()?;
+        match fs::symlink_metadata(lock_path) {
+            Ok(pmeta) => Ok(!pmeta.file_type().is_symlink()
+                && pmeta.dev() == fmeta.dev()
+                && pmeta.ino() == fmeta.ino()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = lock_file;
+        match fs::symlink_metadata(lock_path) {
+            Ok(pmeta) => Ok(!pmeta.file_type().is_symlink()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+}
+
+fn install_exclusive_with_lock(tmp_path: &Path, path: &Path, parent: &Path) -> std::io::Result<()> {
+    let lock_path = lock_path_for(path);
+    for _ in 0..32 {
+        if path_entry_exists(path)? {
+            return Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists));
+        }
+        if let Ok(m) = fs::symlink_metadata(&lock_path)
+            && m.file_type().is_symlink()
+        {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "contact key lock path must not be a symlink",
+            ));
+        }
+        let mut opts = OpenOptions::new();
+        opts.read(true).write(true).create(true).truncate(false);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            opts.mode(0o600);
+        }
+        let lock_file = match opts.open(&lock_path) {
+            Ok(f) => f,
+            Err(e) => {
+                if path_entry_exists(path)? {
+                    return Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists));
+                }
+                return Err(e);
+            }
+        };
+        lock_file.lock()?;
+        if !lock_matches_path(&lock_file, &lock_path)? {
+            drop(lock_file);
+            continue;
+        }
+        if path_entry_exists(path)? {
+            #[cfg(unix)]
+            {
+                let _ = fs::remove_file(&lock_path);
+                drop(lock_file);
+            }
+            #[cfg(not(unix))]
+            {
+                drop(lock_file);
+                let _ = fs::remove_file(&lock_path);
+            }
+            return Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists));
+        }
+        let install_res = fs::rename(tmp_path, path).and_then(|()| sync_parent_dir(parent));
+        #[cfg(unix)]
+        {
+            let _ = fs::remove_file(&lock_path);
+            drop(lock_file);
+        }
+        #[cfg(not(unix))]
+        {
+            drop(lock_file);
+            let _ = fs::remove_file(&lock_path);
+        }
+        return install_res;
+    }
+    if path_entry_exists(path)? {
+        return Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists));
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::TimedOut,
+        "timed out acquiring exclusive contact key lock",
+    ))
+}
+
 fn random_tmp_path(parent: &Path) -> Result<PathBuf, ContactError> {
     let mut suffix_bytes = [0u8; 8];
     getrandom::fill(&mut suffix_bytes).map_err(|_| totaldrop_crypto::Error::Random)?;
@@ -1024,7 +1297,14 @@ fn random_tmp_path(parent: &Path) -> Result<PathBuf, ContactError> {
     Ok(parent.join(format!(".totaldrop-contact-tmp-{hex}")))
 }
 
-fn create_private_exclusive(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+fn create_private_exclusive_with_link<F>(
+    path: &Path,
+    bytes: &[u8],
+    link_fn: &F,
+) -> std::io::Result<()>
+where
+    F: Fn(&Path, &Path) -> std::io::Result<()>,
+{
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -1049,24 +1329,14 @@ fn create_private_exclusive(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
             fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o600))?;
         }
         drop(f);
-        match fs::hard_link(&tmp_path, path) {
+        match link_fn(&tmp_path, path) {
             Ok(()) => {
                 let _ = fs::remove_file(&tmp_path);
+                sync_parent_dir(parent)?;
                 Ok(())
             }
             Err(e) if e.kind() == std::io::ErrorKind::Unsupported => {
-                let _ = fs::remove_file(&tmp_path);
-                let mut direct = OpenOptions::new();
-                direct.write(true).create_new(true);
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::OpenOptionsExt as _;
-                    direct.mode(0o600);
-                }
-                let mut df = direct.open(path)?;
-                df.write_all(bytes)?;
-                df.sync_all()?;
-                Ok(())
+                install_exclusive_with_lock(&tmp_path, path, parent)
             }
             Err(e) => Err(e),
         }
@@ -1104,6 +1374,7 @@ fn atomic_write_private(path: &Path, bytes: &[u8]) -> Result<(), ContactError> {
         }
         drop(f);
         fs::rename(&tmp_path, path)?;
+        sync_parent_dir(parent)?;
         Ok(())
     })();
 
@@ -1168,6 +1439,13 @@ mod tests {
     use super::*;
     use crate::pairing::issue_certificate;
 
+    fn copy_contact_for_test(c: &SavedContact) -> SavedContact {
+        SavedContact {
+            record: c.record.clone(),
+            secret: ContactSecret::from_bytes(*c.secret.as_bytes()),
+        }
+    }
+
     fn paired_stores() -> (ContactStore, ContactStore, [String; 4], u64) {
         let now = 1_760_000_000;
         let ka = DeviceKeys::generate().unwrap();
@@ -1183,8 +1461,8 @@ mod tests {
             pair_contact(&cert_a, &h, &ss, "Alice", TrustPolicy::AutoAccept, now, &[]).unwrap();
         assert_eq!(sas_a, sas_b);
 
-        let mut store_a = ContactStore::new(ka);
-        let mut store_b = ContactStore::new(kb);
+        let mut store_a = ContactStore::new(ka).unwrap();
+        let mut store_b = ContactStore::new(kb).unwrap();
         store_a.add_contact(c_bob).unwrap();
         store_b.add_contact(c_alice).unwrap();
         (store_a, store_b, sas_a, now)
@@ -1234,7 +1512,7 @@ mod tests {
     #[test]
     fn meet_envelope_seal_open_replay_expiry_and_silent_drop() {
         let (store_a, mut store_b, _sas, now) = paired_stores();
-        let bob = store_a.contacts()[0].clone();
+        let bob = &store_a.contacts()[0];
         let alice_id = store_a.own_id();
         let bob_id = store_b.own_id();
 
@@ -1356,7 +1634,7 @@ mod tests {
         ));
 
         // Blocking removes & zeroizes contact and blocks re-adding.
-        let saved_copy = reloaded.contacts()[0].clone();
+        let saved_copy = copy_contact_for_test(&reloaded.contacts()[0]);
         assert!(reloaded.block_contact(&bob_id));
         assert!(reloaded.is_blocked(&bob_id));
         assert!(reloaded.contacts().is_empty());
@@ -1376,20 +1654,21 @@ mod tests {
 
     #[test]
     fn contact_error_display_and_replay_pruning_and_eviction() {
+        let sender = ContactId([0xAA; 32]);
         let mut guard = MeetReplayGuard::with_capacity(2);
-        guard.check_and_record([1; 32], 100, 50).unwrap();
-        guard.check_and_record([2; 32], 200, 50).unwrap();
+        guard.check_and_record(sender, [1; 32], 100, 50).unwrap();
+        guard.check_and_record(sender, [2; 32], 200, 50).unwrap();
         // Prunes expired [1; 32] at t=150 and accepts [3; 32].
-        guard.check_and_record([3; 32], 300, 150).unwrap();
+        guard.check_and_record(sender, [3; 32], 300, 150).unwrap();
         // Capacity is full with unexpired [2; 32] and [3; 32]: fail closed.
         assert!(matches!(
-            guard.check_and_record([4; 32], 400, 150),
-            Err(ContactError::EnvelopeReplayed)
+            guard.check_and_record(sender, [4; 32], 400, 150),
+            Err(ContactError::ReplayCapacityExceeded)
         ));
         // Once [2; 32] expires at t=200, [4; 32] is accepted and replay rejected.
-        guard.check_and_record([4; 32], 400, 200).unwrap();
+        guard.check_and_record(sender, [4; 32], 400, 200).unwrap();
         assert!(matches!(
-            guard.check_and_record([4; 32], 400, 200),
+            guard.check_and_record(sender, [4; 32], 400, 200),
             Err(ContactError::EnvelopeReplayed)
         ));
 
@@ -1402,6 +1681,7 @@ mod tests {
             ContactError::DuplicateContact,
             ContactError::EnvelopeExpired,
             ContactError::EnvelopeReplayed,
+            ContactError::ReplayCapacityExceeded,
             ContactError::EnvelopeInauthentic,
             ContactError::InvalidIdentity,
             ContactError::InvalidSignature,
@@ -1418,6 +1698,7 @@ mod tests {
     #[test]
     fn replay_guard_purges_expired_short_ttl_before_evicting_unexpired_long_ttl() {
         let now = 1_760_000_000u64;
+        let sender = ContactId([0xBB; 32]);
         let mut guard = MeetReplayGuard::with_capacity(2);
         let e_long = [0x11; 32];
         let e_short1 = [0x22; 32];
@@ -1425,19 +1706,21 @@ mod tests {
 
         // Insert 48h long-TTL nonce first, then 10s short-TTL nonce behind it.
         guard
-            .check_and_record(e_long, now + INBOX_TTL_SECS, now)
+            .check_and_record(sender, e_long, now + INBOX_TTL_SECS, now)
             .unwrap();
-        guard.check_and_record(e_short1, now + 10, now).unwrap();
+        guard
+            .check_and_record(sender, e_short1, now + 10, now)
+            .unwrap();
 
         // Advance to now + 20: e_short1 is expired, e_long still has ~48h left.
         // Inserting e_short2 must purge expired e_short1 and MUST NOT evict e_long.
         guard
-            .check_and_record(e_short2, now + 30, now + 20)
+            .check_and_record(sender, e_short2, now + 30, now + 20)
             .unwrap();
 
         // Replaying e_long at now + 21 must fail with EnvelopeReplayed!
         assert!(matches!(
-            guard.check_and_record(e_long, now + INBOX_TTL_SECS, now + 21),
+            guard.check_and_record(sender, e_long, now + INBOX_TTL_SECS, now + 21),
             Err(ContactError::EnvelopeReplayed)
         ));
     }
@@ -1445,7 +1728,7 @@ mod tests {
     #[test]
     fn open_meet_envelope_rejects_version_mismatch_and_utc_day_divergence() {
         let (store_a, store_b, _sas, now) = paired_stores();
-        let bob = store_a.contacts()[0].clone();
+        let bob = &store_a.contacts()[0];
         let alice_id = store_a.own_id();
         let bob_id = store_b.own_id();
 
@@ -1483,13 +1766,14 @@ mod tests {
         let dir = InboxDirection::new(alice_id.0, bob_id.0);
         let inbox_id = derive_inbox_id(bob.secret(), dir, outer_day);
         let salt = random_salt().unwrap();
+        let padded_inner = pad_meet_plaintext(&inner_env.to_cbor()).unwrap();
         let ct = crypto_seal_meet(
             bob.secret(),
             &inbox_id,
             dir,
             outer_day,
             &salt,
-            &inner_env.to_cbor(),
+            &padded_inner,
         )
         .unwrap();
         let mismatched = EncryptedMeetEnvelope {
@@ -1549,25 +1833,26 @@ mod tests {
     #[test]
     fn replay_guard_fails_closed_at_capacity_and_persists_across_store_restarts() {
         let now = 1_760_000_000u64;
+        let sender = ContactId([0xCC; 32]);
         let mut guard = MeetReplayGuard::with_capacity(2);
         let n1 = [0x11u8; 32];
         let n2 = [0x22u8; 32];
         let n3 = [0x33u8; 32];
-        guard.check_and_record(n1, now + 3600, now).unwrap();
-        guard.check_and_record(n2, now + 3600, now).unwrap();
+        guard.check_and_record(sender, n1, now + 3600, now).unwrap();
+        guard.check_and_record(sender, n2, now + 3600, now).unwrap();
         // Full of unexpired nonces: must fail closed and NEVER evict n1!
         assert!(matches!(
-            guard.check_and_record(n3, now + 3600, now + 1),
-            Err(ContactError::EnvelopeReplayed)
+            guard.check_and_record(sender, n3, now + 3600, now + 1),
+            Err(ContactError::ReplayCapacityExceeded)
         ));
         assert!(matches!(
-            guard.check_and_record(n1, now + 3600, now + 1),
+            guard.check_and_record(sender, n1, now + 3600, now + 1),
             Err(ContactError::EnvelopeReplayed)
         ));
 
         // Persistence across save() -> load():
         let (store_a, mut store_b, _sas, paired_now) = paired_stores();
-        let bob = store_a.contacts()[0].clone();
+        let bob = &store_a.contacts()[0];
         let env = MeetEnvelope {
             version: CONTACT_VERSION,
             nonce: [0x77; 32],
@@ -1629,12 +1914,13 @@ mod tests {
     #[test]
     fn deserialize_plaintext_enforces_all_store_invariants() {
         let (store_a, _, _, now) = paired_stores();
-        let bob = store_a.contacts()[0].clone();
+        let bob = &store_a.contacts()[0];
         let mut store_dup = ContactStore::new(DeviceKeys::from_device_seeds(
             &store_a.own_keys().to_seeds(),
-        ));
-        store_dup.contacts.push(bob.clone());
-        store_dup.contacts.push(bob.clone());
+        ))
+        .unwrap();
+        store_dup.contacts.push(copy_contact_for_test(bob));
+        store_dup.contacts.push(copy_contact_for_test(bob));
         let plain_dup = store_dup.serialize_plaintext().unwrap();
         assert!(matches!(
             ContactStore::deserialize_plaintext(&plain_dup),
@@ -1644,7 +1930,8 @@ mod tests {
         // Self-contact rejected on deserialize.
         let mut store_self = ContactStore::new(DeviceKeys::from_device_seeds(
             &store_a.own_keys().to_seeds(),
-        ));
+        ))
+        .unwrap();
         let own_cert = issue_certificate(store_self.own_keys());
         let (self_c, _) = pair_contact(
             &own_cert,
@@ -1666,8 +1953,9 @@ mod tests {
         // Active + blocked overlap rejected on deserialize.
         let mut store_overlap = ContactStore::new(DeviceKeys::from_device_seeds(
             &store_a.own_keys().to_seeds(),
-        ));
-        store_overlap.contacts.push(bob.clone());
+        ))
+        .unwrap();
+        store_overlap.contacts.push(copy_contact_for_test(bob));
         store_overlap.blocked.insert(bob.record().id);
         let plain_overlap = store_overlap.serialize_plaintext().unwrap();
         assert!(matches!(
@@ -1678,7 +1966,8 @@ mod tests {
         // Confusable petname rejected on deserialize.
         let mut store_confusable = ContactStore::new(DeviceKeys::from_device_seeds(
             &store_a.own_keys().to_seeds(),
-        ));
+        ))
+        .unwrap();
         let kc = DeviceKeys::generate().unwrap();
         let cert_c = issue_certificate(&kc);
         let (confusable, _) = pair_contact(
@@ -1691,7 +1980,7 @@ mod tests {
             &[],
         )
         .unwrap();
-        store_confusable.contacts.push(bob);
+        store_confusable.contacts.push(copy_contact_for_test(bob));
         store_confusable.contacts.push(confusable);
         let plain_confusable = store_confusable.serialize_plaintext().unwrap();
         assert!(matches!(
@@ -1707,5 +1996,243 @@ mod tests {
         assert_ne!(h1, h2);
         assert!(h1.starts_with("meet-"));
         assert_eq!(h1.len(), 5 + 32);
+    }
+
+    #[test]
+    fn per_contact_replay_quota_isolates_contacts_and_persists() {
+        let now = 1_760_000_000u64;
+        let alice = ContactId([0x01; 32]);
+        let bob = ContactId([0x02; 32]);
+        let mut guard = MeetReplayGuard::with_quotas(10, 2);
+        guard
+            .check_and_record(alice, [0xA1; 32], now + 100, now)
+            .unwrap();
+        guard
+            .check_and_record(alice, [0xA2; 32], now + 100, now)
+            .unwrap();
+        assert!(matches!(
+            guard.check_and_record(alice, [0xA3; 32], now + 100, now),
+            Err(ContactError::ReplayCapacityExceeded)
+        ));
+        // Bob is unaffected by Alice exhausting her per-contact quota.
+        guard
+            .check_and_record(bob, [0xB1; 32], now + 100, now)
+            .unwrap();
+        guard
+            .check_and_record(bob, [0xB2; 32], now + 100, now)
+            .unwrap();
+
+        // Persist and reload at DEFAULT_PER_CONTACT_REPLAY_QUOTA.
+        let mut store = ContactStore::generate().unwrap();
+        for i in 0..DEFAULT_PER_CONTACT_REPLAY_QUOTA {
+            let mut nonce = [0u8; 32];
+            nonce[0] = 0x01;
+            nonce[1..9].copy_from_slice(&(i as u64).to_be_bytes());
+            store
+                .replay_guard_mut()
+                .check_and_record(alice, nonce, now + 3600, now)
+                .unwrap();
+        }
+        assert!(matches!(
+            store
+                .replay_guard_mut()
+                .check_and_record(alice, [0xEE; 32], now + 3600, now),
+            Err(ContactError::ReplayCapacityExceeded)
+        ));
+        // Bob can still record after Alice hits her default quota.
+        store
+            .replay_guard_mut()
+            .check_and_record(bob, [0xBB; 32], now + 3600, now)
+            .unwrap();
+
+        let dir = tempfile::tempdir().unwrap();
+        let store_path = dir.path().join("contacts.tdc");
+        let key = StoreKey::generate().unwrap();
+        store.save(&store_path, &key).unwrap();
+
+        let mut reloaded = ContactStore::load(&store_path, &key).unwrap();
+        assert!(matches!(
+            reloaded
+                .replay_guard_mut()
+                .check_and_record(alice, [0xEF; 32], now + 3600, now + 1),
+            Err(ContactError::ReplayCapacityExceeded)
+        ));
+        assert!(matches!(
+            reloaded
+                .replay_guard_mut()
+                .check_and_record(bob, [0xBB; 32], now + 3600, now + 1),
+            Err(ContactError::EnvelopeReplayed)
+        ));
+    }
+
+    #[test]
+    fn meet_envelope_ciphertext_has_constant_padded_size() {
+        let (store_a, store_b, _sas, now) = paired_stores();
+        let bob = &store_a.contacts()[0];
+        let alice_id = store_a.own_id();
+        let bob_id = store_b.own_id();
+
+        let short_env = MeetEnvelope {
+            version: CONTACT_VERSION,
+            nonce: [0x11; 32],
+            sender_id: alice_id,
+            sent_at_utc: now,
+            expires_at_utc: now + 3600,
+            room_hint: "r".into(),
+            endpoint_key: [0x22; 32],
+            relay_url: None,
+        };
+        let long_env = MeetEnvelope {
+            version: CONTACT_VERSION,
+            nonce: [0x33; 32],
+            sender_id: alice_id,
+            sent_at_utc: now,
+            expires_at_utc: now + 3600,
+            room_hint: "a".repeat(totaldrop_proto::contact::MAX_ROOM_HINT_BYTES),
+            endpoint_key: [0x44; 32],
+            relay_url: Some("wss://relay.example.invalid/v0/relay/with/long/path".into()),
+        };
+        let enc_short = seal_meet_envelope(bob.secret(), &bob_id, &short_env).unwrap();
+        let enc_long = seal_meet_envelope(bob.secret(), &bob_id, &long_env).unwrap();
+        let expected_len =
+            totaldrop_proto::contact::PADDED_MEET_PLAINTEXT_BYTES + totaldrop_crypto::TAG_SIZE;
+        assert_eq!(expected_len, 1040);
+        assert_eq!(enc_short.ciphertext.len(), expected_len);
+        assert_eq!(enc_long.ciphertext.len(), expected_len);
+    }
+
+    #[test]
+    fn create_private_exclusive_unsupported_hard_link_installs_complete_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let key_dir = dir.path().join("nolink-contacts");
+        let key_path = key_dir.join("contacts.tdc.key");
+
+        let mut handles = Vec::new();
+        for _ in 0..8 {
+            let p = key_path.clone();
+            handles.push(std::thread::spawn(move || {
+                load_or_create_store_key_with_link(&p, |_, _| {
+                    Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
+                })
+                .unwrap()
+                .as_bytes()
+                .to_vec()
+            }));
+        }
+        let keys: Vec<Vec<u8>> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+        assert_eq!(keys[0].len(), 32);
+        for k in &keys[1..] {
+            assert_eq!(k, &keys[0], "lock-fallback key creation must converge");
+        }
+        let entries: Vec<String> = fs::read_dir(&key_dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(entries, vec!["contacts.tdc.key".to_owned()]);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let dir_mode = fs::metadata(&key_dir).unwrap().permissions().mode() & 0o777;
+            let key_mode = fs::metadata(&key_path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(dir_mode, 0o700);
+            assert_eq!(key_mode, 0o600);
+        }
+
+        // Orphan `.lock` file left by a crashed process is reclaimed immediately via OS advisory locking.
+        let orphan_dir = dir.path().join("orphan-lock");
+        fs::create_dir_all(&orphan_dir).unwrap();
+        let orphan_key = orphan_dir.join("orphan.tdc.key");
+        let orphan_lock = lock_path_for(&orphan_key);
+        fs::write(&orphan_lock, b"").unwrap();
+        let recovered = load_or_create_store_key_with_link(&orphan_key, |_, _| {
+            Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
+        })
+        .unwrap();
+        assert_eq!(recovered.as_bytes().len(), 32);
+        assert!(!orphan_lock.exists(), "orphan lock file must be removed");
+        assert_eq!(fs::read(&orphan_key).unwrap().len(), 32);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let orphan_mode = fs::metadata(&orphan_key).unwrap().permissions().mode() & 0o777;
+            assert_eq!(orphan_mode, 0o600);
+        }
+
+        // Dangling symlink at target key path is preserved (never overwritten by rename).
+        #[cfg(unix)]
+        {
+            let sym_dir = dir.path().join("symlink-key");
+            fs::create_dir_all(&sym_dir).unwrap();
+            let dangling_key = sym_dir.join("dangling.tdc.key");
+            std::os::unix::fs::symlink("nonexistent-target", &dangling_key).unwrap();
+            let res = load_or_create_store_key_with_link(&dangling_key, |_, _| {
+                Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
+            });
+            assert!(matches!(res, Err(ContactError::StoreCorrupted)));
+            assert!(
+                fs::symlink_metadata(&dangling_key)
+                    .unwrap()
+                    .file_type()
+                    .is_symlink(),
+                "dangling symlink must not be replaced"
+            );
+        }
+    }
+
+    #[test]
+    fn deserialize_plaintext_handles_hundreds_of_contacts_and_catches_duplicates() {
+        let now = 1_760_000_000u64;
+        let mut store = ContactStore::generate().unwrap();
+        for i in 0..256u32 {
+            let peer = DeviceKeys::generate().unwrap();
+            let cert = issue_certificate(&peer);
+            let name = format!("Peer{i:03}");
+            let (contact, _) = pair_contact(
+                &cert,
+                &[0x10; 64],
+                &[0x20; 32],
+                &name,
+                TrustPolicy::Ask,
+                now,
+                &[],
+            )
+            .unwrap();
+            store.contacts.push(contact);
+        }
+        let plain = store.serialize_plaintext().unwrap();
+        let reloaded = ContactStore::deserialize_plaintext(&plain).unwrap();
+        assert_eq!(reloaded.contacts().len(), 256);
+
+        // Append empty-skeleton duplicate "..." and NFKC-equivalent "\u{2026}".
+        let mut dup_store = ContactStore::generate().unwrap();
+        let p1 = DeviceKeys::generate().unwrap();
+        let p2 = DeviceKeys::generate().unwrap();
+        let (c1, _) = pair_contact(
+            &issue_certificate(&p1),
+            &[0x11; 64],
+            &[0x21; 32],
+            "...",
+            TrustPolicy::Ask,
+            now,
+            &[],
+        )
+        .unwrap();
+        let (c2, _) = pair_contact(
+            &issue_certificate(&p2),
+            &[0x12; 64],
+            &[0x22; 32],
+            "\u{2026}",
+            TrustPolicy::Ask,
+            now,
+            &[],
+        )
+        .unwrap();
+        dup_store.contacts.push(c1);
+        dup_store.contacts.push(c2);
+        let dup_plain = dup_store.serialize_plaintext().unwrap();
+        assert!(matches!(
+            ContactStore::deserialize_plaintext(&dup_plain),
+            Err(ContactError::StoreCorrupted)
+        ));
     }
 }

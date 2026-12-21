@@ -32,6 +32,58 @@ pub const MAX_MEET_ENVELOPE_BYTES: usize = 4096;
 /// Maximum encoded size of an [`EncryptedMeetEnvelope`] in bytes (pre-parse cap).
 pub const MAX_ENCRYPTED_MEET_BYTES: usize = 4096 + 256;
 
+/// Fixed padded plaintext size for sealed `"meet"` envelopes (bytes), hiding
+/// optional `relay_url` presence and `room_hint` length from servers and observers.
+pub const PADDED_MEET_PLAINTEXT_BYTES: usize = 1024;
+
+/// Pad a canonical [`MeetEnvelope`] CBOR payload to [`PADDED_MEET_PLAINTEXT_BYTES`]
+/// as `u16_be(len) || cbor || 0x00*`.
+pub fn pad_meet_plaintext(cbor: &[u8]) -> Result<Vec<u8>, ContactWireError> {
+    if cbor.is_empty() {
+        return Err(ContactWireError::Shape);
+    }
+    let max_body = PADDED_MEET_PLAINTEXT_BYTES.saturating_sub(2);
+    if cbor.len() > max_body {
+        return Err(ContactWireError::TooLarge("meet envelope"));
+    }
+    let len_be = u16::try_from(cbor.len())
+        .map_err(|_| ContactWireError::TooLarge("meet envelope"))?
+        .to_be_bytes();
+    let mut buf = vec![0u8; PADDED_MEET_PLAINTEXT_BYTES];
+    if let Some(hdr) = buf.get_mut(..2) {
+        hdr.copy_from_slice(&len_be);
+    } else {
+        return Err(ContactWireError::Shape);
+    }
+    let end = 2usize.saturating_add(cbor.len());
+    if let Some(body) = buf.get_mut(2..end) {
+        body.copy_from_slice(cbor);
+    } else {
+        return Err(ContactWireError::Shape);
+    }
+    Ok(buf)
+}
+
+/// Remove fixed-bucket padding from a decrypted `"meet"` plaintext, requiring
+/// exact length [`PADDED_MEET_PLAINTEXT_BYTES`] and all-zero trailing bytes.
+pub fn unpad_meet_plaintext(padded: &[u8]) -> Result<&[u8], ContactWireError> {
+    if padded.len() != PADDED_MEET_PLAINTEXT_BYTES {
+        return Err(ContactWireError::Shape);
+    }
+    let b0 = *padded.first().ok_or(ContactWireError::Shape)?;
+    let b1 = *padded.get(1).ok_or(ContactWireError::Shape)?;
+    let len = usize::from(u16::from_be_bytes([b0, b1]));
+    let end = 2usize.checked_add(len).ok_or(ContactWireError::Shape)?;
+    if len == 0 || end > PADDED_MEET_PLAINTEXT_BYTES {
+        return Err(ContactWireError::Shape);
+    }
+    let trailing = padded.get(end..).ok_or(ContactWireError::Shape)?;
+    if !trailing.iter().all(|&b| b == 0) {
+        return Err(ContactWireError::Shape);
+    }
+    padded.get(2..end).ok_or(ContactWireError::Shape)
+}
+
 /// Maximum encoded size of a [`ContactRecord`] in bytes (pre-parse cap).
 pub const MAX_CONTACT_RECORD_BYTES: usize = 4096;
 
@@ -172,6 +224,12 @@ impl ContactIdentity {
     /// The pinned keys were already authenticated when the contact was paired;
     /// `transfer::receive_offer` uses `signing_key` to verify the offer
     /// manifest signature without modifying `transfer.rs`.
+    ///
+    /// Note: v0 `ContactIdentity::Device` pins Ed25519 + X25519 + ML-KEM-768
+    /// from v0 certificates (`pq_signing_key: None`), so `Control::Offer`
+    /// verifies with Ed25519 inside the `ML-KEM-768`-authenticated channel
+    /// until v1 hybrid `ML-DSA-65` certificates/offers ship before `1.0`
+    /// (see `docs/protocol-v0.1-notes.md`, Section 10, item 30).
     #[must_use]
     pub fn to_pinned_certificate(&self, created: u64) -> Certificate {
         match self {
@@ -481,21 +539,25 @@ fn nfkc_case_folded(name: &str) -> String {
         .to_lowercase()
 }
 
+/// Return `(nfkc_case_folded, confusable_skeleton)` keys for `name` so bulk
+/// loaders can check duplicates and confusables in O(N) time.
+#[must_use]
+pub fn petname_keys(name: &str) -> (String, String) {
+    (nfkc_case_folded(name), confusable_skeleton(name))
+}
+
 /// Check whether `candidate` is identical to, a case-folded duplicate of, or
 /// visually confusable with any name in `existing`.
 ///
 /// Returns the first conflicting existing petname when a match is found.
 #[must_use]
 pub fn check_petname_confusable<'a>(candidate: &str, existing: &'a [String]) -> Option<&'a str> {
-    let cand_lower = nfkc_case_folded(candidate);
-    let cand_skel = confusable_skeleton(candidate);
+    let (cand_lower, cand_skel) = petname_keys(candidate);
     existing
         .iter()
         .find(|name| {
-            if cand_lower == nfkc_case_folded(name) {
-                return true;
-            }
-            !cand_skel.is_empty() && confusable_skeleton(name) == cand_skel
+            let (lower, skel) = petname_keys(name);
+            cand_lower == lower || (!cand_skel.is_empty() && skel == cand_skel)
         })
         .map(String::as_str)
 }
@@ -1847,6 +1909,68 @@ mod tests {
         assert_eq!(
             check_petname_confusable("\u{0475}ictor", &names),
             Some("Victor")
+        );
+    }
+
+    #[test]
+    fn pad_and_unpad_meet_plaintext_round_trip_and_rejects_malformed() {
+        let cbor = sample_meet().to_cbor();
+        let padded = pad_meet_plaintext(&cbor).unwrap();
+        assert_eq!(padded.len(), PADDED_MEET_PLAINTEXT_BYTES);
+        assert_eq!(unpad_meet_plaintext(&padded), Ok(cbor.as_slice()));
+
+        // Maximum allowed payload length (PADDED_MEET_PLAINTEXT_BYTES - 2 = 1022).
+        let max_body = vec![0xAB; PADDED_MEET_PLAINTEXT_BYTES - 2];
+        let max_padded = pad_meet_plaintext(&max_body).unwrap();
+        assert_eq!(max_padded.len(), PADDED_MEET_PLAINTEXT_BYTES);
+        assert_eq!(unpad_meet_plaintext(&max_padded), Ok(max_body.as_slice()));
+
+        // Empty input rejected.
+        assert_eq!(pad_meet_plaintext(&[]), Err(ContactWireError::Shape));
+
+        // Oversized input (> 1022 B) rejected.
+        let too_big = vec![0xCD; PADDED_MEET_PLAINTEXT_BYTES - 1];
+        assert_eq!(
+            pad_meet_plaintext(&too_big),
+            Err(ContactWireError::TooLarge("meet envelope"))
+        );
+
+        // Wrong padded length rejected.
+        assert_eq!(
+            unpad_meet_plaintext(&padded[..PADDED_MEET_PLAINTEXT_BYTES - 1]),
+            Err(ContactWireError::Shape)
+        );
+        let mut too_long_padded = padded.clone();
+        too_long_padded.push(0);
+        assert_eq!(
+            unpad_meet_plaintext(&too_long_padded),
+            Err(ContactWireError::Shape)
+        );
+
+        // Zero length prefix rejected.
+        let zero_len = vec![0u8; PADDED_MEET_PLAINTEXT_BYTES];
+        assert_eq!(
+            unpad_meet_plaintext(&zero_len),
+            Err(ContactWireError::Shape)
+        );
+
+        // Length prefix exceeding max body (> 1022) rejected.
+        let mut overflow_len = vec![0u8; PADDED_MEET_PLAINTEXT_BYTES];
+        let bad_len = u16::try_from(PADDED_MEET_PLAINTEXT_BYTES - 1)
+            .unwrap()
+            .to_be_bytes();
+        overflow_len[..2].copy_from_slice(&bad_len);
+        assert_eq!(
+            unpad_meet_plaintext(&overflow_len),
+            Err(ContactWireError::Shape)
+        );
+
+        // Non-zero trailing padding byte rejected.
+        let mut dirty_pad = padded;
+        dirty_pad[PADDED_MEET_PLAINTEXT_BYTES - 1] = 1;
+        assert_eq!(
+            unpad_meet_plaintext(&dirty_pad),
+            Err(ContactWireError::Shape)
         );
     }
 }

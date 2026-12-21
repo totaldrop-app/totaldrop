@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "Zmień nazwę zapisanego kontaktu.",
   "cliHelpContactsTarget": "Nazwa zapisanego kontaktu lub prefiks ID.",
   "cliHelpContactsNewName": "Nowa lokalna nazwa kontaktu.",
-  "cliHelpSendContact": "Wyślij do zapisanego kontaktu zamiast wyświetlać kod transferu.",
   "cliContactsEmpty": "Brak zapisanych kontaktów.",
   "cliContactDeleted": "Usunięto zapisany kontakt {name} i wymazano jego klucze.",
   "cliContactBlocked": "Zablokowano zapisany kontakt {name} i wymazano jego klucze.",

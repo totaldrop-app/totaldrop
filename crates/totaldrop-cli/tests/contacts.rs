@@ -102,6 +102,7 @@ fn contacts_cli_lifecycle_sanitization_and_l10n() {
     let shown = String::from_utf8(show.stdout).unwrap();
     assert!(shown.contains("name:    Alice"));
     assert!(shown.contains("kind:    device"));
+    assert!(!shown.contains("inbox:"));
 
     // 4. Control & Bidi chars in missing query are escaped via reveal_controls!
     let evil = run_cli(
@@ -175,36 +176,30 @@ fn contacts_cli_lifecycle_sanitization_and_l10n() {
     assert!(ren.status.success());
     assert!(String::from_utf8(ren.stdout).unwrap().contains("Alicia"));
 
-    // 6. Block Bob and verify send --to rejects blocked contact cleanly.
+    // 6. Block Bob and verify contacts show reports blocked contact cleanly.
     let blk = run_cli(&["contacts", "block", "Bob"], &store_path, "en_US.UTF-8");
     assert!(blk.status.success());
     assert!(String::from_utf8(blk.stdout).unwrap().contains("Blocked"));
 
-    let send_blocked = run_cli(
-        &["send", "--text", "hi", "--to", &bob_short],
+    let show_blocked = run_cli(
+        &["contacts", "show", &bob_short],
         &store_path,
         "en_US.UTF-8",
     );
-    assert!(!send_blocked.status.success());
+    assert!(!show_blocked.status.success());
     assert!(
-        String::from_utf8(send_blocked.stderr)
+        String::from_utf8(show_blocked.stderr)
             .unwrap()
             .contains("blocked")
     );
 
-    // 6b. `send --to Alicia` under Turkish locale emits localized cliErrRendezvous
-    // and sanitized detail line without leaking petnames or daily inbox slots (D2).
-    let send_alicia = run_cli(
+    // 6b. `send --to` stub flag is removed until #37 server deployment ships.
+    let send_to = run_cli(
         &["send", "--text", "hi", "--to", "Alicia"],
         &store_path,
-        "tr_TR.UTF-8",
+        "en_US.UTF-8",
     );
-    assert!(!send_alicia.status.success());
-    let send_err = String::from_utf8(send_alicia.stderr).unwrap();
-    assert!(!send_err.contains("totaldrop: contact "));
-    assert!(!send_err.contains("Alicia"));
-    assert!(!send_err.contains("daily inbox "));
-    assert!(send_err.contains("contact inbox transport awaits server deployment (#37)"));
+    assert_eq!(send_to.status.code(), Some(2));
 
     // 7. Delete Alicia and verify store becomes empty.
     let del = run_cli(

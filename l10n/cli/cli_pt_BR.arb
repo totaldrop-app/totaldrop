@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "Renomear um contato salvo.",
   "cliHelpContactsTarget": "Nome do contato salvo ou prefixo do ID.",
   "cliHelpContactsNewName": "Novo nome local para o contato.",
-  "cliHelpSendContact": "Enviar para um contato salvo em vez de exibir um código de transferência.",
   "cliContactsEmpty": "Nenhum contato salvo.",
   "cliContactDeleted": "Contato salvo {name} excluído e chaves apagadas.",
   "cliContactBlocked": "Contato salvo {name} bloqueado e chaves apagadas.",

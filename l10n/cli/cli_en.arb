@@ -154,8 +154,6 @@
   "@cliHelpContactsTarget": {"description": "Help: positional contact argument"},
   "cliHelpContactsNewName": "New local name for the contact.",
   "@cliHelpContactsNewName": {"description": "Help: positional new_name argument"},
-  "cliHelpSendContact": "Send to a saved contact instead of printing a transfer code.",
-  "@cliHelpSendContact": {"description": "Help: send --contact option"},
   "cliContactsEmpty": "No saved contacts.",
   "cliContactDeleted": "Deleted saved contact {name} and erased its keys.",
   "@cliContactDeleted": {"placeholders": {"name": {"type": "String", "example": "Mum"}}},

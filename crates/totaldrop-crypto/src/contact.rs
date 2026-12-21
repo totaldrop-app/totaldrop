@@ -33,7 +33,10 @@ const STORE_AAD_DOMAIN: &[u8] = b"totaldrop TD0 contact store aad v0";
 
 /// A 32-byte shared secret established when two devices pair as saved
 /// contacts. Wiped from memory on drop.
-#[derive(Clone, Zeroize, ZeroizeOnDrop)]
+///
+/// Deliberately does not implement `Clone` so callers cannot accidentally
+/// leave extra copies of the secret in memory.
+#[derive(Zeroize, ZeroizeOnDrop)]
 pub struct ContactSecret([u8; 32]);
 
 impl ContactSecret {

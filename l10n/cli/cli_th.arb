@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "เปลี่ยนชื่อรายชื่อที่บันทึกไว้",
   "cliHelpContactsTarget": "ชื่อรายชื่อที่บันทึกไว้หรือคำนำหน้ารหัส",
   "cliHelpContactsNewName": "ชื่อภายในเครื่องใหม่สำหรับรายชื่อ",
-  "cliHelpSendContact": "ส่งไปยังรายชื่อที่บันทึกไว้แทนการพิมพ์รหัสโอนย้าย",
   "cliContactsEmpty": "ไม่มีรายชื่อที่บันทึกไว้",
   "cliContactDeleted": "ลบรายชื่อที่บันทึกไว้ {name} และล้างกุญแจแล้ว",
   "cliContactBlocked": "บล็อกรายชื่อที่บันทึกไว้ {name} และล้างกุญแจแล้ว",

@@ -86,7 +86,6 @@
   "cliHelpContactsRename": "重新命名已儲存的聯絡人。",
   "cliHelpContactsTarget": "已儲存聯絡人名稱或 ID 前綴。",
   "cliHelpContactsNewName": "聯絡人的新本機名稱。",
-  "cliHelpSendContact": "傳送給已儲存的聯絡人，而不印出傳輸碼。",
   "cliContactsEmpty": "沒有已儲存的聯絡人。",
   "cliContactDeleted": "已刪除已儲存的聯絡人 {name} 並清除其金鑰。",
   "cliContactBlocked": "已封鎖已儲存的聯絡人 {name} 並清除其金鑰。",
