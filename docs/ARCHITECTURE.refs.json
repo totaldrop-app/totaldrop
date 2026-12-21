@@ -184,6 +184,10 @@
     "totaldrop-crypto = { version = \"0.2.0-beta.6\", path = \"../totaldrop-crypto\" }",
     "totaldrop-proto = { version = \"0.2.0-beta.6\", path = \"../totaldrop-proto\" }"
   ],
+  "crates/totaldrop-core/Cargo.toml:36-39": [
+    "[features]",
+    "fuzzing = []"
+  ],
   "crates/totaldrop-core/Cargo.toml:4": [
     "license = \"MIT OR Apache-2.0\""
   ],
