@@ -55,5 +55,4 @@ jobs:
         working-directory: server/fuzz
         run: cargo check --bins --locked
       - name: Fuzz ${{ matrix.target }} for 10 minutes
-        working-directory: server/fuzz
-        run: cargo fuzz run ${{ matrix.target }} -- -max_total_time=600
+        run: cargo fuzz run --fuzz-dir server/fuzz ${{ matrix.target }} -- -max_total_time=600
