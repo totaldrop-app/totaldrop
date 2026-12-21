@@ -67,7 +67,6 @@ const PQC_SPKI_OIDS = new Map([
 const TLS12_REJECT_CODES = new Set([
   "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION",
   "ERR_SSL_UNSUPPORTED_PROTOCOL",
-  "ERR_SSL_NO_PROTOCOLS_AVAILABLE",
   "ERR_SSL_WRONG_VERSION_NUMBER",
   "ERR_SSL_TLSV1_ALERT_INAPPROPRIATE_FALLBACK",
 ]);
@@ -362,7 +361,6 @@ export function isExplicitTls12Rejection(err) {
   return (
     msg.includes("protocol version") ||
     msg.includes("unsupported protocol") ||
-    msg.includes("no protocols available") ||
     msg.includes("inappropriate fallback")
   );
 }
@@ -566,7 +564,7 @@ export async function auditTlsEndpoint(opts) {
         pqcGroupsSupported.push(group);
       }
     }
-    // Node 22 + OpenSSL 3.5 leaves socket.getEphemeralKeyInfo() empty for KEM
+    // Node 22 + OpenSSL 3.5 leaves socket.getEphemeralKeyInfo() empty for KEM groups.
     // Keep `keyExchange` strictly tied to the primary handshake: do not
     // substitute an isolated PQC probe result into the primary group field.
   }

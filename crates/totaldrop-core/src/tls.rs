@@ -183,7 +183,7 @@ impl NegotiatedTls {
     pub const fn has_residual_classical_only_kx(&self) -> bool {
         matches!(
             self.key_exchange,
-            Some(TlsKeyExchange::SecP384r1 | TlsKeyExchange::X25519 | TlsKeyExchange::Other(_))
+            Some(TlsKeyExchange::SecP384r1 | TlsKeyExchange::X25519)
         )
     }
 
@@ -1040,6 +1040,17 @@ mod tests {
         assert!(!unknown.is_post_quantum());
         assert!(!unknown.has_residual_classical_only_kx());
         assert!(unknown.is_weak_or_legacy());
+
+        // An unrecognized group ID may be a future hybrid group, so do not
+        // label it as classical-only fallback while still failing policy checks.
+        let future_group = NegotiatedTls {
+            protocol: "TLSv1.3",
+            cipher_suite: "TLS13_AES_256_GCM_SHA384",
+            key_exchange: Some(TlsKeyExchange::Other(0x9999)),
+        };
+        assert!(!future_group.is_post_quantum());
+        assert!(!future_group.has_residual_classical_only_kx());
+        assert!(future_group.is_weak_or_legacy());
 
         // PostQuantumOnly MUST fail closed against classical-only servers.
         assert!(
