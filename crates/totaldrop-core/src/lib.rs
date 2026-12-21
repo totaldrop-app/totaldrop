@@ -471,6 +471,7 @@ fn standby(input: StandbyInput<'_>) -> Standby {
                     role,
                     schedule: transport::MIGRATE_SCHEDULE,
                     silence: path::FALLBACK_SILENCE,
+                    network_change,
                 }));
             Standby::Migrate {
                 _link: link,
@@ -506,6 +507,27 @@ fn standby(input: StandbyInput<'_>) -> Standby {
             endpoint.set_server_config(None);
             Standby::Nothing
         }
+    }
+}
+
+/// Start non-migration standby (`Keep::Fallback`, `Keep::Link`, `Keep::Nothing`)
+/// before the Noise + ML-KEM handshake so direct connections keep relay
+/// fallback active during the handshake (#185). Defer only `Keep::Migrate`
+/// until after mutual `Control::Confirm` so a direct probe cannot race
+/// initial connection selection (#32).
+fn split_standby_for_handshake(input: StandbyInput<'_>) -> (Standby, Option<relay::Link>) {
+    if matches!(
+        keep(
+            input.conn.remote_address(),
+            input.link.is_some(),
+            input.shared,
+            input.paths.relay_only,
+        ),
+        Keep::Migrate
+    ) {
+        (Standby::Nothing, input.link)
+    } else {
+        (standby(input), None)
     }
 }
 
@@ -661,9 +683,18 @@ impl PreparedSend {
             let (conn, send, recv) =
                 transport::sender_connection(&endpoint, &paths, ACCEPT_TIMEOUT).await?;
             fallback.watch_closing(conn.remote_address());
-            // Keep `link` alive across the Noise + ML-KEM handshake and start
-            // standby/migration only after mutual `Control::Confirm`, so a
-            // direct probe cannot race initial connection selection (#32).
+            // The receiver meets us on the relay only if it is also its own.
+            let shared = shares_relay(&paired.hints, &self.paths);
+            let (early_standby, deferred_link) = split_standby_for_handshake(StandbyInput {
+                endpoint: &endpoint,
+                conn: &conn,
+                paths: &paths,
+                link,
+                fallback: &fallback,
+                shared,
+                role: transport::MigrateRole::Responder,
+                network_change: self.paths.network_change.clone(),
+            });
             let chan = secure::handshake_on(
                 send,
                 recv,
@@ -676,18 +707,20 @@ impl PreparedSend {
                 false,
             )
             .await?;
-            // The receiver meets us on the relay only if it is also its own.
-            let shared = shares_relay(&paired.hints, &self.paths);
-            let link = standby(StandbyInput {
-                endpoint: &endpoint,
-                conn: &conn,
-                paths: &paths,
-                link,
-                fallback: &fallback,
-                shared,
-                role: transport::MigrateRole::Responder,
-                network_change: self.paths.network_change.clone(),
-            });
+            let link = if deferred_link.is_some() {
+                standby(StandbyInput {
+                    endpoint: &endpoint,
+                    conn: &conn,
+                    paths: &paths,
+                    link: deferred_link,
+                    fallback: &fallback,
+                    shared,
+                    role: transport::MigrateRole::Responder,
+                    network_change: self.paths.network_change.clone(),
+                })
+            } else {
+                early_standby
+            };
             Ok::<_, Error>((endpoint, conn, chan, link, fallback, mapping))
         };
         // A session that is already up wins over a stop at the same moment:
@@ -887,10 +920,18 @@ impl IncomingOffer {
         );
         let conn = transport::receiver_connection(&endpoint, &paths, CONNECT_TIMEOUT).await?;
         fallback.watch_closing(conn.remote_address());
-        // Keep `link` alive across the Noise + ML-KEM handshake and start
-        // standby/migration only after mutual `Control::Confirm`, so a direct
-        // probe cannot race an older or slower sender still inside
-        // `sender_connection`'s `accept_bi()` selection (#32).
+        // `relay` is set only when it is the sender's relay too.
+        let shared = relay.is_some();
+        let (early_standby, deferred_link) = split_standby_for_handshake(StandbyInput {
+            endpoint: &endpoint,
+            conn: &conn,
+            paths: &paths,
+            link,
+            fallback: &fallback,
+            shared,
+            role: transport::MigrateRole::Initiator,
+            network_change: opts.paths.network_change.clone(),
+        });
         let mut chan = secure::handshake(
             &conn,
             secure::HandshakeInput {
@@ -902,17 +943,20 @@ impl IncomingOffer {
             true,
         )
         .await?;
-        // `relay` is set only when it is the sender's relay too.
-        let link = standby(StandbyInput {
-            endpoint: &endpoint,
-            conn: &conn,
-            paths: &paths,
-            link,
-            fallback: &fallback,
-            shared: relay.is_some(),
-            role: transport::MigrateRole::Initiator,
-            network_change: opts.paths.network_change.clone(),
-        });
+        let link = if deferred_link.is_some() {
+            standby(StandbyInput {
+                endpoint: &endpoint,
+                conn: &conn,
+                paths: &paths,
+                link: deferred_link,
+                fallback: &fallback,
+                shared,
+                role: transport::MigrateRole::Initiator,
+                network_change: opts.paths.network_change.clone(),
+            })
+        } else {
+            early_standby
+        };
         let offer = transfer::receive_offer(&mut chan, &paired.peer).await?;
         let words = words(chan.verification);
         Ok(Self {
@@ -2029,5 +2073,152 @@ mod tests {
 
         fwd_a.abort();
         fwd_b.abort();
+    }
+
+    #[tokio::test]
+    async fn direct_fallback_starts_before_handshake_while_migrate_defers() {
+        let (ka, kb) = (
+            Arc::new(transport::EndpointKey::generate().unwrap()),
+            Arc::new(transport::EndpointKey::generate().unwrap()),
+        );
+        let sa = std::net::UdpSocket::bind(SocketAddr::from(([127, 0, 0, 1], 0))).unwrap();
+        let sb = std::net::UdpSocket::bind(SocketAddr::from(([127, 0, 0, 1], 0))).unwrap();
+        let sender_addr = sa.local_addr().unwrap();
+        let (sender_ep, pa, _sender_fb) = transport::endpoint(sa, &ka, &kb.public()).unwrap();
+        let (receiver_ep, pb, receiver_fb) = transport::endpoint(sb, &kb, &ka.public()).unwrap();
+
+        let (mut a_out, a_in, mut b_out, b_in) =
+            (pa.outgoing, pa.incoming, pb.outgoing, pb.incoming);
+        let fwd_a = tokio::spawn(async move {
+            while let Some(d) = a_out.recv().await {
+                let _ = b_in.send(d).await;
+            }
+        });
+        let fwd_b = tokio::spawn(async move {
+            while let Some(d) = b_out.recv().await {
+                let _ = a_in.send(d).await;
+            }
+        });
+
+        let dummy_link = || {
+            let (_tx, out) = tokio::sync::mpsc::channel(1);
+            let (inc, _rx) = tokio::sync::mpsc::channel(1);
+            relay::spawn(
+                String::new(),
+                ka.clone(),
+                kb.public(),
+                path::RelayPipes {
+                    outgoing: out,
+                    incoming: inc,
+                    outgoing_gens: None,
+                },
+                relay::Gate::default(),
+            )
+        };
+
+        // 1. Direct QUIC connection: `split_standby_for_handshake` starts
+        // `Keep::Fallback` right after QUIC connects, so a path cut / network
+        // change before Noise completes moves onto the relay immediately (#185).
+        let gate_direct = relay::Gate::default();
+        gate_direct.open();
+        let direct_paths = transport::Paths {
+            direct: vec![sender_addr],
+            relay: Some(gate_direct.clone()),
+            relay_only: false,
+        };
+        let wait = Duration::from_secs(10);
+        let (r_direct, s_direct) = tokio::join!(
+            async {
+                let conn = transport::receiver_connection(&receiver_ep, &direct_paths, wait)
+                    .await
+                    .unwrap();
+                let (mut send, _recv) = conn.open_bi().await.unwrap();
+                send.write_all(b"d").await.unwrap();
+                (conn, send)
+            },
+            transport::sender_connection(&sender_ep, &direct_paths, wait),
+        );
+        let (_s_conn, _s_send, _s_recv) = s_direct.unwrap();
+        let (r_conn, _r_ctl) = r_direct;
+        let change = path::NetworkChange::new();
+        let (mut early, deferred) = split_standby_for_handshake(StandbyInput {
+            endpoint: &receiver_ep,
+            conn: &r_conn,
+            paths: &direct_paths,
+            link: Some(dummy_link()),
+            fallback: &receiver_fb,
+            shared: true,
+            role: transport::MigrateRole::Initiator,
+            network_change: Some(change.clone()),
+        });
+        assert!(matches!(early, Standby::Fallback { .. }));
+        assert!(deferred.is_none());
+        assert!(!receiver_fb.moved());
+        change.notify();
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while !receiver_fb.moved() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("direct connection must fall back to relay before Noise completes");
+        early.stop_watch();
+
+        // 2. Relayed QUIC connection: `Keep::Migrate` is deferred across the
+        // handshake so no direct probe races connection selection (#32).
+        let (sa2, sb2) = (
+            std::net::UdpSocket::bind(SocketAddr::from(([127, 0, 0, 1], 0))).unwrap(),
+            std::net::UdpSocket::bind(SocketAddr::from(([127, 0, 0, 1], 0))).unwrap(),
+        );
+        let (ep2_s, p2a, fb2_s) = transport::endpoint(sa2, &ka, &kb.public()).unwrap();
+        let (ep2_r, p2b, _fb2_r) = transport::endpoint(sb2, &kb, &ka.public()).unwrap();
+        let (mut a2_out, a2_in, mut b2_out, b2_in) =
+            (p2a.outgoing, p2a.incoming, p2b.outgoing, p2b.incoming);
+        let fwd_a2 = tokio::spawn(async move {
+            while let Some(d) = a2_out.recv().await {
+                let _ = b2_in.send(d).await;
+            }
+        });
+        let fwd_b2 = tokio::spawn(async move {
+            while let Some(d) = b2_out.recv().await {
+                let _ = a2_in.send(d).await;
+            }
+        });
+        let gate_rel = relay::Gate::default();
+        gate_rel.open();
+        let relay_paths = transport::Paths {
+            direct: Vec::new(),
+            relay: Some(gate_rel),
+            relay_only: false,
+        };
+        let (_r_rel, s_rel) = tokio::join!(
+            async {
+                let conn = transport::receiver_connection(&ep2_r, &relay_paths, wait)
+                    .await
+                    .unwrap();
+                let (mut send, _recv) = conn.open_bi().await.unwrap();
+                send.write_all(b"r").await.unwrap();
+                (conn, send)
+            },
+            transport::sender_connection(&ep2_s, &relay_paths, wait),
+        );
+        let (s_rel_conn, _, _) = s_rel.unwrap();
+        let (early_rel, deferred_rel) = split_standby_for_handshake(StandbyInput {
+            endpoint: &ep2_s,
+            conn: &s_rel_conn,
+            paths: &relay_paths,
+            link: Some(dummy_link()),
+            fallback: &fb2_s,
+            shared: true,
+            role: transport::MigrateRole::Responder,
+            network_change: None,
+        });
+        assert!(matches!(early_rel, Standby::Nothing));
+        assert!(deferred_rel.is_some());
+
+        fwd_a.abort();
+        fwd_b.abort();
+        fwd_a2.abort();
+        fwd_b2.abort();
     }
 }

@@ -970,6 +970,7 @@ mod migration {
         pub(crate) role: MigrateRole,
         pub(crate) schedule: MigrateSchedule,
         pub(crate) silence: Duration,
+        pub(crate) network_change: Option<crate::path::NetworkChange>,
     }
 
     /// Probe for a direct path on a relayed connection and, once migrated, watch
@@ -1001,6 +1002,7 @@ mod migration {
                 role,
                 schedule,
                 silence,
+                network_change,
             } = m;
             let ctx = MigrateContext {
                 endpoint: &endpoint,
@@ -1013,7 +1015,11 @@ mod migration {
             let migrated = migrate_to_direct(&ctx, role).await;
             endpoint.set_server_config(None);
             if migrated.is_some() && conn.close_reason().is_none() {
-                fallback.watch(conn, gate, silence).await;
+                // Subscribe only after migration commits so an earlier network
+                // change signal cannot move the newly established path.
+                fallback
+                    .watch_with(conn, gate, silence, network_change)
+                    .await;
             }
         })
     }
@@ -3306,6 +3312,7 @@ mod tests {
                 role: MigrateRole::Responder,
                 schedule: FAST_MIGRATE,
                 silence,
+                network_change: None,
             }));
             let receiver_watch = crate::path::Watch::from_handle(spawn_migration(Migration {
                 endpoint: self.receiver_ep.clone(),
@@ -3318,6 +3325,7 @@ mod tests {
                 role: MigrateRole::Initiator,
                 schedule: FAST_MIGRATE,
                 silence,
+                network_change: None,
             }));
             (sender_watch, receiver_watch)
         }
@@ -3494,6 +3502,7 @@ mod tests {
             role: MigrateRole::Responder,
             schedule: FAST_MIGRATE,
             silence: crate::path::FALLBACK_SILENCE,
+            network_change: None,
         }));
         let _receiver_watch = crate::path::Watch::from_handle(spawn_migration(Migration {
             endpoint: receiver_ep.clone(),
@@ -3506,6 +3515,7 @@ mod tests {
             role: MigrateRole::Initiator,
             schedule: FAST_MIGRATE,
             silence: crate::path::FALLBACK_SILENCE,
+            network_change: None,
         }));
 
         let first: Vec<u8> = (0..1024 * 1024u32).map(|i| (i % 251) as u8).collect();
@@ -3644,6 +3654,7 @@ mod tests {
             role: MigrateRole::Responder,
             schedule: FAST_MIGRATE,
             silence: Duration::from_secs(1),
+            network_change: None,
         }));
         let _receiver_watch = crate::path::Watch::from_handle(spawn_migration(Migration {
             endpoint: receiver_ep.clone(),
@@ -3656,6 +3667,7 @@ mod tests {
             role: MigrateRole::Initiator,
             schedule: FAST_MIGRATE,
             silence: Duration::from_secs(30),
+            network_change: None,
         }));
 
         // 1. Relay phase.
@@ -4004,6 +4016,7 @@ mod tests {
                 role: MigrateRole::Responder,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
             let _receiver_watch = crate::path::Watch::from_handle(spawn_migration(Migration {
                 endpoint: r.receiver_ep.clone(),
@@ -4016,6 +4029,7 @@ mod tests {
                 role: MigrateRole::Initiator,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
 
             let (privacy_cut, peer_cut) = if receiver_private {
@@ -4096,6 +4110,7 @@ mod tests {
                     role: MigrateRole::Initiator,
                     schedule: short_sync,
                     silence: crate::path::FALLBACK_SILENCE,
+                    network_change: None,
                 }))
             } else {
                 crate::path::Watch::from_handle(spawn_migration(Migration {
@@ -4109,6 +4124,7 @@ mod tests {
                     role: MigrateRole::Responder,
                     schedule: short_sync,
                     silence: crate::path::FALLBACK_SILENCE,
+                    network_change: None,
                 }))
             };
 
@@ -4258,6 +4274,7 @@ mod tests {
                 ..FAST_MIGRATE
             },
             silence: crate::path::FALLBACK_SILENCE,
+            network_change: None,
         }));
 
         r.sender_cut.set(false, false);
@@ -4377,6 +4394,7 @@ mod tests {
             role: MigrateRole::Initiator,
             schedule: FAST_MIGRATE,
             silence: crate::path::FALLBACK_SILENCE,
+            network_change: None,
         }));
         assert!(
             wait_until(Duration::from_secs(10), || {
@@ -4472,6 +4490,7 @@ mod tests {
             role: MigrateRole::Initiator,
             schedule: FAST_MIGRATE,
             silence: crate::path::FALLBACK_SILENCE,
+            network_change: None,
         }));
 
         sender_cut.set(false, false);
@@ -4613,6 +4632,7 @@ mod tests {
             role: MigrateRole::Responder,
             schedule: FAST_MIGRATE,
             silence: crate::path::FALLBACK_SILENCE,
+            network_change: None,
         }));
         assert!(
             wait_until(Duration::from_secs(10), || {
@@ -4715,6 +4735,7 @@ mod tests {
                 role: MigrateRole::Initiator,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
 
             sender_cut.set(false, false);
@@ -4862,6 +4883,7 @@ mod tests {
                 role: MigrateRole::Responder,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
 
             sender_cut.set(false, false);
@@ -5016,6 +5038,7 @@ mod tests {
             role: MigrateRole::Responder,
             schedule,
             silence,
+            network_change: None,
         }));
 
         sender_cut.set(false, false);
@@ -5571,6 +5594,7 @@ mod tests {
                 role: MigrateRole::Responder,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
 
             r.sender_cut.set(false, false);
@@ -5647,6 +5671,7 @@ mod tests {
                 role: MigrateRole::Initiator,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
             assert!(
                 wait_until(Duration::from_secs(5), || {
@@ -5728,6 +5753,7 @@ mod tests {
                 role: MigrateRole::Initiator,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
 
             sender_cut.set(false, false);
@@ -5802,6 +5828,7 @@ mod tests {
                 role: MigrateRole::Responder,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
 
             r.sender_cut.set(false, false);
@@ -5858,6 +5885,7 @@ mod tests {
                 role: MigrateRole::Initiator,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
 
             r.sender_cut.set(false, false);
