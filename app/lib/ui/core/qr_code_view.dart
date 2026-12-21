@@ -8,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../src/rust/api/transfer.dart' show QrGrid, qrForCode;
-import 'theme.dart';
 
 /// High-contrast QR code for `https://totaldrop.app/r#<code>` (#29).
 ///
@@ -137,10 +136,8 @@ class _QrCodeViewState extends State<QrCodeView> {
               children: [
                 Align(
                   alignment: AlignmentDirectional.topEnd,
-                  child: KeepIconButtonVariant(
-                    child: CloseButton(
-                      onPressed: () => Navigator.pop(dialogContext),
-                    ),
+                  child: CloseButton(
+                    onPressed: () => Navigator.pop(dialogContext),
                   ),
                 ),
                 ExcludeSemantics(
