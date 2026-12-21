@@ -500,7 +500,7 @@ pre-code human cryptography review package lives in
          exporter-bound probe so each side learns the exact `main_conn` DCIDs
          its peer puts on the wire without trusting any untrusted relay frame,
          off-path UDP packet, or evictable ring, and stores them inline in
-         `PathState` with no receive-path lock.
+         `PathState` with no separate receive-path lock.
       - *Threat boundary (off-path vs. on-path forwarder):* An off-path
         attacker, untrusted relay, or UDP observer cannot complete a pinned
         probe handshake, forge `req_binding`/`ack_binding`, replay an older

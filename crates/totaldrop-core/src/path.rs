@@ -3327,7 +3327,7 @@ mod tests {
     /// `keep_src_ip: false` and replays them directly to the upgraded `peer`
     /// upon returning to `UpgradedDirect`.
     #[tokio::test]
-    #[allow(clippy::unwrap_used)]
+    #[allow(clippy::unwrap_used, reason = "unit test fixture setup")]
     async fn upgraded_on_relay_replays_rerouted_datagrams_to_peer() {
         let peer = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
         peer.set_read_timeout(Some(Duration::from_millis(300)))
