@@ -343,21 +343,19 @@ class _EnteringState extends State<_Entering> {
         // because only it is read out with the field.
         errorMaxLines: 99,
         prefixIcon: const Icon(Icons.key_outlined),
-        suffixIcon: KeepIconButtonVariant(
-          child: IconButton(
-            tooltip: l.receivePaste,
-            icon: const Icon(Icons.content_paste),
-            onPressed: () async {
-              final data = await Clipboard.getData(Clipboard.kTextPlain);
-              if (!mounted || widget.vm.stage != ReceiveStage.entering) return;
-              final text = data?.text;
-              if (text == null) return;
-              final value = codeFromPaste(text);
-              if (value.isEmpty) return;
-              controller.text = value;
-              vm.setInput(value);
-            },
-          ),
+        suffixIcon: IconButton(
+          tooltip: l.receivePaste,
+          icon: const Icon(Icons.content_paste),
+          onPressed: () async {
+            final data = await Clipboard.getData(Clipboard.kTextPlain);
+            if (!mounted || widget.vm.stage != ReceiveStage.entering) return;
+            final text = data?.text;
+            if (text == null) return;
+            final value = codeFromPaste(text);
+            if (value.isEmpty) return;
+            controller.text = value;
+            vm.setInput(value);
+          },
         ),
       ),
       onChanged: (value) {

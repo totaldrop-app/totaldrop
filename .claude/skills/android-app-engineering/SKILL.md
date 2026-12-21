@@ -43,8 +43,8 @@ transfers), 0011 (Material 3 Expressive) and 0023 (QR camera scanner) in
   and network-change signal to `app/rust` (#406, #32; ignored in privacy
   mode).
 - Material You colours (`dynamic_color`) and Material 3; Expressive parts only
-  as the official `material_ui` package provides them; icon buttons in text
-  fields and list rows wrapped with `KeepIconButtonVariant` (#259).
+  as the official `material_ui` package provides them (`material_ui` 1.14.0+
+  preserves `StyleVariant.material3Expressive` in text fields and list rows).
 - Shared items arrive as `content://` URIs. Only URIs served by another
   app's provider are read (never `file://` or a provider in TotalDrop's own
   process, which could expose the device key); each file is copied before

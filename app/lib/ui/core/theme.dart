@@ -235,8 +235,7 @@ ThemeData buildTheme(ColorScheme scheme) {
     ),
     // Material 3 Expressive, part by part as material_ui ships it (ADR
     // 0011). Icon buttons keep their Material 3 size and turn into a
-    // rounded square while pressed. In a text field or a list row they
-    // need KeepIconButtonVariant.
+    // rounded square while pressed.
     iconButtonTheme: const IconButtonThemeData(
       variant: StyleVariant.material3Expressive,
     ),
@@ -290,30 +289,6 @@ class SystemMotion extends StatelessWidget {
         ),
       ),
       child: content,
-    );
-  }
-}
-
-/// Gives an icon button the app theme's style variant back where
-/// material_ui 1.8.0 drops it: InputDecorator (prefix and suffix icons)
-/// and ListTile (leading and trailing) rebuild the icon button theme from
-/// its style alone, so a button there falls back to plain Material 3. The
-/// style those widgets set (their colours, and SystemMotion's duration) is
-/// kept. Remove once material_ui keeps the variant (#259).
-class KeepIconButtonVariant extends StatelessWidget {
-  const KeepIconButtonVariant({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final here = IconButtonTheme.of(context);
-    return IconButtonTheme(
-      data: IconButtonThemeData(
-        style: here.style,
-        variant: here.variant ?? Theme.of(context).iconButtonTheme.variant,
-      ),
-      child: child,
     );
   }
 }
