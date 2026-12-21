@@ -88,7 +88,6 @@ jobs:
   # (armhf, riscv64, ppc64el, s390x; #86, #727), zero-QEMU Arch Linux
   # cross-builds for Arch Linux ARM (aarch64, armv7h) and Arch RISC-V
   # (riscv64; #86, #782), Fedora 44 cross-builds (ppc64le, s390x), openSUSE
-  # (riscv64; #86, #782), Fedora 44 cross-builds (ppc64le, s390x), openSUSE
   # Tumbleweed builds (x86_64, aarch64, ppc64le, riscv64, s390x; armv7hl is
   # deferred in #886 pending upstream OBS rebuild; #758), Universal .AppImage
   # (x86_64, aarch64, armhf), Portable Desktop .tar.gz bundles (6 arches; #761),

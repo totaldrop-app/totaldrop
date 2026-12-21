@@ -19,7 +19,7 @@ case $pkg in
 *.deb) image=${2:-debian:trixie}
   install="apt-get update >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y /pkg/$(basename "$pkg") desktop-file-utils appstream >/dev/null" ;;
 *.opensuse.*.rpm) image=${2:-opensuse/tumbleweed}
-  install="zypper --non-interactive refresh >/dev/null && zypper --non-interactive dup --no-recommends -y >/dev/null && zypper --non-interactive --no-gpg-checks install --no-recommends -y /pkg/$(basename "$pkg") desktop-file-utils AppStream >/dev/null" ;;
+  install="zypper --non-interactive refresh >/dev/null && zypper --non-interactive dup --no-recommends -y >/dev/null && zypper --non-interactive install --allow-unsigned-rpm --no-recommends -y /pkg/$(basename "$pkg") desktop-file-utils AppStream >/dev/null" ;;
 *.rpm) image=${2:-fedora:44}
   install="dnf install -y /pkg/$(basename "$pkg") desktop-file-utils appstream >/dev/null" ;;
 *) echo "unknown package type" >&2; exit 2 ;;

@@ -103,14 +103,6 @@ elif [ "$format" = opensuse ]; then
       fi ;;
     *) echo "unsupported openSUSE RPM architecture: $arg2" >&2; exit 2 ;;
   esac
-elif [ "$format" = arch ]; then
-  case "$arg2" in
-    x86_64|aarch64|armv7h|riscv64) arch_target=$arg2 ;;
-    *) echo "unsupported Arch architecture: $arg2" >&2; exit 2 ;;
-  esac
-  if [ "$arch_target" != x86_64 ]; then
-    arch_cross=1
-  fi
 elif [ "$format" = alpine ]; then
   case "$arg2" in
     x86_64|aarch64|armv7|ppc64le|riscv64|loongarch64) alpine_target=$arg2 ;;
@@ -121,15 +113,6 @@ elif [ "$format" = alpine ]; then
       armv7|ppc64le|riscv64|loongarch64) alpine_cross=1 ;;
       *) echo "native runner required for Alpine $alpine_target (host is $host_arch)" >&2; exit 2 ;;
     esac
-  fi
-elif [ "$format" = deb ]; then
-  case "$arg2" in
-    amd64|arm64|armhf|ppc64el|riscv64|s390x) deb_arch=$arg2 ;;
-    *) echo "unsupported Debian architecture: $arg2" >&2; exit 2 ;;
-  esac
-  host_deb_arch=$(case "$host_arch" in x86_64) echo amd64 ;; aarch64) echo arm64 ;; *) echo "$host_arch" ;; esac)
-  if [ "$deb_arch" != "$host_deb_arch" ]; then
-    deb_cross=1
   fi
 else
   echo "unexpected architecture argument for $format: $arg2" >&2
