@@ -42,7 +42,7 @@ RUN set -eu; \
       abuild alpine-sdk bash ca-certificates clang curl file git \
       hicolor-icon-theme libarchive-tools lld llvm pkgconf \
       qt6-qtbase-dev qt6-qtdeclarative-dev qt6-qtsvg-dev qt6-qtwayland-dev \
-      xdg-desktop-portal "$qemu_pkg"; \
+      wayland-protocols xdg-desktop-portal "$qemu_pkg"; \
     S="/sysroot/$ALPINE_TARGET"; \
     mkdir -p "$S/etc/apk/keys"; \
     cp /usr/share/apk/keys/"$ALPINE_TARGET"/*.pub "$S/etc/apk/keys/"; \
