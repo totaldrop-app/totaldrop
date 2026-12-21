@@ -59,7 +59,15 @@ jobs:
       - name: Android build and Gradle verification tool checks
         run: |
           python3 -m unittest discover -s tool -p 'test_*.py' -v
-          python3 tool/check_gradle_verification.py
+          python3 tool/check_gradle_verification.py \
+            --require-metadata \
+            --require-component androidx.camera:camera-core \
+            --require-component androidx.camera:camera-camera2 \
+            --require-component androidx.camera:camera-lifecycle \
+            --require-component androidx.camera:camera-view \
+            --require-component androidx.lifecycle:lifecycle-runtime-ktx \
+            --require-component io.github.zxing-cpp:android \
+            --require-component junit:junit
       - name: Play upload tool tests
         working-directory: .
         run: node --test tools/test-play-upload.mjs
