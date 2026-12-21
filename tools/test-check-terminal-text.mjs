@@ -16,6 +16,7 @@ import {
   checkRepo,
   computeCfgTestSpans,
   extractFunctions,
+  isStaticErrorKeyMatch,
   maskRustSource,
   safeText,
   scanFile,
@@ -546,4 +547,102 @@ test("addresses all 12 CodeRabbit review findings cleanly", () => {
   assert.equal(scanFile("crates/totaldrop-cli/src/sample.rs", longSrc, [], false).findings.length, 1);
 });
 
+test("validates error_key structurally in linear time without regex backtracking (CodeQL ReDoS)", () => {
+  const validBody = `{
+    use totaldrop_core::Error as E;
+    use totaldrop_proto::wire::RejectReason;
+    match e {
+      E::WrongCode => "cliErrWrongCode",
+      E::Rejected(RejectReason::TooLarge | RejectReason::NoSpace) => "cliErrNoRoom",
+      // Guard with negation and string containing => must still parse cleanly
+      E::Rendezvous(r) if !(sending && r == "a => b") => "cliErrCodeExpired",
+      E::Protocol(_) | E::Random => "cliErrOther"
+    }
+  }`;
+  assert.equal(isStaticErrorKeyMatch(validBody), true);
 
+  const rejectedBodies = [
+    // Empty match
+    `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e {} }`,
+    // Non-literal RHS
+    `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { E::WrongCode => raw, } }`,
+    // Block RHS without comma smuggling second arm
+    `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { E::WrongCode => { raw } E::PeerLeft => "cliErrPeerLeft", } }`,
+    // Block RHS with comma
+    `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { E::WrongCode => { "cliErrWrongCode" }, } }`,
+    // Guard with early return block
+    `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { E::WrongCode if { return raw; true } => "cliErrWrongCode", } }`,
+    // Guard with macro invocation (paren, bracket, raw identifier, qualified path, Unicode ident)
+    `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { E::WrongCode if leak!(e) => "cliErrWrongCode", } }`,
+    `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { E::WrongCode if leak![e] => "cliErrWrongCode", } }`,
+    `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { E::WrongCode if r#if!(e) => "cliErrWrongCode", } }`,
+    `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { E::WrongCode if crate::if!(e) => "cliErrWrongCode", } }`,
+    `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { E::WrongCode if λ!(e) => "cliErrWrongCode", } }`,
+    // Non-BMP char literal and long \u{...} escape must never desync lexRust and hide `{ return ... }`
+    `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { _ if ('😀','"') != ('a','b') && ({ return Box::leak(e.to_string().into_boxed_str()); true } || '"' == 'x') => "cliErrWrongCode", } }`,
+    `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { _ if ('\\u{0_____________1}','"') != ('a','b') && ({ return Box::leak(e.to_string().into_boxed_str()); true } || '"' == 'x') => "cliErrWrongCode", } }`,
+    // Unbalanced delimiters and empty comma arms
+    `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { E::WrongCode) => "cliErrWrongCode", } }`,
+    `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { E::WrongCode( => "a", E::PeerLeft) => "b", } }`,
+    `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { E::WrongCode => "a", , E::PeerLeft => "b", } }`,
+    // Trailing statement after match
+    `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { E::WrongCode => "cliErrWrongCode", }; raw }`,
+    // Non-alphanumeric literal
+    `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { E::WrongCode => "cli\\x1b", } }`,
+  ];
+  for (const body of rejectedBodies) {
+    assert.equal(isStaticErrorKeyMatch(body), false, `expected rejection for: ${body}`);
+  }
+
+  // Non-BMP and long \u{...} char literals must not desync scanFile into missing sinks either.
+  for (const trickyChar of [
+    `fn f(peer: &str) { let _ = ('😀', '"'); println!("{peer}"); let _ = '"'; }`,
+    `fn f(peer: &str) { let _ = ('\\u{0_____________1}', '"'); println!("{peer}"); let _ = '"'; }`,
+  ]) {
+    assert.equal(scanFile("crates/totaldrop-cli/src/sample.rs", trickyChar, [], false).findings.length, 1);
+  }
+
+  // Exact CodeQL exponential-backtracking PoC shape scaled to 2,000 repetitions must return fast.
+  const redosPoc =
+    `{use totaldrop_core::Error as E;use totaldrop_proto::wire::RejectReason;match e{` +
+    ` <=>"0",`.repeat(2000) +
+    ` bad}}`;
+  const started = performance.now();
+  assert.equal(isStaticErrorKeyMatch(redosPoc), false);
+  assert.ok(performance.now() - started < 2000, "isStaticErrorKeyMatch must run in linear time");
+
+  const errorKeyAllow = [
+    {
+      file: "crates/totaldrop-cli/src/main.rs",
+      fn: "main",
+      sink: "errln",
+      rule: RULE,
+      exact: 'errln(&format!( "totaldrop: {}", strings_for_exit.get(error_key(&e, sending), &[]) ))',
+      count: 1,
+      requiresInFn: { fn: "error_key", check: isStaticErrorKeyMatch },
+      reason: "test error_key guard",
+    },
+  ];
+  const validTopErrorKey = `
+    fn error_key(e: &totaldrop_core::Error, sending: bool) -> &'static str {
+      use totaldrop_core::Error as E;
+      use totaldrop_proto::wire::RejectReason;
+      match e { E::WrongCode => "cliErrWrongCode", }
+    }
+  `;
+
+  // Duplicate top-level error_key AND local shadowing inside main() must fail closed in requiresInFn.
+  const shadowingCases = [
+    `${validTopErrorKey}\nfn error_key(e: &totaldrop_core::Error, sending: bool) -> &'static str { "bad" }\nfn main() { errln(&format!( "totaldrop: {}", strings_for_exit.get(error_key(&e, sending), &[]) )); }`,
+    `${validTopErrorKey}\nfn main() { fn error_key(e: &totaldrop_core::Error, _: bool) -> &'static str { "bad" } errln(&format!( "totaldrop: {}", strings_for_exit.get(error_key(&e, sending), &[]) )); }`,
+    `${validTopErrorKey}\nfn main() { fn r#error_key(e: &totaldrop_core::Error, _: bool) -> &'static str { "bad" } errln(&format!( "totaldrop: {}", strings_for_exit.get(error_key(&e, sending), &[]) )); }`,
+    `${validTopErrorKey}\nfn main() { const r#error_key: fn(&totaldrop_core::Error, bool) -> &'static str = |_, _| "bad"; errln(&format!( "totaldrop: {}", strings_for_exit.get(error_key(&e, sending), &[]) )); }`,
+    `${validTopErrorKey}\nfn main() { let error_key = |_e: &totaldrop_core::Error, _: bool| "bad"; errln(&format!( "totaldrop: {}", strings_for_exit.get(error_key(&e, sending), &[]) )); }`,
+    `${validTopErrorKey}\nfn main() { use evil::error_key; errln(&format!( "totaldrop: {}", strings_for_exit.get(error_key(&e, sending), &[]) )); }`,
+    `${validTopErrorKey}\nfn main() { use evil::*; errln(&format!( "totaldrop: {}", strings_for_exit.get(error_key(&e, sending), &[]) )); }`,
+  ];
+  for (const src of shadowingCases) {
+    const res = scanFile("crates/totaldrop-cli/src/main.rs", src, errorKeyAllow, false);
+    assert.ok(res.findings.some((f) => f.includes("error_key() guard")), `expected guard failure for: ${src}`);
+  }
+});

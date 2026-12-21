@@ -341,7 +341,7 @@ export const ALLOWLIST = [
     count: 1,
     requiresInFn: {
       fn: "error_key",
-      pattern: /^\{\s*use\s+totaldrop_core::Error\s+as\s+E;\s*use\s+totaldrop_proto::wire::RejectReason;\s*match\s+e\s*\{(?:\s*(?:[^=]|=(?!>))+=>\s*"[A-Za-z0-9]+"\s*,)+\s*\}\s*\}$/,
+      check: isStaticErrorKeyMatch,
     },
     reason: "error_key(&e, sending) returns strictly hardcoded &'static str localization keys from a closed match.",
   },
@@ -488,23 +488,26 @@ function lexRust(src, keepStrings) {
       }
       continue;
     }
-    // Char / byte literal (skip lifetimes like 'a or 'static; handle '\'' / '\\')
+    // Char / byte literal (skip lifetimes like 'a or 'static; handle '\'' / '\\' / '\u{...}' / non-BMP chars)
     if (ch === "'" || (ch === "b" && next === "'")) {
       const start = i;
-      const q = ch === "b" ? i + 1 : i;
+      const isByte = ch === "b";
+      const q = isByte ? i + 1 : i;
       if (src[q + 1] === "\\") {
         // Advance past the escaped character/sequence cleanly: '\'' or '\\' or '\xHH' or '\u{...}'
         let j = q + 2;
-        if (src[j] === "u" && src[j + 1] === "{") {
+        if (!isByte && src[j] === "u" && src[j + 1] === "{") {
           j += 2;
-          while (j < n && src[j] !== "}" && src[j] !== "\n" && j - q < 14) j += 1;
-          if (src[j] === "}") j += 1;
+          const hexStart = j;
+          while (j < n && /[0-9a-fA-F_]/.test(src[j])) j += 1;
+          if (j > hexStart && src[j] === "}") j += 1;
+          else j = n;
         } else if (src[j] === "x") {
           j += 3;
         } else if (j < n) {
           j += 1;
         }
-        if (src[j] === "'") {
+        if (j < n && src[j] === "'") {
           if (keepStrings) {
             for (let k = start; k <= j; k += 1) out[k] = src[k];
           } else {
@@ -514,15 +517,20 @@ function lexRust(src, keepStrings) {
           i = j + 1;
           continue;
         }
-      } else if (q + 2 < n && src[q + 1] !== "'" && src[q + 1] !== "\n" && src[q + 2] === "'") {
-        if (keepStrings) {
-          for (let k = start; k <= q + 2; k += 1) out[k] = src[k];
-        } else {
-          out[q] = "'";
-          out[q + 2] = "'";
+      } else if (q + 1 < n && src[q + 1] !== "'" && src[q + 1] !== "\n") {
+        const cp = src.codePointAt(q + 1);
+        const charLen = !isByte && cp !== undefined && cp > 0xffff ? 2 : 1;
+        const closeIdx = q + 1 + charLen;
+        if (closeIdx < n && src[closeIdx] === "'") {
+          if (keepStrings) {
+            for (let k = start; k <= closeIdx; k += 1) out[k] = src[k];
+          } else {
+            out[q] = "'";
+            out[closeIdx] = "'";
+          }
+          i = closeIdx + 1;
+          continue;
         }
-        i = q + 3;
-        continue;
       }
     }
 
@@ -1829,6 +1837,105 @@ function extractMethodReceiver(textBeforeDot) {
   return recvMatch ? recvMatch[1] : trimmed;
 }
 
+/** Verify `error_key`'s body is a single closed `match e { ... }` whose every
+ * arm returns strictly a hardcoded alphanumeric string literal (O(n), zero
+ * regex backtracking). */
+export function isStaticErrorKeyMatch(bodySrc) {
+  const clean = stripCommentsOnly(bodySrc);
+  const prefixRe =
+    /^\{\s*use\s+totaldrop_core::Error\s+as\s+E;\s*use\s+totaldrop_proto::wire::RejectReason;\s*match\s+e\s*\{/;
+  const prefix = prefixRe.exec(clean);
+  if (!prefix) return false;
+  const masked = maskRustSource(clean);
+  const matchOpen = prefix[0].length - 1;
+  const matchClose = findMatchingDelim(masked, matchOpen, "{", "}");
+  if (matchClose === -1) return false;
+  if (!/^\s*\}\s*$/.test(masked.slice(matchClose + 1))) return false;
+
+  const innerSrc = clean.slice(matchOpen + 1, matchClose);
+  const innerMasked = masked.slice(matchOpen + 1, matchClose);
+  const arms = [];
+  let dParen = 0;
+  let dBracket = 0;
+  let dBrace = 0;
+  let armStart = 0;
+  for (let i = 0; i < innerMasked.length; i += 1) {
+    const ch = innerMasked[i];
+    if (ch === "(") dParen += 1;
+    else if (ch === ")") {
+      dParen -= 1;
+      if (dParen < 0) return false;
+    } else if (ch === "[") dBracket += 1;
+    else if (ch === "]") {
+      dBracket -= 1;
+      if (dBracket < 0) return false;
+    } else if (ch === "{") dBrace += 1;
+    else if (ch === "}") {
+      dBrace -= 1;
+      if (dBrace < 0) return false;
+    } else if (ch === "," && dParen === 0 && dBracket === 0 && dBrace === 0) {
+      const piece = innerSrc.slice(armStart, i);
+      const pieceMasked = innerMasked.slice(armStart, i);
+      if (!piece.trim()) return false;
+      arms.push({ src: piece, masked: pieceMasked });
+      armStart = i + 1;
+    }
+  }
+  if (dParen !== 0 || dBracket !== 0 || dBrace !== 0) return false;
+  const tail = innerSrc.slice(armStart);
+  const tailMasked = innerMasked.slice(armStart);
+  if (tail.trim()) arms.push({ src: tail, masked: tailMasked });
+  if (arms.length === 0) return false;
+
+  for (const arm of arms) {
+    const armMasked = arm.masked;
+    let arrowIdx = -1;
+    let pDepth = 0;
+    let bDepth = 0;
+    let cDepth = 0;
+    for (let i = 0; i < armMasked.length; i += 1) {
+      const ch = armMasked[i];
+      if (ch === "(") pDepth += 1;
+      else if (ch === ")") {
+        pDepth -= 1;
+        if (pDepth < 0) return false;
+      } else if (ch === "[") bDepth += 1;
+      else if (ch === "]") {
+        bDepth -= 1;
+        if (bDepth < 0) return false;
+      } else if (ch === "{") cDepth += 1;
+      else if (ch === "}") {
+        cDepth -= 1;
+        if (cDepth < 0) return false;
+      } else if (
+        pDepth === 0 &&
+        bDepth === 0 &&
+        cDepth === 0 &&
+        ch === "=" &&
+        armMasked[i + 1] === ">"
+      ) {
+        if (arrowIdx !== -1) return false;
+        arrowIdx = i;
+        i += 1;
+      }
+    }
+    if (arrowIdx === -1 || pDepth !== 0 || bDepth !== 0 || cDepth !== 0) return false;
+    const lhsMasked = armMasked.slice(0, arrowIdx).trim();
+    if (!lhsMasked || /[;{}]|\breturn\b|=>/.test(lhsMasked)) return false;
+    // Reject macro invocations (including UAX #31 Unicode identifiers) inside match guards,
+    // while still permitting ordinary `if !(cond)` negation.
+    const macroGuardRe = /(?<![\p{ID_Continue}])([\p{ID_Continue}]+)\s*!\s*[(\[{]/gu;
+    let mg;
+    while ((mg = macroGuardRe.exec(lhsMasked)) !== null) {
+      const prevTwo = mg.index >= 2 ? lhsMasked.slice(mg.index - 2, mg.index) : "";
+      if (mg[1] !== "if" || prevTwo === "r#" || prevTwo === "::") return false;
+    }
+    const rhs = arm.src.slice(arrowIdx + 2).trim();
+    if (!/^"[A-Za-z0-9]+"$/.test(rhs)) return false;
+  }
+  return true;
+}
+
 /** Find all terminal output sink calls in a single Rust source file. */
 export function scanFile(fileRel, src, allowlist = ALLOWLIST, requireHelpers = true) {
   const codeNoCommentsRaw = stripCommentsOnly(src);
@@ -1950,10 +2057,33 @@ export function scanFile(fileRel, src, allowlist = ALLOWLIST, requireHelpers = t
         }
       }
       if (entry.requiresInFn) {
-        const targetFn = fns.find((f) => f.name === entry.requiresInFn.fn && f.isTopLevel);
-        if (!targetFn || !entry.requiresInFn.pattern.test(targetFn.bodySrc)) {
+        const targetName = entry.requiresInFn.fn;
+        const escTarget = escapeRegExp(targetName);
+        const matches = fns.filter((f) => f.name === targetName && f.isTopLevel);
+        const targetFn = matches.length === 1 ? matches[0] : null;
+        const shadowedLocally =
+          fn !== null &&
+          (fns.some(
+            (other) =>
+              other !== fn &&
+              other.name === targetName &&
+              other.start > fn.bodyStart &&
+              other.start < fn.bodyEnd,
+          ) ||
+            hasPatternBinding(fn.bodyMasked, targetName) ||
+            new RegExp(`(^|[^A-Za-z0-9_])${escTarget}\\s*:`).test(fn.paramsMasked) ||
+            new RegExp(`\\b(?:fn|const|static(?:\\s+mut)?)\\s+(?:r#)?${escTarget}\\b`).test(fn.bodyMasked) ||
+            new RegExp(`\\buse\\s+[^;]*\\b${escTarget}\\b`).test(fn.bodyMasked) ||
+            /\buse\s+[^;]*::\s*\*\s*;/.test(fn.bodyMasked));
+        const ok =
+          targetFn !== null &&
+          !shadowedLocally &&
+          (typeof entry.requiresInFn.check === "function"
+            ? entry.requiresInFn.check(targetFn.bodySrc)
+            : entry.requiresInFn.pattern.test(targetFn.bodySrc));
+        if (!ok) {
           findings.push(
-            `${safeText(fileRel)}:${lineNumberAt(src, calleeStart)}: ${safeText(fnName)}: allowlisted ${sink} failed ${safeText(entry.requiresInFn.fn)}() guard (${safeText(entry.reason)})`,
+            `${safeText(fileRel)}:${lineNumberAt(src, calleeStart)}: ${safeText(fnName)}: allowlisted ${sink} failed ${safeText(targetName)}() guard (${safeText(entry.reason)})`,
           );
         }
       }
