@@ -877,7 +877,9 @@ pre-code human cryptography review package lives in
       padding (`padded_chunk_len(want)` in `[64 KiB, 1 MiB]`: `64 KiB`,
       `128 KiB`, `256 KiB`, `512 KiB`, `1 MiB`). A receiver that supports
       it echoes `accept` field 4 (`padded_chunks: true`) whenever the offer
-      set field 10.
+      set field 10. The sender alone decides whether padding is enabled; a
+      receiver's own `--pad` / `--full-privacy` flag does not pad an unpadded
+      offer.
     - Negotiated `pad_chunks = offer.padded_chunks && accept.padded_chunks`:
       when true, the sender zero-fills the tail of the reused chunk buffer
       up to `padded_chunk_len(len)` and seals that bucketed plaintext for

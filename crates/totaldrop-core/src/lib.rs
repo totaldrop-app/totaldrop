@@ -88,7 +88,9 @@ fn progress_from(events: &Events) -> transfer::Progress {
 }
 
 /// How long the sender waits for the receiver's QUIC connection after the
-/// mailbox phase.
+/// mailbox phase. Note: when only the receiver uses a SOCKS5h proxy, a
+/// non-proxied sender still uses this 30 s window while the receiver may take
+/// up to [`PROXY_CONNECT_TIMEOUT`] (45 s).
 const ACCEPT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Like [`ACCEPT_TIMEOUT`] when routing through a SOCKS5h proxy (such as Tor).
 const PROXY_ACCEPT_TIMEOUT: Duration = Duration::from_secs(60);
@@ -517,14 +519,14 @@ fn check_post_connect_relay_limit(
 }
 
 /// Early-stage hosted relay byte cap (`2 GiB`, `docs/protocol-v0.1-notes.md`
-/// item 28, #39) enforced up front before sending a padded transfer over the
+/// item 31, #39) enforced up front before sending a padded transfer over the
 /// default hosted relay so a folder of many small files fails fast instead of
 /// wasting gigabytes of bandwidth (broader transfer size limits are tracked
 /// separately in #753).
 const HOSTED_PADDED_RELAY_CAP: u64 = 2 * 1024 * 1024 * 1024;
 /// Fixed framing allowance (manifest, handshakes, QUIC/WebSocket headers) added
 /// on top of the +10% transport/AEAD overhead factor
-/// (`docs/protocol-v0.1-notes.md` item 28).
+/// (`docs/protocol-v0.1-notes.md` item 31).
 const PADDED_WIRE_FIXED_OVERHEAD: u64 = 64 * 1024;
 
 /// Conservative upper bound on the ciphertext bytes a padded transfer will
