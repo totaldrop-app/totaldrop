@@ -144,8 +144,11 @@ pub fn define_colors(css: &str, dark: bool) -> HashMap<String, Colour> {
     }
     let mut cache: HashMap<String, Option<Colour>> = HashMap::new();
     let mut out: HashMap<String, Colour> = HashMap::new();
-    let max_var_depth = winning.len().saturating_add(2).min(512);
+    let mut steps_left = MAX_EVAL_STEPS;
     for name in winning.keys() {
+        if steps_left == 0 {
+            break;
+        }
         let mut visiting = HashSet::new();
         let mut hit_cycle = false;
         if let Some(c) = resolve_var(
@@ -153,7 +156,8 @@ pub fn define_colors(css: &str, dark: bool) -> HashMap<String, Colour> {
             &winning,
             &mut cache,
             &mut visiting,
-            max_var_depth,
+            MAX_EVAL_DEPTH,
+            &mut steps_left,
             &mut hit_cycle,
         ) {
             out.insert(name.clone(), c);
@@ -412,7 +416,10 @@ fn rgb_to_oklch(rgb: Rgb) -> (f64, f64, f64) {
 /// Maximum recursive nesting depth for CSS color expressions (`lighter()`,
 /// `color-mix()`, `var()` fallbacks, etc.) so malformed untrusted CSS cannot
 /// overflow the call stack.
-const MAX_EVAL_DEPTH: u8 = 32;
+const MAX_EVAL_DEPTH: u8 = 48;
+/// Total evaluation steps permitted across all CSS declarations in a file so
+/// cyclic `var(--x, var(--x))` fallbacks cannot trigger exponential work.
+const MAX_EVAL_STEPS: usize = 8192;
 
 enum Resolver<'a> {
     Known(&'a HashMap<String, Colour>),
@@ -420,22 +427,24 @@ enum Resolver<'a> {
         winning: &'a HashMap<String, String>,
         cache: &'a mut HashMap<String, Option<Colour>>,
         visiting: &'a mut HashSet<String>,
-        var_depth: usize,
+        steps_left: &'a mut usize,
         hit_cycle: &'a mut bool,
     },
 }
 
 impl Resolver<'_> {
-    fn get(&mut self, raw_name: &str) -> Option<Colour> {
+    fn get(&mut self, raw_name: &str, depth: u8) -> Option<Colour> {
         match self {
             Resolver::Known(known) => known.get(&raw_name.trim().replace('-', "_")).copied(),
             Resolver::Demand {
                 winning,
                 cache,
                 visiting,
-                var_depth,
+                steps_left,
                 hit_cycle,
-            } => resolve_var(raw_name, winning, cache, visiting, *var_depth, hit_cycle),
+            } => resolve_var(
+                raw_name, winning, cache, visiting, depth, steps_left, hit_cycle,
+            ),
         }
     }
 }
@@ -445,14 +454,20 @@ fn resolve_var(
     winning: &HashMap<String, String>,
     cache: &mut HashMap<String, Option<Colour>>,
     visiting: &mut HashSet<String>,
-    var_depth: usize,
+    depth: u8,
+    steps_left: &mut usize,
     hit_cycle: &mut bool,
 ) -> Option<Colour> {
+    if depth == 0 || *steps_left == 0 {
+        *hit_cycle = true;
+        return None;
+    }
+    *steps_left -= 1;
     let key = raw_name.trim().replace('-', "_");
     if let Some(&cached) = cache.get(&key) {
         return cached;
     }
-    if var_depth == 0 || !visiting.insert(key.clone()) {
+    if !visiting.insert(key.clone()) {
         *hit_cycle = true;
         return None;
     }
@@ -462,10 +477,10 @@ fn resolve_var(
             winning,
             cache,
             visiting,
-            var_depth: var_depth - 1,
+            steps_left,
             hit_cycle: &mut local_cycle,
         };
-        eval_color_depth(expr, &mut resolver, MAX_EVAL_DEPTH)
+        eval_color_depth(expr, &mut resolver, depth - 1)
     });
     visiting.remove(&key);
     if local_cycle {
@@ -505,18 +520,24 @@ fn eval_color_depth(value: &str, resolver: &mut Resolver<'_>, depth: u8) -> Opti
     if depth == 0 {
         return None;
     }
+    if let Resolver::Demand { steps_left, .. } = resolver {
+        if **steps_left == 0 {
+            return None;
+        }
+        **steps_left -= 1;
+    }
     let next_depth = depth - 1;
     let v = value.trim();
 
     // Check `@name` theme reference
     if let Some(name) = v.strip_prefix('@') {
-        return resolver.get(name);
+        return resolver.get(name, next_depth);
     }
     // Check `var(--name)` or `var(--name, fallback)`
     if let Some(inner) = v.strip_prefix("var(").and_then(|s| s.strip_suffix(')')) {
         let args = split_func_args(inner);
         let name = args.first()?.trim().strip_prefix("--")?;
-        if let Some(col) = resolver.get(name) {
+        if let Some(col) = resolver.get(name, next_depth) {
             return Some(col);
         }
         if let Some(fallback) = args.get(1) {
@@ -1764,5 +1785,24 @@ mod tests {
         .unwrap();
         assert_eq!(settings_theme_in(&d), Some("Breeze".to_owned()));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn adversarial_cyclic_fallbacks_and_deep_chains_terminate_boundedly() {
+        let mut exp_css = String::from(":root {\n");
+        for i in 0..40 {
+            let next = (i + 1) % 40;
+            exp_css.push_str(&format!("  --x{i}: var(--x{next}, var(--x{next}));\n"));
+        }
+        exp_css.push('}');
+        let exp_colors = define_colors(&exp_css, false);
+        assert!(exp_colors.is_empty());
+
+        let mut chain_css = String::from(":root {\n");
+        for i in 0..600 {
+            chain_css.push_str(&format!("  --c{i}: var(--c{});\n", i + 1));
+        }
+        chain_css.push_str("  --c600: #112233;\n}");
+        let _ = define_colors(&chain_css, false);
     }
 }
