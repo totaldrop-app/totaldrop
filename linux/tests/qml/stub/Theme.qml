@@ -12,8 +12,8 @@ QtObject {
     readonly property bool system: true
     readonly property color background: "#ffffff"
     readonly property color raised: "#f0f0f0"
-    readonly property color ink: "#202020"
-    readonly property color muted: "#707070"
+    property color ink: "#202020"
+    property color muted: "#707070"
     readonly property color rule: "#d0d0d0"
     readonly property color accent: "#3daee9"
     readonly property color accentText: "#ffffff"

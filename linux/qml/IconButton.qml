@@ -6,12 +6,13 @@ import QtQuick.Controls
 import app.totaldrop
 
 // A tool button showing only its icon, with its text as the tooltip and
-// accessible name. With Fusion the icon takes the text colour; Breeze
-// icons already do.
+// accessible name. Set the icon colour explicitly from the palette so live
+// Breeze light/dark switches repaint instead of keeping Kirigami's stale
+// startup colour (#922).
 ToolButton {
     id: b
     display: AbstractButton.IconOnly
-    icon.color: !Theme.fusion ? "transparent" : enabled ? Theme.ink : Theme.muted
+    icon.color: enabled ? Theme.ink : Theme.muted
     ToolTip.visible: hovered
     ToolTip.text: text
     Keys.onReturnPressed: (e) => { if (!e.isAutoRepeat) click() }
