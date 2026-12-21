@@ -1,4 +1,4 @@
-<!-- Translated from README.md ed2154336f1e. -->
+<!-- Translated from README.md 4e40dd7eda03. -->
 <div align="center">
 
 <picture>
@@ -28,9 +28,6 @@
 <sub>[العربية](README.ar.md) · [বাংলা](README.bn.md) · [Čeština](README.cs.md) · [Dansk](README.da.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [English](../../README.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Suomi](README.fi.md) · [Français](README.fr.md) · [עברית](README.he.md) · [हिन्दी](README.hi.md) · [Magyar](README.hu.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Bahasa Melayu](README.ms.md) · [Norsk bokmål](README.nb.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português (Brasil)](README.pt-BR.md) · [Português (Portugal)](README.pt-PT.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · **Kiswahili** · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)</sub>
 <!-- /languages -->
 
-<br>
-
-<img src="../../docs/assets/android.png" alt="TotalDrop kwenye Android: skrini ya mwanzo katika mwanga na giza, na uhamishaji uliofika na kuthibitishwa" width="820">
 
 </div>
 
@@ -50,10 +47,6 @@
 | **Nyumbani kwenye mfumo wako.** | Programu hufuata mandhari ya mwanga au giza ya mfumo, rangi ya msisitizo, lugha na mpangilio wa kupunguza mwendo. Programu ya Linux ni Qt 6 asilia kwenye Wayland na pia huchukua fonti, pembe na aikoni kutoka kwenye mandhari ya KDE Plasma, Hyprland na Omarchy papo hapo. |
 | **Bure, daima.** | Chanzo huria na inafadhiliwa kwa michango. Hakuna matangazo, hakuna ufuatiliaji, hakuna kiwango cha kulipia kwa mambo ya msingi. |
 
-<p align="center">
-  <img src="../../docs/assets/linux.png" alt="Programu ya Linux kwenye Omarchy, katika rangi, fonti na aikoni za eneo-kazi" width="560">
-  <br><sub>Programu ya Linux kwenye Omarchy: rangi, pembe, fonti na aikoni zinatoka kwenye eneo-kazi.</sub>
-</p>
 
 ---
 

@@ -1,10 +1,8 @@
 {
   "@@locale": "de",
-  "apps.android.alt": "TotalDrop unter Android im hellen und dunklen Material-You-Design",
   "apps.android.d": "Dynamische Material-You-Farben und Bedienelemente in Material 3 Expressive. Teilen Sie Dateien oder markierten Text direkt aus jeder App, oder halten Sie das App-Symbol gedrückt, um Ihre Zwischenablage zu senden.",
   "apps.eyebrow": "Nativ auf jedem Desktop und Telefon",
   "apps.lede": "TotalDrop übernimmt Farben, Schrift, Dunkelmodus und Teilen-Menüs vom Betriebssystem, auf dem es läuft. Senden Sie aus der Galerie, aus markiertem Text, aus der Zwischenablage oder aus dem Dateimanager, ohne zuvor einen Browser-Tab zu öffnen.",
-  "apps.linux.alt": "Native Qt-6-Wayland-App von TotalDrop unter Linux",
   "apps.linux.d": "Natives Qt 6 und QML für Wayland, live angepasst an KDE Plasma, Hyprland, Omarchy und GNOME. Klicken Sie in Dolphin, Dateien oder Nemo mit rechts auf eine Datei oder einen Ordner, um sofort zu senden.",
   "apps.tag.arch": "x86-64 und ARM64",
   "apps.tag.fm": "Dolphin, Dateien, Nemo",
@@ -470,7 +468,6 @@
   "meta.roadmap.title": "TotalDrop-Roadmap",
   "meta.team.desc": "Wer TotalDrop baut und wer welchen Teil der Arbeit übernimmt. Jede Zahl stammt aus der öffentlichen Geschichte des Projekts auf GitHub.",
   "meta.team.title": "Die Menschen hinter TotalDrop",
-  "nav.apps": "Apps",
   "nav.download": "Herunterladen",
   "nav.home": "TotalDrop-Startseite",
   "nav.how": "So funktioniert es",

@@ -1,10 +1,8 @@
 {
   "@@locale": "hu",
-  "apps.android.alt": "A TotalDrop Androidon világos és sötét Material You témában",
   "apps.android.d": "Dinamikus Material You színek és Material 3 Expressive vezérlők. Ossz meg fájlokat vagy kijelölt szöveget közvetlenül bármely alkalmazásból, vagy tartsd nyomva az indítóikont a vágólap elküldéséhez.",
   "apps.eyebrow": "Natív minden asztali gépen és telefonon",
   "apps.lede": "A TotalDrop a színeit, a betűképeit, a sötét módot és a megosztási menüket abból az operációs rendszerből veszi, amelyet használsz. Küldj a galériából, a kijelölt szövegből, a vágólapról vagy a fájlkezelőből anélkül, hogy előbb böngészőlapot nyitnál.",
-  "apps.linux.alt": "A TotalDrop natív Qt 6 Wayland-alkalmazása Linuxon",
   "apps.linux.d": "Natív Qt 6 és QML Waylandhez, amely élőben követi a KDE Plasma, a Hyprland, az Omarchy és a GNOME témáját. Kattints jobb gombbal bármely fájlra vagy mappára a Dolphinban, a Fájlokban vagy a Nemóban az azonnali küldéshez.",
   "apps.tag.arch": "x86-64 és ARM64",
   "apps.tag.fm": "Dolphin, Fájlok, Nemo",
@@ -470,7 +468,6 @@
   "meta.roadmap.title": "A TotalDrop ütemterve",
   "meta.team.desc": "Ki készíti a TotalDropot, és ki a munka melyik részét végzi; minden szám a projekt nyilvános GitHub-előzményeiből származik.",
   "meta.team.title": "A TotalDrop mögött álló emberek",
-  "nav.apps": "Alkalmazások",
   "nav.download": "Letöltés",
   "nav.home": "A TotalDrop kezdőlapja",
   "nav.how": "Hogyan működik",

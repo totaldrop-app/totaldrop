@@ -1,4 +1,4 @@
-<!-- Translated from README.md ed2154336f1e. -->
+<!-- Translated from README.md 4e40dd7eda03. -->
 <div align="center">
 
 <picture>
@@ -28,9 +28,6 @@
 <sub>[العربية](README.ar.md) · [বাংলা](README.bn.md) · [Čeština](README.cs.md) · [Dansk](README.da.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [English](../../README.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Suomi](README.fi.md) · [Français](README.fr.md) · [עברית](README.he.md) · [हिन्दी](README.hi.md) · [Magyar](README.hu.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Bahasa Melayu](README.ms.md) · [Norsk bokmål](README.nb.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português (Brasil)](README.pt-BR.md) · [Português (Portugal)](README.pt-PT.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · [Kiswahili](README.sw.md) · **ไทย** · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)</sub>
 <!-- /languages -->
 
-<br>
-
-<img src="../../docs/assets/android.png" alt="TotalDrop บน Android: หน้าจอหลักในโหมดสว่างและโหมดมืด และการโอนที่มาถึงและผ่านการยืนยันแล้ว" width="820">
 
 </div>
 
@@ -50,10 +47,6 @@
 | **กลมกลืนกับระบบของคุณ** | แอปใช้ธีมสว่างหรือมืด สีเน้น ภาษา และการตั้งค่าลดการเคลื่อนไหวตามระบบ แอป Linux เป็น Qt 6 แบบเนทีฟบน Wayland และยังรับฟอนต์ มุม และไอคอนจากธีมของ KDE Plasma, Hyprland และ Omarchy แบบทันที |
 | **ฟรี ตลอดไป** | เป็นโอเพนซอร์สและดำเนินงานด้วยเงินบริจาค ไม่มีโฆษณา ไม่มีการติดตาม ไม่มีแพ็กเกจแบบเสียเงินสำหรับฟังก์ชันพื้นฐาน |
 
-<p align="center">
-  <img src="../../docs/assets/linux.png" alt="แอป Linux บน Omarchy ในสี ฟอนต์ และไอคอนของเดสก์ท็อป" width="560">
-  <br><sub>แอป Linux บน Omarchy: สี มุมโค้ง ฟอนต์ และไอคอน มาจากเดสก์ท็อป</sub>
-</p>
 
 ---
 

@@ -1,10 +1,8 @@
 {
   "@@locale": "vi",
-  "apps.android.alt": "TotalDrop trên Android với giao diện Material You sáng và tối",
   "apps.android.d": "Màu động Material You và điều khiển Material 3 Expressive. Chia sẻ tệp hoặc đoạn văn bản đã chọn thẳng từ bất kỳ ứng dụng nào, hoặc nhấn giữ biểu tượng trên màn hình chính để gửi khay nhớ tạm.",
   "apps.eyebrow": "Ứng dụng gốc trên mọi máy tính và điện thoại",
   "apps.lede": "TotalDrop lấy màu sắc, kiểu chữ, chế độ tối và menu chia sẻ từ chính hệ điều hành bạn đang chạy. Gửi từ thư viện ảnh, văn bản đã chọn, khay nhớ tạm hoặc trình quản lý tệp mà không cần mở thẻ trình duyệt trước.",
-  "apps.linux.alt": "Ứng dụng Wayland Qt 6 gốc của TotalDrop trên Linux",
   "apps.linux.d": "Qt 6 và QML gốc cho Wayland, theo giao diện KDE Plasma, Hyprland, Omarchy và GNOME theo thời gian thực. Nhấp chuột phải vào bất kỳ tệp hay thư mục nào trong Dolphin, Files hoặc Nemo để gửi ngay.",
   "apps.tag.arch": "x86-64 và ARM64",
   "apps.tag.fm": "Dolphin, Files, Nemo",
@@ -470,7 +468,6 @@
   "meta.roadmap.title": "Lộ trình TotalDrop",
   "meta.team.desc": "Ai xây dựng TotalDrop và mỗi người làm phần việc nào, với mọi con số lấy từ lịch sử công khai của dự án trên GitHub.",
   "meta.team.title": "Những người đứng sau TotalDrop",
-  "nav.apps": "Ứng dụng",
   "nav.download": "Tải xuống",
   "nav.home": "Trang chủ TotalDrop",
   "nav.how": "Cách hoạt động",

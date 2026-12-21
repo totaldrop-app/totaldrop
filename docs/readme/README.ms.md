@@ -1,4 +1,4 @@
-<!-- Translated from README.md ed2154336f1e. -->
+<!-- Translated from README.md 4e40dd7eda03. -->
 <div align="center">
 
 <picture>
@@ -28,9 +28,6 @@
 <sub>[العربية](README.ar.md) · [বাংলা](README.bn.md) · [Čeština](README.cs.md) · [Dansk](README.da.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [English](../../README.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Suomi](README.fi.md) · [Français](README.fr.md) · [עברית](README.he.md) · [हिन्दी](README.hi.md) · [Magyar](README.hu.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Bahasa Melayu** · [Norsk bokmål](README.nb.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português (Brasil)](README.pt-BR.md) · [Português (Portugal)](README.pt-PT.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · [Kiswahili](README.sw.md) · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)</sub>
 <!-- /languages -->
 
-<br>
-
-<img src="../../docs/assets/android.png" alt="TotalDrop pada Android: skrin utama dalam mod cerah dan gelap, serta pemindahan yang telah tiba dan disahkan" width="820">
 
 </div>
 
@@ -50,10 +47,6 @@
 | **Serasi dengan sistem anda.** | Aplikasi mengikut tema cerah atau gelap sistem, warna aksen, bahasa dan tetapan kurangkan gerakan. Aplikasi Linux ialah Qt 6 asli pada Wayland dan juga mengambil fon, bucu dan ikon daripada tema KDE Plasma, Hyprland dan Omarchy secara langsung. |
 | **Percuma, selama-lamanya.** | Sumber terbuka dan dibiayai oleh derma. Tiada iklan, tiada penjejakan, tiada pakej berbayar untuk ciri asas. |
 
-<p align="center">
-  <img src="../../docs/assets/linux.png" alt="Aplikasi Linux pada Omarchy, dalam warna, fon dan ikon desktop" width="560">
-  <br><sub>Aplikasi Linux pada Omarchy: warna, bucu, fon dan ikon datang daripada desktop.</sub>
-</p>
 
 ---
 

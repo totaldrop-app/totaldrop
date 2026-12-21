@@ -27,9 +27,6 @@
 <sub>[العربية](docs/readme/README.ar.md) · [বাংলা](docs/readme/README.bn.md) · [Čeština](docs/readme/README.cs.md) · [Dansk](docs/readme/README.da.md) · [Deutsch](docs/readme/README.de.md) · [Ελληνικά](docs/readme/README.el.md) · **English** · [Español](docs/readme/README.es.md) · [فارسی](docs/readme/README.fa.md) · [Suomi](docs/readme/README.fi.md) · [Français](docs/readme/README.fr.md) · [עברית](docs/readme/README.he.md) · [हिन्दी](docs/readme/README.hi.md) · [Magyar](docs/readme/README.hu.md) · [Bahasa Indonesia](docs/readme/README.id.md) · [Italiano](docs/readme/README.it.md) · [日本語](docs/readme/README.ja.md) · [한국어](docs/readme/README.ko.md) · [Bahasa Melayu](docs/readme/README.ms.md) · [Norsk bokmål](docs/readme/README.nb.md) · [Nederlands](docs/readme/README.nl.md) · [Polski](docs/readme/README.pl.md) · [Português (Brasil)](docs/readme/README.pt-BR.md) · [Português (Portugal)](docs/readme/README.pt-PT.md) · [Română](docs/readme/README.ro.md) · [Русский](docs/readme/README.ru.md) · [Svenska](docs/readme/README.sv.md) · [Kiswahili](docs/readme/README.sw.md) · [ไทย](docs/readme/README.th.md) · [Türkçe](docs/readme/README.tr.md) · [Українська](docs/readme/README.uk.md) · [اردو](docs/readme/README.ur.md) · [Tiếng Việt](docs/readme/README.vi.md) · [简体中文](docs/readme/README.zh-Hans.md) · [繁體中文](docs/readme/README.zh-Hant.md)</sub>
 <!-- /languages -->
 
-<br>
-
-<img src="docs/assets/android.png" alt="TotalDrop on Android: the home screen in light and dark, and a transfer that arrived and was verified" width="820">
 
 </div>
 
@@ -46,10 +43,6 @@
 | **At home on your system.** | The apps follow the system's light or dark theme, accent colour, language and reduced-motion setting. The Linux app is native Qt 6 on Wayland and also takes its fonts, corners and icons from KDE Plasma, Hyprland and Omarchy themes, live. |
 | **Free, for good.** | Open source and funded by donations. No ads, no tracking, no paid tier for the basics. |
 
-<p align="center">
-  <img src="docs/assets/linux.png" alt="The Linux app on Omarchy, in the desktop's colours, fonts and icons" width="560">
-  <br><sub>The Linux app on Omarchy: colours, corners, fonts and icons come from the desktop.</sub>
-</p>
 
 ---
 

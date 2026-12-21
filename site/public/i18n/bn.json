@@ -1,10 +1,8 @@
 {
   "@@locale": "bn",
-  "apps.android.alt": "হালকা ও গাঢ় Material You থিমে Android-এ TotalDrop",
   "apps.android.d": "Material You ডায়নামিক রং এবং Material 3 Expressive নিয়ন্ত্রণ। যেকোনো অ্যাপ থেকে সরাসরি ফাইল বা নির্বাচিত টেক্সট শেয়ার করুন, অথবা ক্লিপবোর্ড পাঠাতে লঞ্চার আইকন চেপে ধরুন।",
   "apps.eyebrow": "প্রতিটি ডেস্কটপ ও ফোনে নেটিভ",
   "apps.lede": "TotalDrop আপনার ব্যবহৃত অপারেটিং সিস্টেম থেকেই তার রং, টাইপোগ্রাফি, ডার্ক মোড ও শেয়ার মেনু নেয়। আগে ব্রাউজার ট্যাব না খুলেই গ্যালারি, নির্বাচিত টেক্সট, ক্লিপবোর্ড বা ফাইল ম্যানেজার থেকে পাঠান।",
-  "apps.linux.alt": "Linux-এ TotalDrop-এর নেটিভ Qt 6 Wayland অ্যাপ",
   "apps.linux.d": "Wayland-এর জন্য নেটিভ Qt 6 ও QML, যা KDE Plasma, Hyprland, Omarchy ও GNOME সরাসরি অনুসরণ করে। সঙ্গে সঙ্গে পাঠাতে Dolphin, Files বা Nemo-তে যেকোনো ফাইল বা ফোল্ডারে রাইট-ক্লিক করুন।",
   "apps.tag.arch": "x86-64 ও ARM64",
   "apps.tag.fm": "Dolphin, Files, Nemo",
@@ -470,7 +468,6 @@
   "meta.roadmap.title": "TotalDrop রোডম্যাপ",
   "meta.team.desc": "কে TotalDrop তৈরি করেন এবং কাজের কোন অংশ কে করেন; প্রতিটি সংখ্যা GitHub-এ প্রকল্পের প্রকাশ্য ইতিহাস থেকে নেওয়া।",
   "meta.team.title": "TotalDrop-এর পেছনের মানুষেরা",
-  "nav.apps": "অ্যাপ",
   "nav.download": "ডাউনলোড",
   "nav.home": "TotalDrop হোম",
   "nav.how": "কীভাবে কাজ করে",

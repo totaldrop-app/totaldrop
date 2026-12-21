@@ -1,10 +1,8 @@
 {
   "@@locale": "ms",
-  "apps.android.alt": "TotalDrop pada Android dalam tema Material You cerah dan gelap",
   "apps.android.d": "Warna dinamik Material You dan kawalan Material 3 Expressive. Kongsi fail atau teks yang dipilih terus daripada mana-mana aplikasi, atau tekan lama ikon pelancar untuk menghantar papan keratan anda.",
   "apps.eyebrow": "Asli pada setiap desktop dan telefon",
   "apps.lede": "TotalDrop mengambil warna, tipografi, mod gelap dan menu kongsi daripada sistem pengendalian yang anda jalankan. Hantar daripada galeri, teks yang dipilih, papan keratan atau pengurus fail tanpa membuka tab pelayar terlebih dahulu.",
-  "apps.linux.alt": "Aplikasi Wayland Qt 6 asli TotalDrop pada Linux",
   "apps.linux.d": "Qt 6 dan QML asli untuk Wayland, mengikut KDE Plasma, Hyprland, Omarchy dan GNOME secara langsung. Klik kanan mana-mana fail atau folder dalam Dolphin, Files atau Nemo untuk menghantar serta-merta.",
   "apps.tag.arch": "x86-64 dan ARM64",
   "apps.tag.fm": "Dolphin, Files, Nemo",
@@ -470,7 +468,6 @@
   "meta.roadmap.title": "Peta hala tuju TotalDrop",
   "meta.team.desc": "Siapa yang membina TotalDrop dan bahagian kerja mana yang dilakukan oleh setiap orang, dengan setiap angka diambil daripada sejarah awam projek di GitHub.",
   "meta.team.title": "Orang di sebalik TotalDrop",
-  "nav.apps": "Aplikasi",
   "nav.download": "Muat turun",
   "nav.home": "Laman utama TotalDrop",
   "nav.how": "Cara ia berfungsi",

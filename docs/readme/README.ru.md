@@ -1,4 +1,4 @@
-<!-- Translated from README.md ed2154336f1e. -->
+<!-- Translated from README.md 4e40dd7eda03. -->
 <div align="center">
 
 <picture>
@@ -28,9 +28,6 @@
 <sub>[العربية](README.ar.md) · [বাংলা](README.bn.md) · [Čeština](README.cs.md) · [Dansk](README.da.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [English](../../README.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Suomi](README.fi.md) · [Français](README.fr.md) · [עברית](README.he.md) · [हिन्दी](README.hi.md) · [Magyar](README.hu.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Bahasa Melayu](README.ms.md) · [Norsk bokmål](README.nb.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português (Brasil)](README.pt-BR.md) · [Português (Portugal)](README.pt-PT.md) · [Română](README.ro.md) · **Русский** · [Svenska](README.sv.md) · [Kiswahili](README.sw.md) · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)</sub>
 <!-- /languages -->
 
-<br>
-
-<img src="../../docs/assets/android.png" alt="TotalDrop на Android: главный экран в светлой и тёмной теме и полученная и проверенная передача" width="820">
 
 </div>
 
@@ -50,10 +47,6 @@
 | **Как дома в вашей системе.** | Приложения следуют светлой или тёмной теме системы, акцентному цвету, языку и настройке уменьшения движения. Приложение для Linux — нативное Qt 6 на Wayland, оно также на лету берёт шрифты, форму углов и значки из тем KDE Plasma, Hyprland и Omarchy. |
 | **Бесплатно, навсегда.** | Открытый код, на средства пожертвований. Без рекламы, без слежки, без платной версии для основных функций. |
 
-<p align="center">
-  <img src="../../docs/assets/linux.png" alt="Приложение для Linux в Omarchy, в цветах, шрифтах и значках рабочего стола" width="560">
-  <br><sub>Приложение для Linux в Omarchy: цвета, скругления, шрифты и значки берутся с рабочего стола.</sub>
-</p>
 
 ---
 

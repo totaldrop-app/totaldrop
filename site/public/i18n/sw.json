@@ -1,10 +1,8 @@
 {
   "@@locale": "sw",
-  "apps.android.alt": "TotalDrop kwenye Android katika mandhari angavu na meusi ya Material You",
   "apps.android.d": "Rangi badilifu za Material You na vidhibiti vya Material 3 Expressive. Shiriki faili au maandishi yaliyochaguliwa moja kwa moja kutoka programu yoyote, au shikilia aikoni ya kizindua ili kutuma ubao wa kunakili.",
   "apps.eyebrow": "Asilia kwenye kila kompyuta na simu",
   "apps.lede": "TotalDrop huchukua rangi, uchapaji, hali nyeusi na menyu za kushiriki kutoka kwenye mfumo endeshi unaotumia. Tuma kutoka kwenye matunzio, maandishi yaliyochaguliwa, ubao wa kunakili au kidhibiti faili bila kufungua kichupo cha kivinjari kwanza.",
-  "apps.linux.alt": "Programu asilia ya TotalDrop ya Qt 6 Wayland kwenye Linux",
   "apps.linux.d": "Programu asilia ya Qt 6 na QML kwa Wayland, inayofuata KDE Plasma, Hyprland, Omarchy na GNOME papo hapo. Bofya kulia faili au folda yoyote katika Dolphin, Files au Nemo ili kutuma mara moja.",
   "apps.tag.arch": "x86-64 na ARM64",
   "apps.tag.fm": "Dolphin, Files, Nemo",
@@ -470,7 +468,6 @@
   "meta.roadmap.title": "Ramani ya maendeleo ya TotalDrop",
   "meta.team.desc": "Nani anajenga TotalDrop na kila mmoja anafanya sehemu gani ya kazi, kila nambari ikitoka kwenye historia ya umma ya mradi kwenye GitHub.",
   "meta.team.title": "Watu walio nyuma ya TotalDrop",
-  "nav.apps": "Programu",
   "nav.download": "Pakua",
   "nav.home": "Ukurasa wa mwanzo wa TotalDrop",
   "nav.how": "Jinsi inavyofanya kazi",

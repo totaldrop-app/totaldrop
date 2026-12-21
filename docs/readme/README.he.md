@@ -1,4 +1,4 @@
-<!-- Translated from README.md ed2154336f1e. -->
+<!-- Translated from README.md 4e40dd7eda03. -->
 <div align="center">
 
 <picture>
@@ -28,9 +28,6 @@
 <sub>[العربية](README.ar.md) · [বাংলা](README.bn.md) · [Čeština](README.cs.md) · [Dansk](README.da.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [English](../../README.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Suomi](README.fi.md) · [Français](README.fr.md) · **עברית** · [हिन्दी](README.hi.md) · [Magyar](README.hu.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Bahasa Melayu](README.ms.md) · [Norsk bokmål](README.nb.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português (Brasil)](README.pt-BR.md) · [Português (Portugal)](README.pt-PT.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · [Kiswahili](README.sw.md) · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)</sub>
 <!-- /languages -->
 
-<br>
-
-<img src="../../docs/assets/android.png" alt="TotalDrop ב־Android: מסך הבית במצב בהיר ובמצב כהה, והעברה שהגיעה ואומתה" width="820">
 
 </div>
 
@@ -50,10 +47,6 @@
 | **מרגיש בבית במערכת שלך.** | האפליקציות עוקבות אחר ערכת הנושא הבהירה או הכהה של המערכת, צבע ההדגשה, השפה והגדרת הפחתת התנועה. אפליקציית Linux כתובה ב־Qt 6 מקורי על Wayland, ולוקחת גם את הגופנים, הפינות והסמלים מערכות הנושא של KDE Plasma, Hyprland ו־Omarchy, בזמן אמת. |
 | **חינמי, לתמיד.** | קוד פתוח במימון תרומות. בלי פרסומות, בלי מעקב, בלי מסלול בתשלום ליכולות הבסיסיות. |
 
-<p align="center">
-  <img src="../../docs/assets/linux.png" alt="אפליקציית Linux ב־Omarchy, בצבעים, בגופנים ובסמלים של שולחן העבודה" width="560">
-  <br><sub>אפליקציית Linux ב־Omarchy: הצבעים, הפינות, הגופנים והסמלים מגיעים משולחן העבודה.</sub>
-</p>
 
 ---
 

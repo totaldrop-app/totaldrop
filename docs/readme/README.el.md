@@ -1,4 +1,4 @@
-<!-- Translated from README.md ed2154336f1e. -->
+<!-- Translated from README.md 4e40dd7eda03. -->
 <div align="center">
 
 <picture>
@@ -28,9 +28,6 @@
 <sub>[العربية](README.ar.md) · [বাংলা](README.bn.md) · [Čeština](README.cs.md) · [Dansk](README.da.md) · [Deutsch](README.de.md) · **Ελληνικά** · [English](../../README.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Suomi](README.fi.md) · [Français](README.fr.md) · [עברית](README.he.md) · [हिन्दी](README.hi.md) · [Magyar](README.hu.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Bahasa Melayu](README.ms.md) · [Norsk bokmål](README.nb.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português (Brasil)](README.pt-BR.md) · [Português (Portugal)](README.pt-PT.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · [Kiswahili](README.sw.md) · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)</sub>
 <!-- /languages -->
 
-<br>
-
-<img src="../../docs/assets/android.png" alt="Το TotalDrop στο Android: η αρχική οθόνη σε φωτεινό και σκοτεινό θέμα, και μια μεταφορά που έφτασε και επαληθεύτηκε" width="820">
 
 </div>
 
@@ -50,10 +47,6 @@
 | **Σαν στο σπίτι του στο σύστημά σας.** | Οι εφαρμογές ακολουθούν το ανοιχτό ή σκούρο θέμα του συστήματος, το χρώμα έμφασης, τη γλώσσα και τη ρύθμιση μειωμένης κίνησης. Η εφαρμογή Linux είναι εγγενής Qt 6 σε Wayland και παίρνει επίσης ζωντανά γραμματοσειρές, γωνίες και εικονίδια από τα θέματα των KDE Plasma, Hyprland και Omarchy. |
 | **Δωρεάν, για πάντα.** | Ανοιχτός κώδικας με χρηματοδότηση από δωρεές. Χωρίς διαφημίσεις, χωρίς παρακολούθηση, χωρίς επί πληρωμή επίπεδο για τα βασικά. |
 
-<p align="center">
-  <img src="../../docs/assets/linux.png" alt="Η εφαρμογή Linux στο Omarchy, με τα χρώματα, τις γραμματοσειρές και τα εικονίδια της επιφάνειας εργασίας" width="560">
-  <br><sub>Η εφαρμογή Linux στο Omarchy: τα χρώματα, οι γωνίες, οι γραμματοσειρές και τα εικονίδια προέρχονται από την επιφάνεια εργασίας.</sub>
-</p>
 
 ---
 

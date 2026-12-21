@@ -633,8 +633,8 @@ test("OS console tabs auto-select by device and respond to URL hash and hashchan
 
   assert.equal(bootOsTabs({ ua: "Mozilla/5.0 (X11; Linux x86_64)" }).selected(), "linux");
   assert.equal(bootOsTabs({ ua: "Mozilla/5.0 (Linux; Android 15; Pixel 9)" }).selected(), "android");
-  assert.equal(bootOsTabs({ ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" }).selected(), "soon");
-  assert.equal(bootOsTabs({ ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7)" }).selected(), "soon");
+  assert.equal(bootOsTabs({ ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" }).selected(), "cli");
+  assert.equal(bootOsTabs({ ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7)" }).selected(), "cli");
   assert.equal(bootOsTabs({ ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X)" }).selected(), "soon");
 
   const hashed = bootOsTabs({ ua: "Mozilla/5.0 (Linux; Android 15; Pixel 9)", hash: "#cli" });

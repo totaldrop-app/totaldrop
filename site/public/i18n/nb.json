@@ -1,10 +1,8 @@
 {
   "@@locale": "nb",
-  "apps.android.alt": "TotalDrop på Android i lyst og mørkt Material You-tema",
   "apps.android.d": "Dynamiske Material You-farger og kontroller i Material 3 Expressive. Del filer eller merket tekst rett fra hvilken som helst app, eller hold inne appikonet for å sende utklippstavlen.",
   "apps.eyebrow": "Innebygd på alle datamaskiner og telefoner",
   "apps.lede": "TotalDrop henter farger, typografi, mørk modus og delingsmenyer fra operativsystemet du bruker. Send fra galleriet, merket tekst, utklippstavlen eller filbehandleren uten å åpne en nettleserfane først.",
-  "apps.linux.alt": "TotalDrops native Qt 6 Wayland-app på Linux",
   "apps.linux.d": "Nativ Qt 6 og QML for Wayland som følger KDE Plasma, Hyprland, Omarchy og GNOME fortløpende. Høyreklikk på en fil eller mappe i Dolphin, Filer eller Nemo for å sende med en gang.",
   "apps.tag.arch": "x86-64 og ARM64",
   "apps.tag.fm": "Dolphin, Filer, Nemo",
@@ -470,7 +468,6 @@
   "meta.roadmap.title": "Veikart for TotalDrop",
   "meta.team.desc": "Hvem som bygger TotalDrop, og hvilken del av arbeidet hver enkelt gjør, med hvert tall hentet fra prosjektets offentlige historikk på GitHub.",
   "meta.team.title": "Menneskene bak TotalDrop",
-  "nav.apps": "Apper",
   "nav.download": "Last ned",
   "nav.home": "TotalDrop forside",
   "nav.how": "Slik fungerer det",
