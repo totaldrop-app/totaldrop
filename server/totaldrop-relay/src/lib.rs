@@ -1053,6 +1053,7 @@ impl Relay {
             let Some(target) =
                 self.spend_and_lookup(&ptag, pair_gen, second_side, size, &to, &pair)
             else {
+                session_over = Instant::now() >= deadline;
                 break;
             };
             // Slow the sender down instead of dropping: TCP pushes back, while
