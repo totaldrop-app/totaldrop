@@ -480,7 +480,15 @@ pub async fn spawn(
     let sweeper_shared = Arc::clone(&shared);
     let sweep_interval = shared.config.sweep_interval.max(Duration::from_millis(10));
     let sweeper = tokio::spawn(async move {
-        let mut tick = tokio::time::interval(sweep_interval);
+        let mut tick = match tokio::time::Instant::now().checked_add(sweep_interval) {
+            Some(first) => tokio::time::interval_at(first, sweep_interval),
+            None => {
+                let mut t = tokio::time::interval(sweep_interval);
+                t.tick().await;
+                t
+            }
+        };
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tick.tick().await;
             let now_unix = sweeper_shared.now_unix();
@@ -2931,5 +2939,57 @@ mod tests {
         );
         assert_eq!(server2.container_count(), 1);
         task2.abort();
+    }
+
+    #[tokio::test]
+    async fn sweeper_waits_for_first_interval_before_purging() {
+        let sweep_interval = Duration::from_millis(50);
+        let cfg = Config {
+            sweep_interval,
+            ..test_config()
+        };
+        let started = Instant::now();
+        let (_url, server, task) = spawn_local(cfg).await.unwrap();
+
+        let id = ContainerId::from_bytes([0x42; 16]);
+        let expired_at = server.shared.now_unix().saturating_sub(1);
+        server.shared.state.lock().unwrap().containers.insert(
+            id,
+            ContainerRecord {
+                upload_token: None,
+                delete_token_hash: [0u8; 32],
+                expires_at: expired_at,
+                upload_expires_at: expired_at,
+                uploader_client: None,
+                declared_bytes: 0,
+                manifest_bytes: 0,
+                accounted_bytes: 0,
+                uploaded_chunk_bytes: 0,
+                manifest: None,
+                chunks: HashMap::new(),
+                entry_max_chunk: HashMap::new(),
+                entry_final_chunk: HashMap::new(),
+                finalized: true,
+            },
+        );
+
+        let swept = tokio::time::timeout(Duration::from_secs(2), async {
+            while server.container_count() > 0 {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
+        assert!(
+            swept.is_ok(),
+            "background sweeper should purge expired container after sweep_interval"
+        );
+
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed >= Duration::from_millis(40),
+            "background sweeper fired prematurely at {elapsed:?} before sweep_interval ({sweep_interval:?})"
+        );
+        assert_eq!(server.container_count(), 0);
+        task.abort();
     }
 }
