@@ -153,9 +153,12 @@ impl From<totaldrop_core::Error> for TransferError {
             E::Cancelled(_) => ErrorKind::Cancelled,
             E::Stopped => ErrorKind::Stopped,
             E::Code(_) => ErrorKind::InvalidCode,
+            E::Link(_) => ErrorKind::Other,
             E::Rendezvous(_) if e.is_bad_server_address() => ErrorKind::BadServer,
             E::Rendezvous(_) if e.is_rate_limited() => ErrorKind::RateLimited,
-            E::Rendezvous(_) | E::RendezvousTimeout => ErrorKind::Server,
+            E::Store(_) if e.is_bad_store_address() => ErrorKind::BadServer,
+            E::Store(_) if e.is_store_rate_limited() => ErrorKind::RateLimited,
+            E::Rendezvous(_) | E::RendezvousTimeout | E::Store(_) => ErrorKind::Server,
             E::Connect(_) => ErrorKind::Connect,
             E::InvalidOffer(_) => ErrorKind::InvalidOffer,
             E::Io(_) => ErrorKind::Storage,
@@ -851,6 +854,32 @@ mod tests {
         assert_eq!(
             TransferError::on_send(E::Rendezvous("too many requests".into())).kind,
             ErrorKind::RateLimited
+        );
+    }
+
+    #[test]
+    fn offline_link_and_store_errors_map_to_expected_kinds() {
+        use totaldrop_core::Error as E;
+        use totaldrop_proto::store::LinkError;
+
+        assert_eq!(
+            TransferError::from(E::Link(LinkError::BadFormat)).kind,
+            ErrorKind::Other
+        );
+        assert_eq!(
+            TransferError::from(E::Store(
+                "store server must use https:// (http:// is allowed only for localhost)".into()
+            ))
+            .kind,
+            ErrorKind::BadServer
+        );
+        assert_eq!(
+            TransferError::from(E::Store("too many requests".into())).kind,
+            ErrorKind::RateLimited
+        );
+        assert_eq!(
+            TransferError::from(E::Store("temporary outage".into())).kind,
+            ErrorKind::Server
         );
     }
 

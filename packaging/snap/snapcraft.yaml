@@ -141,6 +141,7 @@ parts:
       cp -a \
         "$CRAFT_PROJECT_DIR/server/totaldrop-rendezvous" \
         "$CRAFT_PROJECT_DIR/server/totaldrop-relay" \
+        "$CRAFT_PROJECT_DIR/server/totaldrop-store" \
         server/
       cp -a "$CRAFT_PROJECT_DIR/app/rust" app/
       cp -a "$CRAFT_PROJECT_DIR/packaging/linux" packaging/
