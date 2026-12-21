@@ -90,12 +90,14 @@ struct Cli {
     proxy: Option<String>,
     /// Pad the offer to a multiple of 4 KiB and, when both devices support it,
     /// the last chunk of each file or text to power-of-two buckets (64 KiB..1 MiB).
-    /// Slower, but hides exact sizes.
+    /// Slower, but hides exact sizes. Controlled by the sender; on `receive`
+    /// this flag does not add padding (the receiver echoes the sender's offer).
     #[arg(long, global = true)]
     pad: bool,
-    /// Full privacy mode: implies --relay-only and --pad. Combine with --proxy
-    /// using Tor or a proxy with a different public egress IP to hide your
-    /// public IP address from the servers too.
+    /// Full privacy mode: implies --relay-only and (when sending) --pad; on
+    /// `receive` the sender decides whether sizes are padded. Combine with
+    /// --proxy using Tor or a proxy with a different public egress IP to hide
+    /// your public IP address from the servers too.
     #[arg(long, global = true)]
     full_privacy: bool,
     #[command(subcommand)]

@@ -914,7 +914,7 @@ impl PartialEq<[u8; 32]> for WireKey {
 pub const MANIFEST_PAD_BYTES: usize = 4096;
 
 /// Minimum bucket size for opt-in final-chunk padding (64 KiB,
-/// `docs/protocol-v0.1-notes.md` item 28, #39).
+/// `docs/protocol-v0.1-notes.md` item 31, #39).
 ///
 /// Only the **final chunk** of each entry is rounded up to the next power of
 /// two in `[MIN_PADDED_CHUNK, CHUNK_SIZE]` (`64 KiB`, `128 KiB`, `256 KiB`,
