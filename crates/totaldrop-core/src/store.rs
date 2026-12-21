@@ -1777,4 +1777,64 @@ mod tests {
             "expected excessive PoW difficulty error, got {err:?}"
         );
     }
+
+    #[tokio::test]
+    async fn two_send_link_calls_use_distinct_link_keys_and_container_ids() {
+        let (url, _mock) = spawn_mock_store().await;
+        let src = tempfile::tempdir().unwrap();
+        let payload = b"single-use offline container payload";
+        let file_path = src.path().join("sample.bin");
+        std::fs::write(&file_path, payload).unwrap();
+
+        let send_opts = StoreSendOptions::new(&url);
+        let recv_opts = StoreReceiveOptions::new(&url);
+        let stop = Stop::new();
+
+        let r1 = send_link(
+            &send_opts,
+            vec![file_path.clone()],
+            crate::no_events(),
+            &stop,
+        )
+        .await
+        .unwrap();
+        let r2 = send_link(&send_opts, vec![file_path], crate::no_events(), &stop)
+            .await
+            .unwrap();
+
+        let l1 = OfflineLink::parse(&r1.link).unwrap();
+        let l2 = OfflineLink::parse(&r2.link).unwrap();
+        assert_ne!(r1.container_id, r2.container_id);
+        assert_ne!(l1.key(), l2.key());
+        assert_ne!(r1.delete_token, r2.delete_token);
+
+        let dest1 = tempfile::tempdir().unwrap();
+        let dest2 = tempfile::tempdir().unwrap();
+        receive_link(
+            &recv_opts,
+            &r1.link,
+            dest1.path(),
+            crate::no_events(),
+            &stop,
+        )
+        .await
+        .unwrap();
+        receive_link(
+            &recv_opts,
+            &r2.link,
+            dest2.path(),
+            crate::no_events(),
+            &stop,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            std::fs::read(dest1.path().join("sample.bin")).unwrap(),
+            payload
+        );
+        assert_eq!(
+            std::fs::read(dest2.path().join("sample.bin")).unwrap(),
+            payload
+        );
+    }
 }

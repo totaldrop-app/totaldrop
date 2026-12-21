@@ -868,16 +868,24 @@ fn connecting_line(
     Ok((code, line))
 }
 
-async fn receive(
-    s: Arc<Strings>,
+struct ReceiveRequest {
     server: String,
     store: String,
     paths: PathOptions,
     code: String,
     out: Option<PathBuf>,
     yes: bool,
-    stop: Stop,
-) -> Result<(), Failure> {
+}
+
+async fn receive(s: Arc<Strings>, req: ReceiveRequest, stop: Stop) -> Result<(), Failure> {
+    let ReceiveRequest {
+        server,
+        store,
+        paths,
+        code,
+        out,
+        yes,
+    } = req;
     let sandboxed = sandbox::sandboxed();
     let dest = match out {
         Some(d) => d,
@@ -1322,12 +1330,14 @@ fn main() -> ExitCode {
             STOPPING,
             receive(
                 strings,
-                server(cli.server),
-                store_url(cli.store),
-                route,
-                code,
-                out,
-                yes,
+                ReceiveRequest {
+                    server: server(cli.server),
+                    store: store_url(cli.store),
+                    paths: route,
+                    code,
+                    out,
+                    yes,
+                },
                 signal.install(&runtime, &strings_for_exit),
             ),
             totaldrop_core::portmap::released(),

@@ -263,8 +263,8 @@ There are no line numbers in the diagram; the checked references
 Step by step:
 
 1. `main` parses arguments, sets up the Tokio runtime, chooses the path
-   (`crates/totaldrop-cli/src/main.rs:1198`, `crates/totaldrop-cli/src/main.rs:1244` → `crates/totaldrop-cli/src/main.rs:391` `paths()`),
-   enters the `Send` branch (`crates/totaldrop-cli/src/main.rs:1266`), and
+   (`crates/totaldrop-cli/src/main.rs:1206`, `crates/totaldrop-cli/src/main.rs:1252` → `crates/totaldrop-cli/src/main.rs:391` `paths()`),
+   enters the `Send` branch (`crates/totaldrop-cli/src/main.rs:1274`), and
    calls `send()` (`crates/totaldrop-cli/src/main.rs:727`).
 2. `PreparedSend::new` scans files on a separate thread
    (`crates/totaldrop-core/src/lib.rs:457`,
@@ -315,17 +315,17 @@ Step by step:
      (`crates/totaldrop-core/src/transfer.rs:619`), chunks encrypted with
      STREAM (`crates/totaldrop-crypto/src/lib.rs:164` `EntryCipher`).
 5. Exit: `main` maps the result to an exit code
-   (`crates/totaldrop-cli/src/main.rs:1376-1401`): 0 on success, 130 on
+   (`crates/totaldrop-cli/src/main.rs:1386-1411`): 0 on success, 130 on
    cancellation, 1 on error, 2 on usage error (invalid code, privacy mode
-   without a relay `crates/totaldrop-cli/src/main.rs:1245-1248`, clap's own
+   without a relay `crates/totaldrop-cli/src/main.rs:1253-1256`, clap's own
    errors), plus a sentence in the user's language and an English detail
-   line (`crates/totaldrop-cli/src/main.rs:1415` `error_key`,
-   `crates/totaldrop-cli/src/main.rs:1407` `detail_line`).
+   line (`crates/totaldrop-cli/src/main.rs:1425` `error_key`,
+   `crates/totaldrop-cli/src/main.rs:1417` `detail_line`).
 
 ### 2.2 `totaldrop receive <code>`
 
-1. `crates/totaldrop-cli/src/main.rs:1319` → `receive()` (`crates/totaldrop-cli/src/main.rs:871`) → `IncomingOffer::connect_with`
-   (`crates/totaldrop-cli/src/main.rs:929` → `crates/totaldrop-core/src/lib.rs:718`).
+1. `crates/totaldrop-cli/src/main.rs:1327` → `receive()` (`crates/totaldrop-cli/src/main.rs:880`) → `IncomingOffer::connect_with`
+   (`crates/totaldrop-cli/src/main.rs:937` → `crates/totaldrop-core/src/lib.rs:718`).
 2. `IncomingOffer::connect` (`crates/totaldrop-core/src/lib.rs:754`):
    parses the code (`TransferCode::parse`), claims the mailbox without a
    token (`crates/totaldrop-core/src/lib.rs:757`), and runs the same
@@ -338,7 +338,7 @@ Step by step:
    `secure::handshake` (`crates/totaldrop-core/src/secure.rs:108`), `transfer::receive_offer`
    (`crates/totaldrop-core/src/transfer.rs:1363`): the manifest is
    validated and nothing is written to disk.
-5. Once the user accepts, `accept_with` (`crates/totaldrop-cli/src/main.rs:1012` → `crates/totaldrop-core/src/lib.rs:841`) →
+5. Once the user accepts, `accept_with` (`crates/totaldrop-cli/src/main.rs:1020` → `crates/totaldrop-core/src/lib.rs:841`) →
    `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:1961`).
    Write path: `check_beneath` (`crates/totaldrop-core/src/transfer.rs:1543`),
    `make_dir` which does not follow symlinks (`crates/totaldrop-core/src/transfer.rs:1560`),
@@ -350,14 +350,14 @@ Step by step:
 
 | Entry point | Sending | Receiving |
 | --- | --- | --- |
-| CLI | `crates/totaldrop-cli/src/main.rs:745`, `crates/totaldrop-cli/src/main.rs:772` | `crates/totaldrop-cli/src/main.rs:929`, `crates/totaldrop-cli/src/main.rs:1012` |
+| CLI | `crates/totaldrop-cli/src/main.rs:745`, `crates/totaldrop-cli/src/main.rs:772` | `crates/totaldrop-cli/src/main.rs:937`, `crates/totaldrop-cli/src/main.rs:1020` |
 | Linux (QML → CXX-Qt) | `linux/src/bridge/transfer.rs:671` `start_send` → `linux/src/bridge/transfer.rs:688`, `linux/src/bridge/transfer.rs:724` | `linux/src/bridge/transfer.rs:742` `receive` → `linux/src/bridge/transfer.rs:753`, `linux/src/bridge/transfer.rs:829` |
-| Android (Dart → flutter_rust_bridge) | `app/rust/src/api/transfer.rs:392` `prepare_send` → `app/rust/src/api/transfer.rs:411`; `app/rust/src/api/transfer.rs:465` `run_send` → `app/rust/src/api/transfer.rs:478` | `app/rust/src/api/transfer.rs:558` `connect_receive` |
+| Android (Dart → flutter_rust_bridge) | `app/rust/src/api/transfer.rs:395` `prepare_send` → `app/rust/src/api/transfer.rs:414`; `app/rust/src/api/transfer.rs:468` `run_send` → `app/rust/src/api/transfer.rs:481` | `app/rust/src/api/transfer.rs:561` `connect_receive` |
 
 The apps translate events (`Event`, `crates/totaldrop-core/src/lib.rs:52`)
 into their own UI state: Qt properties on Linux
 (`linux/src/bridge/transfer.rs:54-65`), and a `StreamSink` on Android
-(`app/rust/src/api/transfer.rs:465`).
+(`app/rust/src/api/transfer.rs:468`).
 
 ### 2.4 A server request: `wss://rendezvous.totaldrop.app/v0/mailbox/<n>`
 

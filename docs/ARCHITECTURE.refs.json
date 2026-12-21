@@ -76,19 +76,19 @@
     "totaldrop-core = { version = \"0.2.0-beta.6\", path = \"../../crates/totaldrop-core\" }",
     "totaldrop-l10n = { version = \"0.2.0-beta.6\", path = \"../../crates/totaldrop-l10n\" }"
   ],
-  "app/rust/src/api/transfer.rs:392": [
+  "app/rust/src/api/transfer.rs:395": [
     "pub async fn prepare_send("
   ],
-  "app/rust/src/api/transfer.rs:411": [
+  "app/rust/src/api/transfer.rs:414": [
     "r = PreparedSend::new(&opts, paths) => r?,"
   ],
-  "app/rust/src/api/transfer.rs:465": [
+  "app/rust/src/api/transfer.rs:468": [
     "pub async fn run_send(session: &SendSession, stopper: &Stopper, sink: StreamSink<TransferEvent>) {"
   ],
-  "app/rust/src/api/transfer.rs:478": [
+  "app/rust/src/api/transfer.rs:481": [
     ".run_with(events, stop)"
   ],
-  "app/rust/src/api/transfer.rs:558": [
+  "app/rust/src/api/transfer.rs:561": [
     "pub async fn connect_receive("
   ],
   "Cargo.toml:13-22": [
@@ -106,33 +106,33 @@
     "totaldrop-relay = { version = \"0.1.0-beta.1\", path = \"../../server/totaldrop-relay\" }",
     "totaldrop-rendezvous = { version = \"0.1.0-beta.1\", path = \"../../server/totaldrop-rendezvous\" }"
   ],
-  "crates/totaldrop-cli/src/main.rs:1012": [
+  "crates/totaldrop-cli/src/main.rs:1020": [
     ".accept_with(&dest, printer(Arc::clone(&s)), &stop)"
   ],
-  "crates/totaldrop-cli/src/main.rs:1198": [
+  "crates/totaldrop-cli/src/main.rs:1206": [
     "fn main() -> ExitCode {"
   ],
-  "crates/totaldrop-cli/src/main.rs:1244": [
+  "crates/totaldrop-cli/src/main.rs:1252": [
     "let route = paths(cli.relay, cli.stun, cli.relay_only);"
   ],
-  "crates/totaldrop-cli/src/main.rs:1245-1248": [
+  "crates/totaldrop-cli/src/main.rs:1253-1256": [
     "if route.relay_only && route.relay.is_empty() {",
     "}"
   ],
-  "crates/totaldrop-cli/src/main.rs:1266": [
+  "crates/totaldrop-cli/src/main.rs:1274": [
     "Command::Send {"
   ],
-  "crates/totaldrop-cli/src/main.rs:1319": [
+  "crates/totaldrop-cli/src/main.rs:1327": [
     "Command::Receive { code, out, yes } => run_then_release("
   ],
-  "crates/totaldrop-cli/src/main.rs:1376-1401": [
+  "crates/totaldrop-cli/src/main.rs:1386-1411": [
     "match result {",
     "}"
   ],
-  "crates/totaldrop-cli/src/main.rs:1407": [
+  "crates/totaldrop-cli/src/main.rs:1417": [
     "fn detail_line(e: &totaldrop_core::Error) -> String {"
   ],
-  "crates/totaldrop-cli/src/main.rs:1415": [
+  "crates/totaldrop-cli/src/main.rs:1425": [
     "fn error_key(e: &totaldrop_core::Error, sending: bool) -> &'static str {"
   ],
   "crates/totaldrop-cli/src/main.rs:335": [
@@ -162,10 +162,10 @@
   "crates/totaldrop-cli/src/main.rs:772": [
     "let report = prepared.run_with(printer(Arc::clone(&s)), stop).await?;"
   ],
-  "crates/totaldrop-cli/src/main.rs:871": [
-    "async fn receive("
+  "crates/totaldrop-cli/src/main.rs:880": [
+    "async fn receive(s: Arc<Strings>, req: ReceiveRequest, stop: Stop) -> Result<(), Failure> {"
   ],
-  "crates/totaldrop-cli/src/main.rs:929": [
+  "crates/totaldrop-cli/src/main.rs:937": [
     "IncomingOffer::connect_with(&ReceiveOptions { server, paths }, &code, &stop).await?;"
   ],
   "crates/totaldrop-cli/tests/end_to_end.rs:28": [

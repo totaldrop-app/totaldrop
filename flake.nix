@@ -84,6 +84,7 @@
               ./linux
               ./server/totaldrop-rendezvous
               ./server/totaldrop-relay
+              ./server/totaldrop-store
               ./app/rust
               ./packaging/linux
               ./LICENSES
