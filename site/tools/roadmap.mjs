@@ -34,9 +34,10 @@ const GRAPHQL = "https://api.github.com/graphql";
 const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const REPO_RE = /^(?:\.github|[a-z0-9][a-z0-9._-]{0,63})$/;
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[a-z0-9]+(?:\.[a-z0-9]+)*)?$/;
-const LINK_ISSUE_RE = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?|part\s+of):?\s+(?:(?:totaldrop-app\/)?([a-z0-9._-]+)#(\d+)|#(\d+))\b/gi;
+const PRIMARY_LINK_ISSUE_RE = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:(?:totaldrop-app\/)?([a-z0-9._-]+)#(\d{1,9})|#(\d{1,9}))\b/gi;
+const FALLBACK_LINK_ISSUE_RE = /\b(?:refs?|part\s+of):?\s+(?:(?:totaldrop-app\/)?([a-z0-9._-]+)#(\d{1,9})|#(\d{1,9}))\b/gi;
 const TITLE_PAREN_RE = /\(([^()]*#\d+[^()]*)\)/g;
-const PAREN_ISSUE_RE = /(?:(?:totaldrop-app\/)?([a-z0-9._-]+))?#(\d+)\b/gi;
+const PAREN_ISSUE_RE = /(?:(?:totaldrop-app\/)?([a-z0-9._-]+))?#(\d{1,9})\b/gi;
 
 export const ALLOWED_ITEM_STATUSES = new Set([
   "done",
@@ -642,7 +643,7 @@ export function renderRoadmapPage(config, snapshot, enDict, refs = null) {
         <a href="#platforms" data-i18n="rm.matrix.nav">${esc(txt(enDict, "rm.matrix.nav"))}</a>
         <a href="#phase-no" data-i18n="rm.no.state">${esc(txt(enDict, "rm.no.state"))}</a>
       </nav>
-      <div class="rm-filters" role="toolbar" aria-label="${esc(txt(enDict, "rm.filter.label"))}" data-i18n-label="rm.filter.label" hidden>
+      <div class="rm-filters" role="group" aria-label="${esc(txt(enDict, "rm.filter.label"))}" data-i18n-label="rm.filter.label" hidden>
 ${filterButtons.map(([id, key], idx) => `        <button type="button" class="rm-filter-btn" data-rm-filter="${id}" aria-pressed="${idx === 0 ? "true" : "false"}" data-i18n="${key}">${esc(txt(enDict, key))}</button>`).join("\n")}
       </div>
       <p class="visually-hidden" id="rm-filter-live" aria-live="polite"></p>
@@ -784,27 +785,50 @@ async function ghGraphql(query, variables, token) {
 }
 
 export function extractReferencedIssues(repoName, pr) {
-  const refs = [];
   const title = pr.title || "";
-  const text = `${title}\n${pr.body || ""}`;
-  LINK_ISSUE_RE.lastIndex = 0;
-  let m;
-  while ((m = LINK_ISSUE_RE.exec(text)) !== null) {
-    const repo = m[1] || repoName;
-    const n = Number(m[2] || m[3]);
-    if (Number.isInteger(n) && n > 0) refs.push(`${repo}#${n}`);
-  }
+  const body = pr.body || "";
+  const collect = (pattern, source) => {
+    const out = [];
+    const seen = new Set();
+    pattern.lastIndex = 0;
+    let m;
+    while ((m = pattern.exec(source)) !== null) {
+      const repo = (m[1] || repoName).toLowerCase();
+      const n = Number(m[2] || m[3]);
+      if (Number.isInteger(n) && n > 0) {
+        const ref = `${repo}#${n}`;
+        if (!seen.has(ref)) {
+          seen.add(ref);
+          out.push(ref);
+        }
+      }
+    }
+    return out;
+  };
+
+  const primary = collect(PRIMARY_LINK_ISSUE_RE, body);
+  if (primary.length > 0) return primary;
+
+  const fallback = collect(FALLBACK_LINK_ISSUE_RE, body);
+  const seen = new Set(fallback);
   TITLE_PAREN_RE.lastIndex = 0;
+  let m;
   while ((m = TITLE_PAREN_RE.exec(title)) !== null) {
     PAREN_ISSUE_RE.lastIndex = 0;
     let im;
     while ((im = PAREN_ISSUE_RE.exec(m[1])) !== null) {
-      const repo = im[1] || repoName;
+      const repo = (im[1] || repoName).toLowerCase();
       const n = Number(im[2]);
-      if (Number.isInteger(n) && n > 0) refs.push(`${repo}#${n}`);
+      if (Number.isInteger(n) && n > 0) {
+        const ref = `${repo}#${n}`;
+        if (!seen.has(ref)) {
+          seen.add(ref);
+          fallback.push(ref);
+        }
+      }
     }
   }
-  return refs;
+  return fallback;
 }
 
 const TRUSTED_ASSOCIATIONS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);

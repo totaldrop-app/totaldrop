@@ -10,16 +10,17 @@
 // Visitors talk exclusively to totaldrop.app (zero third-party requests,
 // strict connect-src 'self', zero cookies).
 
+import { SECURITY_HEADERS } from "../_middleware.js";
+
 const LIVE_KEY = "live_v1";
 const ISO_UTC_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$/;
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[a-z0-9]+(?:\.[a-z0-9]+)*)?$/;
 
 const BASE_HEADERS = {
+  ...SECURITY_HEADERS,
   "Content-Type": "application/json; charset=utf-8",
   "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
   "Content-Security-Policy": "default-src 'none'",
-  "X-Content-Type-Options": "nosniff",
-  "Referrer-Policy": "no-referrer",
   "Cross-Origin-Resource-Policy": "same-origin",
   "X-Robots-Tag": "noindex",
 };
@@ -143,9 +144,8 @@ function sanitizeLivePayload(raw) {
       return null;
     }
     const msTotal = ms.open + ms.closed;
-    const expectedPct = msTotal > 0 ? Math.round((ms.closed / msTotal) * 100) : 0;
-    if (ms.pct !== expectedPct) return null;
-    milestones[num] = { open: ms.open, closed: ms.closed, pct: ms.pct };
+    const pct = msTotal > 0 ? Math.floor((200 * ms.closed + msTotal) / (2 * msTotal)) : 0;
+    milestones[num] = { open: ms.open, closed: ms.closed, pct };
   }
   if (Object.keys(milestones).length === 0) return null;
 
