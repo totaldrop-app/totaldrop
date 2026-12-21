@@ -4,7 +4,7 @@
 //! Stopping a transfer from another task, so the other side hears about it.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use tokio::sync::Notify;
 
@@ -19,6 +19,18 @@ pub struct Stop(Arc<Inner>);
 struct Inner {
     notify: Notify,
     stopped: AtomicBool,
+    cleanup_notify: Notify,
+    active_cleanups: AtomicUsize,
+}
+
+struct CleanupDec(Arc<Inner>);
+
+impl Drop for CleanupDec {
+    fn drop(&mut self) {
+        if self.0.active_cleanups.fetch_sub(1, Ordering::SeqCst) == 1 {
+            self.0.cleanup_notify.notify_waiters();
+        }
+    }
 }
 
 impl Stop {
@@ -49,6 +61,44 @@ impl Stop {
             return;
         }
         notified.await;
+    }
+
+    /// Records a background cleanup task (such as aborted receive stream or
+    /// placement shutdown) that must finish before teardown reports complete.
+    pub(crate) fn register_cleanup(&self, handle: tokio::task::JoinHandle<()>) {
+        if handle.is_finished() {
+            return;
+        }
+        let Ok(rt) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        // Increment before spawning so a concurrent `wait_cleanup` sees the task
+        // immediately, and keep the counter elevated until `handle` completes
+        // even if a `wait_cleanup` caller times out or is dropped.
+        self.0.active_cleanups.fetch_add(1, Ordering::SeqCst);
+        let guard = CleanupDec(Arc::clone(&self.0));
+        rt.spawn(async move {
+            let _guard = guard;
+            let _ = handle.await;
+        });
+    }
+
+    /// Waits for every background cleanup task registered on this handle
+    /// (callers aborting an active `accept` task should await the aborted
+    /// task handle first so `ReceiveCleanup::drop` registers it).
+    ///
+    /// Cancel-safe: dropping a timed-out future or calling this concurrently
+    /// from multiple clones does not consume pending cleanup registrations.
+    pub async fn wait_cleanup(&self) {
+        loop {
+            let notified = self.0.cleanup_notify.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if self.0.active_cleanups.load(Ordering::SeqCst) == 0 {
+                break;
+            }
+            notified.await;
+        }
     }
 }
 
@@ -85,5 +135,82 @@ mod tests {
             .await
             .unwrap();
         assert!(stop.is_stopped());
+    }
+
+    #[tokio::test]
+    async fn wait_cleanup_awaits_registered_tasks() {
+        let stop = Stop::new();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
+        let done = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&done);
+        let handle = tokio::spawn(async move {
+            let _ = release_rx.await;
+            flag.store(true, Ordering::SeqCst);
+        });
+        stop.register_cleanup(handle);
+        let waiter = tokio::spawn({
+            let s = stop.clone();
+            async move { s.wait_cleanup().await }
+        });
+        assert!(!done.load(Ordering::SeqCst));
+        assert!(!waiter.is_finished());
+        let _ = release_tx.send(());
+        tokio::time::timeout(Duration::from_secs(1), waiter)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(done.load(Ordering::SeqCst));
+    }
+
+    #[tokio::test]
+    async fn wait_cleanup_blocks_concurrent_and_post_timeout_callers() {
+        let stop = Stop::new();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
+        let done = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&done);
+        let handle = tokio::spawn(async move {
+            let _ = release_rx.await;
+            flag.store(true, Ordering::SeqCst);
+        });
+        stop.register_cleanup(handle);
+
+        // First caller times out; registration must remain active.
+        assert!(
+            tokio::time::timeout(Duration::from_millis(30), stop.wait_cleanup())
+                .await
+                .is_err()
+        );
+        assert!(!done.load(Ordering::SeqCst));
+
+        // Second post-timeout caller and a concurrent third caller must both block.
+        let mut w1 = tokio::spawn({
+            let s = stop.clone();
+            async move { s.wait_cleanup().await }
+        });
+        let mut w2 = tokio::spawn({
+            let s = stop.clone();
+            async move { s.wait_cleanup().await }
+        });
+        assert!(
+            tokio::time::timeout(Duration::from_millis(30), &mut w1)
+                .await
+                .is_err()
+        );
+        assert!(
+            tokio::time::timeout(Duration::from_millis(30), &mut w2)
+                .await
+                .is_err()
+        );
+
+        let _ = release_tx.send(());
+        tokio::time::timeout(Duration::from_secs(1), w1)
+            .await
+            .unwrap()
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(1), w2)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(done.load(Ordering::SeqCst));
     }
 }

@@ -5,6 +5,9 @@
 //! on data streams, verification and atomic placement.
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::io::Read as _;
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -263,13 +266,20 @@ impl ReceiveState {
     fn clean_now(&mut self) {
         self.abandoned = true;
         self.cleaned = true;
-        for part in self.parts.drain() {
-            let _ = std::fs::remove_file(&part);
+        let parts: Vec<PathBuf> = self.parts.drain().collect();
+        for part in parts {
+            if std::fs::remove_file(&part).is_err() && std::fs::symlink_metadata(&part).is_ok() {
+                self.parts.insert(part);
+            }
         }
         let dirs = std::mem::take(&mut self.dirs);
         // Retry briefly on transient Windows delete-pending / AV locks
         // so empty created folders are not left behind (#92).
         remove_created_dirs(&dirs);
+        self.dirs = dirs
+            .into_iter()
+            .filter(|d| std::fs::symlink_metadata(d).is_ok())
+            .collect();
     }
 }
 
@@ -301,6 +311,11 @@ impl ReceiveShared {
         self.abandoned.store(true, Ordering::SeqCst);
         self.lock().clean_now();
     }
+
+    fn has_pending_cleanup(&self) -> bool {
+        let st = self.lock();
+        !st.parts.is_empty() || !st.dirs.is_empty()
+    }
 }
 
 /// A partial file that is removed unless it was placed. Dropping it (an
@@ -328,8 +343,10 @@ impl Drop for PartFile {
                 gate.spawn_unlink(path, Arc::clone(&self.state));
             } else {
                 let mut st = self.state.lock();
-                let _ = std::fs::remove_file(&path);
-                st.parts.remove(&path);
+                if std::fs::remove_file(&path).is_ok() || std::fs::symlink_metadata(&path).is_err()
+                {
+                    st.parts.remove(&path);
+                }
             }
         } else {
             self.state.lock().parts.remove(&path);
@@ -339,12 +356,16 @@ impl Drop for PartFile {
 
 /// Directories and active `.part` files belonging to one `accept` call (#528).
 /// Unless the transfer finishes, dropping it halts placement, marks the
-/// receive abandoned, removes every unplaced `.part` file first, and then
-/// removes empty created folders deepest first; folders holding already-placed
-/// whole files stay.
+/// receive abandoned, aborts in-flight stream tasks, removes every unplaced
+/// `.part` file first, removes empty created folders deepest first, and
+/// registers any remaining async prep/stream/gate shutdown on `stop` so
+/// [`Stop::wait_cleanup`] waits until teardown completes (#891).
 struct ReceiveCleanup {
     state: Arc<ReceiveShared>,
     gate: Option<Arc<PlacementGate>>,
+    streams: Option<tokio::task::JoinSet<()>>,
+    prep_done: Option<tokio::sync::oneshot::Receiver<()>>,
+    stop: Option<Stop>,
     keep: bool,
 }
 
@@ -353,14 +374,20 @@ impl ReceiveCleanup {
         Self {
             state,
             gate: None,
+            streams: None,
+            prep_done: None,
+            stop: None,
             keep: false,
         }
     }
 
-    fn with_gate(state: Arc<ReceiveShared>, gate: Arc<PlacementGate>) -> Self {
+    fn with_gate_and_stop(state: Arc<ReceiveShared>, gate: Arc<PlacementGate>, stop: Stop) -> Self {
         Self {
             state,
             gate: Some(gate),
+            streams: None,
+            prep_done: None,
+            stop: Some(stop),
             keep: false,
         }
     }
@@ -380,6 +407,13 @@ impl ReceiveCleanup {
         if let Some(gate) = &self.gate {
             gate.signal_halt();
         }
+        if let Some(streams) = self.streams.as_mut() {
+            streams.shutdown().await;
+        }
+        let _ = self.streams.take();
+        if let Some(gate) = &self.gate {
+            gate.shutdown().await;
+        }
         let needs_work = {
             self.state.abandoned.store(true, Ordering::SeqCst);
             let mut st = self.state.lock();
@@ -393,6 +427,22 @@ impl ReceiveCleanup {
             })
             .await;
         }
+        if let Some(rx) = self.prep_done.take()
+            && let Some(stop) = self.stop.take()
+            && let Ok(rt) = tokio::runtime::Handle::try_current()
+        {
+            let state = Arc::clone(&self.state);
+            let handle = rt.spawn(async move {
+                let _ = rx.await;
+                if state.has_pending_cleanup() {
+                    let _ = tokio::task::spawn_blocking(move || {
+                        state.clean_now();
+                    })
+                    .await;
+                }
+            });
+            stop.register_cleanup(handle);
+        }
         self.keep = true;
     }
 }
@@ -403,7 +453,38 @@ impl Drop for ReceiveCleanup {
             if let Some(gate) = &self.gate {
                 gate.signal_halt();
             }
+            if let Some(ref mut streams) = self.streams {
+                streams.abort_all();
+            }
+            // Synchronous pass preserves immediate-on-drop cleanup (#528).
             self.state.clean_now();
+            let prep_done = self.prep_done.take();
+            let streams = self.streams.take();
+            let gate = self.gate.take();
+            if let Some(stop) = self.stop.take()
+                && (prep_done.is_some() || streams.is_some() || gate.is_some())
+                && let Ok(rt) = tokio::runtime::Handle::try_current()
+            {
+                let state = Arc::clone(&self.state);
+                let handle = rt.spawn(async move {
+                    if let Some(rx) = prep_done {
+                        let _ = rx.await;
+                    }
+                    if let Some(mut s) = streams {
+                        s.shutdown().await;
+                    }
+                    if let Some(g) = gate {
+                        g.shutdown().await;
+                    }
+                    if state.has_pending_cleanup() {
+                        let _ = tokio::task::spawn_blocking(move || {
+                            state.clean_now();
+                        })
+                        .await;
+                    }
+                });
+                stop.register_cleanup(handle);
+            }
         }
     }
 }
@@ -413,7 +494,7 @@ type PlacementHook = Arc<dyn Fn() -> Result<()> + Send + Sync>;
 /// Coordinates blocking file placements and `.part` unlinks with stopping or
 /// aborting a receive:
 /// - normal placements check `halted` via an atomic load before running hooks
-///   and take `tasks.lock()` / `state.lock()` only briefly, so all
+///   and take `gate_lock` / `state.lock()` only briefly, so all
 ///   `PARALLEL_STREAMS` streams run `pre_publish` and place files concurrently;
 /// - once `stop` fires or `signal_halt` runs, no new placement starts after
 ///   stop; any placement(s) whose in-task `halted`/`stop` check already passed
@@ -424,12 +505,48 @@ type PlacementHook = Arc<dyn Fn() -> Result<()> + Send + Sync>;
 /// - `pre_publish` runs synchronously before `state.lock()` and
 ///   `place_no_clobber`; returning an error skips placement and unlinks `.part`
 ///   when dropped;
-/// - every placement and `.part` unlink `JoinHandle` is tracked (pruning
-///   finished handles via `retain(|h| !h.is_finished())`), and `shutdown`
-///   awaits all of them before `accept` removes created directories or returns.
+/// - every placement and `.part` unlink task holds a `CleanupGuard` until it
+///   finishes, and `shutdown` is cancel-safe so aborting an awaiting caller
+///   never drops tracking of in-flight blocking work.
+#[derive(Default)]
+struct CleanupCounter {
+    count: std::sync::atomic::AtomicUsize,
+    notify: tokio::sync::Notify,
+}
+
+impl CleanupCounter {
+    fn enter(self: &Arc<Self>) -> CleanupGuard {
+        self.count.fetch_add(1, Ordering::SeqCst);
+        CleanupGuard(Arc::clone(self))
+    }
+
+    async fn wait_zero(&self) {
+        loop {
+            let notified = self.notify.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if self.count.load(Ordering::SeqCst) == 0 {
+                break;
+            }
+            notified.await;
+        }
+    }
+}
+
+struct CleanupGuard(Arc<CleanupCounter>);
+
+impl Drop for CleanupGuard {
+    fn drop(&mut self) {
+        if self.0.count.fetch_sub(1, Ordering::SeqCst) == 1 {
+            self.0.notify.notify_waiters();
+        }
+    }
+}
+
 struct PlacementGate {
     halted: std::sync::atomic::AtomicBool,
-    tasks: std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>>,
+    gate_lock: std::sync::Mutex<()>,
+    active: Arc<CleanupCounter>,
     hook: Option<PlacementHook>,
     pre_publish: Option<PrePublishHook>,
 }
@@ -438,7 +555,8 @@ impl PlacementGate {
     fn with_hooks(hook: Option<PlacementHook>, pre_publish: Option<PrePublishHook>) -> Self {
         Self {
             halted: std::sync::atomic::AtomicBool::new(false),
-            tasks: std::sync::Mutex::new(Vec::new()),
+            gate_lock: std::sync::Mutex::new(()),
+            active: Arc::new(CleanupCounter::default()),
             hook,
             pre_publish,
         }
@@ -446,11 +564,11 @@ impl PlacementGate {
 
     fn signal_halt(&self) {
         self.halted.store(true, Ordering::SeqCst);
-        // Acquire and release the tasks mutex after setting `halted` so any
-        // in-flight `try_spawn_part` critical section finishes pushing its
-        // handle before `shutdown` drains `tasks`, and every later
+        // Acquire and release the gate lock after setting `halted` so any
+        // in-flight `try_spawn_part` critical section finishes incrementing
+        // `active` before `shutdown` observes the count, and every later
         // `try_spawn_part` observes `halted == true` under the lock (#673).
-        drop(self.tasks.lock());
+        drop(self.gate_lock.lock());
     }
 
     fn is_halted(&self) -> bool {
@@ -459,19 +577,23 @@ impl PlacementGate {
 
     fn spawn_unlink(&self, path: PathBuf, state: Arc<ReceiveShared>) {
         if let Ok(rt) = tokio::runtime::Handle::try_current()
-            && let Ok(mut tasks) = self.tasks.lock()
+            && let Ok(_lock) = self.gate_lock.lock()
         {
-            tasks.retain(|h| !h.is_finished());
-            tasks.push(rt.spawn_blocking(move || {
+            let guard = self.active.enter();
+            rt.spawn_blocking(move || {
+                let _guard = guard;
                 let mut st = state.lock();
-                let _ = std::fs::remove_file(&path);
-                st.parts.remove(&path);
-            }));
+                if std::fs::remove_file(&path).is_ok() || std::fs::symlink_metadata(&path).is_err()
+                {
+                    st.parts.remove(&path);
+                }
+            });
             return;
         }
         let mut st = state.lock();
-        let _ = std::fs::remove_file(&path);
-        st.parts.remove(&path);
+        if std::fs::remove_file(&path).is_ok() || std::fs::symlink_metadata(&path).is_err() {
+            st.parts.remove(&path);
+        }
     }
 
     async fn cleanup_part(&self, mut part: PartFile) {
@@ -485,22 +607,28 @@ impl PlacementGate {
         if path.as_os_str().is_empty() {
             return;
         }
-        let rx_opt = match self.tasks.lock() {
-            Ok(mut tasks) => {
-                tasks.retain(|h| !h.is_finished());
+        let rx_opt = match self.gate_lock.lock() {
+            Ok(_lock) => {
+                let guard = self.active.enter();
                 let (tx, rx) = tokio::sync::oneshot::channel();
-                tasks.push(tokio::task::spawn_blocking(move || {
+                tokio::task::spawn_blocking(move || {
+                    let _guard = guard;
                     let mut st = state.lock();
-                    let _ = std::fs::remove_file(&path);
-                    st.parts.remove(&path);
+                    if std::fs::remove_file(&path).is_ok()
+                        || std::fs::symlink_metadata(&path).is_err()
+                    {
+                        st.parts.remove(&path);
+                    }
                     let _ = tx.send(());
-                }));
+                });
                 Some(rx)
             }
             Err(_) => {
                 let mut st = state.lock();
-                let _ = std::fs::remove_file(&path);
-                st.parts.remove(&path);
+                if std::fs::remove_file(&path).is_ok() || std::fs::symlink_metadata(&path).is_err()
+                {
+                    st.parts.remove(&path);
+                }
                 None
             }
         };
@@ -538,19 +666,25 @@ impl PlacementGate {
         if self.halted.load(Ordering::SeqCst) || stop.is_stopped() || part.state.is_abandoned() {
             return Ok(Err(part));
         }
-        let mut tasks = self
-            .tasks
+        let _lock = self
+            .gate_lock
             .lock()
             .map_err(|_| Error::Protocol("internal lock"))?;
         if self.halted.load(Ordering::SeqCst) || stop.is_stopped() || part.state.is_abandoned() {
             return Ok(Err(part));
         }
-        tasks.retain(|h| !h.is_finished());
+        let guard = self.active.enter();
         part.gate = None;
         let (tx, rx) = tokio::sync::oneshot::channel();
         let gate = Arc::clone(self);
         let stop_check = stop.clone();
-        let handle = tokio::task::spawn_blocking(move || {
+        tokio::task::spawn_blocking(move || {
+            let _guard = guard;
+            // Shadow `part` and `tx` after `_guard` so reverse drop order on
+            // unwind guarantees `PartFile::drop` unlinks `.part` before
+            // `gate.shutdown()` / `Stop::wait_cleanup()` can return.
+            let mut part = part;
+            let tx = tx;
             // Run any test hook and `pre_publish` before taking `state.lock()`
             // so concurrent placements never deadlock against abort cleanup
             // (#528, #613, #891).
@@ -607,23 +741,13 @@ impl PlacementGate {
             drop(part);
             let _ = tx.send(res);
         });
-        tasks.push(handle);
         Ok(Ok(rx))
     }
 
     async fn shutdown(&self) {
-        loop {
-            let handles = match self.tasks.lock() {
-                Ok(mut tasks) => std::mem::take(&mut *tasks),
-                Err(_) => Vec::new(),
-            };
-            if handles.is_empty() {
-                break;
-            }
-            for handle in handles {
-                let _ = handle.await;
-            }
-        }
+        // Cancel-safe: active tasks hold a `CleanupGuard` until completion, so
+        // aborting an awaiting caller never loses track of in-flight blocking work.
+        self.active.wait_zero().await;
     }
 }
 
@@ -641,9 +765,28 @@ pub type PrePublishHook = Arc<dyn Fn(&Path) -> std::io::Result<()> + Send + Sync
 // ---------------------------------------------------------------------------
 // Sender side
 
+/// Cryptographic and filesystem binding captured when a regular file is scanned.
+///
+/// `send_entry` re-verifies that the path still resolves to the same regular
+/// file (never a symlink) and checks every chunk's BLAKE3 digest against
+/// `chunk_hashes` *before* sealing and transmitting that chunk so bytes
+/// modified after `scan` are never disclosed to the peer.
+#[derive(Debug, Clone)]
+pub struct ScannedFile {
+    /// Path to the regular file on disk.
+    pub path: PathBuf,
+    /// Per-chunk BLAKE3 digests (`CHUNK_SIZE` slices) computed during `scan`.
+    pub chunk_hashes: Arc<[[u8; 32]]>,
+    /// Unix `(st_dev, st_ino)` captured from `fstat` during `scan`.
+    #[cfg(unix)]
+    pub identity: Option<(u64, u64)>,
+}
+
 /// Where a file's bytes come from.
 #[derive(Debug, Clone)]
 pub enum Source {
+    /// A file on disk verified during `scan`, bound by identity and per-chunk digests.
+    Scanned(ScannedFile),
     /// A file on disk, read when it is sent.
     Path(PathBuf),
     /// Bytes held in memory: a text (#313).
@@ -716,11 +859,99 @@ fn mtime(meta: &std::fs::Metadata) -> Option<u64> {
         .map(|d| d.as_secs())
 }
 
-fn hash_file(path: &Path) -> Result<[u8; 32]> {
-    let mut hasher = blake3::Hasher::new();
-    let file = std::fs::File::open(path)?;
-    hasher.update_reader(file)?;
-    Ok(*hasher.finalize().as_bytes())
+fn changed_after_scan(path: &Path) -> Error {
+    Error::Io(std::io::Error::other(format!(
+        "{} {}",
+        path.display(),
+        crate::error::CHANGED_AFTER_SCAN
+    )))
+}
+
+fn read_chunk(file: &mut std::fs::File, buf: &mut [u8]) -> std::io::Result<usize> {
+    let mut filled = 0usize;
+    while filled < buf.len() {
+        let Some(rest) = buf.get_mut(filled..) else {
+            break;
+        };
+        match file.read(rest) {
+            Ok(0) => break,
+            Ok(n) => filled = filled.saturating_add(n),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(filled)
+}
+
+fn scan_file(
+    path: &Path,
+    lmeta: &std::fs::Metadata,
+) -> Result<(u64, [u8; 32], Option<u64>, ScannedFile)> {
+    if !lmeta.file_type().is_file() {
+        return Err(changed_after_scan(path));
+    }
+    let mut file = std::fs::File::open(path)?;
+    let fmeta = file.metadata()?;
+    if !fmeta.file_type().is_file() {
+        return Err(changed_after_scan(path));
+    }
+    #[cfg(unix)]
+    let identity = {
+        let l_id = (lmeta.dev(), lmeta.ino());
+        let f_id = (fmeta.dev(), fmeta.ino());
+        if f_id != l_id {
+            return Err(changed_after_scan(path));
+        }
+        Some(f_id)
+    };
+
+    let mut whole_hasher = blake3::Hasher::new();
+    let mut chunk_hashes = Vec::new();
+    let mut buf = vec![0u8; CHUNK_SIZE];
+    let mut total_bytes: u64 = 0;
+    loop {
+        let n = read_chunk(&mut file, &mut buf)?;
+        if n == 0 {
+            break;
+        }
+        let chunk = buf.get(..n).ok_or(Error::Protocol("chunk size"))?;
+        whole_hasher.update(chunk);
+        chunk_hashes.push(*blake3::hash(chunk).as_bytes());
+        total_bytes = total_bytes
+            .checked_add(n as u64)
+            .ok_or(Error::Protocol("file too large"))?;
+    }
+    if chunk_hashes.is_empty() {
+        // Empty files are transmitted as one empty chunk (`chunk_count(0) == Some(1)`).
+        chunk_hashes.push(*blake3::hash(&[]).as_bytes());
+    }
+    let expected_chunks = chunk_count(total_bytes).ok_or(Error::Protocol("file too large"))?;
+    if chunk_hashes.len() as u64 != expected_chunks {
+        return Err(Error::Protocol("chunk count"));
+    }
+    let end_meta = file.metadata()?;
+    if !end_meta.file_type().is_file()
+        || total_bytes != fmeta.len()
+        || end_meta.len() != total_bytes
+    {
+        return Err(changed_after_scan(path));
+    }
+    #[cfg(unix)]
+    if Some((end_meta.dev(), end_meta.ino())) != identity {
+        return Err(changed_after_scan(path));
+    }
+
+    Ok((
+        total_bytes,
+        *whole_hasher.finalize().as_bytes(),
+        mtime(&fmeta),
+        ScannedFile {
+            path: path.to_path_buf(),
+            chunk_hashes: Arc::from(chunk_hashes),
+            #[cfg(unix)]
+            identity,
+        },
+    ))
 }
 
 fn walk(
@@ -743,15 +974,16 @@ fn walk(
     }
     let ft = meta.file_type();
     if ft.is_file() {
+        let (size, hash, modified, scanned) = scan_file(path, &meta)?;
         out.push(SourceEntry {
             entry: Entry {
                 path: segs,
                 kind: EntryKind::File,
-                size: meta.len(),
-                hash: Some(hash_file(path)?),
-                mtime: mtime(&meta),
+                size,
+                hash: Some(hash),
+                mtime: modified,
             },
-            source: Some(Source::Path(path.to_path_buf())),
+            source: Some(Source::Scanned(scanned)),
         });
     } else if ft.is_dir() {
         out.push(SourceEntry {
@@ -863,6 +1095,31 @@ fn check_entries<'a>(entries: impl Iterator<Item = &'a Entry>) -> Result<Vec<Saf
     Ok(safe)
 }
 
+async fn open_verified_regular_file(
+    path: &Path,
+    expected_size: u64,
+    #[cfg(unix)] expected_identity: Option<(u64, u64)>,
+) -> Result<tokio::fs::File> {
+    let lmeta = tokio::fs::symlink_metadata(path).await?;
+    if !lmeta.file_type().is_file() {
+        return Err(changed_after_scan(path));
+    }
+    let file = tokio::fs::File::open(path).await?;
+    let fmeta = file.metadata().await?;
+    if !fmeta.file_type().is_file() || fmeta.len() != expected_size {
+        return Err(changed_after_scan(path));
+    }
+    #[cfg(unix)]
+    {
+        let l_id = (lmeta.dev(), lmeta.ino());
+        let f_id = (fmeta.dev(), fmeta.ino());
+        if f_id != l_id || expected_identity.is_some_and(|id| f_id != id) {
+            return Err(changed_after_scan(path));
+        }
+    }
+    Ok(file)
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn send_entry(
     stream: &mut quinn::SendStream,
@@ -874,17 +1131,34 @@ async fn send_entry(
     done: Arc<AtomicU64>,
 ) -> Result<()> {
     let chunks = chunk_count(entry.size).ok_or(Error::Protocol("file too large"))?;
+    let mut chunk_hashes: Option<Arc<[[u8; 32]]>> = None;
+    let mut source_path: Option<PathBuf> = None;
     let mut file: Box<dyn tokio::io::AsyncRead + Send + Unpin> = match source {
-        Source::Path(path) => {
-            let file = tokio::fs::File::open(&path).await?;
-            if file.metadata().await?.len() != entry.size {
-                return Err(Error::Io(std::io::Error::other(format!(
-                    "{} {}",
-                    path.display(),
-                    crate::error::CHANGED_AFTER_SCAN
-                ))));
+        Source::Scanned(scanned) => {
+            if scanned.chunk_hashes.len() as u64 != chunks {
+                return Err(Error::Protocol("chunk count"));
             }
-            Box::new(file)
+            let f = open_verified_regular_file(
+                &scanned.path,
+                entry.size,
+                #[cfg(unix)]
+                scanned.identity,
+            )
+            .await?;
+            chunk_hashes = Some(scanned.chunk_hashes);
+            source_path = Some(scanned.path);
+            Box::new(f)
+        }
+        Source::Path(path) => {
+            let f = open_verified_regular_file(
+                &path,
+                entry.size,
+                #[cfg(unix)]
+                None,
+            )
+            .await?;
+            source_path = Some(path);
+            Box::new(f)
         }
         Source::Bytes(bytes) => {
             if bytes.len() as u64 != entry.size {
@@ -899,14 +1173,53 @@ async fn send_entry(
         entry: index,
         first_chunk: 0,
     };
-    write_frame(stream, &header.encode()).await?;
+    let mut header_written = false;
+    let mut whole_hasher = blake3::Hasher::new();
     let mut remaining = entry.size;
     let mut buf = vec![0u8; CHUNK_SIZE];
     for i in 0..chunks {
         let len = usize::try_from(remaining.min(limits::CHUNK_SIZE)).unwrap_or(CHUNK_SIZE);
         let slot = buf.get_mut(..len).ok_or(Error::Protocol("chunk size"))?;
-        file.read_exact(slot).await?;
+        if let Err(e) = file.read_exact(slot).await {
+            if e.kind() == std::io::ErrorKind::UnexpectedEof
+                && let Some(p) = source_path.as_deref()
+            {
+                return Err(changed_after_scan(p));
+            }
+            return Err(Error::Io(e));
+        }
+        if let Some(expected_chunks) = chunk_hashes.as_deref() {
+            let chunk_idx = usize::try_from(i).map_err(|_| Error::Protocol("chunk index"))?;
+            let expected = expected_chunks
+                .get(chunk_idx)
+                .ok_or(Error::Protocol("chunk count"))?;
+            if *blake3::hash(slot).as_bytes() != *expected {
+                return Err(match source_path.as_deref() {
+                    Some(p) => changed_after_scan(p),
+                    None => Error::Protocol("chunk hash mismatch"),
+                });
+            }
+        }
+        if chunk_hashes.is_some() {
+            whole_hasher.update(slot);
+        }
         let last = i.saturating_add(1) == chunks;
+        if last && let Some(p) = source_path.as_deref() {
+            let mut trailing = [0u8; 1];
+            if file.read(&mut trailing).await? != 0 {
+                return Err(changed_after_scan(p));
+            }
+            if chunk_hashes.is_some()
+                && let Some(expected_whole) = entry.hash
+                && *whole_hasher.finalize().as_bytes() != expected_whole
+            {
+                return Err(changed_after_scan(p));
+            }
+        }
+        if !header_written {
+            write_frame(stream, &header.encode()).await?;
+            header_written = true;
+        }
         let idx = u32::try_from(i).map_err(|_| Error::Protocol("chunk index"))?;
         let ct = cipher.seal(idx, last, slot)?;
         write_frame(stream, &ct).await?;
@@ -2164,13 +2477,26 @@ where
 
     let state = Arc::new(ReceiveShared::default());
     let gate = Arc::new(PlacementGate::with_hooks(place_hook, pre_publish.clone()));
-    let mut cleanup = ReceiveCleanup::with_gate(Arc::clone(&state), Arc::clone(&gate));
+    let mut cleanup =
+        ReceiveCleanup::with_gate_and_stop(Arc::clone(&state), Arc::clone(&gate), stop.clone());
+
+    struct PrepSignal(Option<tokio::sync::oneshot::Sender<()>>);
+    impl Drop for PrepSignal {
+        fn drop(&mut self) {
+            if let Some(tx) = self.0.take() {
+                let _ = tx.send(());
+            }
+        }
+    }
+    let (prep_done_tx, prep_done_rx) = tokio::sync::oneshot::channel::<()>();
+    cleanup.prep_done = Some(prep_done_rx);
 
     let dest_owned = dest.to_path_buf();
     let dest_buf = dest_owned.clone();
     let stop_prep = stop.clone();
     let state_prep = Arc::clone(&state);
     let mut prep = tokio::task::spawn_blocking(move || -> Result<PrepareOutcome> {
+        let _prep_done = PrepSignal(Some(prep_done_tx));
         let mut prep_cleanup = ReceiveCleanup::new(Arc::clone(&state_prep));
         let dest = dest_buf.as_path();
         if stop_prep.is_stopped() {
@@ -2342,23 +2668,29 @@ where
     let prep = tokio::select! {
         biased;
         () = stop.stopped() => {
-            let (e, _joined) = tokio::join!(
+            let (e, joined) = tokio::join!(
                 tell_stopped(conn, fallback, &mut chan.sealer, &mut chan.send, transfer_id),
                 tokio::time::timeout(STOP_NOTICE, &mut prep),
             );
+            if joined.is_ok() {
+                cleanup.prep_done = None;
+            }
             cleanup.clean_blocking().await;
             return Err(e);
         }
-        res = &mut prep => match res.map_err(|_| Error::Protocol("preparation task failed"))? {
-            Ok(outcome) => outcome,
-            Err(e) => {
-                cleanup.clean_blocking().await;
-                if !peer_closed(conn) {
-                    conn.close(0u32.into(), b"done");
+        res = &mut prep => {
+            cleanup.prep_done = None;
+            match res.map_err(|_| Error::Protocol("preparation task failed"))? {
+                Ok(outcome) => outcome,
+                Err(e) => {
+                    cleanup.clean_blocking().await;
+                    if !peer_closed(conn) {
+                        conn.close(0u32.into(), b"done");
+                    }
+                    return Err(e);
                 }
-                return Err(e);
             }
-        },
+        }
     };
 
     let PreparedReceive {
@@ -2423,8 +2755,9 @@ where
     } = chan;
     let (_reader, mut ctl_rx) = control_reader(opener, recv);
     // Every data stream task belongs to this call: returning or aborting for
-    // any reason aborts the ones still running before `cleanup` drops (#528).
-    let mut streams = tokio::task::JoinSet::new();
+    // any reason aborts the ones still running and keeps shutdown tracked on
+    // `stop` until partial files and directories are cleaned up (#528, #891).
+    cleanup.streams = Some(tokio::task::JoinSet::new());
 
     let top_file_slots_set: HashSet<usize> = top_file_slots.values().copied().collect();
     let mut top_placed: Vec<Option<PathBuf>> = vec![None; renames.len()];
@@ -2462,7 +2795,9 @@ where
                     cleanup.abandon();
                     stopped_notified = true;
                     let e = tell_stopped(conn, fallback, &mut sealer, &mut send, transfer_id).await;
-                    streams.abort_all();
+                    if let Some(streams) = cleanup.streams.as_mut() {
+                        streams.abort_all();
+                    }
                     return Err(e);
                 }
                 msg = ctl_rx.recv() => match msg {
@@ -2479,7 +2814,9 @@ where
                             cleanup.abandon();
                             stopped_notified = true;
                             let e = tell_stopped(conn, fallback, &mut sealer, &mut send, transfer_id).await;
-                            streams.abort_all();
+                            if let Some(streams) = cleanup.streams.as_mut() {
+                                streams.abort_all();
+                            }
                             return Err(e);
                         }
                         // Local I/O errors (including `pre_publish` rejections)
@@ -2518,7 +2855,9 @@ where
                             cleanup.abandon();
                             stopped_notified = true;
                             let e = tell_stopped(conn, fallback, &mut sealer, &mut send, transfer_id).await;
-                            streams.abort_all();
+                            if let Some(streams) = cleanup.streams.as_mut() {
+                                streams.abort_all();
+                            }
                             return Err(e);
                         }
                         Err(e) => return Err(e.into()),
@@ -2529,19 +2868,21 @@ where
                         done.clone(), progress.clone(), permits.clone(), stop.clone(),
                         Arc::clone(&gate), Arc::clone(&state),
                     );
-                    // The permit is waited for inside the task, so this loop
-                    // keeps hearing stops, cancels and the inactivity timer.
-                    streams.spawn(async move {
-                        let r = match permits.acquire_owned().await {
-                            Ok(_permit) => {
-                                receive_stream(stream, targets, claimed, ck, transfer_id, done, total, progress, stop_stream, gate, state).await
-                            }
-                            Err(_) => Err(Error::Protocol("semaphore closed")),
-                        };
-                        let _ = tx.send(r).await;
-                    });
-                    // Reap finished tasks so the set does not grow.
-                    while streams.try_join_next().is_some() {}
+                    if let Some(streams) = cleanup.streams.as_mut() {
+                        // The permit is waited for inside the task, so this loop
+                        // keeps hearing stops, cancels and the inactivity timer.
+                        streams.spawn(async move {
+                            let r = match permits.acquire_owned().await {
+                                Ok(_permit) => {
+                                    receive_stream(stream, targets, claimed, ck, transfer_id, done, total, progress, stop_stream, gate, state).await
+                                }
+                                Err(_) => Err(Error::Protocol("semaphore closed")),
+                            };
+                            let _ = tx.send(r).await;
+                        });
+                        // Reap finished tasks so the set does not grow.
+                        while streams.try_join_next().is_some() {}
+                    }
                 }
                 _ = report_tick.tick(), if offer.reports => {
                     let bytes = done_at_check.load(Ordering::Relaxed);
@@ -2575,11 +2916,10 @@ where
         if !matches!(e, Error::Stopped) && !peer_closed(conn) {
             conn.close(0u32.into(), b"done");
         }
-        streams.shutdown().await;
-        gate.shutdown().await;
         cleanup.clean_blocking().await;
         return Err(e);
     }
+    let _ = cleanup.streams.take();
     gate.shutdown().await;
     let created_top_dirs: HashSet<PathBuf> = state
         .lock()
@@ -6451,6 +6791,570 @@ mod tests {
         assert!(
             aborted.load(Ordering::SeqCst),
             "straggler send task was not aborted after stop_sending"
+        );
+    }
+
+    #[tokio::test]
+    async fn same_length_modification_after_scan_sends_zero_bytes() {
+        let (sender, receiver) =
+            crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("note.txt");
+        std::fs::write(&src, b"approved-content").unwrap();
+
+        let (mut entries, _) = scan(std::slice::from_ref(&src)).unwrap();
+        let scanned = entries.remove(0);
+
+        // Overwrite in-place with different bytes of the exact same length (preserving inode).
+        {
+            use std::io::Write as _;
+            let mut f = std::fs::OpenOptions::new().write(true).open(&src).unwrap();
+            f.write_all(b"SECRET!!-payload").unwrap();
+            f.flush().unwrap();
+        }
+
+        let ck = ContentKey::generate().unwrap();
+        let done = Arc::new(AtomicU64::new(0));
+        let rx_task = tokio::spawn(async move {
+            let mut stream = receiver.accept_uni().await.ok()?;
+            let mut frames = Vec::new();
+            while let Ok(Some(frame)) = read_frame(&mut stream, MAX_FRAME).await {
+                frames.push(frame);
+            }
+            Some(frames)
+        });
+
+        let err = send_entry_until_stopped(
+            sender.clone(),
+            Stop::new(),
+            Arc::new(Semaphore::new(1)),
+            scanned.source.unwrap(),
+            scanned.entry,
+            0,
+            ck,
+            [2; 16],
+            done.clone(),
+        )
+        .await
+        .unwrap_err();
+        sender.close(0u32.into(), b"failed");
+
+        assert!(
+            matches!(err, Error::Io(ref e) if e.to_string().ends_with(crate::error::CHANGED_AFTER_SCAN)),
+            "expected CHANGED_AFTER_SCAN error, got {err:?}"
+        );
+        assert_eq!(done.load(Ordering::Relaxed), 0);
+        let received = rx_task.await.unwrap().unwrap_or_default();
+        assert!(
+            received.is_empty(),
+            "modified file must not transmit any header or payload frames"
+        );
+    }
+
+    #[tokio::test]
+    async fn mid_file_same_length_modification_blocks_modified_chunk_disclosure() {
+        let (sender, receiver) =
+            crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("multi.bin");
+        let tail_len = 1024usize;
+        let mut original = vec![0x11u8; CHUNK_SIZE];
+        original.extend(std::iter::repeat_n(0x22u8, tail_len));
+        std::fs::write(&src, &original).unwrap();
+
+        let (mut entries, _) = scan(std::slice::from_ref(&src)).unwrap();
+        let scanned = entries.remove(0);
+
+        // Mutate only chunk 1 in-place while preserving exact length, inode, and chunk 0.
+        {
+            use std::io::{Seek as _, SeekFrom, Write as _};
+            let mut f = std::fs::OpenOptions::new().write(true).open(&src).unwrap();
+            f.seek(SeekFrom::Start(limits::CHUNK_SIZE)).unwrap();
+            f.write_all(&vec![0x99u8; tail_len]).unwrap();
+            f.flush().unwrap();
+        }
+
+        let ck = ContentKey::generate().unwrap();
+        let tid = [3u8; 16];
+        let done = Arc::new(AtomicU64::new(0));
+        let rx_ck = ck.clone();
+        let rx_task = tokio::spawn(async move {
+            let mut stream = receiver.accept_uni().await.unwrap();
+            let mut decrypted_chunks = Vec::new();
+            let mut saw_error = false;
+            let cipher = EntryCipher::new(&rx_ck, &tid, 0);
+            match read_frame(&mut stream, 1024).await {
+                Ok(Some(hdr_bytes)) => {
+                    let _hdr = DataHeader::decode(&hdr_bytes).unwrap();
+                    let mut idx = 0u32;
+                    loop {
+                        match read_frame(&mut stream, MAX_FRAME).await {
+                            Ok(Some(ct)) => {
+                                let pt = cipher
+                                    .open(idx, false, &ct)
+                                    .or_else(|_| cipher.open(idx, true, &ct))
+                                    .unwrap();
+                                decrypted_chunks.push(pt);
+                                idx = idx.saturating_add(1);
+                            }
+                            Ok(None) => break,
+                            Err(_) => {
+                                saw_error = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                Ok(None) => {}
+                Err(_) => saw_error = true,
+            }
+            (decrypted_chunks, saw_error)
+        });
+
+        let err = send_entry_until_stopped(
+            sender.clone(),
+            Stop::new(),
+            Arc::new(Semaphore::new(1)),
+            scanned.source.unwrap(),
+            scanned.entry,
+            0,
+            ck,
+            tid,
+            done.clone(),
+        )
+        .await
+        .unwrap_err();
+        let (decrypted_chunks, saw_error) = rx_task.await.unwrap();
+        sender.close(0u32.into(), b"failed");
+
+        assert!(
+            saw_error,
+            "receiver must observe stream failure/reset when chunk 1 changed after scan"
+        );
+        assert!(
+            decrypted_chunks.len() <= 1,
+            "modified chunk 1 must never be transmitted (received {} chunks)",
+            decrypted_chunks.len()
+        );
+        for chunk in &decrypted_chunks {
+            assert_eq!(chunk, &vec![0x11u8; CHUNK_SIZE]);
+        }
+        assert!(
+            matches!(err, Error::Io(ref e) if e.to_string().ends_with(crate::error::CHANGED_AFTER_SCAN)),
+            "expected CHANGED_AFTER_SCAN error, got {err:?}"
+        );
+        assert_eq!(done.load(Ordering::Relaxed), limits::CHUNK_SIZE);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn symlink_swap_after_scan_is_rejected_without_sending_bytes() {
+        let (sender, receiver) =
+            crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("public.txt");
+        let secret = tmp.path().join("secret.txt");
+        std::fs::write(&src, b"original").unwrap();
+        std::fs::write(&secret, b"s3cr3t!!").unwrap();
+
+        let (mut entries, _) = scan(std::slice::from_ref(&src)).unwrap();
+        let scanned = entries.remove(0);
+
+        std::fs::remove_file(&src).unwrap();
+        std::os::unix::fs::symlink(&secret, &src).unwrap();
+
+        let ck = ContentKey::generate().unwrap();
+        let done = Arc::new(AtomicU64::new(0));
+        let rx_task = tokio::spawn(async move {
+            let mut stream = receiver.accept_uni().await.ok()?;
+            let mut frames = Vec::new();
+            while let Ok(Some(frame)) = read_frame(&mut stream, MAX_FRAME).await {
+                frames.push(frame);
+            }
+            Some(frames)
+        });
+
+        let err = send_entry_until_stopped(
+            sender.clone(),
+            Stop::new(),
+            Arc::new(Semaphore::new(1)),
+            scanned.source.unwrap(),
+            scanned.entry,
+            0,
+            ck,
+            [4; 16],
+            done.clone(),
+        )
+        .await
+        .unwrap_err();
+        sender.close(0u32.into(), b"failed");
+
+        assert!(
+            matches!(err, Error::Io(ref e) if e.to_string().ends_with(crate::error::CHANGED_AFTER_SCAN)),
+            "expected CHANGED_AFTER_SCAN error, got {err:?}"
+        );
+        assert_eq!(done.load(Ordering::Relaxed), 0);
+        let received = rx_task.await.unwrap().unwrap_or_default();
+        assert!(
+            received.is_empty(),
+            "symlink-swapped file must not transmit any frames"
+        );
+    }
+
+    #[tokio::test]
+    async fn empty_file_growth_after_scan_sends_zero_bytes() {
+        let (sender, receiver) =
+            crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("empty.txt");
+        std::fs::write(&src, b"").unwrap();
+
+        let (mut entries, _) = scan(std::slice::from_ref(&src)).unwrap();
+        let scanned = entries.remove(0);
+        std::fs::write(&src, b"grown").unwrap();
+
+        let ck = ContentKey::generate().unwrap();
+        let done = Arc::new(AtomicU64::new(0));
+        let rx_task = tokio::spawn(async move {
+            let mut stream = receiver.accept_uni().await.ok()?;
+            let mut frames = Vec::new();
+            while let Ok(Some(frame)) = read_frame(&mut stream, MAX_FRAME).await {
+                frames.push(frame);
+            }
+            Some(frames)
+        });
+
+        let err = send_entry_until_stopped(
+            sender.clone(),
+            Stop::new(),
+            Arc::new(Semaphore::new(1)),
+            scanned.source.unwrap(),
+            scanned.entry,
+            0,
+            ck,
+            [5; 16],
+            done.clone(),
+        )
+        .await
+        .unwrap_err();
+        sender.close(0u32.into(), b"failed");
+
+        assert!(
+            matches!(err, Error::Io(ref e) if e.to_string().ends_with(crate::error::CHANGED_AFTER_SCAN)),
+            "expected CHANGED_AFTER_SCAN error, got {err:?}"
+        );
+        assert_eq!(done.load(Ordering::Relaxed), 0);
+        let received = rx_task.await.unwrap().unwrap_or_default();
+        assert!(
+            received.is_empty(),
+            "empty file grown after scan must not transmit any frames"
+        );
+    }
+
+    #[tokio::test]
+    async fn aborted_accept_waits_for_stream_and_gate_teardown_in_stop_wait_cleanup() {
+        let (sender, receiver) =
+            crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+        let (schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let dest = tmp.path().join("dest");
+        std::fs::create_dir_all(&dest).unwrap();
+
+        let payload = b"teardown-barrier";
+        let entries = vec![bytes_entry(
+            &["folder", "file.bin"],
+            payload,
+            *blake3::hash(payload).as_bytes(),
+        )];
+        let send = {
+            let sender = sender.clone();
+            tokio::spawn(async move {
+                send_files(
+                    &sender,
+                    schan,
+                    &skeys,
+                    entries,
+                    false,
+                    Arc::new(|_, _| {}),
+                    &Stop::new(),
+                )
+                .await
+            })
+        };
+
+        let offer = receive_offer(&mut rchan, &scert).await.unwrap();
+        let stop = Stop::new();
+        let entered = Arc::new(tokio::sync::Notify::new());
+        let entered_hook = Arc::clone(&entered);
+        let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+        let release_rx = std::sync::Mutex::new(Some(release_rx));
+        let hook_dir = std::fs::canonicalize(&dest).unwrap().join("folder");
+        let hook: PrePublishHook = Arc::new(move |p: &Path| {
+            // Pause only on the staged `.part` file, not on directory creation.
+            if p != hook_dir {
+                entered_hook.notify_one();
+                if let Some(rx) = release_rx.lock().unwrap().take() {
+                    let _ = rx.recv();
+                }
+            }
+            Ok(())
+        });
+
+        let recv_task = tokio::spawn({
+            let receiver = receiver.clone();
+            let dest = dest.clone();
+            let stop = stop.clone();
+            async move {
+                accept_with_hook(
+                    &receiver,
+                    rchan,
+                    offer,
+                    &dest,
+                    Arc::new(|_, _| {}),
+                    &stop,
+                    Some(hook),
+                )
+                .await
+            }
+        });
+
+        tokio::time::timeout(Duration::from_secs(5), entered.notified())
+            .await
+            .unwrap();
+        recv_task.abort();
+        let join_err = recv_task.await.unwrap_err();
+        assert!(join_err.is_cancelled());
+
+        let mut waiter = tokio::spawn({
+            let stop = stop.clone();
+            async move { stop.wait_cleanup().await }
+        });
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), &mut waiter)
+                .await
+                .is_err(),
+            "wait_cleanup returned while pre_publish blocking task was still active"
+        );
+        let _ = release_tx.send(());
+        tokio::time::timeout(Duration::from_secs(5), waiter)
+            .await
+            .unwrap()
+            .unwrap();
+        send.abort();
+        let _ = send.await;
+        assert_eq!(
+            std::fs::read_dir(&dest).unwrap().count(),
+            0,
+            "destination must have no leftover .part files or empty created dirs"
+        );
+    }
+
+    /// Three-chunk regression test for the per-chunk BLAKE3 digest comparison:
+    /// mutating the middle chunk (index 1) must abort before sealing or sending
+    /// chunk 1 even though the whole-file hash is checked only on the last chunk.
+    #[tokio::test]
+    async fn three_chunk_middle_modification_blocks_modified_chunk_before_whole_file_hash() {
+        let (sender, receiver) =
+            crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("three.bin");
+        let tail_len = 1024usize;
+        let mut original = vec![0x11u8; CHUNK_SIZE];
+        original.extend(std::iter::repeat_n(0x22u8, CHUNK_SIZE));
+        original.extend(std::iter::repeat_n(0x33u8, tail_len));
+        std::fs::write(&src, &original).unwrap();
+
+        let (mut entries, _) = scan(std::slice::from_ref(&src)).unwrap();
+        let scanned = entries.remove(0);
+
+        // Mutate only the middle chunk (chunk 1) in-place while preserving exact length and inode.
+        {
+            use std::io::{Seek as _, SeekFrom, Write as _};
+            let mut f = std::fs::OpenOptions::new().write(true).open(&src).unwrap();
+            f.seek(SeekFrom::Start(limits::CHUNK_SIZE)).unwrap();
+            f.write_all(&[0x99u8; 64]).unwrap();
+            f.flush().unwrap();
+        }
+
+        let ck = ContentKey::generate().unwrap();
+        let tid = [4u8; 16];
+        let done = Arc::new(AtomicU64::new(0));
+        let rx_ck = ck.clone();
+        let rx_task = tokio::spawn(async move {
+            let mut stream = receiver.accept_uni().await.unwrap();
+            let mut decrypted_chunks = Vec::new();
+            let mut saw_error = false;
+            let cipher = EntryCipher::new(&rx_ck, &tid, 0);
+            match read_frame(&mut stream, 1024).await {
+                Ok(Some(hdr_bytes)) => {
+                    let _hdr = DataHeader::decode(&hdr_bytes).unwrap();
+                    let mut idx = 0u32;
+                    loop {
+                        match read_frame(&mut stream, MAX_FRAME).await {
+                            Ok(Some(ct)) => {
+                                let pt = cipher
+                                    .open(idx, false, &ct)
+                                    .or_else(|_| cipher.open(idx, true, &ct))
+                                    .unwrap();
+                                decrypted_chunks.push(pt);
+                                idx = idx.saturating_add(1);
+                            }
+                            Ok(None) => break,
+                            Err(_) => {
+                                saw_error = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                Ok(None) => {}
+                Err(_) => saw_error = true,
+            }
+            (decrypted_chunks, saw_error)
+        });
+
+        let err = send_entry_until_stopped(
+            sender.clone(),
+            Stop::new(),
+            Arc::new(Semaphore::new(1)),
+            scanned.source.unwrap(),
+            scanned.entry,
+            0,
+            ck,
+            tid,
+            done.clone(),
+        )
+        .await
+        .unwrap_err();
+        let (decrypted_chunks, saw_error) = rx_task.await.unwrap();
+        sender.close(0u32.into(), b"failed");
+
+        assert!(
+            saw_error,
+            "receiver must observe stream failure/reset when middle chunk changed after scan"
+        );
+        assert!(
+            decrypted_chunks.len() <= 1,
+            "modified middle chunk 1 must never be transmitted (received {} chunks)",
+            decrypted_chunks.len()
+        );
+        for chunk in &decrypted_chunks {
+            assert_eq!(chunk, &vec![0x11u8; CHUNK_SIZE]);
+        }
+        assert!(
+            matches!(err, Error::Io(ref e) if e.to_string().ends_with(crate::error::CHANGED_AFTER_SCAN)),
+            "expected CHANGED_AFTER_SCAN error, got {err:?}"
+        );
+        assert_eq!(done.load(Ordering::Relaxed), limits::CHUNK_SIZE);
+    }
+
+    /// Regression test for `PlacementGate::shutdown` cancel-safety: stopping first,
+    /// letting `accept` enter `gate.shutdown()` during cleanup, then aborting `accept`
+    /// must still cause `Stop::wait_cleanup` to block until `pre_publish` returns.
+    #[tokio::test]
+    async fn stopped_then_aborted_accept_waits_for_pre_publish_in_stop_wait_cleanup() {
+        let (sender, receiver) =
+            crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+        let (schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let dest = tmp.path().join("dest");
+        std::fs::create_dir_all(&dest).unwrap();
+
+        let payload = b"stop-then-abort-barrier";
+        let entries = vec![bytes_entry(
+            &["folder", "file.bin"],
+            payload,
+            *blake3::hash(payload).as_bytes(),
+        )];
+        let send = {
+            let sender = sender.clone();
+            tokio::spawn(async move {
+                send_files(
+                    &sender,
+                    schan,
+                    &skeys,
+                    entries,
+                    false,
+                    Arc::new(|_, _| {}),
+                    &Stop::new(),
+                )
+                .await
+            })
+        };
+
+        let offer = receive_offer(&mut rchan, &scert).await.unwrap();
+        let stop = Stop::new();
+        let entered = Arc::new(tokio::sync::Notify::new());
+        let entered_hook = Arc::clone(&entered);
+        let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+        let release_rx = std::sync::Mutex::new(Some(release_rx));
+        let hook_dir = std::fs::canonicalize(&dest).unwrap().join("folder");
+        let hook: PrePublishHook = Arc::new(move |p: &Path| {
+            if p != hook_dir {
+                entered_hook.notify_one();
+                if let Some(rx) = release_rx.lock().unwrap().take() {
+                    let _ = rx.recv();
+                }
+            }
+            Ok(())
+        });
+
+        let mut recv_task = tokio::spawn({
+            let receiver = receiver.clone();
+            let dest = dest.clone();
+            let stop = stop.clone();
+            async move {
+                accept_with_hook(
+                    &receiver,
+                    rchan,
+                    offer,
+                    &dest,
+                    Arc::new(|_, _| {}),
+                    &stop,
+                    Some(hook),
+                )
+                .await
+            }
+        });
+
+        tokio::time::timeout(Duration::from_secs(5), entered.notified())
+            .await
+            .unwrap();
+        // Match totaldrop-macos's `destroy_session` sequence: stop, wait past
+        // STOP_NOTICE so `accept` enters `gate.shutdown()`, then abort and call
+        // `wait_cleanup()`.
+        stop.stop();
+        assert!(
+            tokio::time::timeout(STOP_NOTICE + Duration::from_millis(500), &mut recv_task)
+                .await
+                .is_err(),
+            "accept returned while pre_publish blocking task was still active"
+        );
+        recv_task.abort();
+        let join_err = recv_task.await.unwrap_err();
+        assert!(join_err.is_cancelled());
+
+        let mut waiter = tokio::spawn({
+            let stop = stop.clone();
+            async move { stop.wait_cleanup().await }
+        });
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), &mut waiter)
+                .await
+                .is_err(),
+            "wait_cleanup returned while pre_publish blocking task was still active"
+        );
+        let _ = release_tx.send(());
+        tokio::time::timeout(Duration::from_secs(5), waiter)
+            .await
+            .unwrap()
+            .unwrap();
+        send.abort();
+        let _ = send.await;
+        assert_eq!(
+            std::fs::read_dir(&dest).unwrap().count(),
+            0,
+            "destination must have no leftover .part files or empty created dirs"
         );
     }
 }
