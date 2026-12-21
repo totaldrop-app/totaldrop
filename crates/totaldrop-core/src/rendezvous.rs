@@ -403,6 +403,7 @@ mod tests {
         listener: tokio::net::TcpListener,
         grace: std::time::Duration,
         server_closes: bool,
+        pause_after_close: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     ) -> bool {
         let (stream, _) = listener.accept().await.unwrap();
         let mut ws = tokio_tungstenite::accept_async(MaybeTlsStream::Plain(stream))
@@ -420,6 +421,11 @@ mod tests {
             next_client(&mut ws).await,
             Some(ClientMessage::Close { .. })
         ));
+        if let Some(paused) = pause_after_close
+            && !paused.swap(true, std::sync::atomic::Ordering::SeqCst)
+        {
+            tokio::time::pause();
+        }
         // The client must stay until the server has handled CLOSE.
         let hung_up = match tokio::time::timeout(grace, ws.next()).await {
             Ok(Some(Ok(Message::Close(_))) | None | Some(Err(_))) => true,
@@ -440,6 +446,7 @@ mod tests {
             listener,
             std::time::Duration::from_millis(500),
             true,
+            None,
         ));
         let mailbox = Mailbox::claim(&server, 5, None).await.unwrap();
         let started = tokio::time::Instant::now();
@@ -454,19 +461,24 @@ mod tests {
         );
     }
 
-    #[tokio::test(start_paused = true)]
+    #[tokio::test]
     async fn close_gives_up_on_a_server_that_never_ends_the_connection() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let server = format!("ws://{}", listener.local_addr().unwrap());
+        let paused = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stand_in = tokio::spawn(close_server(
             listener,
             CLOSE_WAIT.saturating_add(std::time::Duration::from_secs(1)),
             false,
+            Some(std::sync::Arc::clone(&paused)),
         ));
         let mailbox = Mailbox::claim(&server, 5, None).await.unwrap();
         let started = tokio::time::Instant::now();
         mailbox.close(Mood::Happy).await;
         let waited = started.elapsed();
+        if paused.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            tokio::time::resume();
+        }
         assert!(waited >= CLOSE_WAIT, "close did not wait for the server");
         assert!(
             waited < CLOSE_WAIT.saturating_add(std::time::Duration::from_secs(1)),
@@ -587,25 +599,60 @@ mod tests {
         server.abort();
     }
 
-    #[tokio::test(start_paused = true)]
+    #[tokio::test]
     async fn allocate_and_claim_time_out_against_silent_server() {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let listener =
+            std::sync::Arc::new(tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap());
         let base = format!("ws://{}", listener.local_addr().unwrap());
-        let server = tokio::spawn(async move {
-            for _ in 0..2 {
+
+        for is_allocate in [true, false] {
+            let paused = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let saw_request = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let listener = std::sync::Arc::clone(&listener);
+            let server_paused = std::sync::Arc::clone(&paused);
+            let server_saw = std::sync::Arc::clone(&saw_request);
+            let server = tokio::spawn(async move {
                 let (stream, _) = listener.accept().await.unwrap();
-                tokio::spawn(async move {
-                    let _ws = tokio_tungstenite::accept_async(MaybeTlsStream::Plain(stream))
-                        .await
-                        .unwrap();
-                    std::future::pending::<()>().await;
-                });
+                let mut ws = tokio_tungstenite::accept_async(MaybeTlsStream::Plain(stream))
+                    .await
+                    .unwrap();
+                let expected = if is_allocate {
+                    matches!(next_client(&mut ws).await, Some(ClientMessage::Allocate))
+                } else {
+                    matches!(
+                        next_client(&mut ws).await,
+                        Some(ClientMessage::Claim { .. })
+                    )
+                };
+                assert!(expected, "unexpected RPC frame");
+                server_saw.store(true, std::sync::atomic::Ordering::SeqCst);
+                if !server_paused.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                    tokio::time::pause();
+                }
+                std::future::pending::<()>().await;
+            });
+
+            let started = tokio::time::Instant::now();
+            let err = if is_allocate {
+                allocate(&base).await.unwrap_err()
+            } else {
+                Mailbox::claim(&base, 1, None).await.unwrap_err()
+            };
+            let waited = started.elapsed();
+            if paused.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                tokio::time::resume();
             }
-        });
-        let alloc_err = allocate(&base).await.unwrap_err();
-        assert!(matches!(alloc_err, Error::Rendezvous(ref m) if m == "connection timed out"));
-        let claim_err = Mailbox::claim(&base, 1, None).await.unwrap_err();
-        assert!(matches!(claim_err, Error::Rendezvous(ref m) if m == "connection timed out"));
-        server.abort();
+            server.abort();
+            let _ = server.await;
+            assert!(
+                saw_request.load(std::sync::atomic::Ordering::SeqCst),
+                "server never received the RPC frame before timeout"
+            );
+            assert!(
+                waited >= RPC_WAIT,
+                "RPC timed out before RPC_WAIT ({waited:?})"
+            );
+            assert!(matches!(err, Error::Rendezvous(ref m) if m == "connection timed out"));
+        }
     }
 }
