@@ -128,6 +128,20 @@ test("deriveItemStatus checks open PRs before closed issues and honors done_when
 test("extractReferencedIssues handles multi-issue parentheticals and isTrustedPrAuthor fails closed", () => {
   const refs = extractReferencedIssues("totaldrop", { title: "fix(ui): polish (#12, #34, totaldrop-core#56)", body: "" });
   assert.deepEqual(refs, ["totaldrop#12", "totaldrop#34", "totaldrop-core#56"]);
+  assert.deepEqual(
+    extractReferencedIssues("totaldrop", {
+      title: "feat(core): fix transfer (#541)",
+      body: "Closes #29\nRefs #541\nPart of #99",
+    }),
+    ["totaldrop#29"]
+  );
+  assert.deepEqual(
+    extractReferencedIssues("totaldrop", {
+      title: 'Revert "fix #29"',
+      body: "Refs #32",
+    }),
+    ["totaldrop#32"]
+  );
 
   assert.equal(isTrustedPrAuthor({ user: { type: "Bot" }, author_association: "MEMBER" }), false);
   assert.equal(isTrustedPrAuthor({ user: { type: "User" }, author_association: "" }), false);
@@ -218,9 +232,25 @@ test("Pages Function /roadmap/live.json re-serializes whitelisted fields, prefer
   assert.equal(kvRes.headers.get("X-Content-Type-Options"), "nosniff");
   assert.equal(kvRes.headers.get("Cross-Origin-Resource-Policy"), "same-origin");
   assert.equal(kvRes.headers.get("X-Robots-Tag"), "noindex");
+  assert.ok(kvRes.headers.get("Strict-Transport-Security"));
+  assert.ok(kvRes.headers.get("Permissions-Policy"));
   const kvBody = await kvRes.text();
   assert.deepEqual(JSON.parse(kvBody), validObj);
   assert.doesNotMatch(kvBody, /injected_extra/);
+
+  // 1b. Rounded-differently pct from producer is recomputed from open/closed instead of discarding payload
+  const roundedKv = validSnapshotFixture();
+  roundedKv.milestones["1"] = { open: 7, closed: 1, pct: 12 };
+  roundedKv.milestones["2"] = { open: 3, closed: 5, pct: 62 };
+  const roundedRes = await onRequest({
+    request: new Request("https://totaldrop.app/roadmap/live.json", { method: "GET" }),
+    env: { ROADMAP_KV: { get: async () => JSON.stringify(roundedKv) } },
+  });
+  assert.equal(roundedRes.status, 200);
+  assert.equal(roundedRes.headers.get("X-TotalDrop-Roadmap-Source"), "kv");
+  const roundedBody = JSON.parse(await roundedRes.text());
+  assert.equal(roundedBody.milestones["1"].pct, 13);
+  assert.equal(roundedBody.milestones["2"].pct, 63);
 
   // 2. Older KV value does not override a newer static snapshot
   const olderKv = JSON.stringify({ ...validObj, generated_at: "2026-12-17T00:00:00Z" });
@@ -242,8 +272,6 @@ test("Pages Function /roadmap/live.json re-serializes whitelisted fields, prefer
   badItem.items["rm.x4"].prs.push({ repo: "../evil", n: 1, state: "ready" });
   const badKanbanSumKv = validSnapshotFixture();
   badKanbanSumKv.kanban.in_review = badKanbanSumKv.kanban.total;
-  const badMsPctKv = validSnapshotFixture();
-  badMsPctKv.milestones["1"].pct = 0;
   const emptyPlatsKv = { ...validSnapshotFixture(), generated_at: "2026-12-19T14:00:00Z", platforms: [] };
   const partialMsKv = validSnapshotFixture();
   partialMsKv.generated_at = "2026-12-19T14:00:00Z";
@@ -255,7 +283,6 @@ test("Pages Function /roadmap/live.json re-serializes whitelisted fields, prefer
     JSON.stringify({ ...validSnapshotFixture(), generated_at: "2026-02-30T12:00:00Z" }),
     JSON.stringify(badItem),
     JSON.stringify(badKanbanSumKv),
-    JSON.stringify(badMsPctKv),
     JSON.stringify(emptyPlatsKv),
     JSON.stringify(partialMsKv),
   ]) {

@@ -1216,7 +1216,7 @@
         ? (staticTimeEl.getAttribute("datetime") || "")
         : (homeSnapEl ? (homeSnapEl.getAttribute("data-rm-snapshot-at") || "") : "");
       const staticTs = staticTsStr ? Date.parse(staticTsStr) : NaN;
-      fetch("/roadmap/live.json", { cache: "no-cache" })
+      fetch("/roadmap/live.json")
         .then((res) => (res.ok ? res.json() : null))
         .then((snap) => {
           if (!snap || typeof snap !== "object" || snap.schema !== 1) return;

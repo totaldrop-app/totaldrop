@@ -805,6 +805,7 @@ pre.cmd {
   border: 1px solid var(--rule); border-radius: 999px; background: var(--surface);
   color: var(--text-2); font-size: 0.875rem; font-weight: 700; text-decoration: none;
 }
+.rm-jump a[hidden] { display: none; }
 .rm-jump a:hover { border-color: var(--outline); color: var(--text); text-decoration: none; }
 .rm-jump a.is-now { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .rm-filter-btn {
