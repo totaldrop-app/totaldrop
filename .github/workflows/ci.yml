@@ -205,9 +205,8 @@ jobs:
       - run: tools/test-advisory-ignores.sh
       - run: tools/check-advisory-ignores.sh
 
-  # Weak test patterns from docs/surec.md (#316, #395, #399): catch-all error
-  # matchers and unallowlisted fixed sleeps before assertions. Cheap, so it
-  # runs on every change.
+  # Weak test patterns and CLI terminal-text sanitization from docs/surec.md
+  # (#316, #329, #395, #399). Cheap, so it runs on every change.
   test-patterns:
     name: Test patterns
     runs-on: ubuntu-latest
@@ -221,6 +220,9 @@ jobs:
       - name: The test-pattern check works
         run: node --test tools/test-check-test-patterns.mjs
       - run: node tools/check-test-patterns.mjs
+      - name: The terminal-text check works
+        run: node --test tools/test-check-terminal-text.mjs
+      - run: node tools/check-terminal-text.mjs
 
   # Every file carries its copyright and license, in its own SPDX lines or
   # in REUSE.toml (REUSE 3.3, #249), and every source file in its own lines.
