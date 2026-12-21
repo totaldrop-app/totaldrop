@@ -1,10 +1,8 @@
 {
   "@@locale": "cs",
-  "apps.android.alt": "TotalDrop v Androidu ve světlém a tmavém motivu Material You",
   "apps.android.d": "Dynamické barvy Material You a ovládací prvky Material 3 Expressive. Sdílejte soubory nebo vybraný text přímo z libovolné aplikace, nebo podržte ikonu na ploše a odešlete obsah schránky.",
   "apps.eyebrow": "Nativní na každém počítači i telefonu",
   "apps.lede": "TotalDrop přebírá barvy, písmo, tmavý režim i nabídky sdílení z operačního systému, který používáte. Posílejte z galerie, z vybraného textu, ze schránky nebo ze správce souborů, aniž byste nejdříve otevírali kartu prohlížeče.",
-  "apps.linux.alt": "Nativní linuxová aplikace TotalDrop v Qt 6 pro Wayland",
   "apps.linux.d": "Nativní Qt 6 a QML pro Wayland, živě sledující KDE Plasma, Hyprland, Omarchy a GNOME. Klikněte pravým tlačítkem na libovolný soubor nebo složku v Dolphinu, Souborech nebo Nemu a ihned odešlete.",
   "apps.tag.arch": "x86-64 a ARM64",
   "apps.tag.fm": "Dolphin, Soubory, Nemo",
@@ -470,7 +468,6 @@
   "meta.roadmap.title": "Plán vývoje TotalDrop",
   "meta.team.desc": "Kdo TotalDrop vytváří a jakou část práce kdo dělá; každé číslo pochází z veřejné historie projektu na GitHubu.",
   "meta.team.title": "Lidé za TotalDropem",
-  "nav.apps": "Aplikace",
   "nav.download": "Stáhnout",
   "nav.home": "Domovská stránka TotalDrop",
   "nav.how": "Jak to funguje",

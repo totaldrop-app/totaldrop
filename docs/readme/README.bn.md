@@ -1,4 +1,4 @@
-<!-- Translated from README.md ed2154336f1e. -->
+<!-- Translated from README.md 4e40dd7eda03. -->
 <div align="center">
 
 <picture>
@@ -28,9 +28,6 @@
 <sub>[العربية](README.ar.md) · **বাংলা** · [Čeština](README.cs.md) · [Dansk](README.da.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [English](../../README.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Suomi](README.fi.md) · [Français](README.fr.md) · [עברית](README.he.md) · [हिन्दी](README.hi.md) · [Magyar](README.hu.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Bahasa Melayu](README.ms.md) · [Norsk bokmål](README.nb.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português (Brasil)](README.pt-BR.md) · [Português (Portugal)](README.pt-PT.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · [Kiswahili](README.sw.md) · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)</sub>
 <!-- /languages -->
 
-<br>
-
-<img src="../../docs/assets/android.png" alt="Android-এ TotalDrop: লাইট ও ডার্ক মোডে হোম স্ক্রিন, এবং একটি ট্রান্সফার যা পৌঁছেছে ও যাচাই হয়েছে" width="820">
 
 </div>
 
@@ -50,10 +47,6 @@
 | **আপনার সিস্টেমে নিজের মতো।** | অ্যাপগুলো সিস্টেমের হালকা বা গাঢ় থিম, অ্যাকসেন্ট রং, ভাষা ও কম মোশনের সেটিং অনুসরণ করে। Linux অ্যাপটি Wayland-এ নেটিভ Qt 6 এবং KDE Plasma, Hyprland ও Omarchy-এর থিম থেকে ফন্ট, কোণ ও আইকনও সরাসরি নেয়। |
 | **বিনামূল্যে, চিরকাল।** | ওপেন সোর্স এবং অনুদানে চলে। কোনো বিজ্ঞাপন নেই, ট্র্যাকিং নেই, মৌলিক সুবিধার জন্য কোনো পেইড স্তর নেই। |
 
-<p align="center">
-  <img src="../../docs/assets/linux.png" alt="Omarchy-তে Linux অ্যাপ, ডেস্কটপের রং, ফন্ট ও আইকনে" width="560">
-  <br><sub>Omarchy-তে Linux অ্যাপ: রং, কোণ, ফন্ট ও আইকন আসে ডেস্কটপ থেকে।</sub>
-</p>
 
 ---
 

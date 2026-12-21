@@ -47,6 +47,10 @@ test("homepage #security proof strip matches actual formal/ models, lemmas, muta
   assert.match(html, new RegExp(`<dt data-i18n="sec\\.spec\\.models">Tamarin models</dt>\\s*<dd>${modelFiles.length}</dd>`));
   assert.match(html, new RegExp(`<dt data-i18n="sec\\.spec\\.fuzz">Fuzz targets</dt>\\s*<dd>${fuzzTargets.length}</dd>`));
   assert.ok(html.includes(expectedSummary), `homepage must display "${expectedSummary}"`);
+  assert.ok(
+    html.includes(`<code lang="en">${lemmaCount} Tamarin Lemmas</code>`),
+    `hero spec strip must display "${lemmaCount} Tamarin Lemmas"`,
+  );
   assert.equal(en["sec.spec.lemmas"], expectedSummary);
   assert.match(html, /unsafe_code = "forbid"/);
 });

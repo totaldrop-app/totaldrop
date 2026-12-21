@@ -1,4 +1,4 @@
-<!-- Translated from README.md ed2154336f1e. -->
+<!-- Translated from README.md 4e40dd7eda03. -->
 <div align="center">
 
 <picture>
@@ -28,9 +28,6 @@
 <sub>[العربية](README.ar.md) · [বাংলা](README.bn.md) · [Čeština](README.cs.md) · [Dansk](README.da.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [English](../../README.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Suomi](README.fi.md) · [Français](README.fr.md) · [עברית](README.he.md) · [हिन्दी](README.hi.md) · [Magyar](README.hu.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · **日本語** · [한국어](README.ko.md) · [Bahasa Melayu](README.ms.md) · [Norsk bokmål](README.nb.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português (Brasil)](README.pt-BR.md) · [Português (Portugal)](README.pt-PT.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · [Kiswahili](README.sw.md) · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)</sub>
 <!-- /languages -->
 
-<br>
-
-<img src="../../docs/assets/android.png" alt="Android 版 TotalDrop：ライトとダークのホーム画面、そして受信して検証された転送" width="820">
 
 </div>
 
@@ -50,10 +47,6 @@
 | **お使いのシステムになじみます。** | アプリは、システムのライト／ダークのテーマ、アクセントカラー、言語、動きを減らす設定に従います。Linux アプリは Wayland 上で動くネイティブの Qt 6 アプリで、KDE Plasma、Hyprland、Omarchy のテーマからフォント、角の形、アイコンもリアルタイムで取り込みます。 |
 | **ずっと無料です。** | オープンソースで、寄付によって運営されています。広告なし、追跡なし、基本機能の有料プランもありません。 |
 
-<p align="center">
-  <img src="../../docs/assets/linux.png" alt="Omarchy 上の Linux アプリ。デスクトップの配色、フォント、アイコンで表示されている" width="560">
-  <br><sub>Omarchy 上の Linux アプリ：配色、角の丸み、フォント、アイコンはデスクトップから取り込まれます。</sub>
-</p>
 
 ---
 

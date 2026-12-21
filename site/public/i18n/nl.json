@@ -1,10 +1,8 @@
 {
   "@@locale": "nl",
-  "apps.android.alt": "TotalDrop op Android in het lichte en donkere Material You-thema",
   "apps.android.d": "Dynamische Material You-kleuren en bediening in Material 3 Expressive. Deel bestanden of geselecteerde tekst rechtstreeks vanuit elke app, of houd het app-pictogram ingedrukt om je klembord te versturen.",
   "apps.eyebrow": "Native op elke desktop en telefoon",
   "apps.lede": "TotalDrop neemt kleuren, typografie, donkere modus en deelmenu's over van het besturingssysteem waarop het draait. Verstuur vanuit je galerij, geselecteerde tekst, klembord of bestandsbeheerder zonder eerst een browsertabblad te openen.",
-  "apps.linux.alt": "Native Qt 6 Wayland-app van TotalDrop op Linux",
   "apps.linux.d": "Native Qt 6 en QML voor Wayland, dat KDE Plasma, Hyprland, Omarchy en GNOME live volgt. Klik met rechts op een bestand of map in Dolphin, Bestanden of Nemo om meteen te versturen.",
   "apps.tag.arch": "x86-64 en ARM64",
   "apps.tag.fm": "Dolphin, Bestanden, Nemo",
@@ -470,7 +468,6 @@
   "meta.roadmap.title": "Roadmap van TotalDrop",
   "meta.team.desc": "Wie TotalDrop bouwt en welk deel van het werk ieder doet, met elk getal uit de openbare geschiedenis van het project op GitHub.",
   "meta.team.title": "De mensen achter TotalDrop",
-  "nav.apps": "Apps",
   "nav.download": "Downloaden",
   "nav.home": "Startpagina van TotalDrop",
   "nav.how": "Hoe het werkt",

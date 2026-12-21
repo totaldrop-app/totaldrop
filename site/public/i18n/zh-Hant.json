@@ -1,10 +1,8 @@
 {
   "@@locale": "zh-Hant",
-  "apps.android.alt": "淺色和深色 Material You 主題下的 Android 版 TotalDrop",
   "apps.android.d": "採用 Material You 動態配色與 Material 3 Expressive 控制項。可直接從任何應用程式分享檔案或選取的文字，或長按啟動器圖示傳送剪貼簿。",
   "apps.eyebrow": "在每部桌上型電腦與手機上原生執行",
   "apps.lede": "TotalDrop 直接沿用你所執行作業系統的配色、字體排版、深色模式與分享選單。不必先開啟瀏覽器分頁，即可從相簿、選取的文字、剪貼簿或檔案管理員直接傳送。",
-  "apps.linux.alt": "Linux 上的 TotalDrop 原生 Qt 6 Wayland 應用程式",
   "apps.linux.d": "專為 Wayland 打造的原生 Qt 6 與 QML 應用程式，即時跟隨 KDE Plasma、Hyprland、Omarchy 和 GNOME 主題。在 Dolphin、Files 或 Nemo 中對任何檔案或資料夾按右鍵即可立即傳送。",
   "apps.tag.arch": "x86-64 與 ARM64",
   "apps.tag.fm": "Dolphin、Files、Nemo",
@@ -470,7 +468,6 @@
   "meta.roadmap.title": "TotalDrop 開發藍圖",
   "meta.team.desc": "誰在打造 TotalDrop，每個人負責哪部分工作；所有數字都來自專案在 GitHub 上的公開歷史。",
   "meta.team.title": "TotalDrop 背後的人",
-  "nav.apps": "應用程式",
   "nav.download": "下載",
   "nav.home": "TotalDrop 首頁",
   "nav.how": "運作方式",

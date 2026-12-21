@@ -440,7 +440,8 @@
       const hashTarget = hashMap[(location.hash || "").toLowerCase()];
       const key = hashTarget
         || (detectedPlatform === "android" ? "android"
-          : ["windows", "macos", "ios"].includes(detectedPlatform) ? "soon"
+          : ["windows", "macos"].includes(detectedPlatform) ? "cli"
+          : detectedPlatform === "ios" ? "soon"
           : "linux");
       activateOsKey(key);
     }

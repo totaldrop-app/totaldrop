@@ -1,10 +1,8 @@
 {
   "@@locale": "fi",
-  "apps.android.alt": "TotalDrop Androidissa vaaleassa ja tummassa Material You -teemassa",
   "apps.android.d": "Dynaamiset Material You -värit ja Material 3 Expressive -säätimet. Jaa tiedostoja tai valittua tekstiä suoraan mistä tahansa sovelluksesta, tai pidä sovelluskuvaketta painettuna lähettääksesi leikepöydän sisällön.",
   "apps.eyebrow": "Natiivi jokaisella tietokoneella ja puhelimella",
   "apps.lede": "TotalDrop saa värinsä, typografiansa, tumman tilansa ja jakovalikkonsa käyttämästäsi käyttöjärjestelmästä. Lähetä galleriasta, valitusta tekstistä, leikepöydältä tai tiedostonhallinnasta avaamatta ensin selaimen välilehteä.",
-  "apps.linux.alt": "TotalDropin natiivi Qt 6 Wayland -sovellus Linuxissa",
   "apps.linux.d": "Natiivi Qt 6 ja QML Waylandille, joka seuraa KDE Plasman, Hyprlandin, Omarchyn ja GNOMEn teemaa reaaliajassa. Napsauta tiedostoa tai kansiota hiiren oikealla painikkeella Dolphinissa, Tiedostoissa tai Nemossa lähettääksesi sen heti.",
   "apps.tag.arch": "x86-64 ja ARM64",
   "apps.tag.fm": "Dolphin, Tiedostot, Nemo",
@@ -470,7 +468,6 @@
   "meta.roadmap.title": "TotalDropin tiekartta",
   "meta.team.desc": "Kuka rakentaa TotalDropia ja kuka tekee minkäkin osan työstä; jokainen luku on peräisin projektin julkisesta historiasta GitHubissa.",
   "meta.team.title": "TotalDropin takana olevat ihmiset",
-  "nav.apps": "Sovellukset",
   "nav.download": "Lataa",
   "nav.home": "TotalDropin etusivu",
   "nav.how": "Miten se toimii",

@@ -1,10 +1,8 @@
 {
   "@@locale": "ja",
-  "apps.android.alt": "ライトとダークの Material You テーマで表示された Android 版 TotalDrop",
   "apps.android.d": "Material You のダイナミックカラーと Material 3 Expressive のコントロールに対応。どのアプリからでもファイルや選択したテキストを直接共有でき、ランチャーアイコンを長押しすればクリップボードを送信できます。",
   "apps.eyebrow": "すべてのデスクトップとスマートフォンでネイティブ動作",
   "apps.lede": "TotalDrop は配色、書体、ダークモード、共有メニューをお使いの OS からそのまま取り込みます。先にブラウザのタブを開かなくても、ギャラリー、選択したテキスト、クリップボード、ファイルマネージャーから直接送れます。",
-  "apps.linux.alt": "Linux 上の TotalDrop ネイティブ Qt 6 Wayland アプリ",
   "apps.linux.d": "Wayland 向けのネイティブな Qt 6 と QML で作られ、KDE Plasma、Hyprland、Omarchy、GNOME のテーマにリアルタイムで追従します。Dolphin、Files、Nemo でファイルやフォルダーを右クリックしてすぐに送信できます。",
   "apps.tag.arch": "x86-64 と ARM64",
   "apps.tag.fm": "Dolphin、Files、Nemo",
@@ -470,7 +468,6 @@
   "meta.roadmap.title": "TotalDrop ロードマップ",
   "meta.team.desc": "TotalDrop を誰がつくり、仕事のどの部分を誰が担っているか。数字はすべて GitHub 上のプロジェクトの公開履歴から取っています。",
   "meta.team.title": "TotalDrop をつくる人たち",
-  "nav.apps": "アプリ",
   "nav.download": "ダウンロード",
   "nav.home": "TotalDrop ホーム",
   "nav.how": "仕組み",

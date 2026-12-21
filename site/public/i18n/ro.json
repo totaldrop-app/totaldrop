@@ -1,10 +1,8 @@
 {
   "@@locale": "ro",
-  "apps.android.alt": "TotalDrop pe Android în temele Material You deschisă și închisă",
   "apps.android.d": "Culori dinamice Material You și comenzi Material 3 Expressive. Partajați fișiere sau text selectat direct din orice aplicație ori țineți apăsată pictograma din lansator pentru a trimite clipboardul.",
   "apps.eyebrow": "Nativ pe fiecare desktop și telefon",
   "apps.lede": "TotalDrop își ia culorile, tipografia, modul întunecat și meniurile de partajare din sistemul de operare pe care îl folosiți. Trimiteți din galerie, din textul selectat, din clipboard sau din managerul de fișiere fără să deschideți mai întâi o filă de browser.",
-  "apps.linux.alt": "Aplicația nativă TotalDrop în Qt 6 și Wayland pe Linux",
   "apps.linux.d": "Qt 6 și QML native pentru Wayland, urmărind în timp real KDE Plasma, Hyprland, Omarchy și GNOME. Faceți clic dreapta pe orice fișier sau dosar în Dolphin, Fișiere ori Nemo pentru a-l trimite pe loc.",
   "apps.tag.arch": "x86-64 și ARM64",
   "apps.tag.fm": "Dolphin, Fișiere, Nemo",
@@ -470,7 +468,6 @@
   "meta.roadmap.title": "Foaia de parcurs TotalDrop",
   "meta.team.desc": "Cine construiește TotalDrop și ce parte din muncă face fiecare, cu fiecare cifră luată din istoricul public al proiectului pe GitHub.",
   "meta.team.title": "Oamenii din spatele TotalDrop",
-  "nav.apps": "Aplicații",
   "nav.download": "Descărcare",
   "nav.home": "Pagina principală TotalDrop",
   "nav.how": "Cum funcționează",

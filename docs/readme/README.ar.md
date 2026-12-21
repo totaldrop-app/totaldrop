@@ -1,4 +1,4 @@
-<!-- Translated from README.md ed2154336f1e. -->
+<!-- Translated from README.md 4e40dd7eda03. -->
 <div align="center">
 
 <picture>
@@ -28,9 +28,6 @@
 <sub>**العربية** · [বাংলা](README.bn.md) · [Čeština](README.cs.md) · [Dansk](README.da.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [English](../../README.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Suomi](README.fi.md) · [Français](README.fr.md) · [עברית](README.he.md) · [हिन्दी](README.hi.md) · [Magyar](README.hu.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Bahasa Melayu](README.ms.md) · [Norsk bokmål](README.nb.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português (Brasil)](README.pt-BR.md) · [Português (Portugal)](README.pt-PT.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · [Kiswahili](README.sw.md) · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)</sub>
 <!-- /languages -->
 
-<br>
-
-<img src="../../docs/assets/android.png" alt="TotalDrop على Android: الشاشة الرئيسية بالوضعين الفاتح والداكن، وعملية نقل وصلت وتم التحقق منها" width="820">
 
 </div>
 
@@ -50,10 +47,6 @@
 | **في بيته على نظامك.** | تتبع التطبيقات سمة النظام الفاتحة أو الداكنة، ولون التمييز، واللغة، وإعداد تقليل الحركة. تطبيق Linux مبني أصليًا بـ Qt 6 على Wayland، ويأخذ أيضًا خطوطه وزواياه وأيقوناته من سمات KDE Plasma وHyprland وOmarchy لحظيًا. |
 | **مجاني، إلى الأبد.** | مفتوح المصدر ويموّله المتبرعون. بلا إعلانات، ولا تتبّع، ولا فئة مدفوعة للأساسيات. |
 
-<p align="center">
-  <img src="../../docs/assets/linux.png" alt="تطبيق Linux على Omarchy، بألوان سطح المكتب وخطوطه وأيقوناته" width="560">
-  <br><sub>تطبيق Linux على Omarchy: الألوان والزوايا والخطوط والأيقونات مأخوذة من سطح المكتب.</sub>
-</p>
 
 ---
 

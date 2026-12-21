@@ -1,10 +1,8 @@
 {
   "@@locale": "fa",
-  "apps.android.alt": "TotalDrop در اندروید با پوسته‌های روشن و تیرهٔ Material You",
   "apps.android.d": "رنگ‌های پویای Material You و کنترل‌های Material 3 Expressive. فایل‌ها یا متن انتخاب‌شده را مستقیم از هر برنامه‌ای هم‌رسانی کنید، یا نماد اجراگر را نگه دارید تا کلیپ‌بورد ارسال شود.",
   "apps.eyebrow": "بومی روی هر میزکار و گوشی",
   "apps.lede": "TotalDrop رنگ‌ها، تایپوگرافی، حالت تیره و منوهای هم‌رسانی خود را از سیستم‌عاملی می‌گیرد که اجرا می‌کنید. از گالری، متن انتخاب‌شده، کلیپ‌بورد یا مدیر فایل بفرستید، بی‌آنکه اول زبانهٔ مرورگری باز کنید.",
-  "apps.linux.alt": "برنامهٔ بومی Qt 6 و Wayland برای TotalDrop در لینوکس",
   "apps.linux.d": "برنامهٔ بومی Qt 6 و QML برای Wayland که KDE Plasma، Hyprland، Omarchy و GNOME را زنده دنبال می‌کند. روی هر فایل یا پوشه در Dolphin، Files یا Nemo کلیک راست کنید تا بی‌درنگ ارسال شود.",
   "apps.tag.arch": "x86-64 و ARM64",
   "apps.tag.fm": "Dolphin، Files، Nemo",
@@ -470,7 +468,6 @@
   "meta.roadmap.title": "نقشه راه TotalDrop",
   "meta.team.desc": "چه کسی TotalDrop را می‌سازد و هر کس کدام بخش کار را انجام می‌دهد؛ همهٔ اعداد از تاریخچهٔ عمومی پروژه در GitHub گرفته شده‌اند.",
   "meta.team.title": "آدم‌های پشت TotalDrop",
-  "nav.apps": "برنامه‌ها",
   "nav.download": "دانلود",
   "nav.home": "صفحه اصلی TotalDrop",
   "nav.how": "چگونه کار می‌کند",

@@ -1,4 +1,4 @@
-<!-- Translated from README.md ed2154336f1e. -->
+<!-- Translated from README.md 4e40dd7eda03. -->
 <div align="center">
 
 <picture>
@@ -28,9 +28,6 @@
 <sub>[العربية](README.ar.md) · [বাংলা](README.bn.md) · [Čeština](README.cs.md) · [Dansk](README.da.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [English](../../README.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Suomi](README.fi.md) · [Français](README.fr.md) · [עברית](README.he.md) · [हिन्दी](README.hi.md) · [Magyar](README.hu.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Bahasa Melayu](README.ms.md) · [Norsk bokmål](README.nb.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · **Português (Brasil)** · [Português (Portugal)](README.pt-PT.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · [Kiswahili](README.sw.md) · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)</sub>
 <!-- /languages -->
 
-<br>
-
-<img src="../../docs/assets/android.png" alt="TotalDrop no Android: a tela inicial nos modos claro e escuro, e uma transferência que chegou e foi verificada" width="820">
 
 </div>
 
@@ -50,10 +47,6 @@
 | **Em casa no seu sistema.** | Os apps seguem o tema claro ou escuro do sistema, a cor de destaque, o idioma e a configuração de movimento reduzido. O app para Linux é Qt 6 nativo no Wayland e também usa ao vivo as fontes, os cantos e os ícones dos temas do KDE Plasma, Hyprland e Omarchy. |
 | **Gratuito, para sempre.** | Código aberto e mantido por doações. Sem anúncios, sem rastreamento, sem plano pago para o básico. |
 
-<p align="center">
-  <img src="../../docs/assets/linux.png" alt="O app para Linux no Omarchy, com as cores, as fontes e os ícones do desktop" width="560">
-  <br><sub>O app para Linux no Omarchy: cores, cantos, fontes e ícones vêm do desktop.</sub>
-</p>
 
 ---
 

@@ -1103,7 +1103,6 @@ test("data-i18n-label translates non-empty img alt attributes and marks missing 
     const d = dict(tag);
     const html = read(out, tag, "index.html");
     const imgs = [...html.matchAll(/<img\b[^>]*\bdata-i18n-label="([^"]+)"[^>]*>/g)];
-    assert.ok(imgs.length >= 2, `${tag}/index.html has labelled showcase images`);
     for (const m of imgs) {
       const key = m[1];
       const want = attrEsc(d[key]);
@@ -1131,9 +1130,9 @@ test("data-i18n-label translates non-empty img alt attributes and marks missing 
     '    <a href="/download/" aria-label="Linux x86-64" data-i18n-label="dl.linux.arch.label" data-i18n="dl.linux.arch">Linux</a>',
     "  </nav>",
     '  <main id="main">',
-    '    <img src="/assets/android.png" alt="Android shot" data-i18n-label="apps.android.alt" aria-label="Android shot">',
-    '    <img src="/assets/linux.png" alt="Linux shot" data-i18n-label="apps.linux.alt" aria-label="Linux shot">',
-    '    <img src="/assets/dec.png" alt="" data-i18n-label="apps.dec.alt" aria-label="Decorative">',
+    '    <img src="/assets/card-a.png" alt="Sample card A" data-i18n-label="sample.card.a" aria-label="Sample card A">',
+    '    <img src="/assets/card-b.png" alt="Sample card B" data-i18n-label="sample.card.b" aria-label="Sample card B">',
+    '    <img src="/assets/dec.png" alt="" data-i18n-label="sample.dec.alt" aria-label="Decorative">',
     "  </main>",
     '  <script src="/app.js" defer></script>',
     "</body>",
@@ -1141,13 +1140,13 @@ test("data-i18n-label translates non-empty img alt attributes and marks missing 
     "",
   ].join("\n");
   const ar = translate(sample, "ar", {
-    "apps.android.alt": "لقطة أندرويد",
-    "apps.dec.alt": "زخرفي",
+    "sample.card.a": "بطاقة نموذجية",
+    "sample.dec.alt": "زخرفي",
     "dl.linux.arch": "لينكس",
   });
-  assert.ok(ar.includes('<img src="/assets/android.png" alt="لقطة أندرويد" data-i18n-label="apps.android.alt" aria-label="لقطة أندرويد">'));
-  assert.ok(ar.includes('<img src="/assets/linux.png" alt="Linux shot" data-i18n-label="apps.linux.alt" aria-label="Linux shot" lang="en" dir="ltr">'));
-  assert.ok(ar.includes('<img src="/assets/dec.png" alt="" data-i18n-label="apps.dec.alt" aria-label="زخرفي">'));
+  assert.ok(ar.includes('<img src="/assets/card-a.png" alt="بطاقة نموذجية" data-i18n-label="sample.card.a" aria-label="بطاقة نموذجية">'));
+  assert.ok(ar.includes('<img src="/assets/card-b.png" alt="Sample card B" data-i18n-label="sample.card.b" aria-label="Sample card B" lang="en" dir="ltr">'));
+  assert.ok(ar.includes('<img src="/assets/dec.png" alt="" data-i18n-label="sample.dec.alt" aria-label="زخرفي">'));
   assert.ok(ar.includes('<nav aria-label="Main" data-i18n-label="nav.label">'), "missing label on <nav> must not flip container direction to ltr");
   assert.ok(ar.includes('<a href="/ar/download/" aria-label="Linux x86-64" data-i18n-label="dl.linux.arch.label" data-i18n="dl.linux.arch">لينكس</a>'), "translated anchor text must keep page direction when label is missing");
 });

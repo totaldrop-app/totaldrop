@@ -1,10 +1,8 @@
 {
   "@@locale": "ar",
-  "apps.android.alt": "TotalDrop على Android بالسمتين الفاتحة والداكنة من Material You",
   "apps.android.d": "ألوان Material You الديناميكية وعناصر تحكّم Material 3 Expressive. شارك الملفات أو النص المحدّد مباشرة من أي تطبيق، أو اضغط مطوّلًا على أيقونة المشغّل لإرسال الحافظة.",
   "apps.eyebrow": "تطبيق أصلي على كل حاسوب وهاتف",
   "apps.lede": "يستمد TotalDrop ألوانه وخطوطه والوضع الداكن وقوائم المشاركة من نظام التشغيل الذي تستخدمه. أرسل من المعرض أو النص المحدّد أو الحافظة أو مدير الملفات دون فتح لسان متصفح أولًا.",
-  "apps.linux.alt": "تطبيق TotalDrop الأصلي بـ Qt 6 وWayland على Linux",
   "apps.linux.d": "تطبيق أصلي بـ Qt 6 وQML لـ Wayland، يتبع KDE Plasma وHyprland وOmarchy وGNOME لحظيًا. انقر بزر الفأرة الأيمن على أي ملف أو مجلد في Dolphin أو Files أو Nemo للإرسال فورًا.",
   "apps.tag.arch": "x86-64 وARM64",
   "apps.tag.fm": "Dolphin وFiles وNemo",
@@ -470,7 +468,6 @@
   "meta.roadmap.title": "خارطة طريق TotalDrop",
   "meta.team.desc": "من يبني TotalDrop وأي جزء من العمل يقوم به كل منهم، وكل رقم مأخوذ من السجل العام للمشروع على GitHub.",
   "meta.team.title": "الأشخاص وراء TotalDrop",
-  "nav.apps": "التطبيقات",
   "nav.download": "تنزيل",
   "nav.home": "الصفحة الرئيسية لـ TotalDrop",
   "nav.how": "طريقة العمل",

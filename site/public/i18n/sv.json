@@ -1,10 +1,8 @@
 {
   "@@locale": "sv",
-  "apps.android.alt": "TotalDrop på Android i ljust och mörkt Material You-tema",
   "apps.android.d": "Dynamiska Material You-färger och reglage i Material 3 Expressive. Dela filer eller markerad text direkt från valfri app, eller håll ned appikonen för att skicka urklipp.",
   "apps.eyebrow": "Inbyggt på varje dator och telefon",
   "apps.lede": "TotalDrop hämtar färger, typografi, mörkt läge och delningsmenyer från det operativsystem du kör. Skicka från galleriet, markerad text, urklipp eller filhanteraren utan att öppna en webbläsarflik först.",
-  "apps.linux.alt": "TotalDrops inbyggda Qt 6 Wayland-app på Linux",
   "apps.linux.d": "Nativt Qt 6 och QML för Wayland som följer KDE Plasma, Hyprland, Omarchy och GNOME direkt. Högerklicka på valfri fil eller mapp i Dolphin, Filer eller Nemo för att skicka med en gång.",
   "apps.tag.arch": "x86-64 och ARM64",
   "apps.tag.fm": "Dolphin, Filer, Nemo",
@@ -470,7 +468,6 @@
   "meta.roadmap.title": "Färdplan för TotalDrop",
   "meta.team.desc": "Vem som bygger TotalDrop och vilken del av arbetet var och en gör, med varje siffra hämtad från projektets öppna historik på GitHub.",
   "meta.team.title": "Människorna bakom TotalDrop",
-  "nav.apps": "Appar",
   "nav.download": "Ladda ner",
   "nav.home": "TotalDrop startsida",
   "nav.how": "Så fungerar det",

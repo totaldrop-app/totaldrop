@@ -1,10 +1,8 @@
 {
   "@@locale": "tr",
-  "apps.android.alt": "Açık ve koyu Material You temalarında Android'de TotalDrop",
   "apps.android.d": "Material You dinamik renkleri ve Material 3 Expressive denetimleri. Herhangi bir uygulamadan dosya ya da seçili metni doğrudan paylaşın ya da panonuzu göndermek için uygulama simgesine basılı tutun.",
   "apps.eyebrow": "Her masaüstü ve telefonda yerleşik",
   "apps.lede": "TotalDrop renklerini, yazı tiplerini, koyu modunu ve paylaşım menülerini çalıştırdığınız işletim sisteminden alır. Önce bir tarayıcı sekmesi açmadan galerinizden, seçili metinden, panodan ya da dosya yöneticisinden gönderin.",
-  "apps.linux.alt": "Linux'ta yerleşik Qt 6 Wayland TotalDrop uygulaması",
   "apps.linux.d": "KDE Plasma, Hyprland, Omarchy ve GNOME temalarını canlı izleyen yerleşik Wayland Qt 6 ve QML uygulaması. Anında göndermek için Dolphin, Dosyalar ya da Nemo'da herhangi bir dosya veya klasöre sağ tıklayın.",
   "apps.tag.arch": "x86-64 ve ARM64",
   "apps.tag.fm": "Dolphin, Dosyalar, Nemo",
@@ -470,7 +468,6 @@
   "meta.roadmap.title": "TotalDrop yol haritası",
   "meta.team.desc": "TotalDrop'u kimin yaptığı ve işin hangi bölümünü kimin üstlendiği; her sayı projenin GitHub'daki herkese açık geçmişinden alınır.",
   "meta.team.title": "TotalDrop'un arkasındaki ekip",
-  "nav.apps": "Uygulamalar",
   "nav.download": "İndir",
   "nav.home": "TotalDrop ana sayfası",
   "nav.how": "Nasıl çalışır",

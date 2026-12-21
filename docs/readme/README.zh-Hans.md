@@ -1,4 +1,4 @@
-<!-- Translated from README.md ed2154336f1e. -->
+<!-- Translated from README.md 4e40dd7eda03. -->
 <div align="center">
 
 <picture>
@@ -28,9 +28,6 @@
 <sub>[العربية](README.ar.md) · [বাংলা](README.bn.md) · [Čeština](README.cs.md) · [Dansk](README.da.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [English](../../README.md) · [Español](README.es.md) · [فارسی](README.fa.md) · [Suomi](README.fi.md) · [Français](README.fr.md) · [עברית](README.he.md) · [हिन्दी](README.hi.md) · [Magyar](README.hu.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Bahasa Melayu](README.ms.md) · [Norsk bokmål](README.nb.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português (Brasil)](README.pt-BR.md) · [Português (Portugal)](README.pt-PT.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · [Kiswahili](README.sw.md) · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · **简体中文** · [繁體中文](README.zh-Hant.md)</sub>
 <!-- /languages -->
 
-<br>
-
-<img src="../../docs/assets/android.png" alt="Android 上的 TotalDrop：浅色和深色模式下的主屏幕，以及一次已送达并通过验证的传输" width="820">
 
 </div>
 
@@ -50,10 +47,6 @@
 | **在你的系统上自然融入。** | 应用遵循系统的浅色或深色主题、强调色、语言和减少动态效果设置。Linux 应用是运行在 Wayland 上的原生 Qt 6 应用，还会实时从 KDE Plasma、Hyprland 和 Omarchy 的主题中获取字体、圆角和图标。 |
 | **永久免费。** | 开源，由捐赠支持。没有广告，没有追踪，基本功能也没有付费版。 |
 
-<p align="center">
-  <img src="../../docs/assets/linux.png" alt="Omarchy 上的 Linux 应用，使用桌面的配色、字体和图标" width="560">
-  <br><sub>Omarchy 上的 Linux 应用：配色、圆角、字体和图标都来自桌面。</sub>
-</p>
 
 ---
 

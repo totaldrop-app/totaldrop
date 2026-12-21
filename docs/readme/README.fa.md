@@ -1,4 +1,4 @@
-<!-- Translated from README.md ed2154336f1e. -->
+<!-- Translated from README.md 4e40dd7eda03. -->
 <div align="center">
 
 <picture>
@@ -28,9 +28,6 @@
 <sub>[العربية](README.ar.md) · [বাংলা](README.bn.md) · [Čeština](README.cs.md) · [Dansk](README.da.md) · [Deutsch](README.de.md) · [Ελληνικά](README.el.md) · [English](../../README.md) · [Español](README.es.md) · **فارسی** · [Suomi](README.fi.md) · [Français](README.fr.md) · [עברית](README.he.md) · [हिन्दी](README.hi.md) · [Magyar](README.hu.md) · [Bahasa Indonesia](README.id.md) · [Italiano](README.it.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Bahasa Melayu](README.ms.md) · [Norsk bokmål](README.nb.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Português (Brasil)](README.pt-BR.md) · [Português (Portugal)](README.pt-PT.md) · [Română](README.ro.md) · [Русский](README.ru.md) · [Svenska](README.sv.md) · [Kiswahili](README.sw.md) · [ไทย](README.th.md) · [Türkçe](README.tr.md) · [Українська](README.uk.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)</sub>
 <!-- /languages -->
 
-<br>
-
-<img src="../../docs/assets/android.png" alt="TotalDrop روی Android: صفحه اصلی در حالت روشن و تیره، و انتقالی که رسید و تأیید شد" width="820">
 
 </div>
 
@@ -50,10 +47,6 @@
 | **در خانه خود، روی سیستم شما.** | برنامه‌ها از پوسته روشن یا تیره سیستم، رنگ تأکیدی، زبان و تنظیم کاهش حرکت پیروی می‌کنند. برنامه Linux به‌صورت بومی با Qt 6 روی Wayland ساخته شده و قلم‌ها، گوشه‌ها و نمادهایش را هم از پوسته‌های KDE Plasma، Hyprland و Omarchy در لحظه می‌گیرد. |
 | **رایگان، برای همیشه.** | متن‌باز و با پشتوانه کمک‌های مالی. بدون تبلیغات، بدون ردیابی، بدون نسخه پولی برای امکانات پایه. |
 
-<p align="center">
-  <img src="../../docs/assets/linux.png" alt="برنامه Linux روی Omarchy، با رنگ‌ها، قلم‌ها و آیکون‌های میز کار" width="560">
-  <br><sub>برنامه Linux روی Omarchy: رنگ‌ها، گوشه‌ها، قلم‌ها و آیکون‌ها از میز کار می‌آیند.</sub>
-</p>
 
 ---
 

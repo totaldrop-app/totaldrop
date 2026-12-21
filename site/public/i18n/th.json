@@ -1,10 +1,8 @@
 {
   "@@locale": "th",
-  "apps.android.alt": "TotalDrop บน Android ในธีม Material You แบบสว่างและมืด",
   "apps.android.d": "สีไดนามิก Material You และปุ่มควบคุม Material 3 Expressive แชร์ไฟล์หรือข้อความที่เลือกจากแอปใดก็ได้โดยตรง หรือกดไอคอนตัวเปิดแอปค้างไว้เพื่อส่งคลิปบอร์ดของคุณ",
   "apps.eyebrow": "ทำงานแบบเนทีฟบนเดสก์ท็อปและโทรศัพท์ทุกเครื่อง",
   "apps.lede": "TotalDrop ดึงสี การจัดวางตัวอักษร โหมดมืด และเมนูแชร์มาจากระบบปฏิบัติการที่คุณใช้อยู่ ส่งจากแกลเลอรี ข้อความที่เลือก คลิปบอร์ด หรือโปรแกรมจัดการไฟล์ได้ทันทีโดยไม่ต้องเปิดแท็บเบราว์เซอร์ก่อน",
-  "apps.linux.alt": "แอป Qt 6 Wayland แบบเนทีฟของ TotalDrop บน Linux",
   "apps.linux.d": "Qt 6 และ QML แบบเนทีฟสำหรับ Wayland ปรับตามธีม KDE Plasma, Hyprland, Omarchy และ GNOME แบบสด คลิกขวาที่ไฟล์หรือโฟลเดอร์ใดก็ได้ใน Dolphin, Files หรือ Nemo เพื่อส่งทันที",
   "apps.tag.arch": "x86-64 และ ARM64",
   "apps.tag.fm": "Dolphin, Files, Nemo",
@@ -470,7 +468,6 @@
   "meta.roadmap.title": "แผนงานของ TotalDrop",
   "meta.team.desc": "ใครสร้าง TotalDrop และแต่ละคนทำงานส่วนไหน โดยทุกตัวเลขมาจากประวัติสาธารณะของโครงการบน GitHub",
   "meta.team.title": "ผู้คนเบื้องหลัง TotalDrop",
-  "nav.apps": "แอป",
   "nav.download": "ดาวน์โหลด",
   "nav.home": "หน้าแรก TotalDrop",
   "nav.how": "วิธีการทำงาน",
