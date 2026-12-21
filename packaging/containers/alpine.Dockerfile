@@ -8,7 +8,7 @@ RUN apk add --no-cache \
       abuild alpine-sdk bash ca-certificates clang curl dbus file git \
       hicolor-icon-theme libarchive-tools lld llvm pkgconf \
       qt6-qtbase-dev qt6-qtdeclarative-dev qt6-qtsvg-dev qt6-qtwayland-dev \
-      xdg-desktop-portal
+      wayland-protocols xdg-desktop-portal
 ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH
 # rustup-init from a fixed rustup release, checked against its sha256
 # before it runs (no curl | sh).
