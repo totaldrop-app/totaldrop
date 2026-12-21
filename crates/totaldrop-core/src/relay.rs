@@ -718,6 +718,23 @@ async fn ping_within(ws: &mut crate::rendezvous::Ws, wait: Duration) -> Result<b
 /// nothing came back for `silence`, and, once parked, when its connection
 /// is on its direct path again: at once when parked, and after
 /// [`PARKED_IDLE`] without sending later.
+fn optional_auth_header(
+    own: &EndpointKey,
+    pair: &str,
+    now: std::time::SystemTime,
+) -> Result<Option<String>> {
+    let Ok(elapsed) = now.duration_since(std::time::UNIX_EPOCH) else {
+        return Ok(None);
+    };
+    let now_secs = elapsed.as_secs();
+    let connect_sig = own.sign(&wire::connect_signed_bytes(pair, now_secs))?;
+    Ok(Some(wire::format_auth_header(
+        &own.public(),
+        now_secs,
+        &connect_sig,
+    )))
+}
+
 async fn run(url: &str, own: &EndpointKey, peer: [u8; 32], c: Conn<'_>) -> Result<Ended> {
     let Conn {
         pipes,
@@ -735,28 +752,30 @@ async fn run(url: &str, own: &EndpointKey, peer: [u8; 32], c: Conn<'_>) -> Resul
     // Both sides meet under the name of their two keys.
     let pair = wire::pair_name(&own.public(), &peer);
     let url = format!("{}/{pair}", url.trim_end_matches('/'));
-    let now_secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_err(|_| Error::Connect("relay: system clock before unix epoch".into()))?
-        .as_secs();
-    let connect_sig = own.sign(&wire::connect_signed_bytes(&pair, now_secs))?;
-    let auth_header = wire::format_auth_header(&own.public(), now_secs, &connect_sig);
+    let auth_header = optional_auth_header(own, &pair, std::time::SystemTime::now())?;
     let dial = tokio::time::timeout(CONNECT_WAIT, async {
-        let mut ws = match crate::rendezvous::open_ws_with_headers_status(
-            &url,
-            wire::MAX_MESSAGE,
-            &[(wire::AUTH_HEADER, &auth_header)],
-        )
-        .await
-        {
-            Ok(ws) => ws,
-            Err((Some(403), _)) => {
-                // If the device clock is >60 s off, the relay rejects the signed
-                // Upgrade header with 403. Retry once without the header; TDR0
-                // still authenticates the socket (#78).
+        let mut ws = match auth_header.as_deref() {
+            Some(header) => match crate::rendezvous::open_ws_with_headers_status(
+                &url,
+                wire::MAX_MESSAGE,
+                &[(wire::AUTH_HEADER, header)],
+            )
+            .await
+            {
+                Ok(ws) => ws,
+                Err((Some(403), _)) => {
+                    // If the device clock is >60 s off, the relay rejects the signed
+                    // Upgrade header with 403. Retry once without the header; TDR0
+                    // still authenticates the socket (#78).
+                    crate::rendezvous::open_ws_with_headers(&url, wire::MAX_MESSAGE, &[]).await?
+                }
+                Err((_, err)) => return Err(err),
+            },
+            None => {
+                // Skip X-TotalDrop-Auth when the system clock is before the Unix
+                // epoch; TDR0 still authenticates the socket (#78).
                 crate::rendezvous::open_ws_with_headers(&url, wire::MAX_MESSAGE, &[]).await?
             }
-            Err((_, err)) => return Err(err),
         };
         let challenge = match ws.next().await {
             Some(Ok(Message::Binary(b))) => wire::parse_challenge(&b),
@@ -2402,5 +2421,27 @@ mod tests {
             .verify(&wire::signed_bytes(&challenge), &hello.1)
             .expect("TDR0 hello signature must verify");
         ws.send(Message::Binary(wire::ok().into())).await.unwrap();
+    }
+
+    #[test]
+    fn optional_auth_header_skips_pre_epoch_clock() {
+        let own = EndpointKey::generate().unwrap();
+        let peer = EndpointKey::generate().unwrap();
+        let pair = wire::pair_name(&own.public(), &peer.public());
+
+        let pre_epoch = std::time::UNIX_EPOCH - Duration::from_secs(1);
+        assert!(
+            optional_auth_header(&own, &pair, pre_epoch)
+                .unwrap()
+                .is_none()
+        );
+
+        let valid = std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let header = optional_auth_header(&own, &pair, valid)
+            .unwrap()
+            .expect("valid post-epoch timestamp must produce X-TotalDrop-Auth");
+        let parsed = wire::parse_auth_header(&header).expect("header must parse cleanly");
+        assert_eq!(parsed.0, own.public());
+        assert_eq!(parsed.1, 1_700_000_000);
     }
 }
