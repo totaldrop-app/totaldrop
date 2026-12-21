@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 
 use crate::theme::host;
 
-/// Standard corner radius used by Niri when none is configured.
-pub const DEFAULT_NIRI_RADIUS: i32 = 12;
+/// Niri sets no corner radius by default (square corners when unconfigured).
+pub const DEFAULT_NIRI_RADIUS: i32 = 0;
 
 /// Whether Niri is the active compositor in this session.
 pub fn running() -> bool {
@@ -172,7 +172,7 @@ fn strip_kdl_comments(s: &str) -> String {
 }
 
 /// KDL tokens needed to track block nesting and extract `geometry-corner-radius`
-/// exclusively from top-level `layout { }` blocks.
+/// from unfiltered top-level `window-rule { }` blocks.
 #[derive(Debug, PartialEq, Eq)]
 enum KdlToken<'a> {
     Word(&'a str),
@@ -262,10 +262,10 @@ fn parse_radius_token(val_token: &str) -> Option<i32> {
     v.is_finite().then_some((v.round() as i32).clamp(0, 64))
 }
 
-/// Parse `geometry-corner-radius <number>` strictly from top-level `layout { }`
-/// blocks in a Niri KDL configuration string. Per-window `window-rule { }`
-/// blocks and nested sub-blocks are ignored so they cannot override the global
-/// layout corner radius.
+/// Parse `geometry-corner-radius <number>` from top-level `window-rule { }`
+/// blocks that have no `match` or `exclude` filters (last matching rule wins).
+/// Niri defines `geometry-corner-radius` only inside `window-rule`, not
+/// `layout`.
 pub fn parse_geometry_corner_radius(kdl: &str) -> Option<i32> {
     let clean = strip_kdl_comments(kdl);
     let tokens = tokenize_kdl(&clean);
@@ -273,6 +273,8 @@ pub fn parse_geometry_corner_radius(kdl: &str) -> Option<i32> {
     let mut block_stack: Vec<&str> = Vec::new();
     let mut stmt_node: Option<&str> = None;
     let mut last_found = None;
+    let mut rule_has_filter = false;
+    let mut rule_radius: Option<i32> = None;
 
     let mut i = 0;
     while i < tokens.len() {
@@ -283,11 +285,21 @@ pub fn parse_geometry_corner_radius(kdl: &str) -> Option<i32> {
             }
             KdlToken::LBrace => {
                 let name = stmt_node.take().unwrap_or("");
+                if block_stack.is_empty() && name == "window-rule" {
+                    rule_has_filter = false;
+                    rule_radius = None;
+                }
                 block_stack.push(name);
                 i += 1;
             }
             KdlToken::RBrace => {
                 stmt_node = None;
+                if block_stack.as_slice() == ["window-rule"]
+                    && !rule_has_filter
+                    && let Some(radius) = rule_radius
+                {
+                    last_found = Some(radius);
+                }
                 block_stack.pop();
                 i += 1;
             }
@@ -296,13 +308,15 @@ pub fn parse_geometry_corner_radius(kdl: &str) -> Option<i32> {
                 if is_node_name {
                     stmt_node = Some(word);
                 }
-                if is_node_name
-                    && block_stack.as_slice() == ["layout"]
-                    && word == "geometry-corner-radius"
-                    && let Some(KdlToken::Word(val_token)) = tokens.get(i + 1)
-                    && let Some(radius) = parse_radius_token(val_token)
-                {
-                    last_found = Some(radius);
+                if is_node_name && block_stack.as_slice() == ["window-rule"] {
+                    if word == "match" || word == "exclude" {
+                        rule_has_filter = true;
+                    } else if word == "geometry-corner-radius"
+                        && let Some(KdlToken::Word(val_token)) = tokens.get(i + 1)
+                        && let Some(radius) = parse_radius_token(val_token)
+                    {
+                        rule_radius = Some(radius);
+                    }
                 }
                 i += 1;
             }
@@ -330,25 +344,43 @@ mod tests {
 
     #[test]
     fn parses_kdl_corner_radius() {
-        let sample = r#"
+        // Excerpt modeled on niri's default-config.kdl (radius lives in window-rule).
+        let sample = r##"
             // Global settings
             prefer-no-csd
 
-            layout {
-                geometry-corner-radius 16
+            window-rule {
+                match app-id=r#"^org\.wezfurlong\.wezterm$"#
+                default-column-width {}
+            }
+
+            window-rule {
+                geometry-corner-radius 12
                 clip-to-geometry true
             }
 
             window-rule {
-                geometry-corner-radius 8.5
+                match app-id=r#"^org\.keepassxc\.KeePassXC$"#
+                geometry-corner-radius 4
             }
-        "#;
-        assert_eq!(parse_geometry_corner_radius(sample), Some(16));
 
-        // Per-window rules and non-layout blocks must not override or supply
-        // the global layout corner radius.
+            window-rule {
+                geometry-corner-radius 8.5
+                exclude app-id="dialog"
+            }
+        "##;
+        assert_eq!(parse_geometry_corner_radius(sample), Some(12));
+
+        // Last unfiltered window-rule wins.
+        let last_wins = r#"
+            window-rule { geometry-corner-radius 10 }
+            window-rule { geometry-corner-radius 16 }
+        "#;
+        assert_eq!(parse_geometry_corner_radius(last_wins), Some(16));
+
+        // `layout` blocks and top-level/nested nodes do not supply a corner radius.
         assert_eq!(
-            parse_geometry_corner_radius("window-rule { geometry-corner-radius 8.5 }"),
+            parse_geometry_corner_radius("layout { geometry-corner-radius 16 }"),
             None
         );
         assert_eq!(
@@ -356,58 +388,62 @@ mod tests {
             None
         );
         assert_eq!(
-            parse_geometry_corner_radius("window-rule { layout { geometry-corner-radius 20 } }"),
+            parse_geometry_corner_radius("other { window-rule { geometry-corner-radius 20 } }"),
             None
         );
         assert_eq!(
             parse_geometry_corner_radius(
-                "layout { focus-ring { geometry-corner-radius 4 } geometry-corner-radius 12 }"
+                "window-rule { shadow { geometry-corner-radius 4 } geometry-corner-radius 12 }"
             ),
             Some(12)
         );
 
-        let commented = "layout {\n  // geometry-corner-radius 20\n  geometry-corner-radius 10\n}";
+        let commented =
+            "window-rule {\n  // geometry-corner-radius 20\n  geometry-corner-radius 10\n}";
         assert_eq!(parse_geometry_corner_radius(commented), Some(10));
 
         let node_commented =
-            "layout {\n  /- geometry-corner-radius 24\n  geometry-corner-radius 12\n}";
+            "window-rule {\n  /- geometry-corner-radius 24\n  geometry-corner-radius 12\n}";
         assert_eq!(parse_geometry_corner_radius(node_commented), Some(12));
 
-        let block_commented =
-            "/- layout {\n  geometry-corner-radius 24\n}\nlayout {\n  geometry-corner-radius 11\n}";
+        let block_commented = "/- window-rule {\n  geometry-corner-radius 24\n}\nwindow-rule {\n  geometry-corner-radius 11\n}";
         assert_eq!(parse_geometry_corner_radius(block_commented), Some(11));
 
-        let quoted = r#"layout { geometry-corner-radius "16" }"#;
+        let commented_match =
+            "window-rule {\n  /- match app-id=\"foo\"\n  geometry-corner-radius 9\n}";
+        assert_eq!(parse_geometry_corner_radius(commented_match), Some(9));
+
+        let quoted = r#"window-rule { geometry-corner-radius "16" }"#;
         assert_eq!(parse_geometry_corner_radius(quoted), Some(16));
 
-        let typed = "layout { geometry-corner-radius (f32)14.0 }";
+        let typed = "window-rule { geometry-corner-radius (f32)14.0 }";
         assert_eq!(parse_geometry_corner_radius(typed), Some(14));
 
-        let clamped_high = "layout { geometry-corner-radius 128 }";
+        let clamped_high = "window-rule { geometry-corner-radius 128 }";
         assert_eq!(parse_geometry_corner_radius(clamped_high), Some(64));
 
-        let clamped_low = "layout { geometry-corner-radius -10 }";
+        let clamped_low = "window-rule { geometry-corner-radius -10 }";
         assert_eq!(parse_geometry_corner_radius(clamped_low), Some(0));
     }
 
     #[test]
     fn rejects_non_finite_malformed_and_commented_kdl_inputs() {
         for bad in [
-            "layout { geometry-corner-radius NaN }",
-            "layout { geometry-corner-radius -NaN }",
-            "layout { geometry-corner-radius inf }",
-            "layout { geometry-corner-radius -inf }",
-            "layout { geometry-corner-radius (f32)NaN }",
-            r#"layout { geometry-corner-radius "16 }"#,
-            r#"layout { geometry-corner-radius "invalid" }"#,
-            "/* unclosed comment layout { geometry-corner-radius 16 }",
-            "/*/ layout { geometry-corner-radius 16 }",
-            "/* outer /* inner */ layout { geometry-corner-radius 16 } */",
+            "window-rule { geometry-corner-radius NaN }",
+            "window-rule { geometry-corner-radius -NaN }",
+            "window-rule { geometry-corner-radius inf }",
+            "window-rule { geometry-corner-radius -inf }",
+            "window-rule { geometry-corner-radius (f32)NaN }",
+            r#"window-rule { geometry-corner-radius "16 }"#,
+            r#"window-rule { geometry-corner-radius "invalid" }"#,
+            "/* unclosed comment window-rule { geometry-corner-radius 16 }",
+            "/*/ window-rule { geometry-corner-radius 16 }",
+            "/* outer /* inner */ window-rule { geometry-corner-radius 16 } */",
         ] {
             assert_eq!(parse_geometry_corner_radius(bad), None, "{bad:?}");
         }
         assert_eq!(
-            parse_geometry_corner_radius("layout { geometry-corner-radius 1000000 }"),
+            parse_geometry_corner_radius("window-rule { geometry-corner-radius 1000000 }"),
             Some(64)
         );
     }
@@ -416,15 +452,15 @@ mod tests {
     fn quoted_urls_and_globs_do_not_corrupt_comment_stripping() {
         let kdl = r#"
             spawn-at-startup "sh" "-c" "echo https://example.com /tmp/* \"escaped\" { }"
-            /- ignored-node "brace { inside quote" ; layout { geometry-corner-radius 10 }
+            /- ignored-node "brace { inside quote" ; window-rule { geometry-corner-radius 10 }
             window-rule {
                 geometry-corner-radius 22
             }
         "#;
-        assert_eq!(parse_geometry_corner_radius(kdl), Some(10));
+        assert_eq!(parse_geometry_corner_radius(kdl), Some(22));
 
         let glob_before_radius =
-            "spawn-at-startup \"/tmp/*\"\nlayout {\n  geometry-corner-radius 15\n}\n";
+            "spawn-at-startup \"/tmp/*\"\nwindow-rule {\n  geometry-corner-radius 15\n}\n";
         assert_eq!(parse_geometry_corner_radius(glob_before_radius), Some(15));
     }
 
@@ -432,47 +468,47 @@ mod tests {
     fn inline_slashdash_does_not_swallow_enclosing_brace() {
         assert_eq!(
             parse_geometry_corner_radius(
-                "window-rule { /- foo } layout { geometry-corner-radius 14 }"
+                "window-rule { /- foo } window-rule { geometry-corner-radius 14 }"
             ),
             Some(14)
         );
         assert_eq!(
             parse_geometry_corner_radius(
-                "layout { /- geometry-corner-radius 24 } layout { geometry-corner-radius 10 }"
+                "window-rule { /- geometry-corner-radius 24 } window-rule { geometry-corner-radius 10 }"
             ),
             Some(10)
         );
         assert_eq!(
-            parse_geometry_corner_radius("layout { /- geometry-corner-radius 24 }"),
+            parse_geometry_corner_radius("window-rule { /- geometry-corner-radius 24 }"),
             None
         );
         assert_eq!(
             parse_geometry_corner_radius(
-                "layout { /- inner { geometry-corner-radius 24 } geometry-corner-radius 12 }"
+                "window-rule { /- inner { geometry-corner-radius 24 } geometry-corner-radius 12 }"
             ),
             Some(12)
         );
         // Comments nested inside slashdashed nodes must not leak commented-out
         // tokens or swallow subsequent active rules.
         assert_eq!(
-            parse_geometry_corner_radius("layout { /- /* } */ geometry-corner-radius 24 }"),
+            parse_geometry_corner_radius("window-rule { /- /* } */ geometry-corner-radius 24 }"),
             None
         );
         assert_eq!(
             parse_geometry_corner_radius(
-                "layout { /- foo /* multi\nline */ geometry-corner-radius 24 }"
+                "window-rule { /- foo /* multi\nline */ geometry-corner-radius 24 }"
             ),
             None
         );
         assert_eq!(
             parse_geometry_corner_radius(
-                "layout {\n  /- foo // open {\n  geometry-corner-radius 12\n}"
+                "window-rule {\n  /- foo // open {\n  geometry-corner-radius 12\n}"
             ),
             Some(12)
         );
         assert_eq!(
             parse_geometry_corner_radius(
-                "window-rule { /- /* {{ */ foo }\nlayout { geometry-corner-radius 12 }"
+                "window-rule { /- /* {{ */ foo }\nwindow-rule { geometry-corner-radius 12 }"
             ),
             Some(12)
         );
