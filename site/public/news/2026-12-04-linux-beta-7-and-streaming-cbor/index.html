@@ -63,7 +63,7 @@
         <p class="lead">Linux 0.3.0-beta.7 and CLI 0.2.0-beta.6 shipped on 2026-11-28 with direct IPv6 paths, router port mapping, and Fedora 44 packages; streaming CBOR (#47) then landed on main for the next release, keeping 100,000-entry manifest memory under 200 MiB.</p>
         <p class="post-issues">Related GitHub issues: <a href="https://github.com/totaldrop-app/totaldrop/issues/47">#47</a> · <a href="https://github.com/totaldrop-app/totaldrop/issues/392">#392</a> · <a href="https://github.com/totaldrop-app/totaldrop/issues/403">#403</a> · <a href="https://github.com/totaldrop-app/totaldrop/issues/406">#406</a> · <a href="https://github.com/totaldrop-app/totaldrop/issues/462">#462</a></p>
       </header>
-      <p>On 28 November 2026, we shipped <strong>Linux 0.3.0-beta.7</strong> alongside <strong>CLI 0.2.0-beta.6</strong> (<code>#392</code>, <code>#403</code>, <code>#406</code>), and on 2 December 2026 we merged a zero-DOM streaming CBOR parser in <code>totaldrop-proto</code> (<code>#47</code>) onto <code>main</code> for the upcoming release so large folder transfers stay fast and memory-bounded across every platform.</p>
+      <p>On 28 November 2026, we shipped <strong>Linux 0.3.0-beta.7</strong> alongside <strong>CLI 0.2.0-beta.6</strong> (<code>#392</code>, <code>#403</code>, <code>#406</code>), and on 2 December 2026 we merged a zero-DOM streaming CBOR parser in <code>totaldrop-proto</code> (<code>#47</code>, released in <code>android-0.4.0-beta.1</code> on 14 December 2026) so large folder transfers stay fast and memory-bounded across every platform.</p>
       <h2>Highlights in Linux 0.3.0-beta.7</h2>
       <ul>
         <li><strong>More direct connections:</strong> Transfers now try direct IPv6 paths when both devices support IPv6—without exposing addresses derived from your network card's hardware address (<code>#403</code>). On Linux, TotalDrop also requests temporary two-minute port mappings via PCP, NAT-PMP, or UPnP, renews them while a transfer runs, cleans up stale leftover UPnP rules (<code>#462</code>), and closes them on finish or exit (never in privacy mode, <code>#406</code>).</li>
@@ -72,7 +72,7 @@
         <li><strong>Accessibility and desktop polish:</strong> Screen readers such as Orca announce every transfer stage (<code>#273</code>), Flatpak CLI saves received files to <code>~/Downloads/TotalDrop</code> (<code>#350</code>), and receiving checks free disk space before accepting.</li>
       </ul>
       <h2>Streaming CBOR without DOM allocation spikes</h2>
-      <p>Merged onto <code>main</code> after the <code>0.3.0-beta.7</code> release (staged in <code>changelog.d/47-streaming-manifest-cbor.changed.md</code> for the next release), <code>#47</code> replaces <code>ciborium::Value</code> DOM allocations in <code>crates/totaldrop-proto/src/wire.rs</code> with a deterministic RFC 8949 encoder and zero-DOM streaming cursor in <a href="https://github.com/totaldrop-app/totaldrop/blob/main/crates/totaldrop-proto/src/cbor.rs">crates/totaldrop-proto/src/cbor.rs</a>:</p>
+      <p>Merged onto <code>main</code> after the <code>0.3.0-beta.7</code> release (recorded in <a href="https://github.com/totaldrop-app/totaldrop/blob/main/CHANGELOG.md">CHANGELOG.md</a> under <code>android-0.4.0-beta.1</code>, 2026-12-14), <code>#47</code> replaces <code>ciborium::Value</code> DOM allocations in <code>crates/totaldrop-proto/src/wire.rs</code> with a deterministic RFC 8949 encoder and zero-DOM streaming cursor in <a href="https://github.com/totaldrop-app/totaldrop/blob/main/crates/totaldrop-proto/src/cbor.rs">crates/totaldrop-proto/src/cbor.rs</a>:</p>
       <ul>
         <li><strong>Zero new dependencies</strong> and <strong><code>unsafe_code = &quot;forbid&quot;</code></strong> preserved across the entire crate.</li>
         <li><strong>100% byte-for-byte v0 compatibility</strong>, backed by differential tests and malformed-input regression tests.</li>
@@ -83,7 +83,7 @@
       <ul>
         <li><strong>Download packages:</strong> Get signed Linux <code>0.3.0-beta.7</code> builds on <a href="https://download.totaldrop.app/">download.totaldrop.app</a> or inspect release provenance on <a href="https://github.com/totaldrop-app/totaldrop/releases">GitHub Releases</a>.</li>
         <li><strong>Streaming CBOR source:</strong> Inspect <a href="https://github.com/totaldrop-app/totaldrop/blob/main/crates/totaldrop-proto/src/cbor.rs">crates/totaldrop-proto/src/cbor.rs</a> and the 100,000-entry memory test in <a href="https://github.com/totaldrop-app/totaldrop/blob/main/crates/totaldrop-proto/tests/manifest_memory.rs">crates/totaldrop-proto/tests/manifest_memory.rs</a>.</li>
-        <li><strong>Test <code>#47</code> ahead of release:</strong> Build <code>main</code> from the <a href="https://github.com/totaldrop-app/totaldrop">TotalDrop repository</a> with Cargo to try the zero-DOM parser before the next tag.</li>
+        <li><strong>Test <code>#47</code> on <code>main</code>:</strong> Build <code>main</code> from the <a href="https://github.com/totaldrop-app/totaldrop">TotalDrop repository</a> with Cargo (or read the <code>android-0.4.0-beta.1</code> entry in <a href="https://github.com/totaldrop-app/totaldrop/blob/main/CHANGELOG.md">CHANGELOG.md</a>).</li>
       </ul>
     </article>
 

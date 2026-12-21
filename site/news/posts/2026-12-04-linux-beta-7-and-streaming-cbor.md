@@ -8,7 +8,7 @@ issues: 47, 392, 403, 406, 462
 summary: Linux 0.3.0-beta.7 and CLI 0.2.0-beta.6 shipped on 2026-11-28 with direct IPv6 paths, router port mapping, and Fedora 44 packages; streaming CBOR (#47) then landed on main for the next release, keeping 100,000-entry manifest memory under 200 MiB.
 ---
 
-On 28 November 2026, we shipped **Linux 0.3.0-beta.7** alongside **CLI 0.2.0-beta.6** (`#392`, `#403`, `#406`), and on 2 December 2026 we merged a zero-DOM streaming CBOR parser in `totaldrop-proto` (`#47`) onto `main` for the upcoming release so large folder transfers stay fast and memory-bounded across every platform.
+On 28 November 2026, we shipped **Linux 0.3.0-beta.7** alongside **CLI 0.2.0-beta.6** (`#392`, `#403`, `#406`), and on 2 December 2026 we merged a zero-DOM streaming CBOR parser in `totaldrop-proto` (`#47`, released in `android-0.4.0-beta.1` on 14 December 2026) so large folder transfers stay fast and memory-bounded across every platform.
 
 ## Highlights in Linux 0.3.0-beta.7
 
@@ -19,7 +19,7 @@ On 28 November 2026, we shipped **Linux 0.3.0-beta.7** alongside **CLI 0.2.0-bet
 
 ## Streaming CBOR without DOM allocation spikes
 
-Merged onto `main` after the `0.3.0-beta.7` release (staged in `changelog.d/47-streaming-manifest-cbor.changed.md` for the next release), `#47` replaces `ciborium::Value` DOM allocations in `crates/totaldrop-proto/src/wire.rs` with a deterministic RFC 8949 encoder and zero-DOM streaming cursor in [crates/totaldrop-proto/src/cbor.rs](https://github.com/totaldrop-app/totaldrop/blob/main/crates/totaldrop-proto/src/cbor.rs):
+Merged onto `main` after the `0.3.0-beta.7` release (recorded in [CHANGELOG.md](https://github.com/totaldrop-app/totaldrop/blob/main/CHANGELOG.md) under `android-0.4.0-beta.1`, 2026-12-14), `#47` replaces `ciborium::Value` DOM allocations in `crates/totaldrop-proto/src/wire.rs` with a deterministic RFC 8949 encoder and zero-DOM streaming cursor in [crates/totaldrop-proto/src/cbor.rs](https://github.com/totaldrop-app/totaldrop/blob/main/crates/totaldrop-proto/src/cbor.rs):
 
 - **Zero new dependencies** and **`unsafe_code = "forbid"`** preserved across the entire crate.
 - **100% byte-for-byte v0 compatibility**, backed by differential tests and malformed-input regression tests.
@@ -31,4 +31,4 @@ In [crates/totaldrop-proto/tests/manifest_memory.rs](https://github.com/totaldro
 
 - **Download packages:** Get signed Linux `0.3.0-beta.7` builds on [download.totaldrop.app](https://download.totaldrop.app/) or inspect release provenance on [GitHub Releases](https://github.com/totaldrop-app/totaldrop/releases).
 - **Streaming CBOR source:** Inspect [crates/totaldrop-proto/src/cbor.rs](https://github.com/totaldrop-app/totaldrop/blob/main/crates/totaldrop-proto/src/cbor.rs) and the 100,000-entry memory test in [crates/totaldrop-proto/tests/manifest_memory.rs](https://github.com/totaldrop-app/totaldrop/blob/main/crates/totaldrop-proto/tests/manifest_memory.rs).
-- **Test `#47` ahead of release:** Build `main` from the [TotalDrop repository](https://github.com/totaldrop-app/totaldrop) with Cargo to try the zero-DOM parser before the next tag.
+- **Test `#47` on `main`:** Build `main` from the [TotalDrop repository](https://github.com/totaldrop-app/totaldrop) with Cargo (or read the `android-0.4.0-beta.1` entry in [CHANGELOG.md](https://github.com/totaldrop-app/totaldrop/blob/main/CHANGELOG.md)).
