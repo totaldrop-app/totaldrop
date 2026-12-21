@@ -192,6 +192,24 @@ function validateConfig(c, i18n = I18N) {
     if (h.role !== undefined) fail(`team.json: ${h.login}: roles are not used`);
   }
 
+  const excludeLogins = new Set();
+  if (c.exclude !== undefined && !Array.isArray(c.exclude)) {
+    fail("team.json: exclude must be an array");
+  } else {
+    for (const login of c.exclude || []) {
+      if (typeof login !== "string" || !LOGIN.test(login)) {
+        fail(`team.json: exclude: bad login ${JSON.stringify(login)}`);
+      } else if (excludeLogins.has(login)) {
+        fail(`team.json: exclude: ${login} listed twice`);
+      } else if (helperLogins.has(login)) {
+        fail(`team.json: ${login} cannot be both excluded and a helper`);
+      } else if (Object.hasOwn(overrides, login)) {
+        fail(`team.json: ${login} cannot be both excluded and an override`);
+      }
+      if (typeof login === "string") excludeLogins.add(login);
+    }
+  }
+
   for (const [login, o] of overrideEntries) {
     if (!LOGIN.test(login)) fail(`team.json: bad login ${JSON.stringify(login)}`);
     if (helperLogins.has(login)) fail(`team.json: ${login} cannot be both an override and a helper`);
@@ -279,6 +297,7 @@ async function fetchSnapshot(c) {
   const areas = Object.create(null);
   const snap = { fetched: new Date().toISOString().slice(0, 10), profiles, totals, areas };
   const helperLogins = new Set((c.helpers || []).map((h) => h.login));
+  const excludeLogins = new Set(Array.isArray(c.exclude) ? c.exclude : []);
   const repos = c.org ? await listOrgRepos(c.org) : [c.repo];
   if (!repos.includes(c.repo)) repos.unshift(c.repo);
 
@@ -302,15 +321,23 @@ async function fetchSnapshot(c) {
     }
   }
 
+  for (const login of excludeLogins) {
+    if (Object.hasOwn(totals, login)) {
+      totals[""] = (totals[""] || 0) + totals[login];
+      delete totals[login];
+    }
+  }
+
   // Discover active human contributors (commits > 0) and keep explicitly
-  // listed governance members in team.json overrides, excluding bots/helpers.
+  // listed governance members in team.json overrides, excluding bots/helpers
+  // and anyone listed in team.json exclude.
   const activeLogins = Object.entries(totals)
-    .filter(([login, n]) => login !== "" && n > 0 && !login.endsWith("[bot]") && !helperLogins.has(login))
+    .filter(([login, n]) => login !== "" && n > 0 && !login.endsWith("[bot]") && !helperLogins.has(login) && !excludeLogins.has(login))
     .sort(([, a], [, b]) => b - a)
     .map(([login]) => login);
   const candidateSet = new Set(activeLogins);
   for (const login of Object.keys(c.overrides || {})) {
-    if (!helperLogins.has(login) && !login.endsWith("[bot]")) candidateSet.add(login);
+    if (!helperLogins.has(login) && !excludeLogins.has(login) && !login.endsWith("[bot]")) candidateSet.add(login);
   }
 
   for (const login of candidateSet) {
@@ -349,8 +376,8 @@ async function fetchSnapshot(c) {
         const list = await api(`repos/${c.repo}/commits?path=${encodeURIComponent(path)}&per_page=100&page=${page}`);
         if (!Array.isArray(list) || list.length === 0) break;
         for (const x of list) {
-          const login = x.author && LOGIN.test(x.author.login) ? x.author.login : "";
-          commits.set(x.sha, login);
+          const raw = x.author && LOGIN.test(x.author.login) ? x.author.login : "";
+          commits.set(x.sha, excludeLogins.has(raw) ? "" : raw);
         }
         if (list.length < 100) break;
         if (page === PAGES_MAX) throw new Error(`${path}: more than ${PAGES_MAX * 100} commits, raise PAGES_MAX`);
@@ -380,10 +407,11 @@ const sortKeys = (o) => {
 // members in team.json overrides who have 0 commits so far.
 export function rankedPeople(c, s) {
   const helperLogins = new Set((c.helpers || []).map((h) => h.login));
+  const excludeLogins = new Set(Array.isArray(c.exclude) ? c.exclude : []);
   const overrides = c.overrides || {};
   return Object.entries(s.profiles || {})
     .filter(([login]) => {
-      if (helperLogins.has(login) || login.endsWith("[bot]")) return false;
+      if (helperLogins.has(login) || excludeLogins.has(login) || login.endsWith("[bot]")) return false;
       return ownCount(s.totals, login) > 0 || Object.hasOwn(overrides, login);
     })
     .map(([login, pr]) => ({
@@ -407,10 +435,12 @@ export function rankedHelpers(c, s) {
 function checkSnapshot(c, s) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s.fetched)) fail("github.json: bad date");
   const helperLogins = new Set((c.helpers || []).map((h) => h.login));
+  const excludeLogins = new Set(Array.isArray(c.exclude) ? c.exclude : []);
   const overrides = c.overrides || {};
   for (const [login, pr] of Object.entries(s.profiles || {})) {
     if (!LOGIN.test(login)) { fail(`github.json: bad profile login ${login}`); continue; }
     if (helperLogins.has(login) || login.endsWith("[bot]")) { fail(`github.json: non-person profile ${login}`); continue; }
+    if (excludeLogins.has(login)) { fail(`github.json: excluded profile ${login}, run --fetch`); continue; }
     if (!(ownCount(s.totals, login) > 0) && !Object.hasOwn(overrides, login)) {
       fail(`github.json: profile ${login} has 0 contributions and is not in overrides, run --fetch`);
       continue;

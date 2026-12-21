@@ -17,6 +17,7 @@
     { "login": "antigravity", "kind": "ai" },
     { "login": "dependabot[bot]", "kind": "bot" }
   ],
+  "exclude": [],
   "disciplines": [
     { "key": "core", "paths": ["crates/totaldrop-crypto", "crates/totaldrop-proto", "crates/totaldrop-core", "fuzz"] },
     { "key": "formal", "paths": ["formal"] },

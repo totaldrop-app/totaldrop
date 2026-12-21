@@ -242,6 +242,30 @@ test("team.json rejects roles, bad bios, unknown helpers, and preserves governan
   assert.match(errs((c) => { c.helpers[0].kind = "bot"; }), /claude: unknown bot/);
 });
 
+test("team.json exclude list lets contributors opt out cleanly (#883)", async () => {
+  const { configErrors, rankedPeople } = await import("./team.mjs");
+  const orig = JSON.parse(readFileSync(new URL("../team/team.json", import.meta.url), "utf8"));
+  const errs = (edit) => { const c = structuredClone(orig); edit(c); return configErrors(c).join("\n"); };
+  assert.equal(errs((c) => { c.exclude = ["opted-out"]; }), "");
+  assert.match(errs((c) => { c.exclude = "opted-out"; }), /exclude must be an array/);
+  assert.match(errs((c) => { c.exclude = ["bad login"]; }), /exclude: bad login/);
+  assert.match(errs((c) => { c.exclude = ["dup-user", "dup-user"]; }), /dup-user listed twice/);
+  assert.match(errs((c) => { c.exclude = ["claude"]; }), /claude cannot be both excluded and a helper/);
+  assert.match(errs((c) => { c.exclude = ["ozdil"]; }), /ozdil cannot be both excluded and an override/);
+
+  const ranked = rankedPeople(
+    { overrides: {}, helpers: [], exclude: ["opted-out"] },
+    {
+      profiles: {
+        alice: { name: "Alice", bio: "", website: null, avatar: "alice.jpg" },
+        "opted-out": { name: "Opted Out", bio: "", website: null, avatar: "opted-out.jpg" },
+      },
+      totals: { alice: 12, "opted-out": 99 },
+    },
+  );
+  assert.deepEqual(ranked.map((p) => p.login), ["alice"]);
+});
+
 test("team.json rejects a helper whose English text is missing from en.json (#598)", async (t) => {
   const { configErrors } = await import("./team.mjs");
   const orig = JSON.parse(readFileSync(new URL("../team/team.json", import.meta.url), "utf8"));
