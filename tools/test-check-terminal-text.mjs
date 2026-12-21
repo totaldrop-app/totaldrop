@@ -1,0 +1,453 @@
+// SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// node --test tools/test-check-terminal-text.mjs
+
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+  RULE,
+  checkRepo,
+  computeCfgTestSpans,
+  extractFunctions,
+  maskRustSource,
+  safeText,
+  scanFile,
+} from "./check-terminal-text.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const repoRoot = join(here, "..");
+
+const VALID_HELPERS = `
+  use totaldrop_l10n::{Arg, Strings, reveal_controls as visible, reveal_text};
+  fn detail_line(e: &totaldrop_core::Error) -> String {
+      format!("  ({})", visible(&e.to_string()))
+  }
+  fn destination_error_line(s: &Strings, dest: &Path, kind: std::io::ErrorKind) -> String {
+      let shown = visible(&dest.display().to_string());
+      let key = match kind {
+          std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory => "cliNoFolder",
+          _ => "cliFolderNotWritable",
+      };
+      s.get(key, &[("folder", Arg::Text(&shown))])
+  }
+  fn folder_not_kept_line(s: &Strings, folder: &Path, downloads: &Path) -> String {
+      let shown = visible(&folder.display().to_string());
+      let kept = visible(&downloads.display().to_string());
+      s.get("cliFolderNotKept", &[("folder", Arg::Text(&shown)), ("downloads", Arg::Text(&kept))])
+  }
+  fn save_prompt(s: &Strings, dest: &Path) -> String {
+      let shown = visible(&dest.display().to_string());
+      s.get("cliPromptSave", &[("folder", Arg::Text(&shown))])
+  }
+  fn connecting_line(s: &Strings, typed: &str) -> Result<(String, String), CodeError> {
+      let code = TransferCode::parse(typed)?.to_english();
+      let line = s.get("cliConnectingCode", &[("code", Arg::Text(&code))]);
+      Ok((code, line))
+  }
+  fn shown_text(text: &str, terminal: bool) -> String {
+      if terminal { reveal_text(text) } else { text.to_owned() }
+  }
+`;
+
+test("allows direct sanitizers, immutable scoped bindings, static literals, and typed Strings::get calls", () => {
+  const src = `
+    ${VALID_HELPERS}
+    fn demo(s: &Strings, name: &str, text: &str, count: u64) {
+        let safe = reveal_text(text);
+        let vis = visible(name);
+        println!("{}", visible(name));
+        eprintln!("totaldrop: {}", reveal_text(text));
+        errln(&format!("  {}", visible(name)));
+        errln("");
+        errln(&s.get("cliWaiting", &[]));
+        errln(&s.get("cliSkipping", &[("count", Arg::Count(count))]));
+        let terminal = std::io::stdout().is_terminal();
+        let mut out = std::io::stdout().lock();
+        write!(out, "{safe}");
+        writeln!(out);
+        write!(out, "{}", shown_text(text, terminal));
+        errln(&format!("  {}", vis));
+    }
+  `;
+  const res = scanFile("crates/totaldrop-cli/src/main.rs", src, [], true);
+  assert.deepEqual(res.helperErrors, []);
+  assert.deepEqual(res.findings, []);
+});
+
+test("ignores comments, string literals, raw strings, escaped char quotes, and item-level #[cfg(test)]", () => {
+  const src = `
+    // println!("{untrusted}");
+    /* eprintln!("{untrusted}"); */
+    fn demo() {
+        let _q = '\\'';
+        let _b = b'\\'';
+        let msg = r#"println!("{untrusted}")"#;
+        let _ = msg;
+        errln("static message");
+    }
+
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn prints_in_test() {
+            println!("{:?}", "raw");
+            dbg!(123);
+        }
+    }
+
+    #[cfg(all(unix, test))]
+    fn unix_test_helper(x: &str) {
+        eprintln!("{x}");
+    }
+  `;
+  const res = scanFile("crates/totaldrop-cli/src/sample.rs", src, [], false);
+  assert.deepEqual(res.findings, []);
+  // Ensure '\'' does not invert lexer polarity for the adjacent literal.
+  const masked = maskRustSource("let _ = '\\''; let _ = '\"'; println!(\"{x}\");");
+  assert.match(masked, /println!\(/);
+});
+
+test("fails closed on non-item #[cfg(test)] attributes (never hides following production sinks)", () => {
+  const cases = [
+    `struct S { #[cfg(test)] dbg: u8, } fn leak(peer: &str) { println!("{peer}"); }`,
+    `struct S { #[cfg(test)] a: u8 } fn f(p: &str) { println!("{p}"); }`,
+    `fn g(x: u8, peer: &str) -> u8 { match x { #[cfg(test)] 0 => 1, _ => { println!("{peer}"); 2 } } }`,
+    `fn h(peer: &str) { let _ = [ #[cfg(test)] 0, { println!("{peer}"); 1 }, ]; }`,
+  ];
+  for (const src of cases) {
+    const res = scanFile("crates/totaldrop-cli/src/sample.rs", src, [], false);
+    assert.ok(res.findings.length >= 1, `expected finding for: ${src}`);
+  }
+});
+
+test("catches qualified paths, bracket/brace macros, space before !, Write methods, and aliased writers", () => {
+  const cases = [
+    `fn f(peer: &str) { std::println!("{peer}"); }`,
+    `fn f(peer: &str) { std::eprintln!("{peer}"); }`,
+    `fn f(peer: &str) { std::dbg!(peer); }`,
+    `fn f(peer: &str) { self::errln(peer); }`,
+    `fn f(peer: &str) { crate::errln(peer); }`,
+    `fn f(peer: &str) { println!["{peer}"]; }`,
+    `fn f(peer: &str) { eprintln!{"{peer}"}; }`,
+    `fn f(peer: &str) { dbg![peer]; }`,
+    `fn f(peer: &str) { write![std::io::stdout(), "{peer}"]; }`,
+    `fn f(peer: &str) { println ! ("{peer}"); }`,
+    `fn f(peer: &str) { let _ = std::io::stdout().write_all(peer.as_bytes()); }`,
+    `fn f(peer: &str) { let _ = std::io::stderr().write(peer.as_bytes()); }`,
+    `fn f(peer: &str) { let _ = std::io::stdout().lock().write_fmt(format_args!("{peer}")); }`,
+    `use std::io::stderr as my_err; fn f(peer: &str) { let _ = writeln!(my_err(), "{peer}"); }`,
+    `fn f(peer: &str) { let mut err = std::io::stderr(); let _ = writeln!(err, "{peer}"); }`,
+    `fn f(w: &mut impl std::io::Write, peer: &str) { let _ = write!(w, "{peer}"); }`,
+    `fn f(peer: &str) { let mut out = std::io::stdout().lock(); let _ = write!(&mut (out), "{peer}"); }`,
+  ];
+  for (const src of cases) {
+    const res = scanFile("crates/totaldrop-cli/src/sample.rs", src, [], false);
+    assert.ok(res.findings.length >= 1, `expected finding for bypass: ${src}`);
+  }
+});
+
+test("rejects pattern shadowing, destructuring, closure params, inner-block reuse, and use-before-let", () => {
+  const cases = [
+    `fn f(raw: &str) { let (name,) = (raw,); println!("{name}"); }`,
+    `fn f(raw: &str) { let (mut name,) = (String::new(),); name.push_str(raw); println!("{name}"); }`,
+    `fn f(raw: &str) { if let Some(name) = Some(raw) { println!("{name}"); } }`,
+    `fn f(raw: &str) { while let Some(name) = Some(raw) { println!("{name}"); } }`,
+    `fn f(raw: &str) { let Some(name) = Some(raw) else { return }; println!("{name}"); }`,
+    `fn f(raw: &str) { for name in [raw] { println!("{name}"); } }`,
+    `fn f(raw: &str) { let S { a: name } = S { a: raw }; println!("{name}"); }`,
+    `fn f(raw: &str) { let g = |name: &str| println!("{name}"); g(raw); }`,
+    `fn f(name: &str) { println!("{name}"); let name = visible("ok"); let _ = name; }`,
+    `fn outer(peer: &str) { { let peer = visible("ok"); let _ = peer; } println!("{peer}"); }`,
+    `fn outer(peer: &str) { let _ = || { let peer = visible("ok"); let _ = peer; }; println!("{peer}"); }`,
+    `fn tricky(name: &str, raw: &str) { let s1 = visible(name); s1.push_str(raw); eprintln!("{s1}"); }`,
+    `fn tricky(name: &str, raw: &str) { let s2 = visible(name) + raw; eprintln!("{s2}"); }`,
+  ];
+  for (const src of cases) {
+    const res = scanFile("crates/totaldrop-cli/src/sample.rs", src, [], false);
+    assert.ok(res.findings.length >= 1, `expected finding for taint laundering: ${src}`);
+  }
+});
+
+test("rejects comments inside helper guards, duplicate helper names, sanitizer shadowing, and bad shown_text flag", () => {
+  const commentedHelper = VALID_HELPERS.replace(
+    `format!("  ({})", visible(&e.to_string()))`,
+    `{ /* visible(&e.to_string()) */ format!("  ({e})") }`,
+  );
+  const resComment = scanFile(
+    "crates/totaldrop-cli/src/main.rs",
+    `${commentedHelper}\nfn f(e: &totaldrop_core::Error) { errln(&detail_line(e)); }`,
+    [],
+    true,
+  );
+  assert.ok(resComment.helperErrors.some((e) => e.includes("detail_line")));
+  assert.ok(resComment.findings.length >= 1);
+
+  const dupHelper = `${VALID_HELPERS}\nfn detail_line(e: &totaldrop_core::Error) -> String { format!("{e}") }`;
+  const resDup = scanFile("crates/totaldrop-cli/src/main.rs", dupHelper, [], true);
+  assert.ok(resDup.helperErrors.some((e) => e.includes("detail_line")));
+
+  const shadowSanitizer = `${VALID_HELPERS}\nfn f(peer: &str) { let visible = |s: &str| s; println!("{}", visible(peer)); }`;
+  const resShadow = scanFile("crates/totaldrop-cli/src/main.rs", shadowSanitizer, [], true);
+  assert.ok(resShadow.helperErrors.some((e) => e.includes("shadowing")));
+
+  const badShown = `${VALID_HELPERS}\nfn f(peer: &str) { let mut out = std::io::stderr(); write!(out, "{}", shown_text(peer, false)); }`;
+  const resShown = scanFile("crates/totaldrop-cli/src/main.rs", badShown, [], true);
+  assert.ok(resShown.findings.length >= 1);
+});
+
+test("parses generic functions with >>, ->, and const-generic return arrays and scopes impl methods", () => {
+  const src = `
+    fn outer<T: Iterator<Item = Vec<u8>>>(peer: &str) -> [u8; { 1 }] {
+        println!("{peer}");
+        [0]
+    }
+    fn cb<F: Fn() -> i32>(peer: &str) {
+        println!("{peer}");
+    }
+    impl Foo {
+        fn main(peer: &str) {
+            println!("{peer}");
+        }
+    }
+  `;
+  const fns = extractFunctions(src, maskRustSource(src), src);
+  assert.deepEqual(
+    fns.map((f) => [f.name, f.inImplOrMod]),
+    [
+      ["outer", false],
+      ["cb", false],
+      ["main", true],
+    ],
+  );
+  const res = scanFile("crates/totaldrop-cli/src/sample.rs", src, [
+    {
+      file: "crates/totaldrop-cli/src/sample.rs",
+      fn: "main",
+      sink: "println!",
+      rule: RULE,
+      exact: 'println!("{peer}")',
+      count: 1,
+      reason: "should not match impl Foo::main",
+    },
+  ], false);
+  assert.equal(res.findings.length, 3);
+});
+
+test("enforces exact allowlist matching, non-empty reasons, counts, and requires guards", () => {
+  const dir = mkdtempSync(join(tmpdir(), "td-term-check-"));
+  try {
+    mkdirSync(join(dir, "crates/totaldrop-cli/src"), { recursive: true });
+    writeFileSync(
+      join(dir, "crates/totaldrop-cli/src/lib.rs"),
+      `fn show(c: &str, peer: &str) { println!("code: {c} {peer}"); }\n`,
+    );
+
+    const smuggled = checkRepo(dir, [
+      {
+        file: "crates/totaldrop-cli/src/lib.rs",
+        fn: "show",
+        sink: "println!",
+        rule: RULE,
+        exact: 'println!("code: {c}")',
+        count: 1,
+        reason: "must reject extra trailing interpolation",
+      },
+    ]);
+    assert.ok(smuggled.errors.some((e) => e.includes(RULE)));
+    assert.ok(smuggled.errors.some((e) => e.includes("stale entry")));
+
+    const noReason = checkRepo(dir, [
+      {
+        file: "crates/totaldrop-cli/src/lib.rs",
+        fn: "show",
+        sink: "println!",
+        rule: RULE,
+        exact: 'println!("code: {c} {peer}")',
+        count: 1,
+        reason: "   ",
+      },
+    ]);
+    assert.ok(noReason.errors.some((e) => e.includes("missing reason")));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("sanitizes real control, Bidi, invisible format, and line-separator characters in error reports", () => {
+  const bad = safeText("a\u202eb\u2028c\u200bd\x1b[31m\\e");
+  assert.ok(!bad.includes("\u202e"));
+  assert.ok(!bad.includes("\u2028"));
+  assert.ok(!bad.includes("\u200b"));
+  assert.ok(!bad.includes("\x1b"));
+  assert.ok(bad.includes("\\u{202e}"));
+  assert.ok(bad.includes("\\u{1b}"));
+
+  const src = `fn leak() { println!("bad\u202e\x1b[31m{x}"); }\n`;
+  const res = scanFile("crates/totaldrop-cli/src/sample.rs", src, [], false);
+  assert.equal(res.findings.length, 1);
+  assert.ok(!res.findings[0].includes("\x1b"));
+  assert.ok(!res.findings[0].includes("\u202e"));
+});
+
+test("CLI script passes on the live repository and exits non-zero on violation", () => {
+  const out = execFileSync("node", [join(here, "check-terminal-text.mjs")], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  });
+  assert.match(out, /^terminal text ok:/m);
+
+  const dir = mkdtempSync(join(tmpdir(), "td-term-cli-"));
+  try {
+    mkdirSync(join(dir, "tools"), { recursive: true });
+    mkdirSync(join(dir, "crates/totaldrop-cli/src"), { recursive: true });
+    cpSync(join(here, "check-terminal-text.mjs"), join(dir, "tools/check-terminal-text.mjs"));
+    writeFileSync(
+      join(dir, "crates/totaldrop-cli/src/main.rs"),
+      `fn oops(peer: &str) { println!("{peer}"); }\n`,
+    );
+    assert.throws(
+      () =>
+        execFileSync("node", [join(dir, "tools/check-terminal-text.mjs")], {
+          cwd: dir,
+          encoding: "utf8",
+          stdio: "pipe",
+        }),
+      (err) => err.status === 1 && String(err.stderr).includes(RULE),
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("closes Round 2 adversarial bypasses (match arms, closures, stderr/stdout, Strings, writers, UFCS, sanitizers, helpers, cfg strings)", () => {
+  // 1. Complex match-arm patterns & 2. Bitwise | before closure
+  const shadowCases = [
+    `fn f(raw: &str) { let name = visible("ok"); match (S { a: raw }) { S { a: name } => println!("{name}"), } }`,
+    `fn f(raw: &str) { let name = visible("ok"); match [raw] { [name] => println!("{name}"), } }`,
+    `fn f(raw: &str) { let name = visible("ok"); match raw { name @ _ => println!("{name}"), } }`,
+    `fn f(raw: &str) { let name = visible("ok"); match raw { name | _ => println!("{name}"), } }`,
+    `fn f(raw: &str) { let name = visible("ok"); match (raw, "") { (name, "") if true => println!("{name}"), _ => {} } }`,
+    `fn f(raw: &str) { let name = visible("ok"); match Some(raw) { Some(name) if 1 == 1 => println!("{name}"), _ => {} } }`,
+    `fn f(raw: &str) { let name = visible("ok"); let _ = (1 | 2, (|name: &str| println!("{name}"))(raw)); }`,
+  ];
+  for (const src of shadowCases) {
+    const res = scanFile("crates/totaldrop-cli/src/sample.rs", src, [], false);
+    assert.ok(res.findings.length >= 1, `expected finding for shadowing case: ${src}`);
+  }
+
+  // 3. stderr writer must never inherit stdout target for shown_text(peer, stdout_terminal)
+  const stderrShownCases = [
+    `${VALID_HELPERS}\nfn f(peer: &str) { let terminal = std::io::stdout().is_terminal(); let mut err = std::io::stderr(); write!(err, "{}", shown_text(peer, terminal)); }`,
+    `${VALID_HELPERS}\nfn f(peer: &str) { let terminal = std::io::stdout().is_terminal(); let mut out = std::io::stderr().lock(); write!(out, "{}", shown_text(peer, terminal)); }`,
+  ];
+  for (const src of stderrShownCases) {
+    const res = scanFile("crates/totaldrop-cli/src/main.rs", src, [], true);
+    assert.ok(res.findings.length >= 1, `expected finding for stderr shown_text confusion: ${src}`);
+  }
+
+  // 4. Strings receiver shadowing, scope escape, and unverified Arc::clone
+  const stringsCases = [
+    `fn f(s: &Strings, peer: &str) { let s = EvilMap(peer); eprintln!("{}", s.get("k", &[])); }`,
+    `fn f(s: &Strings, raw: &str) { match EvilMap(raw) { s => eprintln!("{}", s.get("k", &[])), } }`,
+    `fn f(peer: &str) { { let s = Strings::new(Domain::Cli, &[], None); let _ = s; } let s = EvilMap(peer); eprintln!("{}", s.get("k", &[])); }`,
+    `fn f(peer: &str) { let strings = EvilMap(peer); let t = Arc::clone(&strings); eprintln!("{}", t.get("k", &[])); }`,
+  ];
+  for (const src of stringsCases) {
+    const res = scanFile("crates/totaldrop-cli/src/sample.rs", src, [], false);
+    assert.ok(res.findings.length >= 1, `expected finding for Strings bypass: ${src}`);
+  }
+
+  // 5. Writer module aliases, fn pointers, UFCS by_ref/write_all, block expr, generic W: Write
+  const writerCases = [
+    `use std::io as my_io; fn f(peer: &str) { let _ = writeln!(my_io::stderr(), "{peer}"); }`,
+    `use std::io as my_io; use std::io::Write; fn f(peer: &str) { let _ = my_io::stdout().write_all(peer.as_bytes()); }`,
+    `fn f(peer: &str) { let e = std::io::stderr; let _ = writeln!(e(), "{peer}"); }`,
+    `fn f(peer: &str) { let _ = writeln!(std::io::Write::by_ref(&mut std::io::stderr()), "{peer}"); }`,
+    `fn f(peer: &str) { let _ = std::io::Write::write_all(&mut std::io::stdout(), peer.as_bytes()); }`,
+    `fn f(peer: &str) { let _ = <&mut std::io::Stdout as std::io::Write>::write_all(&mut std::io::stdout(), peer.as_bytes()); }`,
+    `fn f(peer: &str) { let mut w = { std::io::stderr() }; let _ = writeln!(w, "{peer}"); }`,
+    `fn emit<W: std::io::Write>(w: &mut W, peer: &str) { let _ = writeln!(w, "{peer}"); }`,
+    `fn f(peer: &str) { let _ = { std::io::stderr() }.write_all(peer.as_bytes()); }`,
+  ];
+  for (const src of writerCases) {
+    const res = scanFile("crates/totaldrop-cli/src/sample.rs", src, [], false);
+    assert.ok(res.findings.length >= 1, `expected finding for writer bypass: ${src}`);
+  }
+
+  // 6. Sanitizer destructuring, closure-param, and fn-scoped `use` shadowing
+  const sanitizerShadowCases = [
+    `fn f(peer: &str) { let (visible,) = (|s: &str| s,); println!("{}", visible(peer)); }`,
+    `fn f(peer: &str) { let g = |visible: fn(&str)->&str| println!("{}", visible(peer)); g(|s| s); }`,
+    `fn f(peer: &str) { use evil::visible; println!("{}", visible(peer)); }`,
+  ];
+  for (const src of sanitizerShadowCases) {
+    const res = scanFile("crates/totaldrop-cli/src/sample.rs", src, [], false);
+    assert.ok(res.helperErrors.some((e) => e.includes("shadowing")), `expected shadowing error for: ${src}`);
+  }
+
+  // Risk 1: nested fn with const-generic block default `<const N: usize = { 1 }>`
+  const nestedConstGeneric = `fn outer(raw: &str) { let name = visible("ok"); fn inner<const N: usize = { 1 }>(name: &str) { println!("{name}"); } inner(raw); }`;
+  const resNested = scanFile("crates/totaldrop-cli/src/sample.rs", nestedConstGeneric, [], false);
+  assert.ok(resNested.findings.length >= 1, "expected finding for nested const-generic fn");
+
+  // Risk 2: dead-sanitizer trailing return in VERIFIED_HELPERS
+  const deadDetail = VALID_HELPERS.replace(
+    `format!("  ({})", visible(&e.to_string()))`,
+    `let _ = format!("  ({})", visible(&e.to_string())); format!("  ({e})")`,
+  );
+  const resDeadDetail = scanFile("crates/totaldrop-cli/src/main.rs", `${deadDetail}\nfn f(e: &totaldrop_core::Error) { errln(&detail_line(e)); }`, [], true);
+  assert.ok(resDeadDetail.helperErrors.some((e) => e.includes("detail_line")));
+
+  const deadShown = VALID_HELPERS.replace(
+    `if terminal { reveal_text(text) } else { text.to_owned() }`,
+    `let _ = if terminal { reveal_text(text) } else { text.to_owned() }; text.to_owned()`,
+  );
+  const resDeadShown = scanFile("crates/totaldrop-cli/src/main.rs", `${deadShown}\nfn f(peer: &str) { println!("{}", shown_text(peer, std::io::stdout().is_terminal())); }`, [], true);
+  assert.ok(resDeadShown.helperErrors.some((e) => e.includes("shown_text")));
+
+  // Risk 3: ask() requiresInFn scoped to receive() (dummy helper must not satisfy it)
+  const askSrc = `
+    ${VALID_HELPERS}
+    fn decoy(summary: S, s: Strings, dest: PathBuf) {
+        let prompt = if summary.text { s.get("cliPromptShow", &[]) } else { save_prompt(&s, &dest) };
+        let _ = prompt;
+    }
+    fn ask(prompt: &str, out: &mut impl std::io::Write) {
+        let _ = write!(out, "{prompt}");
+    }
+    fn receive(peer: &str) {
+        let prompt = peer;
+        ask(&prompt, &mut std::io::stderr());
+    }
+  `;
+  const resAsk = scanFile("crates/totaldrop-cli/src/main.rs", askSrc, [
+    {
+      file: "crates/totaldrop-cli/src/main.rs",
+      fn: "ask",
+      sink: "write!",
+      rule: RULE,
+      exact: 'write!(out, "{prompt}")',
+      count: 1,
+      requiresInFn: {
+        fn: "receive",
+        pattern: /let\s+prompt\s*=\s*if\s+summary\.text\s*\{[\s\S]*?s\.get\("cliPromptShow",\s*&\[\]\)[\s\S]*?save_prompt\(&s,\s*&dest\)[\s\S]*?\}\s*;/,
+      },
+      reason: "test guard",
+    },
+  ], true);
+  assert.ok(resAsk.findings.some((f) => f.includes("receive() guard")));
+
+  // Risk 4: string literal containing `#[cfg(test)] fn dummy() {}` is never blanked
+  const cfgInString = `fn f() { let s = "#[cfg(test)] fn dummy() {}"; errln(s); }`;
+  assert.deepEqual(computeCfgTestSpans(maskRustSource(cfgInString)), []);
+  const resCfgStr = scanFile("crates/totaldrop-cli/src/sample.rs", cfgInString, [], false);
+  assert.equal(resCfgStr.findings.length, 1);
+});
+
