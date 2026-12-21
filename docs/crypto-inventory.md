@@ -49,12 +49,13 @@ accelerated 2027 full post-quantum roadmap directly:
 | `SYS-005` | Inner handshake (`secure.rs`, `identity.rs`) | Yes | **Yes** | Noise XXpsk3 (X25519) + FIPS 203 `ML-KEM-768` | `Ed25519 + ML-DSA-65` (v1 hybrid, `#721`); v0 Ed25519 legacy | ChaCha20-Poly1305 (256-bit), BLAKE2b-512, BLAKE3 | PQ hybrid implemented (`POAM-001`, `POAM-002`) |
 | `SYS-006` | File STREAM encryption (`lib.rs`, `transfer.rs`) | Yes | **Yes** | 256-bit random `ContentKey` over PQ channel | Ed25519 manifest sig (v0) | ChaCha20-Poly1305 STREAM (256-bit), BLAKE3-256 | PQ-protected (`POAM-002`) |
 | `SYS-007` | Relay challenge auth (`relay.rs`, `pair-core.ts`) | Yes | No (ephemeral) | — | Single-use Ed25519 (Workers `crypto.subtle`) | — | Ephemeral classical (`POAM-011`) |
-| `SYS-008` | Self-hosted relay Caddy (`Caddyfile`) | Yes | **Yes** | `X25519MLKEM768` (Caddy >= 2.10), `P-384`, `X25519` | ECDSA P-384 ACME cert | TLS 1.3 only | CNSA 1.0 baseline (`POAM-005`) |
+| `SYS-008` | Self-hosted relay Caddy (`Caddyfile`) | Yes | **Yes** | `X25519MLKEM768` (Caddy >= 2.10), `P-384`, `X25519`, `P-256` (default while `curves` is commented out) | ECDSA P-384 ACME cert | TLS 1.3 only | CNSA 1.0 baseline (`POAM-005`) |
 | `SYS-009` | Cloudflare edge (`totaldrop.app`, Workers) | Yes | **Yes** | `X25519MLKEM768` (always-on TLS 1.3 + Full Strict) | Cloudflare Universal SSL -> Q1/Q2 2027 MTC & PQ TLS (zero JWT/RSA/ECDSA in Workers) | TLS 1.3 (audited on deploy, ML-DSA/SLH-DSA ready) | Vendor dependency (`POAM-004`, `POAM-011`) |
 | `SYS-010` | Linux releases (`linux-release.yml`) | Yes | No | — | Sigstore Fulcio ECDSA P-256; Flathub GPG | `SHA512SUMS` + `SHA256SUMS` | Vendor dependency (`POAM-006`, `POAM-007`) |
 | `SYS-011` | Android releases (`android-release.yml`) | Yes | No | — | RSA-4096 upload key; Google Play App Signing; Sigstore | `SHA512SUMS` + `SHA256SUMS` | Vendor dependency (`POAM-006`, `POAM-007`) |
 | `SYS-012` | Ghost Ring accounts (`docs/hesap.md`) | Yes | **Yes** | X-Wing (`X25519 + ML-KEM-768`), HPKE | `Ed25519 + ML-DSA-65` | 256-bit AEAD, `HKDF-SHA-256` -> `HKDF-SHA-384` | Design only (`POAM-003`) |
 | `SYS-013` | STUN / PCP / NAT-PMP / UPnP | Yes | No | — | — | OS CSPRNG nonces | Isolated via `--relay-only` & pinned QUIC key |
+| `SYS-014` | Offline links (`link.rs`, `store.rs`) | Yes | **Yes** | 256-bit `LinkKey` in URL `#` fragment (no asymmetric step) | — | ChaCha20-Poly1305 (`K_seal`, `EntryCipher`), BLAKE3 `derive_key`, HMAC-SHA-256 PoW, SHA-256 `delete_token` | Primitives implemented; store pending ADR 0028 |
 
 ## Plan of Action and Milestones (POA&M)
 

@@ -539,3 +539,11 @@ test("spoofed ML-DSA OID outside SubjectPublicKeyInfo cannot bypass classical ce
   assert.equal(extractSpkiOidHex(Buffer.from([0x30, 0x81, 0x05, 0x02, 0x01, 0x01, 0x00, 0x00])), null);
   assert.equal(extractSpkiOidHex(Buffer.from([0x30, 0x80, 0x00, 0x00])), null);
 });
+
+test("ERR_SSL_NO_PROTOCOLS_AVAILABLE is treated as indeterminate instead of TLS 1.2 rejection", () => {
+  assert.equal(
+    isExplicitTls12Rejection({ code: "ERR_SSL_NO_PROTOCOLS_AVAILABLE", message: "no protocols available" }),
+    false,
+  );
+  assert.equal(isExplicitTls12Rejection({ code: "ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION", message: "" }), true);
+});

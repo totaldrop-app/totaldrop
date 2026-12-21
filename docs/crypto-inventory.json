@@ -6,7 +6,7 @@
     {
       "name": "blake3",
       "manifest": "crates/totaldrop-crypto/Cargo.toml",
-      "role": "Key derivation (derive_key with fixed domain strings), device IDs, and file integrity verification",
+      "role": "Key derivation (derive_key with fixed domain strings, including offline link keys in link.rs), device IDs, and file integrity verification",
       "algorithms": ["BLAKE3-256"],
       "zeroize_enabled": false,
       "owner": "Core Maintainers (@ozdil, @sadikkuzu)"
@@ -14,7 +14,7 @@
     {
       "name": "chacha20poly1305",
       "manifest": "crates/totaldrop-crypto/Cargo.toml",
-      "role": "Authenticated encryption for mailbox messages, post-handshake control stream, and STREAM file chunks",
+      "role": "Authenticated encryption for mailbox messages, post-handshake control stream, STREAM file chunks, and offline link manifests/chunks (link.rs)",
       "algorithms": ["ChaCha20-Poly1305 (256-bit)"],
       "zeroize_enabled": true,
       "owner": "Core Maintainers (@ozdil, @sadikkuzu)"
@@ -345,6 +345,23 @@
       },
       "cnsa_status": "ephemeral_classical",
       "remediation_status": "implemented"
+    },
+    {
+      "id": "SYS-014",
+      "name": "Offline Links (Encrypted Containers & PoW; Store Pending ADR 0028)",
+      "internet_facing": true,
+      "long_term_confidentiality": true,
+      "mission_critical": true,
+      "owner": "Core Maintainers (@ozdil, @sadikkuzu)",
+      "location": "crates/totaldrop-crypto/src/link.rs; crates/totaldrop-proto/src/store.rs",
+      "algorithms": {
+        "key_establishment": ["256-bit random LinkKey carried in URL fragment (#; no asymmetric step)"],
+        "signatures": [],
+        "symmetric": ["ChaCha20-Poly1305 (256-bit, per-seal K_seal and EntryCipher chunks)"],
+        "hash_kdf": ["BLAKE3-derive_key", "HMAC-SHA-256 (stateless PoW challenge MAC)", "SHA-256 (PoW and delete_token hash)", "Constant-time comparison (subtle)"]
+      },
+      "cnsa_status": "primitives_implemented_store_pending_adr_0028",
+      "remediation_status": "poam_tracked"
     }
   ],
   "poam": [

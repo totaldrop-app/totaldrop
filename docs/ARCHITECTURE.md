@@ -57,7 +57,7 @@ verified on `main` and planned architectural evolutions recorded in ADRs.
   `totaldrop-l10n`, `totaldrop-cli`), `server/` (`totaldrop-rendezvous`,
   `totaldrop-relay`), `app/rust` (`rust_lib_totaldrop`), and `linux/`
   (`totaldrop-linux`), pinned to Rust `1.99.1` (`rust-toolchain.toml`).
-- **Verification suites:** standalone `fuzz/` workspace with 9 libFuzzer
+- **Verification suites:** standalone `fuzz/` workspace with 13 libFuzzer
   targets (`fuzz/Cargo.toml`) and `formal/` with Tamarin (`.spthy`) and
   TLA+ (`GhostRingTiming.tla`) models.
 - **Servers (`server/`):** dual implementations of rendezvous and relay —
@@ -573,7 +573,7 @@ CI is the binding check; the local mirror is `.pre-commit-config-extra.yaml`
 | Android | `flutter analyze`, `flutter test` (`app/test/`, 30 files) | `.github/workflows/android.yml:38`, `.github/workflows/android.yml:48` |
 | Workers | `npm run check` (`tsc`), `npm run --if-present test` | `.github/workflows/server.yml:40-42` |
 | Both server implementations, same tests | `cargo test -p totaldrop-cli --test end_to_end` first against the Rust servers, then against the Workers under `wrangler dev` | `.github/workflows/server.yml:55-130` |
-| Fuzz | `cargo fuzz run <target>` (10 targets: `code`, `crypto_inputs`, `hybrid_certificate`, `message`, `path`, `portmap`, `relay`, `relay_directory`, `web_url`, `wire`) | `.github/workflows/fuzz.yml` (scheduled) |
+| Fuzz | `cargo fuzz run <target>` (13 targets: `code`, `crypto_inputs`, `hybrid_certificate`, `message`, `offline_link`, `path`, `portmap`, `relay`, `relay_directory`, `store`, `tls_hybrid_kx`, `web_url`, `wire`) | `.github/workflows/fuzz.yml` (scheduled) |
 | Formal model | Tamarin (`formal/check.sh`) and TLA+ (`tlc2.TLC` on `formal/GhostRingTiming.tla`; see `formal/README.md:41-47`, #251) | `.github/workflows/formal.yml` |
 | Site | `site/tools/*.mjs` checks and page generation (`build.mjs`) | `.github/workflows/site.yml:27-78` |
 | Layers | `node --test tools/test-check-layers.mjs && node tools/check-layers.mjs` | `.github/workflows/ci.yml` `Crate layers` |
@@ -736,7 +736,7 @@ affairs; if work is needed, an issue is opened.
   #68).
 - **Untrusted input & filesystem confinement:** All external wire inputs are
   parsed in `crates/totaldrop-proto` under strict size/count/depth bounds
-  (`limits`, `SafePath`, streaming CBOR) with 9 libFuzzer targets in `fuzz/`.
+  (`limits`, `SafePath`, streaming CBOR) with 13 libFuzzer targets in `fuzz/`.
   Receiver disk writes enforce `check_beneath`, symlink-safe `make_dir`, and
   `place_no_clobber` (never overwrite, never follow symlinks). Untrusted
   display strings (filenames, errors, peer labels) are sanitized against
