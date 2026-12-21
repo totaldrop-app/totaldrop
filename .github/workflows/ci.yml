@@ -235,7 +235,7 @@ jobs:
           lint
 
   # Secrets and signing keys never enter the repository (docs/process.md,
-  # "Gizli bilgiler"). The pre-commit hooks catch them before a commit, but
+  # "Secrets"). The pre-commit hooks catch them before a commit, but
   # they are optional and `git commit --no-verify` skips them; this job is
   # the check nobody can skip (#378). Cheap, so it runs on every change.
   secrets:
