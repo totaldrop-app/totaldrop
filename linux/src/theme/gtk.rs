@@ -416,7 +416,7 @@ fn rgb_to_oklch(rgb: Rgb) -> (f64, f64, f64) {
 /// Maximum recursive nesting depth for CSS color expressions (`lighter()`,
 /// `color-mix()`, `var()` fallbacks, etc.) so malformed untrusted CSS cannot
 /// overflow the call stack.
-const MAX_EVAL_DEPTH: u8 = 48;
+const MAX_EVAL_DEPTH: u8 = 64;
 /// Total evaluation steps permitted across all CSS declarations in a file so
 /// cyclic `var(--x, var(--x))` fallbacks cannot trigger exponential work.
 const MAX_EVAL_STEPS: usize = 8192;
@@ -480,7 +480,7 @@ fn resolve_var(
             steps_left,
             hit_cycle: &mut local_cycle,
         };
-        eval_color_depth(expr, &mut resolver, depth - 1)
+        eval_color_depth(expr, &mut resolver, depth)
     });
     visiting.remove(&key);
     if local_cycle {
