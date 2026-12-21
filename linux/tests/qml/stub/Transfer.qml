@@ -83,7 +83,11 @@ QtObject {
     function pickFiles(title) { pickFilesCalls += 1 }
     function readQrImage(title) {}
     function serverValid() { return server.startsWith("wss://") }
-    function saveServer(url) { server = url; return "" }
+    function saveServer(url) {
+        if (!url.startsWith("wss://")) return "invalid"
+        server = url
+        return ""
+    }
     function savePrivacyMode(on) { privacyMode = on; return true }
     function resetServer() { server = defaultServer; return "" }
     function notify(title, body) {}
