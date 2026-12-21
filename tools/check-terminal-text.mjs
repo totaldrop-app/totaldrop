@@ -129,6 +129,9 @@ export const ALLOWLIST = [
     exact: "errln(&s.get(\"cliVerification\", &[(\"words\", Arg::Text(&words))]))",
     count: 1,
     requires: /Event::Connected\s*\{\s*words\s*\}\s*=>\s*\{[\s\S]*?let\s+words\s*=\s*words\.join\(" "\);/,
+    requiresBindings: [
+      { name: "words", declRe: /\blet\s+(?!mut\b)words\s*=\s*words\.join\(" "\)\s*;/ },
+    ],
     reason: "Verification words come strictly from Event::Connected (built-in ASCII English BIP39 wordlist).",
   },
   {
@@ -138,7 +141,18 @@ export const ALLOWLIST = [
     rule: RULE,
     exact: "write!(std::io::stderr(), \"\\r{line}{clear}\")",
     count: 1,
-    requires: /let\s*\(\s*done_s\s*,\s*total_s\s*\)\s*=\s*\(\s*s\.bytes\(done\)\s*,\s*s\.bytes\(total\)\s*\)\s*;[\s\S]*?let\s+line\s*=\s*s\.get\(\s*"cliProgress"\s*,\s*&\[\s*\("percent",\s*Arg::Count\(pct\)\)\s*,\s*\("done",\s*Arg::Text\(&done_s\)\)\s*,\s*\("total",\s*Arg::Text\(&total_s\)\)\s*,?\s*\]\s*,?\s*\)\s*;[\s\S]*?let\s+clear\s*=\s*if\s+std::io::stderr\(\)\.is_terminal\(\)\s*\{\s*"\\x1b\[K"\s*\}\s*else\s*\{\s*""\s*\}\s*;/,
+    requiresBindings: [
+      { name: "done_s", declRe: /\blet\s*\(\s*done_s\s*,\s*total_s\s*\)\s*=\s*\(\s*s\.bytes\(done\)\s*,\s*s\.bytes\(total\)\s*\)\s*;/ },
+      { name: "total_s", declRe: /\blet\s*\(\s*done_s\s*,\s*total_s\s*\)\s*=\s*\(\s*s\.bytes\(done\)\s*,\s*s\.bytes\(total\)\s*\)\s*;/ },
+      {
+        name: "line",
+        declRe: /\blet\s+(?!mut\b)line\s*=\s*s\.get\(\s*"cliProgress"\s*,\s*&\[\s*\("percent",\s*Arg::Count\(pct\)\)\s*,\s*\("done",\s*Arg::Text\(&done_s\)\)\s*,\s*\("total",\s*Arg::Text\(&total_s\)\)\s*,?\s*\]\s*,?\s*\)\s*;/,
+      },
+      {
+        name: "clear",
+        declRe: /\blet\s+(?!mut\b)clear\s*=\s*if\s+std::io::stderr\(\)\.is_terminal\(\)\s*\{\s*"\\x1b\[K"\s*\}\s*else\s*\{\s*""\s*\}\s*;/,
+      },
+    ],
     reason: "Progress bar formats localized cliProgress with u64 percent and locale-formatted byte counts; ANSI \\x1b[K clear is emitted only when stderr is a terminal.",
   },
   {
@@ -158,7 +172,9 @@ export const ALLOWLIST = [
     rule: RULE,
     exact: "eprintln!( \"totaldrop: {}\", s.get(\"cliTextTooLong\", &[(\"size\", Arg::Text(&size))]) )",
     count: 1,
-    requires: /let\s+size\s*=\s*s\.bytes\(totaldrop_core::MAX_TEXT\)\s*;/,
+    requiresBindings: [
+      { name: "size", declRe: /\blet\s+(?!mut\b)size\s*=\s*s\.bytes\(totaldrop_core::MAX_TEXT\)\s*;/ },
+    ],
     reason: "size is produced by Strings::bytes(totaldrop_core::MAX_TEXT), a trusted numeric formatting helper.",
   },
   {
@@ -168,7 +184,9 @@ export const ALLOWLIST = [
     rule: RULE,
     exact: "errln(&s.get(\"cliSendingText\", &[(\"size\", Arg::Text(&size))]))",
     count: 1,
-    requires: /let\s+size\s*=\s*s\.bytes\(total\)\s*;/,
+    requiresBindings: [
+      { name: "size", declRe: /\blet\s+(?!mut\b)size\s*=\s*s\.bytes\(total\)\s*;/ },
+    ],
     reason: "size is produced by Strings::bytes(total), a trusted numeric formatting helper.",
   },
   {
@@ -178,7 +196,9 @@ export const ALLOWLIST = [
     rule: RULE,
     exact: "errln(&s.get( \"cliSending\", &[(\"count\", Arg::Count(entries)), (\"size\", Arg::Text(&size))], ))",
     count: 1,
-    requires: /let\s+size\s*=\s*s\.bytes\(total\)\s*;/,
+    requiresBindings: [
+      { name: "size", declRe: /\blet\s+(?!mut\b)size\s*=\s*s\.bytes\(total\)\s*;/ },
+    ],
     reason: "size is produced by Strings::bytes(total), a trusted numeric formatting helper.",
   },
   {
@@ -197,7 +217,12 @@ export const ALLOWLIST = [
     rule: RULE,
     exact: "errln(&line)",
     count: 1,
-    requires: /let\s*\(\s*code\s*,\s*line\s*\)\s*=\s*connecting_line\(&s,\s*&code\)\s*\.map_err\(totaldrop_core::Error::Code\)\?\s*;/,
+    requiresBindings: [
+      {
+        name: "line",
+        declRe: /\blet\s*\(\s*code\s*,\s*line\s*\)\s*=\s*connecting_line\(&s,\s*&code\)\s*\.map_err\(totaldrop_core::Error::Code\)\?\s*;/,
+      },
+    ],
     reason: "line comes strictly from the verified connecting_line helper (normalized ASCII TransferCode).",
   },
   {
@@ -207,7 +232,9 @@ export const ALLOWLIST = [
     rule: RULE,
     exact: "errln(&s.get(\"cliVerification\", &[(\"words\", Arg::Text(&words))]))",
     count: 1,
-    requires: /let\s+words\s*=\s*offer\.words\(\)\.join\(" "\);/,
+    requiresBindings: [
+      { name: "words", declRe: /\blet\s+(?!mut\b)words\s*=\s*offer\.words\(\)\.join\(" "\)\s*;/ },
+    ],
     reason: "Verification words come strictly from the built-in ASCII English BIP39 wordlist (offer.words()).",
   },
   {
@@ -217,7 +244,9 @@ export const ALLOWLIST = [
     rule: RULE,
     exact: "errln(&s.get(\"cliOfferedText\", &[(\"size\", Arg::Text(&size))]))",
     count: 1,
-    requires: /let\s+size\s*=\s*s\.bytes\(summary\.total_size\)\s*;/,
+    requiresBindings: [
+      { name: "size", declRe: /\blet\s+(?!mut\b)size\s*=\s*s\.bytes\(summary\.total_size\)\s*;/ },
+    ],
     reason: "size is produced by Strings::bytes(summary.total_size), a trusted numeric formatting helper.",
   },
   {
@@ -227,7 +256,10 @@ export const ALLOWLIST = [
     rule: RULE,
     exact: "errln(&s.get( \"cliOffered\", &[ (\"files\", count(summary.files)), (\"dirs\", count(summary.dirs)), (\"size\", Arg::Text(&size)), ], ))",
     count: 1,
-    requires: /let\s+size\s*=\s*s\.bytes\(summary\.total_size\)\s*;/,
+    requiresBindings: [
+      { name: "size", declRe: /\blet\s+(?!mut\b)size\s*=\s*s\.bytes\(summary\.total_size\)\s*;/ },
+      { name: "count", declRe: /\blet\s+(?!mut\b)count\s*=\s*\|n:\s*usize\|\s*Arg::Count\(u64::try_from\(n\)\.unwrap_or\(u64::MAX\)\)\s*;/ },
+    ],
     reason: "size is produced by Strings::bytes(summary.total_size), a trusted numeric formatting helper.",
   },
   {
@@ -237,7 +269,9 @@ export const ALLOWLIST = [
     rule: RULE,
     exact: "errln(&format!( \" {}\", s.get(\"cliAndMore\", &[(\"count\", count(more))]) ))",
     count: 1,
-    requires: /let\s+count\s*=\s*\|n:\s*usize\|\s*Arg::Count\(u64::try_from\(n\)\.unwrap_or\(u64::MAX\)\)\s*;/,
+    requiresBindings: [
+      { name: "count", declRe: /\blet\s+(?!mut\b)count\s*=\s*\|n:\s*usize\|\s*Arg::Count\(u64::try_from\(n\)\.unwrap_or\(u64::MAX\)\)\s*;/ },
+    ],
     reason: "count() wraps summary.top_level.len() as Arg::Count(u64); no untrusted text is passed.",
   },
   {
@@ -282,6 +316,46 @@ export const ALLOWLIST = [
     count: 1,
     requires: /match\s+TransferCode::parse\(&code\)\s*\{[\s\S]*?Err\(e\)\s*=>\s*\{\s*errln\(&format!\("totaldrop: invalid code: \{e\}"\)\);/,
     reason: "CodeError::Display returns static messages and formats UnknownWord(w) with {w:?} (Rust Debug escapes control and Bidi characters).",
+  },
+  {
+    file: "crates/totaldrop-cli/src/main.rs",
+    fn: "what_to_send",
+    sink: "eprintln!",
+    rule: RULE,
+    exact: "eprintln!(\"{}\", s.get(key, &[]))",
+    count: 1,
+    requiresBindings: [
+      {
+        name: "key",
+        declRe: /\blet\s+(?!mut\b)key\s*=\s*if\s+cfg!\(windows\)\s*\{\s*"cliTypeTextWindows"\s*\}\s*else\s*\{\s*"cliTypeText"\s*\}\s*;/,
+      },
+    ],
+    reason: "key is strictly chosen between the hardcoded static literals cliTypeTextWindows and cliTypeText.",
+  },
+  {
+    file: "crates/totaldrop-cli/src/main.rs",
+    fn: "main",
+    sink: "errln",
+    rule: RULE,
+    exact: "errln(&format!( \"totaldrop: {}\", strings_for_exit.get(error_key(&e, sending), &[]) ))",
+    count: 1,
+    requiresInFn: {
+      fn: "error_key",
+      pattern: /^\{\s*use\s+totaldrop_core::Error\s+as\s+E;\s*use\s+totaldrop_proto::wire::RejectReason;\s*match\s+e\s*\{(?:\s*(?:[^=]|=(?!>))+=>\s*"[A-Za-z0-9]+"\s*,)+\s*\}\s*\}$/,
+    },
+    reason: "error_key(&e, sending) returns strictly hardcoded &'static str localization keys from a closed match.",
+  },
+  {
+    file: "crates/totaldrop-cli/src/main.rs",
+    fn: "main",
+    sink: "errln",
+    rule: RULE,
+    exact: "errln(&format!( \" {}\", strings_for_exit.get(&format!(\"cause{cause}\"), &[]) ))",
+    count: 1,
+    requiresBindings: [
+      { name: "cause", declRe: /\blet\s+(?!mut\b)cause\s*=\s*e\.cause\(\)\.as_str\(\)\s*;/ },
+    ],
+    reason: "e.cause().as_str() returns strictly hardcoded &'static str enum identifiers.",
   },
 ];
 
@@ -802,9 +876,63 @@ export function splitTopLevelArgs(raw) {
   return args;
 }
 
+function decodeRustStringBody(raw) {
+  let out = "";
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (ch !== "\\") {
+      out += ch;
+      continue;
+    }
+    if (i + 1 >= raw.length) return null;
+    const next = raw[i + 1];
+    if (next === "n") {
+      out += "\n";
+      i += 1;
+    } else if (next === "r") {
+      out += "\r";
+      i += 1;
+    } else if (next === "t") {
+      out += "\t";
+      i += 1;
+    } else if (next === "0") {
+      out += "\0";
+      i += 1;
+    } else if (next === "\\" || next === '"' || next === "'") {
+      out += next;
+      i += 1;
+    } else if (next === "x") {
+      const hex = raw.slice(i + 2, i + 4);
+      if (!/^[0-9a-fA-F]{2}$/.test(hex)) return null;
+      const code = Number.parseInt(hex, 16);
+      if (code > 0x7f) return null;
+      out += String.fromCharCode(code);
+      i += 3;
+    } else if (next === "u" && raw[i + 2] === "{") {
+      const close = raw.indexOf("}", i + 3);
+      if (close === -1) return null;
+      const hex = raw.slice(i + 3, close).replace(/_/g, "");
+      if (!/^[0-9a-fA-F]{1,6}$/.test(hex)) return null;
+      const cp = Number.parseInt(hex, 16);
+      if (cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return null;
+      out += String.fromCodePoint(cp);
+      i = close;
+    } else if (next === "\n" || (next === "\r" && raw[i + 2] === "\n")) {
+      let j = next === "\r" ? i + 3 : i + 2;
+      while (j < raw.length && (raw[j] === " " || raw[j] === "\t" || raw[j] === "\n" || raw[j] === "\r")) {
+        j += 1;
+      }
+      i = j - 1;
+    } else {
+      return null;
+    }
+  }
+  return out;
+}
+
 function unquoteStringLiteral(expr) {
   const t = expr.trim();
-  if (/^"(?:\\.|[^"\\])*"$/s.test(t)) return t.slice(1, -1);
+  if (/^"(?:\\.|[^"\\])*"$/s.test(t)) return decodeRustStringBody(t.slice(1, -1));
   const raw = /^r(#*)"([\s\S]*?)"\1$/.exec(t);
   return raw ? raw[2] : null;
 }
@@ -1168,20 +1296,26 @@ function escapeRegExp(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Collect aliased `std::io` module and `stdout`/`stderr` imports across a file. */
-function collectIoAliases(codeNoComments) {
-  const modAliases = new Set(["std::io", "io"]);
-  const fnAliases = new Map([
-    ["stdout", "stdout"],
-    ["stderr", "stderr"],
-  ]);
+function setStreamAlias(map, alias, kind) {
+  if (!map.has(alias)) {
+    map.set(alias, kind);
+    return true;
+  }
+  const prev = map.get(alias);
+  if (prev !== kind && prev !== "unknown") {
+    map.set(alias, "unknown");
+    return true;
+  }
+  return false;
+}
 
+function collectAliasesFromText(text, modAliases, fnAliases) {
   let changed = true;
   while (changed) {
     changed = false;
     const modUseRe = /\buse\s+std::(?:\{([^}]+)\}|io\s+as\s+([A-Za-z_][A-Za-z0-9_]*))\s*;/g;
     let m;
-    while ((m = modUseRe.exec(codeNoComments)) !== null) {
+    while ((m = modUseRe.exec(text)) !== null) {
       if (m[1]) {
         for (const part of m[1].split(",")) {
           const am = /\bio\s+as\s+([A-Za-z_][A-Za-z0-9_]*)\b/.exec(part);
@@ -1201,21 +1335,50 @@ function collectIoAliases(codeNoComments) {
       `\\buse\\s+(?:${modAlt})::(?:\\{([^}]+)\\}|([A-Za-z_][A-Za-z0-9_]*)(?:\\s+as\\s+([A-Za-z_][A-Za-z0-9_]*))?)\\s*;`,
       "g",
     );
-    while ((m = useRe.exec(codeNoComments)) !== null) {
+    while ((m = useRe.exec(text)) !== null) {
       if (m[1]) {
         for (const part of m[1].split(",")) {
           const am = /\b(stdout|stderr)\s+as\s+([A-Za-z_][A-Za-z0-9_]*)\b/.exec(part);
-          if (am && !fnAliases.has(am[2])) {
-            fnAliases.set(am[2], am[1]);
-            changed = true;
-          }
+          if (am && setStreamAlias(fnAliases, am[2], am[1])) changed = true;
         }
-      } else if ((m[2] === "stdout" || m[2] === "stderr") && m[3] && !fnAliases.has(m[3])) {
-        fnAliases.set(m[3], m[2]);
-        changed = true;
+      } else if ((m[2] === "stdout" || m[2] === "stderr") && m[3]) {
+        if (setStreamAlias(fnAliases, m[3], m[2])) changed = true;
       }
     }
   }
+}
+
+/** Collect top-level `std::io` module and `stdout`/`stderr` imports (excluding fn/mod bodies
+ * so one function's alias cannot reclassify another function's stream). */
+function collectIoAliases(codeNoComments, containers = [], fns = []) {
+  const modAliases = new Set(["std::io", "io"]);
+  const fnAliases = new Map([
+    ["stdout", "stdout"],
+    ["stderr", "stderr"],
+  ]);
+  const excludeSpans = [
+    ...containers.filter((c) => c.kind === "mod").map((c) => [c.bodyStart, c.bodyEnd]),
+    ...fns.map((f) => [f.bodyStart, f.bodyEnd]),
+  ];
+  const rootOnly = excludeSpans.length > 0 ? applyBlankSpans(codeNoComments, excludeSpans) : codeNoComments;
+  collectAliasesFromText(rootOnly, modAliases, fnAliases);
+  return { modAliases, fnAliases };
+}
+
+/** Resolve stream aliases visible inside `fn` (root + enclosing `mod` blocks + `fn` body,
+ * failing closed to `"unknown"` on conflicting aliases within the same function/module). */
+function collectIoAliasesForFn(baseAliases, codeNoComments, containers, fn, fns = []) {
+  const modAliases = new Set(baseAliases.modAliases);
+  const fnAliases = new Map(baseAliases.fnAliases);
+  const fnSpans = fns.map((f) => [f.bodyStart, f.bodyEnd]);
+  const codeNoFnBodies = fnSpans.length > 0 ? applyBlankSpans(codeNoComments, fnSpans) : codeNoComments;
+  const enclosingMods = containers
+    .filter((c) => c.kind === "mod" && fn.start > c.bodyStart && fn.start < c.bodyEnd)
+    .sort((a, b) => (b.bodyEnd - b.bodyStart) - (a.bodyEnd - a.bodyStart));
+  for (const mod of enclosingMods) {
+    collectAliasesFromText(codeNoFnBodies.slice(mod.bodyStart, mod.bodyEnd + 1), modAliases, fnAliases);
+  }
+  collectAliasesFromText(fn.bodySrc, modAliases, fnAliases);
   return { modAliases, fnAliases };
 }
 
@@ -1281,11 +1444,28 @@ function classifyTerminalExpr(expr, ioAliases, writerVars, fnVarAliases, depth =
     }
   }
 
-  // Direct calls to `stdout()` / `stderr()` (including module/fn aliases).
   const modAlt = [...ioAliases.modAliases].map(escapeRegExp).join("|");
+
+  // Unwrap buffering adapters: `BufWriter::new(inner)`, `BufWriter::with_capacity(cap, inner)`,
+  // `LineWriter::new(inner)`, `LineWriter::with_capacity(cap, inner)`.
+  const adapterMatch = new RegExp(
+    `^(?:(?:${modAlt})::)?(?:BufWriter|LineWriter)::(new|with_capacity)\\s*\\(`,
+  ).exec(t);
+  if (adapterMatch) {
+    const open = t.indexOf("(");
+    const close = findMatchingDelim(t, open, "(", ")");
+    if (close === t.length - 1) {
+      const innerArgs = splitTopLevelArgs(t.slice(open + 1, close));
+      const innerIdx = adapterMatch[1] === "with_capacity" ? 1 : 0;
+      if (innerArgs.length > innerIdx) {
+        return classifyTerminalExpr(innerArgs[innerIdx], ioAliases, writerVars, fnVarAliases, depth + 1);
+      }
+    }
+  }
+
+  // Direct calls to `stdout()` / `stderr()` (including module/fn aliases).
   for (const [alias, kind] of ioAliases.fnAliases.entries()) {
     const esc = escapeRegExp(alias);
-    if (new RegExp(`^(?:(?:${modAlt})::)?${esc}\\s*\\(\\s*\\)$`).test(t)) return kind;
     if (new RegExp(`^(?:(?:${modAlt})::)?${esc}\\s*\\(`).test(t)) return kind;
   }
 
@@ -1311,7 +1491,7 @@ function collectWriterVars(fn, ioAliases) {
   const fnVarAliases = new Map();
   const modAlt = [...ioAliases.modAliases].map(escapeRegExp).join("|");
 
-  // 1. `impl Write` / `dyn Write` parameters.
+  // 1a. `impl Write` / `dyn Write` parameters.
   const writeTraitRe = new RegExp(
     `\\b([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*(?:&\\s*mut\\s+)?(?:impl|dyn)\\s+(?:(?:${modAlt})::)?Write\\b`,
     "g",
@@ -1319,6 +1499,15 @@ function collectWriterVars(fn, ioAliases) {
   let m;
   while ((m = writeTraitRe.exec(fn.paramsMasked)) !== null) {
     writers.set(m[1], "unknown");
+  }
+
+  // 1b. Concrete `Stdout`, `StdoutLock`, `Stderr`, `StderrLock` parameters.
+  const concreteRe = new RegExp(
+    `\\b([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*(?:&\\s*(?:mut\\s+)?)?(?:(?:${modAlt})::)?(Stdout(?:Lock)?|Stderr(?:Lock)?)(?:\\s*<[^>]*>)?(?![A-Za-z0-9_])`,
+    "g",
+  );
+  while ((m = concreteRe.exec(fn.paramsMasked)) !== null) {
+    writers.set(m[1], m[2].startsWith("Stdout") ? "stdout" : "stderr");
   }
 
   // 2. Generic type parameters bounded by `Write` in `<...>` or `where ...`.
@@ -1444,7 +1633,7 @@ function isSafeExpr(expr, ctx, depth = 0) {
     }
   }
 
-  // Safe `<Strings>.get("key", &[...])` (verified receiver type)
+  // Safe `<Strings>.get("key", &[...])` (verified receiver type and key)
   const getMatch = /^([A-Za-z_][A-Za-z0-9_]*)\.get\s*\(/.exec(t);
   if (getMatch && ctx.stringsVars.has(getMatch[1])) {
     const masked = maskRustSource(t);
@@ -1452,7 +1641,7 @@ function isSafeExpr(expr, ctx, depth = 0) {
     const close = findMatchingDelim(masked, open, "(", ")");
     if (close === t.length - 1) {
       const args = splitTopLevelArgs(t.slice(open + 1, close));
-      if (args.length === 2) {
+      if (args.length === 2 && isSafeExpr(args[0], ctx, depth + 1)) {
         const list = args[1].trim().replace(/^&\s*/, "");
         if (list === "[]") return true;
         if (list.startsWith("[") && list.endsWith("]")) {
@@ -1479,43 +1668,106 @@ function isSafeFormatArgs(args, ctx, depth = 0) {
   const fmt = unquoteStringLiteral(args[0]);
   if (fmt === null) return false;
   const ph = extractFormatPlaceholders(fmt);
-  for (const name of ph.names) {
-    if (!ctx.sanitizedVars.has(name)) return false;
-  }
   const rest = args.slice(1);
   if (rest.length < ph.positional) return false;
+  const namedArgs = new Map();
   for (const arg of rest) {
     const namedMatch = /^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([\s\S]+)$/.exec(arg.trim());
     const valueExpr = namedMatch ? namedMatch[2] : arg;
     if (!isSafeExpr(valueExpr, ctx, depth + 1)) return false;
+    if (namedMatch) namedArgs.set(namedMatch[1], valueExpr);
+  }
+  for (const name of ph.names) {
+    if (namedArgs.has(name)) continue;
+    if (!ctx.sanitizedVars.has(name)) return false;
   }
   return true;
 }
 
-/** Verify required sanitizer imports and reject local shadowing of sanitizer names. */
-function verifySanitizerBindings(fileRel, codeNoComments, fns) {
+/** Verify required sanitizer imports and reject local/module shadowing of sanitizer
+ * and verified-helper names. */
+function verifySanitizerBindings(fileRel, codeNoComments, fns, containers = []) {
+  const safeFile = safeText(fileRel);
   const errors = [];
   if (fileRel === "crates/totaldrop-cli/src/main.rs") {
     for (const re of REQUIRED_SANITIZER_IMPORTS) {
       if (!re.test(codeNoComments)) {
-        errors.push(`${fileRel}: missing required sanitizer import from totaldrop_l10n`);
+        errors.push(`${safeFile}: missing required sanitizer import from totaldrop_l10n`);
       }
     }
   }
-  for (const name of [...DIRECT_SANITIZERS, "shown_text"]) {
+  const helperNames = new Set(VERIFIED_HELPERS.map((h) => h.name));
+  const protectedNames = [...DIRECT_SANITIZERS, ...helperNames];
+  const mods = containers.filter((c) => c.kind === "mod");
+  const fnSpans = fns.map((f) => [f.bodyStart, f.bodyEnd]);
+  const codeNoFnBodies = fnSpans.length > 0 ? applyBlankSpans(codeNoComments, fnSpans) : codeNoComments;
+
+  for (const name of protectedNames) {
     const esc = escapeRegExp(name);
     const paramRe = new RegExp(`(^|[^A-Za-z0-9_])${esc}\\s*:`);
     const localUseRe = new RegExp(`\\buse\\s+[^;]*\\b${esc}\\b`);
+    const isAllowedTopLevelHelper = fileRel === "crates/totaldrop-cli/src/main.rs" && helperNames.has(name);
+    for (const mod of mods) {
+      const modText = codeNoFnBodies.slice(mod.bodyStart, mod.bodyEnd + 1);
+      if (localUseRe.test(modText)) {
+        errors.push(`${safeFile}: module-scoped shadowing of '${name}' is forbidden`);
+      }
+    }
     for (const fn of fns) {
       if (hasPatternBinding(fn.bodyMasked, name) || paramRe.test(fn.paramsMasked) || localUseRe.test(fn.bodyMasked)) {
-        errors.push(`${fileRel}: ${fn.name}: local shadowing of sanitizer '${name}' is forbidden`);
+        errors.push(`${safeFile}: ${safeText(fn.name)}: local shadowing of sanitizer '${name}' is forbidden`);
       }
-      if (fn.name === name && !(fileRel === "crates/totaldrop-cli/src/main.rs" && name === "shown_text" && fn.isTopLevel)) {
-        errors.push(`${fileRel}: unexpected function shadowing sanitizer '${name}'`);
+      if (fn.name === name && !(isAllowedTopLevelHelper && fn.isTopLevel)) {
+        errors.push(`${safeFile}: unexpected function shadowing sanitizer '${name}'`);
       }
     }
   }
   return errors;
+}
+
+/** Verify a provenance-dependent allowlist binding is declared before the sink,
+ * stays in its enclosing block scope, has no shadowing before the sink, and is
+ * never rebound, reassigned, or mutated anywhere in its enclosing scope. */
+function verifyProvenanceBinding(fn, relOffset, spec) {
+  const m = spec.declRe.exec(fn.bodySrc);
+  if (!m) return false;
+  const declStart = m.index;
+  const declEnd = m.index + m[0].length;
+  if (declEnd > relOffset) return false;
+  const scope = enclosingBlockSpan(fn.bodyMasked, declStart);
+  if (!(relOffset > scope.start && relOffset < scope.end)) return false;
+  const isTuple = /^\blet\s*\(/.test(m[0]);
+  const eqAfterDecl = isTuple ? -1 : fn.bodyMasked.indexOf("=", declStart + m[0].indexOf(spec.name));
+  const esc = escapeRegExp(spec.name);
+  const body = fn.ownBodyMasked ?? fn.bodyMasked;
+  const prefixMasked = body.slice(scope.start, relOffset);
+  const relDeclStart = declStart - scope.start;
+  if (new RegExp(`(^|[^A-Za-z0-9_])${esc}\\s*:`).test(fn.paramsMasked)) return false;
+  if (hasPatternBinding(prefixMasked, spec.name, { allowLetDeclStart: relDeclStart, requireSingleLet: true })) {
+    return false;
+  }
+  const scopeMasked = body.slice(scope.start, scope.end + 1);
+  const relEqAfterDecl = isTuple ? -1 : eqAfterDecl - scope.start;
+  const assignRe = new RegExp(`(^|[^=!<>A-Za-z0-9_])${esc}\\s*(?:[+\\-*/%&|^]|<<|>>)?=[^=]`, "g");
+  let am;
+  while ((am = assignRe.exec(scopeMasked)) !== null) {
+    const absPos = scope.start + am.index + am[1].length;
+    const eqPos = scopeMasked.indexOf("=", am.index + am[1].length + spec.name.length);
+    if (eqPos === relEqAfterDecl) continue;
+    if (absPos > relOffset && /\blet\s+(?:mut\s+)?$/.test(scopeMasked.slice(Math.max(0, am.index + am[1].length - 16), am.index + am[1].length))) {
+      continue;
+    }
+    return false;
+  }
+  if (new RegExp(`&\\s*mut\\s+${esc}\\b`).test(scopeMasked)) return false;
+  if (
+    new RegExp(
+      `\\b${esc}\\s*\\.\\s*(?:push|push_str|clear|truncate|replace_range|insert|insert_str|pop|remove|retain|drain|extend|make_ascii_lowercase|make_ascii_uppercase|split_off)\\s*\\(`,
+    ).test(scopeMasked)
+  ) {
+    return false;
+  }
+  return true;
 }
 
 /** Verify each sanitizer-backed helper has exactly one top-level definition and
@@ -1584,26 +1836,30 @@ export function scanFile(fileRel, src, allowlist = ALLOWLIST, requireHelpers = t
   const testSpans = computeCfgTestSpans(maskedRaw);
   const masked = applyBlankSpans(maskedRaw, testSpans);
   const codeNoComments = applyBlankSpans(codeNoCommentsRaw, testSpans);
+  const containers = collectContainers(masked);
   const fns = extractFunctions(src, masked, codeNoComments);
-  const ioAliases = collectIoAliases(codeNoComments);
+  const fileIoAliases = collectIoAliases(codeNoComments, containers, fns);
 
   const sanitizedByFn = new Map();
   const stringsByFn = new Map();
+  const ioAliasesByFn = new Map();
   const writersByFn = new Map();
   const termFlagsByFn = new Map();
   for (const fn of fns) {
+    const fnIoAliases = collectIoAliasesForFn(fileIoAliases, codeNoComments, containers, fn, fns);
+    ioAliasesByFn.set(fn, fnIoAliases);
     sanitizedByFn.set(fn, collectSanitizedVars(fn));
     stringsByFn.set(fn, collectStringsVarBindings(fn));
-    writersByFn.set(fn, collectWriterVars(fn, ioAliases));
+    writersByFn.set(fn, collectWriterVars(fn, fnIoAliases));
     termFlagsByFn.set(fn, collectStdoutTerminalFlags(fn));
   }
 
-  let okHelpers = new Set(VERIFIED_HELPERS.map((h) => h.name));
-  const helperErrors = verifySanitizerBindings(fileRel, codeNoComments, fns);
+  let okHelpers = new Set();
+  const helperErrors = verifySanitizerBindings(fileRel, codeNoComments, fns, containers);
   if (requireHelpers && fileRel === "crates/totaldrop-cli/src/main.rs") {
     const res = verifyHelpers(fns);
     okHelpers = res.okHelpers;
-    for (const e of res.errors) helperErrors.push(`${fileRel}: ${safeText(e)}`);
+    for (const e of res.errors) helperErrors.push(`${safeText(fileRel)}: ${safeText(e)}`);
   }
   const lineHelpers = new Set([...okHelpers].filter((h) => LINE_HELPER_NAMES.has(h)));
 
@@ -1633,12 +1889,13 @@ export function scanFile(fileRel, src, allowlist = ALLOWLIST, requireHelpers = t
     const args = splitTopLevelArgs(rawArgs);
     const fn = enclosingFunction(fns, calleeStart);
     const fnName = fn ? (fn.inImplOrMod ? `impl_or_mod::${fn.name}` : fn.name) : "<module>";
+    const fnIoAliases = fn ? (ioAliasesByFn.get(fn) ?? fileIoAliases) : fileIoAliases;
     const writerInfo = fn ? (writersByFn.get(fn) ?? { writers: new Map(), fnVarAliases: new Map() }) : { writers: new Map(), fnVarAliases: new Map() };
 
     let isStdoutTarget = sink === "println!" || sink === "print!";
     if (sink === "write!" || sink === "writeln!") {
       if (args.length === 0) continue;
-      const targetKind = classifyTerminalExpr(args[0], ioAliases, writerInfo.writers, writerInfo.fnVarAliases);
+      const targetKind = classifyTerminalExpr(args[0], fnIoAliases, writerInfo.writers, writerInfo.fnVarAliases);
       if (targetKind === null) continue;
       isStdoutTarget = targetKind === "stdout";
     }
@@ -1680,27 +1937,36 @@ export function scanFile(fileRel, src, allowlist = ALLOWLIST, requireHelpers = t
       usedCounts.set(entry, (usedCounts.get(entry) ?? 0) + 1);
       if (entry.requires && (!fn || !entry.requires.test(fn.bodySrc))) {
         findings.push(
-          `${safeText(fileRel)}:${lineNumberAt(src, calleeStart)}: ${fnName}: allowlisted ${sink} failed guard (${safeText(entry.reason)})`,
+          `${safeText(fileRel)}:${lineNumberAt(src, calleeStart)}: ${safeText(fnName)}: allowlisted ${sink} failed guard (${safeText(entry.reason)})`,
         );
+      }
+      if (entry.requiresBindings) {
+        for (const spec of entry.requiresBindings) {
+          if (!fn || !verifyProvenanceBinding(fn, relOffset, spec)) {
+            findings.push(
+              `${safeText(fileRel)}:${lineNumberAt(src, calleeStart)}: ${safeText(fnName)}: allowlisted ${sink} failed binding guard for '${safeText(spec.name)}' (${safeText(entry.reason)})`,
+            );
+          }
+        }
       }
       if (entry.requiresInFn) {
         const targetFn = fns.find((f) => f.name === entry.requiresInFn.fn && f.isTopLevel);
         if (!targetFn || !entry.requiresInFn.pattern.test(targetFn.bodySrc)) {
           findings.push(
-            `${safeText(fileRel)}:${lineNumberAt(src, calleeStart)}: ${fnName}: allowlisted ${sink} failed ${safeText(entry.requiresInFn.fn)}() guard (${safeText(entry.reason)})`,
+            `${safeText(fileRel)}:${lineNumberAt(src, calleeStart)}: ${safeText(fnName)}: allowlisted ${sink} failed ${safeText(entry.requiresInFn.fn)}() guard (${safeText(entry.reason)})`,
           );
         }
       }
       if (entry.requiresFile && !entry.requiresFile.test(codeNoComments)) {
         findings.push(
-          `${safeText(fileRel)}:${lineNumberAt(src, calleeStart)}: ${fnName}: allowlisted ${sink} failed file guard (${safeText(entry.reason)})`,
+          `${safeText(fileRel)}:${lineNumberAt(src, calleeStart)}: ${safeText(fnName)}: allowlisted ${sink} failed file guard (${safeText(entry.reason)})`,
         );
       }
       continue;
     }
 
     findings.push(
-      `${safeText(fileRel)}:${lineNumberAt(src, calleeStart)}: ${fnName}: ${RULE}: ${sink} may emit unsanitized text: ${safeText(callSnippet.slice(0, 140))}`,
+      `${safeText(fileRel)}:${lineNumberAt(src, calleeStart)}: ${safeText(fnName)}: ${RULE}: ${sink} may emit unsanitized text: ${safeText(callSnippet.slice(0, 140))}`,
     );
   }
 
@@ -1709,12 +1975,13 @@ export function scanFile(fileRel, src, allowlist = ALLOWLIST, requireHelpers = t
   while ((m = writeMethodRe.exec(masked)) !== null) {
     const fn = enclosingFunction(fns, m.index);
     const fnName = fn ? (fn.inImplOrMod ? `impl_or_mod::${fn.name}` : fn.name) : "<module>";
+    const fnIoAliases = fn ? (ioAliasesByFn.get(fn) ?? fileIoAliases) : fileIoAliases;
     const writerInfo = fn ? (writersByFn.get(fn) ?? { writers: new Map(), fnVarAliases: new Map() }) : { writers: new Map(), fnVarAliases: new Map() };
-    const prefix = codeNoComments.slice(Math.max(0, m.index - 120), m.index);
+    const prefix = codeNoComments.slice(0, m.index);
     const recv = extractMethodReceiver(prefix);
-    if (!isTerminalTarget(recv, ioAliases, writerInfo.writers, writerInfo.fnVarAliases)) continue;
+    if (!isTerminalTarget(recv, fnIoAliases, writerInfo.writers, writerInfo.fnVarAliases)) continue;
     findings.push(
-      `${safeText(fileRel)}:${lineNumberAt(src, m.index)}: ${fnName}: ${RULE}: direct terminal Write::${m[1]}() bypasses sanitizer check`,
+      `${safeText(fileRel)}:${lineNumberAt(src, m.index)}: ${safeText(fnName)}: ${RULE}: direct terminal Write::${m[1]}() bypasses sanitizer check`,
     );
   }
 
@@ -1728,10 +1995,11 @@ export function scanFile(fileRel, src, allowlist = ALLOWLIST, requireHelpers = t
     if (args.length === 0) continue;
     const fn = enclosingFunction(fns, m.index);
     const fnName = fn ? (fn.inImplOrMod ? `impl_or_mod::${fn.name}` : fn.name) : "<module>";
+    const fnIoAliases = fn ? (ioAliasesByFn.get(fn) ?? fileIoAliases) : fileIoAliases;
     const writerInfo = fn ? (writersByFn.get(fn) ?? { writers: new Map(), fnVarAliases: new Map() }) : { writers: new Map(), fnVarAliases: new Map() };
-    if (!isTerminalTarget(args[0], ioAliases, writerInfo.writers, writerInfo.fnVarAliases)) continue;
+    if (!isTerminalTarget(args[0], fnIoAliases, writerInfo.writers, writerInfo.fnVarAliases)) continue;
     findings.push(
-      `${safeText(fileRel)}:${lineNumberAt(src, m.index)}: ${fnName}: ${RULE}: UFCS terminal Write::${m[1]}() bypasses sanitizer check`,
+      `${safeText(fileRel)}:${lineNumberAt(src, m.index)}: ${safeText(fnName)}: ${RULE}: UFCS terminal Write::${m[1]}() bypasses sanitizer check`,
     );
   }
 

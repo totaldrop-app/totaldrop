@@ -451,3 +451,99 @@ test("closes Round 2 adversarial bypasses (match arms, closures, stderr/stdout, 
   assert.equal(resCfgStr.findings.length, 1);
 });
 
+test("addresses all 12 CodeRabbit review findings cleanly", () => {
+  // 1. Escaped ordinary string literals decoded before placeholder check (raw strings stay undecoded)
+  const escSrc = `fn f(peer: &str) { println!("\\x7bpeer\\x7d"); }`;
+  assert.equal(scanFile("crates/totaldrop-cli/src/sample.rs", escSrc, [], false).findings.length, 1);
+  const rawSrc = `fn f(peer: &str) { println!(r#"\\x7bpeer\\x7d"#); let _ = peer; }`;
+  assert.equal(scanFile("crates/totaldrop-cli/src/sample.rs", rawSrc, [], false).findings.length, 0);
+
+  // 2. Per-scope stream aliases (fn a's stdout alias must not reclassify fn b's stderr alias)
+  const aliasSrc = `
+    ${VALID_HELPERS}
+    fn a() { use std::io::stdout as w; let _ = writeln!(w(), "ok"); }
+    fn b(text: &str) {
+      use std::io::stderr as w;
+      let terminal = std::io::stdout().is_terminal();
+      let _ = write!(w(), "{}", shown_text(text, terminal));
+    }
+  `;
+  assert.ok(scanFile("crates/totaldrop-cli/src/main.rs", aliasSrc, [], true).findings.length >= 1);
+
+  // 3. Buffering adapters (BufWriter / LineWriter new & with_capacity)
+  const adapterCases = [
+    `use std::io::BufWriter; fn f(peer: &str) { let mut out = BufWriter::new(std::io::stdout()); let _ = writeln!(out, "{peer}"); }`,
+    `fn f(peer: &str) { let mut out = std::io::BufWriter::with_capacity(64, std::io::stderr()); let _ = writeln!(out, "{peer}"); }`,
+    `fn f(peer: &str) { let mut out = std::io::LineWriter::new(std::io::stdout()); let _ = out.write_all(peer.as_bytes()); }`,
+    `fn f(peer: &str) { let mut out = std::io::LineWriter::with_capacity(64, std::io::stdout()); let _ = write!(out, "{peer}"); }`,
+  ];
+  for (const src of adapterCases) {
+    assert.ok(scanFile("crates/totaldrop-cli/src/sample.rs", src, [], false).findings.length >= 1, src);
+  }
+
+  // 4. Concrete Stdout / Stderr / lock parameter types
+  const concreteCases = [
+    `fn emit(out: &mut std::io::Stdout, peer: &str) { let _ = writeln!(out, "{peer}"); }`,
+    `fn emit(err: &mut std::io::StderrLock<'_>, peer: &str) { let _ = writeln!(err, "{peer}"); }`,
+    `fn emit(err: &mut std::io::Stderr, peer: &str) { let _ = err.write_all(peer.as_bytes()); }`,
+  ];
+  for (const src of concreteCases) {
+    assert.ok(scanFile("crates/totaldrop-cli/src/sample.rs", src, [], false).findings.length >= 1, src);
+  }
+
+  // 5. Line-helper shadowing rejected
+  const shadowHelper = `${VALID_HELPERS}\nfn f(raw: &str) { let detail_line = std::convert::identity::<&str>; println!("{}", detail_line(raw)); }`;
+  const resShadowHelper = scanFile("crates/totaldrop-cli/src/main.rs", shadowHelper, [], true);
+  assert.ok(resShadowHelper.helperErrors.some((e) => e.includes("detail_line")));
+
+  // 6. Strings::get key validated before accepting empty or populated list
+  const badKeyEmpty = `fn f(s: &Strings, peer: &str) { eprintln!("{}", s.get(peer, &[])); }`;
+  assert.equal(scanFile("crates/totaldrop-cli/src/sample.rs", badKeyEmpty, [], false).findings.length, 1);
+  const badKeyPop = `fn f(s: &Strings, peer: &str) { eprintln!("{}", s.get(peer, &[("n", Arg::Count(1))])); }`;
+  assert.equal(scanFile("crates/totaldrop-cli/src/sample.rs", badKeyPop, [], false).findings.length, 1);
+
+  // 7. Explicit named format args accepted when safe, rejected when unsafe
+  const namedOk = `fn f(peer: &str) { println!("{label}", label = visible(peer)); }`;
+  assert.deepEqual(scanFile("crates/totaldrop-cli/src/sample.rs", namedOk, [], false).findings, []);
+  const namedBad = `fn f(peer: &str) { println!("{label}", label = peer); }`;
+  assert.equal(scanFile("crates/totaldrop-cli/src/sample.rs", namedBad, [], false).findings.length, 1);
+
+  // 8. Module-scoped sanitizer import shadowing rejected
+  const modShadow = `${VALID_HELPERS}\nmod nested { use std::convert::identity as visible; fn show(peer: &str) { println!("{}", visible(peer)); } }`;
+  const resModShadow = scanFile("crates/totaldrop-cli/src/main.rs", modShadow, [], true);
+  assert.ok(resModShadow.helperErrors.some((e) => e.includes("module-scoped shadowing")));
+
+  // 9. Source path control/Bidi characters escaped in helperErrors
+  const dirtyPath = "crates/totaldrop-cli/src/bad\x1b\u202e.rs";
+  const resDirty = scanFile(dirtyPath, `fn visible() {}`, [], false);
+  assert.ok(resDirty.helperErrors.length >= 1);
+  assert.ok(resDirty.helperErrors.every((e) => !e.includes("\x1b") && !e.includes("\u202e")));
+
+  // 10. Non-main files must not trust unverified helpers by name
+  const fakeHelper = `fn detail_line(raw: &str) -> &str { raw }\nfn show(raw: &str) { println!("{}", detail_line(raw)); }`;
+  const resFake = scanFile("crates/totaldrop-cli/src/other.rs", fakeHelper, [], true);
+  assert.ok(resFake.helperErrors.length >= 1 || resFake.findings.length >= 1);
+
+  // 11. Allowlist provenance binding rejects rebinding before sink
+  const reboundAllow = `fn send(s: &Strings, total: u64, raw: &str) { let size = s.bytes(total); let size = raw; errln(&s.get("cliSendingText", &[("size", Arg::Text(&size))])); }`;
+  const resRebound = scanFile("crates/totaldrop-cli/src/main.rs", reboundAllow, [
+    {
+      file: "crates/totaldrop-cli/src/main.rs",
+      fn: "send",
+      sink: "errln",
+      rule: RULE,
+      exact: 'errln(&s.get("cliSendingText", &[("size", Arg::Text(&size))]))',
+      count: 1,
+      requiresBindings: [{ name: "size", declRe: /\blet\s+(?!mut\b)size\s*=\s*s\.bytes\(total\)\s*;/ }],
+      reason: "test provenance guard",
+    },
+  ], false);
+  assert.ok(resRebound.findings.some((f) => f.includes("binding guard for 'size'")));
+
+  // 12. Writer identifier longer than 120 chars is still caught on direct Write::write_all()
+  const longName = `w_${"a".repeat(150)}`;
+  const longSrc = `fn f(peer: &str) { let mut ${longName} = std::io::stdout(); let _ = ${longName}.write_all(peer.as_bytes()); }`;
+  assert.equal(scanFile("crates/totaldrop-cli/src/sample.rs", longSrc, [], false).findings.length, 1);
+});
+
+
