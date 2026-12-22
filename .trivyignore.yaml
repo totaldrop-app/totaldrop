@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Scoped Trivy exceptions for ephemeral CI-only packaging build containers.
+# Any future runtime Dockerfile remains enforced by DS-0002.
+misconfigurations:
+  - id: DS-0002
+    paths:
+      - "packaging/containers/*.Dockerfile"
+    statement: >-
+      CI-only build containers run distro package builders (apt, pacman, dnf,
+      apk, flatpak-builder) and are never deployed as runtime services (#940).
