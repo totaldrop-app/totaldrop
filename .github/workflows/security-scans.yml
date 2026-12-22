@@ -7,22 +7,7 @@
 name: Security scans
 
 on:
-  pull_request:
-    paths:
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "server/*-worker/package.json"
-      - "server/*-worker/package-lock.json"
-      - "app/pubspec.yaml"
-      - "app/pubspec.lock"
-      - "app/rust_builder/cargokit/build_tool/pubspec.yaml"
-      - "app/rust_builder/cargokit/build_tool/pubspec.lock"
-      - "app/android/**"
-      - "packaging/containers/**"
-      - ".trivyignore.yaml"
-      - ".github/workflows/security-scans.yml"
-  push:
-    branches: [main]
+  workflow_call:
   schedule:
     - cron: "17 5 * * 2"
   workflow_dispatch:

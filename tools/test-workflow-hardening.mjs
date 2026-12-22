@@ -174,6 +174,7 @@ test("zizmor and Trivy scanners are digest-pinned and least-privilege (#940)", (
 
   const scans = read(".github/workflows/security-scans.yml");
   assert.match(stripComments(scans), /^permissions:\s*\{\}/m);
+  assert.match(stripComments(scans), /^\s*workflow_call:\s*$/m);
   assert.doesNotMatch(stripComments(scans), /pull_request_target:/);
   assert.match(
     stripComments(scans),
@@ -181,4 +182,13 @@ test("zizmor and Trivy scanners are digest-pinned and least-privilege (#940)", (
   );
   assert.match(stripComments(scans), /--ignorefile \.trivyignore\.yaml/);
   assert.match(stripComments(scans), /--exit-code 1/);
+
+  const ciJobs = parseJobs(ci);
+  const securityJob = ciJobs.get("security");
+  assert.ok(securityJob, "ci.yml must define security job");
+  assert.match(stripComments(securityJob), /uses:\s*\.\/\.github\/workflows\/security-scans\.yml/);
+  assert.match(stripComments(ci), /\[security\]=.*\\\.github\/workflows\//);
+  const gateJob = ciJobs.get("gate");
+  assert.ok(gateJob, "ci.yml must define gate job");
+  assert.match(stripComments(gateJob), /needs:\s*\[[^\]]*\bsecurity\b[^\]]*\]/);
 });
