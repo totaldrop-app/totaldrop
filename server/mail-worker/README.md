@@ -18,4 +18,4 @@ npm run check   # type check, Worker and tests
 npm test        # unit tests plus local wrangler dev (/cdn-cgi/handler/email) in workerd
 ```
 
-Setting up a destination, pointing a rule at the Worker, testing with a real message and rolling back are in `docs/surec.md`, section "E-posta yönlendirmesi" (Turkish).
+Setting up a destination, pointing a rule at the Worker, testing with a real message and rolling back are in `docs/process.md`, section "Email forwarding".

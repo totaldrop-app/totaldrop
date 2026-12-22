@@ -1,7 +1,7 @@
 # Linux release: from a `linux-v*` tag, the Linux checks and the packages
 # a PR builds (Arch, .deb, .rpm, 6-arch Alpine .apk, and the Flatpak),
 # then a draft
-# GitHub release with checksums and build provenance (docs/surec.md).
+# GitHub release with checksums and build provenance (docs/process.md).
 name: Linux release
 
 on:

@@ -2,7 +2,7 @@
 
 TotalDrop is an open-source app that sends files end-to-end encrypted
 from any platform to any other. The binding rules are in `CLAUDE.md`,
-`docs/surec.md`, `docs/tasarim.md`, `docs/ceviri.md`, `docs/kararlar/`
+`docs/process.md`, `docs/design.md`, `docs/translation.md`, `docs/decisions/`
 and `.claude/skills/`; this file sums up what a review needs most often.
 
 ## How to write the review
@@ -36,10 +36,10 @@ The repository is written in English (decision 0019, #490).
 
 ## Check on every PR
 
-- **Definition of done** (`docs/surec.md`): a bug fix starts with a test
+- **Definition of done** (`docs/process.md`): a bug fix starts with a test
   that shows the bug; `changelog.d/<issue>-<slug>.<section>.md`, or a
   `.none.md` saying why; the PR template's list filled in.
-- **Rules from past reviews** (`docs/surec.md`):
+- **Rules from past reviews** (`docs/process.md`):
   - A test that expects an error checks its kind or code.
   - No fixed `sleep` in timing tests; wait for a condition with a deadline.
   - A state is a named type, not a string or a pair of bools; after an
@@ -53,12 +53,12 @@ The repository is written in English (decision 0019, #490).
   in constant time; lengths and counts from the network are bounded
   before they are read; a new parser has a target in `fuzz/`. A protocol
   change updates `docs/protocol-v0.1-notes.md`, an architecture change
-  `docs/kararlar/`.
+  `docs/decisions/`.
 - **Secrets:** `key.properties`, signing keys, passwords and API keys
   never enter the repository. If you see one, do not repeat any part of
   it: give only `path:line` and ask for it to be reported through the
   private channel in `SECURITY.md`.
-- **UI** (`docs/tasarim.md`): follows the system theme (light and dark);
+- **UI** (`docs/design.md`): follows the system theme (light and dark);
   on Linux, KDE Plasma, Hyprland and Omarchy. A fixed colour or size that
   ignores the system theme or text scale, or a layout that breaks in
   right-to-left languages, is a finding. Exceptions: the mark's (Beam Drop)

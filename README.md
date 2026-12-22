@@ -41,7 +41,7 @@
 | :--- | :--- |
 | **A short code is all it takes.** | Pick files and get a code like `7-harbor-rocket`. Read it out or show the QR code; the other person types it in and the files arrive. |
 | **Encrypted end to end, and you can check it.** | Both screens show the same four words before anything moves. If they differ, stop. |
-| **Nothing to sign up for.** | No account, email or phone number. Optional accounts are planned so that the server keeps no account at all: your devices hold it, and you never type an ID ([design](docs/hesap.md)). |
+| **Nothing to sign up for.** | No account, email or phone number. Optional accounts are planned so that the server keeps no account at all: your devices hold it, and you never type an ID ([design](docs/account.md)). |
 | **Straight from device to device, anywhere.** | The rendezvous server only introduces the two devices and keeps no logs of its own; like any server, it sees their IP addresses, and Cloudflare, which runs it, keeps a sample of requests for at least 31 days. Devices connect directly across the internet wherever they can. When a router or firewall is in the way, a relay carries traffic it cannot read. |
 | **At home on your system.** | The apps follow the system's light or dark theme, accent colour, language and reduced-motion setting. The Linux app is native Qt 6 on Wayland and also takes its fonts, corners and icons from KDE Plasma, Hyprland and Omarchy themes, live. |
 | **Free, for good.** | Open source and funded by donations. No ads, no tracking, no paid tier for the basics. |
@@ -92,7 +92,7 @@ flowchart LR
 3. They connect directly over **QUIC** (TLS 1.3 with pinned raw public keys) and run **Noise XXpsk3 with ML-KEM-768**, which is designed to hold up against future quantum computers.
 4. Files are encrypted in chunks (STREAM), so every piece is authenticated as it arrives.
 
-The protocol is described in *TotalDrop Protocol v0*. Decisions made while implementing it are in [docs/protocol-v0.1-notes.md](docs/protocol-v0.1-notes.md), and what each server can and cannot see is in the [threat model](docs/tehdit-modeli.md) (Turkish) and the [privacy policy](https://totaldrop.app/privacy).
+The protocol is described in *TotalDrop Protocol v0*. Decisions made while implementing it are in [docs/protocol-v0.1-notes.md](docs/protocol-v0.1-notes.md), and what each server can and cannot see is in the [threat model](docs/threat-model.md) and the [privacy policy](https://totaldrop.app/privacy).
 
 ---
 
@@ -100,7 +100,7 @@ The protocol is described in *TotalDrop Protocol v0*. Decisions made while imple
 
 TotalDrop speaks 35 languages and follows your region's number formats. English and Turkish are reviewed; the other 33 are drafts that native speakers are checking, so the apps keep the security texts (verification, wrong code, accept and decline) in English until a language is reviewed. The site and the apps have them all, from Android and Linux 0.3.0-beta.1.
 
-Spotted a clumsy sentence? [Help translate](docs/ceviri.md).
+Spotted a clumsy sentence? [Help translate](docs/translation.md).
 
 ---
 
@@ -126,7 +126,7 @@ You can also help by [reporting bugs](https://github.com/totaldrop-app/totaldrop
 | `crates/totaldrop-core` | Client engine: rendezvous, QUIC with raw public keys, Noise XXpsk3 + ML-KEM-768, transfer | MIT OR Apache-2.0 |
 | `crates/totaldrop-l10n` | Interface text for the Rust programs: language negotiation, ICU messages, plurals, regional numbers | MIT OR Apache-2.0 |
 | `crates/totaldrop-cli` | The `totaldrop` command-line client | GPL-3.0-or-later |
-| `l10n/` | Every interface string, shared by Android, Linux and the CLI ([translating](docs/ceviri.md)) | MIT OR Apache-2.0 |
+| `l10n/` | Every interface string, shared by Android, Linux and the CLI ([translating](docs/translation.md)) | MIT OR Apache-2.0 |
 | `linux/` | Linux desktop app: Qt 6 and QML over `totaldrop-core`, native Wayland | GPL-3.0-or-later |
 | `packaging/` | Linux packages, each format on its own: Arch (`PKGBUILD`), Debian (`debian/`), RPM (`.spec`) | GPL-3.0-or-later |
 | `app/` | Android app (Flutter); iOS later | GPL-3.0-or-later |
@@ -137,7 +137,7 @@ You can also help by [reporting bugs](https://github.com/totaldrop-app/totaldrop
 
 The libraries are permissive so anyone can build on the protocol; the apps are GPL and the servers AGPL. See [LICENSING.md](LICENSING.md).
 
-Each platform has its own version, tag (`linux-v…`, `android-v…`) and CI workflow, so one can ship without touching the others. How branches and releases work: [docs/gelistirme.md](docs/gelistirme.md) (Turkish) and [docs/versioning.md](docs/versioning.md). Design rules: [docs/tasarim.md](docs/tasarim.md) and architecture decisions: [docs/kararlar](docs/kararlar/README.md) (Turkish).
+Each platform has its own version, tag (`linux-v…`, `android-v…`) and CI workflow, so one can ship without touching the others. How branches and releases work: [docs/development.md](docs/development.md) and [docs/versioning.md](docs/versioning.md). Design rules: [docs/design.md](docs/design.md) and architecture decisions: [docs/decisions](docs/decisions/README.md).
 
 </details>
 

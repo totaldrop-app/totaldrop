@@ -1,4 +1,4 @@
-<!-- Translated from README.md ed2154336f1e. -->
+<!-- Translated from README.md 46e2e9e23fb1. -->
 <div align="center">
 
 <picture>
@@ -45,7 +45,7 @@
 | :--- | :--- |
 | **只需要一組簡短的代碼。** | 選好檔案後，你會拿到一組類似 `7-harbor-rocket` 的代碼。把它念給對方，或出示 QR 碼；對方輸入代碼後，檔案就會送達。 |
 | **端對端加密，而且你可以親自核對。** | 在傳輸任何內容之前，兩個螢幕會顯示同樣的四個單字。如果不一致，請停止。 |
-| **不需要註冊任何東西。** | 沒有帳號、電子郵件或手機號碼。可選帳號的設計目標是伺服器完全不保存任何帳號：帳號由你的裝置自己保存，你也無需輸入任何 ID（[設計](../../docs/hesap.md)）。 |
+| **不需要註冊任何東西。** | 沒有帳號、電子郵件或手機號碼。可選帳號的設計目標是伺服器完全不保存任何帳號：帳號由你的裝置自己保存，你也無需輸入任何 ID（[設計](../../docs/account.md)）。 |
 | **裝置直連，身在何處都可以。** | 中介伺服器只負責為兩部裝置牽線，自身不保留記錄；和任何伺服器一樣，它能看到兩部裝置的 IP 位址，而執行它的 Cloudflare 會將要求樣本保留至少 31 天。裝置會盡可能透過網際網路直接連線。如果路由器或防火牆阻擋，流量會由中繼伺服器轉送，而中繼伺服器無法讀取其內容。 |
 | **在你的系統上自然融入。** | 應用程式會遵循系統的淺色或深色主題、強調色、語言和減少動態效果設定。Linux 應用程式是在 Wayland 上執行的原生 Qt 6 應用程式，還會即時從 KDE Plasma、Hyprland 和 Omarchy 的主題取得字型、圓角和圖示。 |
 | **永久免費。** | 開放原始碼，由捐款支持。沒有廣告，沒有追蹤，基本功能也沒有付費版。 |
@@ -96,7 +96,7 @@ flowchart LR
 3. 兩部裝置透過 **QUIC**（使用固定原始公開金鑰的 TLS 1.3）直接連線，並執行 **結合 ML-KEM-768 的 Noise XXpsk3**，其設計旨在抵禦未來的量子電腦。
 4. 檔案以區塊為單位加密（STREAM），因此每個區塊在抵達時都會經過驗證。
 
-協定記載於 *TotalDrop Protocol v0*。實作過程中做出的決定請見 [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md)，每部伺服器能看到什麼、不能看到什麼，請見 [威脅模型](../../docs/tehdit-modeli.md)（土耳其文）和 [隱私權政策](https://totaldrop.app/privacy)。
+協定記載於 *TotalDrop Protocol v0*。實作過程中做出的決定請見 [docs/protocol-v0.1-notes.md](../../docs/protocol-v0.1-notes.md)，每部伺服器能看到什麼、不能看到什麼，請見 [威脅模型](../../docs/threat-model.md)和 [隱私權政策](https://totaldrop.app/privacy)。
 
 ---
 
@@ -104,7 +104,7 @@ flowchart LR
 
 TotalDrop 支援 35 種語言，並依照你所在地區的數字格式。英文和土耳其文已經過審校；其餘 33 種語言是母語人士正在檢查的草稿，因此在某個語言審校完成之前，應用程式會將安全相關的文字（驗證、代碼錯誤、接受和拒絕）保留為英文。從 Android 和 Linux 0.3.0-beta.1 起，網站和應用程式都已提供所有語言。
 
-發現了不通順的句子嗎？[協助翻譯](../../docs/ceviri.md)。
+發現了不通順的句子嗎？[協助翻譯](../../docs/translation.md)。
 
 ---
 
@@ -130,7 +130,7 @@ TotalDrop 能保持免費，是因為大家出手相助。捐款用於支付中�
 | `crates/totaldrop-core` | 用戶端引擎：中介連線、使用原始公開金鑰的 QUIC、Noise XXpsk3 + ML-KEM-768、傳輸 | MIT OR Apache-2.0 |
 | `crates/totaldrop-l10n` | Rust 程式的介面文字：語言協商、ICU 訊息、複數形式、地區數字格式 | MIT OR Apache-2.0 |
 | `crates/totaldrop-cli` | `totaldrop` 命令列用戶端 | GPL-3.0-or-later |
-| `l10n/` | 所有介面字串，由 Android、Linux 和 CLI 共用（[翻譯說明](../../docs/ceviri.md)） | MIT OR Apache-2.0 |
+| `l10n/` | 所有介面字串，由 Android、Linux 和 CLI 共用（[翻譯說明](../../docs/translation.md)） | MIT OR Apache-2.0 |
 | `linux/` | Linux 桌面應用程式：建立在 `totaldrop-core` 之上的 Qt 6 和 QML，原生 Wayland | GPL-3.0-or-later |
 | `packaging/` | Linux 套件，每種格式各自獨立：Arch（`PKGBUILD`）、Debian（`debian/`）、RPM（`.spec`） | GPL-3.0-or-later |
 | `app/` | Android 應用程式（Flutter）；iOS 之後推出 | GPL-3.0-or-later |
@@ -141,7 +141,7 @@ TotalDrop 能保持免費，是因為大家出手相助。捐款用於支付中�
 
 程式庫採用寬鬆授權，讓任何人都能以這個協定為基礎進行開發；應用程式採用 GPL，伺服器採用 AGPL。詳見 [LICENSING.md](../../LICENSING.md)。
 
-每個平台都有自己的版本、標籤（`linux-v…`、`android-v…`）和 CI 工作流程，因此一個平台可以單獨發布，而不影響其他平台。分支和發布的流程：[docs/gelistirme.md](../../docs/gelistirme.md)（土耳其文）和 [docs/versioning.md](../../docs/versioning.md)。設計規則：[docs/tasarim.md](../../docs/tasarim.md)，架構決策：[docs/kararlar](../../docs/kararlar/README.md)（土耳其文）。
+每個平台都有自己的版本、標籤（`linux-v…`、`android-v…`）和 CI 工作流程，因此一個平台可以單獨發布，而不影響其他平台。分支和發布的流程：[docs/development.md](../../docs/development.md)和 [docs/versioning.md](../../docs/versioning.md)。設計規則：[docs/design.md](../../docs/design.md)，架構決策：[docs/decisions](../../docs/decisions/README.md)。
 
 </details>
 

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /*
- * Ghost ring (docs/hesap.md, decision 0013), part 4c of the formal model
+ * Ghost ring (docs/account.md, decision 0013), part 4c of the formal model
  * (#251): fork resolution (resolve_fork), late forks, phrase rotation
  * (change_phrase), recovery_reject, policy transitions, and competing
  * recoveries on a 3-device ring.

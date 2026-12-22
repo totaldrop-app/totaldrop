@@ -4,7 +4,7 @@
 //
 // The Linux desktop entry and the file-manager menus, with their text in
 // every language of l10n/app (#303). Their text lives in the ARB files
-// like the rest of the app's (docs/ceviri.md); this writes it into the
+// like the rest of the app's (docs/translation.md); this writes it into the
 // formats the desktops read.
 //
 //   node tools/desktop-entries.mjs write   Writes the files below.

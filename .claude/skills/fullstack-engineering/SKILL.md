@@ -29,14 +29,14 @@ for anything a stranger can reach.
   limits live only in memory.
 - Deploys run only from CI (`.github/workflows/deploy.yml`) with the
   maintainer's approval, never from a session. Rollback:
-  `docs/surec.md`, "Dağıtım".
+  `docs/process.md`, "Deployment".
 
 ## CI (`.github/`)
 
 - Actions pinned to full commit SHAs, least `permissions`, secrets only in
   protected environments, never echoed.
 - A changed check gets its local copy in `.pre-commit-config-extra.yaml` in
-  the same PR (`docs/gelistirme.md`).
+  the same PR (`docs/development.md`).
 - Packages are built only in CI. `android-release.yml` builds the unsigned AAB
   in a secret-free `build` job (`TOTALDROP_UNSIGNED_RELEASE=1`), signs and
   verifies the upload certificate SHA-256 in an isolated `sign` job
@@ -47,10 +47,10 @@ for anything a stranger can reach.
 ## Linux desktop (`linux/`, `packaging/`)
 
 - Qt 6, QML and CXX-Qt. The UI follows the system theme live on KDE Plasma,
-  Hyprland and Omarchy (`docs/tasarim.md`, table in section 1). Every UI
+  Hyprland and Omarchy (`docs/design.md`, table in section 1). Every UI
   change is tried on all three, light and dark, and in Arabic and Japanese,
   with screenshots in the PR. The mark's motion matches the site
-  (`Mark.qml`, `docs/tasarim.md`, "Motion").
+  (`Mark.qml`, `docs/design.md`, "Motion").
 - QML component tests: `linux/tests/qml/run.sh`; a component that gets a
   test is added to `stub/qmldir` and to the copy line in `run.sh`.
 - Packages: deb, rpm, Arch and the Flatpak (`packaging/flatpak`, decision

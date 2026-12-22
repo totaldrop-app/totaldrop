@@ -24,7 +24,7 @@ class TotalDropMark extends StatefulWidget {
   final double size;
 
   /// Whether the in-app Beam Pulse transfer animation runs (see
-  /// docs/tasarim.md, "Motion").
+  /// docs/design.md, "Motion").
   final bool sending;
 
   /// The file arrived: the two halves unite into one droplet carrying an

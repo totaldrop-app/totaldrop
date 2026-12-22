@@ -3,7 +3,7 @@
 Signed Android App Bundles (`TotalDrop-<version>.aab`) are built exclusively in
 [`.github/workflows/android-release.yml`](../.github/workflows/android-release.yml)
 inside the protected `play-release` GitHub Actions environment from an
-annotated `android-v<semver>` tag on `main` ([`surec.md`](surec.md)).
+annotated `android-v<semver>` tag on `main` ([`process.md`](process.md)).
 
 When `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` is configured in `play-release`,
 [`tools/play-upload.mjs`](../tools/play-upload.mjs) automatically uploads the
@@ -51,8 +51,8 @@ npm packages or actions. A maintainer always reviews the draft and presses
 
 ## One-Time Setup (Repository Owner Only)
 
-Credentials live only in GitHub Actions environment secrets (`docs/surec.md`,
-section *Gizli bilgiler*); no agent session reads or handles the key file.
+Credentials live only in GitHub Actions environment secrets (`docs/process.md`,
+section "Secrets"); no agent session reads or handles the key file.
 
 1. **Enable the API and create a service account (Google Cloud Console):**
    - Select or create a dedicated Google Cloud project for TotalDrop Play

@@ -8,7 +8,7 @@ All notable changes to TotalDrop are recorded here. The format follows
 ## [Unreleased]
 
 Entries for the next release are in [changelog.d/](changelog.d/), one file
-per change, and move here when it is released (docs/surec.md).
+per change, and move here when it is released (docs/process.md).
 
 ## [android-0.4.0-beta.1] - 2026-12-14
 
@@ -24,7 +24,7 @@ per change, and move here when it is released (docs/surec.md).
 - **Formal model:** Add Tamarin model for Ghost Ring fork resolution,
   phrase rotation, policy transitions, and late forks with six mutation
   checks, add TLA+ timing-bound evaluation, and write the settled rules
-  into docs/hesap.md (#251).
+  into docs/account.md (#251).
 - **Android:** At first start TotalDrop asks you to let it run without
   battery restrictions, so that a transfer keeps going when you switch
   apps or lock the screen. It opens TotalDrop's app info, where battery
@@ -111,7 +111,7 @@ per change, and move here when it is released (docs/surec.md).
   contributor figures through 2026-12-03 (#729).
 - **Site:** Add the November 2026 ledger row (`0 USD` in / `0 USD` out,
   noting maintainer-covered top-tier Google AI Ultra and Claude
-  subscriptions) to `/donate/` and `docs/bagis-dokumu.md`, update the
+  subscriptions) to `/donate/` and `docs/donations.md`, update the
   `/donate/` and `/roadmap/` headers to December 2026, and refresh
   `/roadmap/` item statuses for Linux 0.3.0-beta.7 and late-November
   milestones across all 35 languages (#738).
@@ -412,7 +412,7 @@ per change, and move here when it is released (docs/surec.md).
   billed yearly, 3,000 USD billed monthly), and says the seats count in the
   money spent once donations pay for them. The Windows code signing
   certificate leaves the list, because the Microsoft Store signs the Windows
-  app ([decision 0016](docs/kararlar/0016-windows-microsoft-store.md)). The
+  app ([decision 0016](docs/decisions/0016-windows-microsoft-store.md)). The
   yearly total and goal rise from about 250 to about 2,575 USD (#478).
 - **Site:** The donation page says that donations go through the project
   lead's personal GitHub Sponsors and Buy Me a Coffee pages for now and
@@ -824,7 +824,7 @@ per change, and move here when it is released (docs/surec.md).
   contributors can start (#241).
 - **Docs:** SECURITY.md describes how a vulnerability report is handled,
   step by step, and what TotalDrop does and does not protect (#241).
-- **Docs:** docs/mimari.md describes the architecture, and the threat
+- **Docs:** docs/architecture-overview.md describes the architecture, and the threat
   model gains an assurance case: why the security requirements hold
   (#241).
 - **CI:** Line coverage of the protocol crates, the command line and the
@@ -934,7 +934,7 @@ per change, and move here when it is released (docs/surec.md).
   in the `cloudflare` environment. Only what changed is deployed. A probe
   then opens a real WebSocket to each Worker, reaches the rendezvous
   directory without taking a number, and loads the site's pages.
-  docs/surec.md describes the one-time setup and how to roll back (#94).
+  docs/process.md describes the one-time setup and how to roll back (#94).
 
 ### Changed
 

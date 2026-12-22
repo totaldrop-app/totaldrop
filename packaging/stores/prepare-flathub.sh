@@ -187,7 +187,7 @@ Staged for release \`$tag\` (\`x86_64\` and \`aarch64\`).
    - \`app.totaldrop.TotalDrop.yml\`
    - \`flathub.json\`
    - \`cargo-sources.json\`
-3. Request inclusion of \`lint-exceptions.json\` rationale in the Flathub review thread (read-only theme files for Qt theme matching per \`docs/tasarim.md\`).
+3. Request inclusion of \`lint-exceptions.json\` rationale in the Flathub review thread (read-only theme files for Qt theme matching per \`docs/design.md\`).
 4. Run \`flatpak-builder-lint --exceptions --user-exceptions lint-exceptions.json manifest app.totaldrop.TotalDrop.yml\` and \`flatpak-builder-lint appstream\` before opening the PR.
 
 ## 2. Flathub Verified App Badge (\`totaldrop.app\`)

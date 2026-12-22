@@ -1,16 +1,16 @@
 # Ghost Ring Independent Human Cryptography Review Brief
 
 - **Status:** Ready for external independent human cryptography review (Stage 2
-  gate under [ADR 0013](kararlar/0013-hayalet-halka-hesap.md), `#37`).
+  gate under [ADR 0013](decisions/0013-ghost-ring-account.md), `#37`).
 - **Companion specification:**
   [Ghost Ring Stage 2 Protocol Specification](ghost-ring-protocol-spec.md)
-  and [Ghost Ring Design](hesap.md).
+  and [Ghost Ring Design](account.md).
 - **Pre-code gate (verbatim mandate):**
-  - `docs/kararlar/0013-hayalet-halka-hesap.md`: *"before any code is written,
+  - `docs/decisions/0013-ghost-ring-account.md`: *"before any code is written,
     the Tamarin model and an independent human cryptography review are done.
     Then come the protocol notes, the core, the server and the apps. Each is a
     separate issue."*
-  - `docs/hesap.md`: *"Code: none. This document binds the behaviour...
+  - `docs/account.md`: *"Code: none. This document binds the behaviour...
     Tamarin model and an independent human cryptography review. The review also
     covers the choice of libraries."*
 - **Wording invariant:** Ghost Ring guarantees **"the server keeps no account"**
@@ -59,12 +59,12 @@ unbroken-model controls (`formal/mutants.py`).**
 
 | Piece | File | Repository Status | Lemmas (`exists` / `all` / `[reuse]`) | Single-Fault Mutants | Core Properties Proved |
 | --- | --- | --- | --- | --- | --- |
-| **A1** | `formal/hayalet-halka-zincir.spthy` | Merged (`main`) | **7** (`4` / `3` / `0`) | **6** (`accept_checks_ed_half_only`, `add_does_not_bind_previous_head`, `rotate_signature_not_checked`, `accept_checks_ml_half_only`, `accept_signer_not_member`, `remove_signature_not_checked`) | **P1:** Membership chain integrity; hybrid `AK` requires both Ed25519 and ML-DSA-65 halves. |
-| **A2** | `formal/hayalet-halka-gunluk.spthy` | Merged (`main`) | **8** (`3` / `5` / `2`) | **4** (`honest_remove_not_logged`, `reader_accepts_rotate_despite_fork`, `reader_ignores_ak_fork`, `accept_from_network_not_log`) | **P2:** Log visibility, single view, H3 at removal head; surfaced the `rotate`-branch race closed by A3. |
-| **A3** | `formal/hayalet-halka-tazelik.spthy` | Merged (`main`) | **5** (`4` / `1` / `0`) | **2** (`rotate_followed_before_settled`, `writer_not_fresh`) | Closed H3 `rotate`-branch gap via `D = 4h` contact settling and `D_w = 0` writer freshness. |
-| **A3b** | `formal/hayalet-halka-gizlilik.spthy` | Merged (`main`) | **14** (`4` / `10` / `3`) | **5** (`contact_sends_without_freshness`, `receive_without_freshness`, `rotator_follows_own_rotate_at_once`, `send_offer_no_recheck`, `receive_signature_not_checked`) | **P3:** Post-removal secrecy of `pk(r_e)`, send/receive freshness, and rotator self-wait (`D_device = 6h`). |
-| **A4a** | `formal/hayalet-halka-kurtarma.spthy` | Merged (`main`) | **13** (`7` / `6` / `1`) | **4** (`recovery_without_wait`, `recovery_beats_ak_record`, `contact_skips_words`, `recoveries_not_a_fork`) | **P7:** Recovery period `m` isolation, `AK` priority over `recovery_add`, mandatory out-of-band `!Words`, competing recoveries fork. |
-| **A4b** | `formal/hayalet-halka-sikimod.spthy` | Merged (`main`) | **14** (`6` / `8` / `2`) | **6** (`strict_immediate_accept`, `proposal_without_wait`, `veto_ignored`, `rk_remove_by_phrase_alone`, `exemption_only_in_veto`, `changes_not_a_fork`) | **K3b & P7:** Unified strict queue `H("log prop", m)`, targeted `reject_pending(H(v))`, `rk_remove(x)` requires staying `AK` and exempts `x`, first-writer-wins. |
+| **A1** | `formal/ghost-ring-chain.spthy` | Merged (`main`) | **7** (`4` / `3` / `0`) | **6** (`accept_checks_ed_half_only`, `add_does_not_bind_previous_head`, `rotate_signature_not_checked`, `accept_checks_ml_half_only`, `accept_signer_not_member`, `remove_signature_not_checked`) | **P1:** Membership chain integrity; hybrid `AK` requires both Ed25519 and ML-DSA-65 halves. |
+| **A2** | `formal/ghost-ring-log.spthy` | Merged (`main`) | **8** (`3` / `5` / `2`) | **4** (`honest_remove_not_logged`, `reader_accepts_rotate_despite_fork`, `reader_ignores_ak_fork`, `accept_from_network_not_log`) | **P2:** Log visibility, single view, H3 at removal head; surfaced the `rotate`-branch race closed by A3. |
+| **A3** | `formal/ghost-ring-freshness.spthy` | Merged (`main`) | **5** (`4` / `1` / `0`) | **2** (`rotate_followed_before_settled`, `writer_not_fresh`) | Closed H3 `rotate`-branch gap via `D = 4h` contact settling and `D_w = 0` writer freshness. |
+| **A3b** | `formal/ghost-ring-secrecy.spthy` | Merged (`main`) | **14** (`4` / `10` / `3`) | **5** (`contact_sends_without_freshness`, `receive_without_freshness`, `rotator_follows_own_rotate_at_once`, `send_offer_no_recheck`, `receive_signature_not_checked`) | **P3:** Post-removal secrecy of `pk(r_e)`, send/receive freshness, and rotator self-wait (`D_device = 6h`). |
+| **A4a** | `formal/ghost-ring-recovery.spthy` | Merged (`main`) | **13** (`7` / `6` / `1`) | **4** (`recovery_without_wait`, `recovery_beats_ak_record`, `contact_skips_words`, `recoveries_not_a_fork`) | **P7:** Recovery period `m` isolation, `AK` priority over `recovery_add`, mandatory out-of-band `!Words`, competing recoveries fork. |
+| **A4b** | `formal/ghost-ring-strict-mode.spthy` | Merged (`main`) | **14** (`6` / `8` / `2`) | **6** (`strict_immediate_accept`, `proposal_without_wait`, `veto_ignored`, `rk_remove_by_phrase_alone`, `exemption_only_in_veto`, `changes_not_a_fork`) | **K3b & P7:** Unified strict queue `H("log prop", m)`, targeted `reject_pending(H(v))`, `rk_remove(x)` requires staying `AK` and exempts `x`, first-writer-wins. |
 | **A4c** | `formal/ghost-ring-fork.spthy` | Pending PR `#620` (CI green) | **19** (`8` / `11` / `3`) | **6** (`resolve_without_reverify`, `old_rk_accepted_after_change_phrase`, `late_fork_overwrites_head`, `fork_allows_two_resolutions`, `resolve_unlogged_branch`, `strict_policy_downgrade_single_ak`) + **6** unbroken controls | **P1, P2, P7:** 3-device ring, mutual removal, late forks fail closed, `resolve_fork` lineage + Rule 7 override + `!Reverify`, `change_phrase` invalidates old `RK`, undisputed `recovery_reject` revokes `RK`, 2-AK strict `policy` downgrade. |
 | **Total** | **7 models** | A1–A4b `main`, A4c pending `#620` | **80 lemmas** (`36` / `44` / `11` reuse) | **33 mutants** (+ 6 controls) | P1, P2, P3, P7, K3b |
 
@@ -116,14 +116,14 @@ unmodeled boundaries:
 
 ## 3. Threat-Model Audit Matrix (`H1`–`H11`, 100% English)
 
-Aligned with `docs/tehdit-modeli.md` (Attackers 1 = Network observer/MITM,
+Aligned with `docs/threat-model.md` (Attackers 1 = Network observer/MITM,
 2 = Malicious/compromised server, 8 = Stolen or removed ring device, 9 = Holder
 of stolen recovery phrase, 10 = Malicious known contact) and pending PR `#620` deltas:
 
 | ID | Threat | Attacker(s) | Designed Countermeasure | Residual Risk & Reviewer Audit Question |
 | --- | --- | --- | --- | --- |
 | **H1** | Adding a rogue device to the ring | 2, 8 | Membership changes require existing member `AK` (1-AK default; 2-AK or 72h pending in strict mode) or delayed `RK`; contacts verify op type, signatures, policy, and 128 B Merkle proof against `C_{e-1}`; `rotate` preserves `C_e` (P1). | Unlocked stolen device with `AK` before removal (mitigated by strict-mode 72h delay + veto). **Q:** Can any malformed `MerkleProof` or `period_m` reuse bypass `C_{e-1}` verification? |
-| **H2** | Serving a contact an old or divergent device list (rollback, fork, freeze) | 2 + 8 | Anonymous multi-valued verifiable map log + `k`-of-`n` witnesses (`2k - n > f` and `f < k`); all valid values kept, `> 1` `AK` value = fork; `AK` beats `rotate` (`D = 4h`, `D_device = 6h`, `D_w = 0`, `2h + 2*Delta` bound-root window); `<= 1h` fresh root on send & receive (P2, P3). | Fails if `> f` witnesses collude with log; anyone knowing `L_{e+1}` can write ARC-bounded garbage (cannot lock epoch; note `docs/tehdit-modeli.md` line 153 will be synced to PR `#620`'s updated wording in a follow-up PR). **Q:** Can an adversary cause practical verification DoS via paged garbage under `L_{e+1}`? |
+| **H2** | Serving a contact an old or divergent device list (rollback, fork, freeze) | 2 + 8 | Anonymous multi-valued verifiable map log + `k`-of-`n` witnesses (`2k - n > f` and `f < k`); all valid values kept, `> 1` `AK` value = fork; `AK` beats `rotate` (`D = 4h`, `D_device = 6h`, `D_w = 0`, `2h + 2*Delta` bound-root window); `<= 1h` fresh root on send & receive (P2, P3). | Fails if `> f` witnesses collude with log; anyone knowing `L_{e+1}` can write ARC-bounded garbage (cannot lock epoch; note `docs/threat-model.md` line 153 will be synced to PR `#620`'s updated wording in a follow-up PR). **Q:** Can an adversary cause practical verification DoS via paged garbage under `L_{e+1}`? |
 | **H3** | Removed device receiving new files or sending on behalf of the ring | 2 + 8 | `r_{e+1}` rotated via 15-slot HPKE; every `k_AB` re-keyed via HPKE to peer `ring_kem_pk` + `AK` sig; inclusion-enforcing witnesses (`T_INCLUSION = 1h`); freshness checks on send & receive (P3). | Cutoff bounded by `<= 2h + 2 * Delta` (`2h 10m` for `Delta <= 5m`); late fork on stale contact head causes fail-closed DoS (solved via `resolve_fork` or re-pairing); delayed roots pause sending. **Q:** Are all clock-skew edge cases covered when witness clocks drift near `Delta = 5m`? |
 | **H4** | Silently adding a device or learning contacts with stolen recovery phrase | 9, 2 + 9, 8 + 9 | `72h` (`>= 2` devices) or `7d` (`1` device) witness-time wait; logged under `H("log recovery proposal", m)` (default) or `H("log prop", m)` (strict); freshness-independent `recovery_reject` voids and revokes `RK` on undisputed head; monthly recovery record holds ONLY latest head (never contact book); contacts re-verify out of band bound to `H(record)` with zero auto-accept (P7). | Does not protect if phone (unlocked `AK`) + phrase are stolen together; under total server+witness censorship, protection rests on contact out-of-band check; phrase thief can cause DoS via competing `RK` records. **Q:** Does `recovery_reject` non-revocation on a disputed fork branch open any cross-branch replay vector? |
 | **H5** | Poisoning the shared contact book (swapping a contact's key) | 8 | Contact book is append-only, HLC-ordered, encrypted under `r_e`, signed by `AK`, with security-field edits bound to pairing transcript; entries touched by a removed device are flagged "verify again". | Edits made before removal persist until re-verification. **Q:** Can a removed device craft a future HLC timestamp before removal to shadow legitimate post-removal entries? (Ensure HLC wall-clock drift cap + post-removal epoch precedence!) |
@@ -206,9 +206,9 @@ and avoid unnecessary transitive bloat.
 | **Hybrid Signing (`Ed25519 + ML-DSA-65`)** | **Reuse pending PR `#721` (`#42`):** `ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc", "zeroize"] }` + existing `ed25519-dalek = "3.0.0"` | `Apache-2.0 OR MIT`; adds **zero** new transitive crates to `Cargo.lock`; `PQ_SIGNING_PUBLIC_SIZE = 1952`, `PQ_SIGNATURE_SIZE = 3309`; FIPS 204 KAT verified in pending PR `#721`. Confirm suitability of `ml-dsa 0.1.x` pre-1.0 maturity vs ADR 0013 review condition (re-evaluate when an audited 1.0 release ships). |
 | **X-Wing + RFC 9180 HPKE** | Evaluate RustCrypto `x-wing` / `hpke` vs thin audited TotalDrop composition over existing `ml-kem = "0.3.3"` (`zeroize`), `curve25519-dalek = "5.1.0"`, `sha2 = "0.11.1"`, `chacha20poly1305 = "0.11.0"`, plus `sha3` + `hkdf` | Verify exact `draft-connolly-cfrg-xwing-kem-09` KAT compliance (`tests/vectors/xwing-draft-09.json`), constant-time X25519 clamping & zero-output rejection, and `ZeroizeOnDrop` on `DecapsulationKey` + HPKE key schedule state. |
 | **Privacy Pass ARC (`draft-yun-privacypass-arc`)** | Evaluate emerging Rust/JS crates vs minimal audited Ristretto255 ARC issuer/verifier shared between Rust client and Cloudflare Worker (WASM or JS) | **High maturity risk:** no audited 1.0 Rust crate exists today. Reviewer MUST assess group choice (Ristretto255 vs P-256), zero-knowledge proof soundness, Worker CPU budget, and constant-time scalar verification. |
-| **Anonymous Multi-Valued Verifiable Map** | Evaluate Meta's `akd` (Parakeet, NDSS 2023) vs custom Sparse Merkle Tree map over `SHA-256` | **Critical architectural mismatch in `akd`:** `akd` assumes single-owner versioned keys, whereas Ghost Ring requires **anonymous multi-valued keys with NO per-key value cap** (`docs/hesap.md`). Reviewer MUST confirm custom verifiable multi-valued map proof format (`LogInclusionProof` / `LogAbsenceProof`) and compaction/storage bounds. |
+| **Anonymous Multi-Valued Verifiable Map** | Evaluate Meta's `akd` (Parakeet, NDSS 2023) vs custom Sparse Merkle Tree map over `SHA-256` | **Critical architectural mismatch in `akd`:** `akd` assumes single-owner versioned keys, whereas Ghost Ring requires **anonymous multi-valued keys with NO per-key value cap** (`docs/account.md`). Reviewer MUST confirm custom verifiable multi-valued map proof format (`LogInclusionProof` / `LogAbsenceProof`) and compaction/storage bounds. |
 | **Inclusion-Enforcing Witnesses** | Evaluate Sigsum / `transparency.dev` witness protocol + TotalDrop inclusion-enforcement extension | **Critical protocol delta:** standard Sigsum/`transparency.dev` witnesses verify append-only consistency ONLY; **inclusion enforcement** (holding receipted `(L, value)` tuples and returning `409` if omitted `> 1h`) is a TotalDrop extension requiring explicit protocol & operational review. |
-| **BIP-39 + Shamir `t`-of-`n`** | Existing `bip39 = "3.0.0"` in `totaldrop-proto` + constant-time GF(256) Shamir secret sharing | Verify constant-time GF(256) arithmetic (no cache-timing lookup tables), explicit share verification against `RK_pk` (`docs/hesap.md`), and zeroization of reconstructed entropy. |
+| **BIP-39 + Shamir `t`-of-`n`** | Existing `bip39 = "3.0.0"` in `totaldrop-proto` + constant-time GF(256) Shamir secret sharing | Verify constant-time GF(256) arithmetic (no cache-timing lookup tables), explicit share verification against `RK_pk` (`docs/account.md`), and zeroization of reconstructed entropy. |
 
 ---
 
@@ -220,7 +220,7 @@ following conditions are recorded on GitHub (`#37` or successor Stage 3 tracking
 issues):
 
 1. **Written Independent Human Cryptography Review Report:** Delivered by an
-   independent cryptographer (not an author of ADR 0013 or `docs/hesap.md`),
+   independent cryptographer (not an author of ADR 0013 or `docs/account.md`),
    explicitly addressing Sections 2.3, 3, 4, and 5 of this brief.
 2. **All Critical & High Findings Resolved:** Every Critical or High finding
    resolved in `docs/ghost-ring-protocol-spec.md` (and re-verified in Tamarin /

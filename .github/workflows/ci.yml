@@ -105,7 +105,7 @@ jobs:
     if: needs.changes.outputs.formal == 'true'
     uses: ./.github/workflows/formal.yml
 
-  # Every change records itself in changelog.d/ (docs/surec.md). Runs on
+  # Every change records itself in changelog.d/ (docs/process.md). Runs on
   # every pull request and push, whatever changed; it takes seconds.
   changelog:
     name: Changelog
@@ -198,7 +198,7 @@ jobs:
       - run: tools/test-advisory-ignores.sh
       - run: tools/check-advisory-ignores.sh
 
-  # Weak test patterns from docs/surec.md (#316, #395, #399): catch-all error
+  # Weak test patterns from docs/process.md (#316, #395, #399): catch-all error
   # matchers and unallowlisted fixed sleeps before assertions. Cheap, so it
   # runs on every change.
   test-patterns:
@@ -234,8 +234,8 @@ jobs:
           fsfe/reuse:6.2.0@sha256:85462a75c0f8efda09ddd190b92816b70e7662577c8427429e11e1b9f25a992e
           lint
 
-  # Secrets and signing keys never enter the repository (docs/surec.md,
-  # "Gizli bilgiler"). The pre-commit hooks catch them before a commit, but
+  # Secrets and signing keys never enter the repository (docs/process.md,
+  # "Secrets"). The pre-commit hooks catch them before a commit, but
   # they are optional and `git commit --no-verify` skips them; this job is
   # the check nobody can skip (#378). Cheap, so it runs on every change.
   secrets:
@@ -291,7 +291,7 @@ jobs:
           fi
           if [ -s "$matches" ]; then
             tr '\0' '\n' <"$matches" | sort -u
-            echo "::error::Signing keys, key.properties and .gitleaksignore must not be committed (docs/surec.md, \"Gizli bilgiler\")."
+            echo "::error::Signing keys, key.properties and .gitleaksignore must not be committed (docs/process.md, \"Secrets\")."
             exit 1
           fi
       # gitleaks over the commits scanned. Findings are printed redacted,

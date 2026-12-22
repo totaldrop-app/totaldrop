@@ -1,13 +1,13 @@
 # SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# TotalDrop for Linux as a Flatpak (docs/kararlar/0014-steam-deck.md): the
+# TotalDrop for Linux as a Flatpak (docs/decisions/0014-steam-deck.md): the
 # supported way to install it on SteamOS (Steam Deck, Steam Machine, Steam
 # Frame) and on any other distribution. CI builds it from this file on every
 # pull request (.github/workflows/linux.yml); Flathub will build its own copy
 # from this recipe with a git source in place of the working tree.
 #
-# Permissions are the least the app needs (docs/tehdit-modeli.md, "Flatpak"):
+# Permissions are the least the app needs (docs/threat-model.md, "Flatpak"):
 # files to send come through the file chooser portal and need none.
 app-id: app.totaldrop.TotalDrop
 runtime: org.kde.Platform
@@ -30,7 +30,7 @@ finish-args:
   # Hyprland's socket for its corner rounding. Flathub's linter calls the
   # GTK and Omarchy ones unnecessary, because GTK apps theme themselves
   # through the runtime; TotalDrop is a Qt app that copies the desktop's
-  # colours (docs/tasarim.md), so it reads them. The reasons are in
+  # colours (docs/design.md), so it reads them. The reasons are in
   # lint-exceptions.json. Legacy ~/.themes is not read in the sandbox.
   - --filesystem=xdg-config/kdeglobals:ro
   - --filesystem=xdg-config/omarchy:ro

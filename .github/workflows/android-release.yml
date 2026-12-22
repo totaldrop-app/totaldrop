@@ -1,6 +1,6 @@
 # Android release: from an `android-v*` tag, the Android checks a PR runs,
 # then the Play bundle signed with the upload key and (when configured)
-# uploaded to Google Play Console (docs/surec.md, docs/play-release.md).
+# uploaded to Google Play Console (docs/process.md, docs/play-release.md).
 name: Android release
 
 on:

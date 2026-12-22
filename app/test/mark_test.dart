@@ -8,7 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:totaldrop/ui/core/mark.dart';
 
 // The Beam Drop mark's shape and in-app Beam Pulse timing must match the
-// SVGs, the website, and the Linux app (ADR 0030; docs/tasarim.md).
+// SVGs, the website, and the Linux app (ADR 0030; docs/design.md).
 void main() {
   test('the Beam Pulse loop lasts 2.4 s: 0.8 s open, close, and rest', () {
     expect(MarkMotion.loop, const Duration(milliseconds: 2400));

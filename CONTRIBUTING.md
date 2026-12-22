@@ -46,26 +46,26 @@ Each language follows one published style. The last column says what CI checks; 
 | C++ headers (`linux/src/bridge`) | [Qt's coding style](https://wiki.qt.io/Qt_Coding_Style) | Review only, for now |
 | JavaScript (`site/`, `tools/`) | Plain modern JavaScript, no bundler or dependencies (the site's pages per language are written by `site/tools/build.mjs`) | Syntax only: `node --check` on the site's scripts; the tools run in CI |
 
-To catch problems before you push, run `pre-commit install` once: it checks every commit for conflict markers, secrets, signing keys and whitespace, with no toolchain needed. `pre-commit run -c .pre-commit-config-extra.yaml --all-files` runs most of the checks above locally, using whichever toolchains you have. The Linux app's Clippy and tests need Qt and stay in CI, and the formatters fix files where CI only checks them ([docs/gelistirme.md](docs/gelistirme.md), "Local checks").
+To catch problems before you push, run `pre-commit install` once: it checks every commit for conflict markers, secrets, signing keys and whitespace, with no toolchain needed. `pre-commit run -c .pre-commit-config-extra.yaml --all-files` runs most of the checks above locally, using whichever toolchains you have. The Linux app's Clippy and tests need Qt and stay in CI, and the formatters fix files where CI only checks them ([docs/development.md](docs/development.md), "Local checks").
 
-Everything in the repository is written in English: names, comments, commit messages, issues, pull requests, changelog entries and the documents in `docs/` ([decision 0019](docs/kararlar/0019-english-by-default.md)). Some documents are still being translated from Turkish (#490). Text that users read is translated into every supported language ([docs/ceviri.md](docs/ceviri.md)).
+Everything in the repository is written in English: names, comments, commit messages, issues, pull requests, changelog entries and the documents in `docs/` ([decision 0019](docs/decisions/0019-english-by-default.md)). Text that users read is translated into every supported language ([docs/translation.md](docs/translation.md)).
 
 ## Code review
 
-Every pull request is reviewed before it is merged, by someone who did not write it ([docs/surec.md](docs/surec.md), step 5). The reviewer reads the diff and the code around it, and checks that:
+Every pull request is reviewed before it is merged, by someone who did not write it ([docs/process.md](docs/process.md), step 5). The reviewer reads the diff and the code around it, and checks that:
 
 - it does what its issue asks, and nothing else;
 - it is correct at the edges: empty, maximum and malformed input, errors, timeouts, concurrency;
-- it keeps the security properties in the [threat model](docs/tehdit-modeli.md) and adds no new cryptography or `unsafe`;
+- it keeps the security properties in the [threat model](docs/threat-model.md) and adds no new cryptography or `unsafe`;
 - behaviour is covered by tests, a bug fix comes with a test that failed before it, and a new parser has a fuzz target;
 - documents, the changelog entry and user-facing text match the change, and nothing claims more than the code does. User-facing text is written in all 35 languages.
 
-A pull request is acceptable when CI is green, every finding is fixed or answered in writing on the pull request (with a follow-up issue where one is needed), every review thread is resolved, and a maintainer who did not open the pull request approves it on GitHub ([GOVERNANCE.md](GOVERNANCE.md#branch-protection-and-scorecard)). GitHub enforces `CI`, one code-owner approval ([.github/CODEOWNERS](.github/CODEOWNERS)), stale-approval dismissal on push, thread resolution and rebase-only merges on `main` with no bypass; right before merging, the branch is rebased onto `main`, `CI` runs on that state, and — because pushing the rebase dismisses earlier approvals — the approving review (or re-approval) sits on the rebased commit that merges ([docs/surec.md](docs/surec.md), step 6). The pull request records the review and what was done about each finding.
+A pull request is acceptable when CI is green, every finding is fixed or answered in writing on the pull request (with a follow-up issue where one is needed), every review thread is resolved, and a maintainer who did not open the pull request approves it on GitHub ([GOVERNANCE.md](GOVERNANCE.md#branch-protection-and-scorecard)). GitHub enforces `CI`, one code-owner approval ([.github/CODEOWNERS](.github/CODEOWNERS)), stale-approval dismissal on push, thread resolution and rebase-only merges on `main` with no bypass; right before merging, the branch is rebased onto `main`, `CI` runs on that state, and — because pushing the rebase dismisses earlier approvals — the approving review (or re-approval) sits on the rebased commit that merges ([docs/process.md](docs/process.md), step 6). The pull request records the review and what was done about each finding.
 
 ## Small tasks for new contributors
 
-Issues labelled [good first issue](https://github.com/totaldrop-app/totaldrop/labels/good%20first%20issue) are small and self-contained, and say where to start. Translation reviews in your own language ([docs/ceviri.md](docs/ceviri.md)) are another good first step.
+Issues labelled [good first issue](https://github.com/totaldrop-app/totaldrop/labels/good%20first%20issue) are small and self-contained, and say where to start. Translation reviews in your own language ([docs/translation.md](docs/translation.md)) are another good first step.
 
-Which branch to use, how platforms are versioned and released, and the Linux packages: see [docs/gelistirme.md](docs/gelistirme.md). Interface changes follow [docs/tasarim.md](docs/tasarim.md).
+Which branch to use, how platforms are versioned and released, and the Linux packages: see [docs/development.md](docs/development.md). Interface changes follow [docs/design.md](docs/design.md).
 
 Security problems go to [SECURITY.md](SECURITY.md), never to public issues. How decisions are made and who holds which role: [GOVERNANCE.md](GOVERNANCE.md).

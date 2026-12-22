@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Changelog entries live in changelog.d/, one file per change, and are moved
-// into CHANGELOG.md when a release is made (docs/surec.md). Pull requests
+// into CHANGELOG.md when a release is made (docs/process.md). Pull requests
 // never edit the same lines, so they do not conflict with each other.
 //
 //   node tools/changelog.mjs check
@@ -46,7 +46,7 @@ export const SECTIONS = ["added", "changed", "deprecated", "removed", "fixed", "
 export const WIDTH = 76;
 export const POINTER =
   "Entries for the next release are in [changelog.d/](changelog.d/), one file\n" +
-  "per change, and move here when it is released (docs/surec.md).";
+  "per change, and move here when it is released (docs/process.md).";
 
 const NAME = /^([1-9][0-9]*)-([a-z0-9]+(?:-[a-z0-9]+)*)\.([a-z]+)\.md$/;
 // GitHub advisory ids are three groups of four of these 20 characters.
@@ -366,7 +366,7 @@ export function main(argv) {
       console.error(
         "This pull request adds no file to changelog.d/. Add the entry as " +
           "changelog.d/<issue>-<slug>.<section>.md, or, if the change needs none, " +
-          "changelog.d/<issue>-<slug>.none.md with one sentence saying why (docs/surec.md). " +
+          "changelog.d/<issue>-<slug>.none.md with one sentence saying why (docs/process.md). " +
           "A fix for a security advisory with no public issue is " +
           "changelog.d/ghsa-<id>-<slug>.security.md.",
       );

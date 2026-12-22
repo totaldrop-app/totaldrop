@@ -2,9 +2,9 @@
 
 This document describes how TotalDrop prepares, validates, and publishes
 submissions for every major Linux software store and package repository
-(Epic #726, Issue #789, [ADR 0012](kararlar/0012-ad-ve-isaret.md),
-[ADR 0014](kararlar/0014-steam-deck.md), and
-[ADR 0015](kararlar/0015-paket-yoneticileri.md)).
+(Epic #726, Issue #789, [ADR 0012](decisions/0012-name-and-mark.md),
+[ADR 0014](decisions/0014-steam-deck.md), and
+[ADR 0015](decisions/0015-package-managers.md)).
 
 ## Distribution Policy (ADR 0015)
 
