@@ -352,7 +352,11 @@ impl DeliveryQueue {
             Ok(()) => None,
             Err(err) => {
                 eprintln!("totaldrop-desktop: hand-off queue full; dropping Flatpak path probe");
-                Some(err.into_inner().opened)
+                let job = match err {
+                    std::sync::mpsc::TrySendError::Full(job)
+                    | std::sync::mpsc::TrySendError::Disconnected(job) => job,
+                };
+                Some(job.opened)
             }
         }
     }
