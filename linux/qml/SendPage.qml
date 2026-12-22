@@ -171,14 +171,22 @@ Page {
         onBack: page.goBack()
     }
 
-    // Back, from the header or Escape. A running transfer asks first; an
-    // ended one is cleared, so the page opens fresh the next time.
+    // Clear a finished or failed transfer and drain any queued hand-off before
+    // closing, shared by Done, Escape, and header Back on the result screen.
+    function finishResult() {
+        const hadPending = page.pendingFiles.length > 0 || page.pendingFlatpakUnreadable
+        page.transfer.reset(); files.clear(); page.recalc()
+        page.fileNotice = ""; page.mode = "files"; page.clearText(false)
+        if (hadPending) page.drainPendingFiles()
+        else page.close()
+    }
+
+    // Back, from the header or Escape. A running transfer asks first; a
+    // finished or failed one matches Done so queued hand-offs are kept.
     function goBack() {
         if (page.running) page.askCancel()
-        else {
-            if (page.phase !== "idle") page.transfer.reset()
-            page.close()
-        }
+        else if (page.phase !== "idle") page.finishResult()
+        else page.close()
     }
 
     // Escape does what the back button does, but does not throw away a
@@ -654,13 +662,7 @@ Page {
             cause: page.phase === "done" ? "" : page.transfer.errorCause
             canRetry: page.phase === "failed" || textFailed
             onRetry: page.sendIt()
-            onFinished: {
-                const hadPending = page.pendingFiles.length > 0 || page.pendingFlatpakUnreadable
-                page.transfer.reset(); files.clear(); page.recalc()
-                page.fileNotice = ""; page.mode = "files"; page.clearText(false)
-                if (hadPending) page.drainPendingFiles()
-                else page.close()
-            }
+            onFinished: page.finishResult()
         }
 
         // 6: write or paste a text (#326)

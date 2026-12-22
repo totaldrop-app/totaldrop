@@ -511,13 +511,13 @@
   "linux/src/bridge/transfer.rs:826": [
     ".accept_with(&dest, Self::events(thread.clone(), g), &stop)"
   ],
-  "linux/src/instance.rs:762": [
+  "linux/src/instance.rs:773": [
     "let token = std::env::var(\"XDG_ACTIVATION_TOKEN\").ok();"
   ],
-  "linux/src/instance.rs:766": [
+  "linux/src/instance.rs:777": [
     "let startup = std::env::var(\"DESKTOP_STARTUP_ID\").ok();"
   ],
-  "linux/src/instance.rs:878": [
+  "linux/src/instance.rs:889": [
     "std::env::var_os(\"CI\").is_none(),"
   ],
   "linux/src/main.rs:56-59": [
