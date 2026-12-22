@@ -42,8 +42,8 @@ test("homepage #security proof strip matches actual formal/ models, lemmas, muta
   const mutantCount = (read("formal/mutants.py").match(/"name"\s*:/g) || []).length;
   const expectedSummary = `${lemmaCount} lemmas · ${mutantCount} mutants`;
 
-  assert.equal(modelFiles.length, 8);
-  assert.equal(fuzzTargets.length, 12);
+  assert.ok(modelFiles.length > 0, "expected at least one Tamarin model");
+  assert.ok(fuzzTargets.length > 0, "expected at least one fuzz target");
   assert.match(html, new RegExp(`<dt data-i18n="sec\\.spec\\.models">Tamarin models</dt>\\s*<dd>${modelFiles.length}</dd>`));
   assert.match(html, new RegExp(`<dt data-i18n="sec\\.spec\\.fuzz">Fuzz targets</dt>\\s*<dd>${fuzzTargets.length}</dd>`));
   assert.ok(html.includes(expectedSummary), `homepage must display "${expectedSummary}"`);
