@@ -258,6 +258,8 @@ impl EntryCipher {
     }
 }
 
+pub mod contact;
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {

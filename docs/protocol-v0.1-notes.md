@@ -812,6 +812,75 @@ pre-code human cryptography review package lives in
       - `POST /v0/store/<id>/report` accepts CBOR `AbuseReport`
         `{1: category ("malware" | "illegal" | "harassment" | "spam" | "other"), 2?: note (<= 512 B, sanitized)}`
         carrying only the opaque `<id>` and never the `link_key`.
+## Section 10: saved contacts (#38)
+
+30. **Pinned contact identity, pairing and petnames.**
+    - A saved contact pins a `ContactIdentity` enum (currently
+      `ContactIdentity::Device { static_x25519, verifying_key, ml_kem_ek }`,
+      extensible with a Ghost Ring variant once ADR 0013 ships under `#37`).
+      In v0, `ContactIdentity::to_pinned_certificate` verifies `Control::Offer`
+      signatures with Ed25519 only until v1 hybrid `ML-DSA-65` ships.
+    - Its 32-byte `ContactId` is
+      `blake3::derive_key("totaldrop TD0 contact id v0", static_x25519 || verifying_key || ml_kem_ek)`.
+    - Pairing verifies the peer's device certificate strictly, derives a
+      32-byte `ContactSecret` (`ZeroizeOnDrop`, non-`Clone`) and four English
+      SAS words via `Purpose::Sas` (`"totaldrop TD0 sas"`).
+    - Local petnames are NFC-normalized, bounded (`<= 64` chars / `<= 128`
+      UTF-8 bytes), reject leading/trailing whitespace, all control
+      characters, all Bidi formatting characters (`U+202A..=U+202E`,
+      `U+2066..=U+2069`, `U+200E`, `U+200F`, `U+061C`), and zero-width
+      spoofing characters, and check NFKC + diacritic-stripped
+      Cyrillic/Greek/Latin/digit confusable skeletons against existing saved
+      contacts.
+31. **Daily rotating inbox and single-use `"meet"` envelope.**
+    - Directional daily inbox slots use `Purpose::Inbox`
+      (`"totaldrop TD0 inbox"`) over `secret || sender_id || recipient_id || u64_be(utc_day)`,
+      polled across `{day - 1, day, day + 1}` UTC (`±1` day clock-skew
+      tolerance, 48-hour hard TTL). Swapping sender and recipient produces
+      distinct inbox slots so two contacts never collide.
+    - A `"meet"` envelope (`totaldrop-proto::contact::MeetEnvelope`) is
+      canonical integer-keyed CBOR carrying version, 32-byte single-use
+      nonce, sender ID, `sent_at_utc`, `expires_at_utc` (`<= 48h`),
+      printable-ASCII `room_hint`, single-use QUIC `endpoint_key`, and
+      optional `ws(s)://` `relay_url`. It **never** carries a file `CK`.
+    - Before encryption, canonical CBOR is padded to a fixed `1024`-byte bucket
+      (`u16_be(len) || cbor || 0x00*`, producing a constant `1040`-byte
+      ciphertext) to hide optional `relay_url` presence and `room_hint` length.
+    - Sealing derives a per-envelope 256-bit ChaCha20-Poly1305 subkey from
+      `secret || inbox_id || sender_id || recipient_id || utc_day || salt(16 B)`
+      and authenticates `(inbox_id, direction, utc_day, salt)` as AAD.
+    - Receivers silently ignore unknown, deleted, blocked, or out-of-window
+      envelopes (`Ok(None)`), reject expired envelopes, and enforce a
+      bounded single-use nonce replay cache (`MeetReplayGuard`) with
+      `DEFAULT_PER_CONTACT_REPLAY_QUOTA = 64` and fail-closed
+      `ReplayCapacityExceeded`. Callers must persist the updated replay guard
+      before starting the live handshake (via
+      `ContactStore::accept_and_persist_meet_envelope`).
+32. **Contact handshake (`Noise_KK` + `ML-KEM-768`).**
+    - Saved-contact live transfers run `Noise_KK_25519_ChaChaPoly_BLAKE2b`
+      with both static X25519 keys pre-known and prologue
+      `"totaldrop/0/contact" || meet_nonce`.
+    - Because `Noise_KK`'s handshake hash `h` is public, both sides exchange
+      fresh 32-byte random secrets (`noise_secret_i`, `noise_secret_r`)
+      inside `Noise_KK`'s authenticated transport alongside the initiator's
+      `ML-KEM-768` ciphertext to the peer's pinned `ml_kem_ek`, then derive
+      `Sealer`/`Opener` (`Purpose::SessionI2R` / `Purpose::SessionR2I`) and
+      4-word SAS (`Purpose::Sas`) over `h || noise_secret_i || noise_secret_r || ss`,
+      followed by explicit `Control::Confirm` key confirmation.
+33. **Encrypted local contact store and zeroized deletion.**
+    - `ContactStore::save` persists device seeds, contacts, secrets, blocked
+      IDs, and `(expires_at_utc, nonce, sender_id)` replay entries encrypted
+      under `StoreKey` (`ZeroizeOnDrop`, ChaCha20-Poly1305 with per-save
+      16-byte salt) using Unix `0600` atomic temp-sync-rename with
+      parent-directory `fsync`.
+    - Exclusive first-run `.tdc.key` creation uses Unix `0600`
+      temp-sync-`hard_link` with parent-directory `fsync`, falling back to an
+      OS-advisory-locked sibling `.lock` file (`std::fs::File::lock`) plus
+      atomic `rename` when `hard_link` is unsupported. Because `.tdc.key`
+      sits beside `.tdc`, whole-directory theft or same-UID access obtains
+      both files until OS hardware keystore wrapping ships under `#37`.
+    - Deleting or blocking a contact immediately erases and zeroizes its
+      keys with zero network notification to the peer.
 
 ## Known limits, to be closed before 1.0
 

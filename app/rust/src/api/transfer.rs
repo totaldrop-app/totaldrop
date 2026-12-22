@@ -159,7 +159,7 @@ impl From<totaldrop_core::Error> for TransferError {
             E::Connect(_) => ErrorKind::Connect,
             E::InvalidOffer(_) => ErrorKind::InvalidOffer,
             E::Io(_) => ErrorKind::Storage,
-            E::Protocol(_) | E::Random => ErrorKind::Other,
+            E::Protocol(_) | E::Random | E::ContactAuth => ErrorKind::Other,
         };
         Self {
             kind,
@@ -852,6 +852,13 @@ mod tests {
             TransferError::on_send(E::Rendezvous("too many requests".into())).kind,
             ErrorKind::RateLimited
         );
+    }
+
+    #[test]
+    fn contact_auth_error_maps_to_other() {
+        let e = TransferError::from(totaldrop_core::Error::ContactAuth);
+        assert_eq!(e.kind, ErrorKind::Other);
+        assert!(!e.detail.is_empty());
     }
 
     #[test]

@@ -427,7 +427,7 @@ fn kind(e: &totaldrop_core::Error) -> &'static str {
         E::Connect(_) => "Connect",
         E::InvalidOffer(_) => "InvalidOffer",
         E::Io(_) => "Storage",
-        E::Protocol(_) | E::Random => "Other",
+        E::Protocol(_) | E::Random | E::ContactAuth => "Other",
     }
 }
 

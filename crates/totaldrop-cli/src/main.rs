@@ -19,6 +19,7 @@ use totaldrop_core::{
 use totaldrop_l10n::{Arg, Domain, Strings, is_yes, reveal_controls as visible, reveal_text};
 use totaldrop_proto::TransferCode;
 
+mod contacts;
 mod sandbox;
 
 // The doc comments are the English help; `help` puts each in the person's
@@ -120,6 +121,14 @@ enum Command {
         /// A transfer code, for example 7-harbor-rocket.
         code: String,
     },
+    /// Manage saved contacts.
+    Contacts {
+        /// Path to the encrypted saved contacts store.
+        #[arg(long, global = true, env = "TOTALDROP_CONTACTS_FILE")]
+        contacts_file: Option<PathBuf>,
+        #[command(subcommand)]
+        action: contacts::ContactsAction,
+    },
 }
 
 /// Write a line to standard error without panicking if the terminal has hung
@@ -169,7 +178,7 @@ fn printer(s: Arc<Strings>) -> Events {
 
 /// Help text keys of the arguments, by command (`""` for the top level) and
 /// argument id.
-const ARG_HELP: [(&str, &str, &str); 15] = [
+const ARG_HELP: [(&str, &str, &str); 21] = [
     ("", "server", "cliHelpServer"),
     ("", "relay", "cliHelpRelay"),
     ("", "stun", "cliHelpStun"),
@@ -189,22 +198,94 @@ const ARG_HELP: [(&str, &str, &str); 15] = [
     ("receive", "out", "cliHelpReceiveOut"),
     ("receive", "yes", "cliHelpReceiveYes"),
     ("code", "code", "cliHelpCodeCode"),
+    ("contacts", "contacts_file", "cliHelpContactsFile"),
+    ("contacts show", "contact", "cliHelpContactsTarget"),
+    ("contacts delete", "contact", "cliHelpContactsTarget"),
+    ("contacts block", "contact", "cliHelpContactsTarget"),
+    ("contacts rename", "contact", "cliHelpContactsTarget"),
+    ("contacts rename", "new_name", "cliHelpContactsNewName"),
 ];
 
 /// Help text keys of the commands.
-const COMMAND_HELP: [(&str, &str); 4] = [
+const COMMAND_HELP: [(&str, &str); 10] = [
     ("", "cliHelpAbout"),
     ("send", "cliHelpSend"),
     ("receive", "cliHelpReceive"),
     ("code", "cliHelpCode"),
+    ("contacts", "cliHelpContacts"),
+    ("contacts list", "cliHelpContactsList"),
+    ("contacts show", "cliHelpContactsShow"),
+    ("contacts delete", "cliHelpContactsDelete"),
+    ("contacts block", "cliHelpContactsBlock"),
+    ("contacts rename", "cliHelpContactsRename"),
 ];
+
+fn localize_command(
+    s: &Strings,
+    path: &str,
+    cmd: clap::Command,
+    template: &str,
+    options: &str,
+    arguments: &str,
+) -> clap::Command {
+    // A command's own options, then the shared ones, then help and version.
+    const SHARED: usize = 100;
+    const LAST: usize = 1000;
+    let t = |key: &str| s.get(key, &[]);
+    let mut cmd = cmd
+        .help_template(template.to_owned())
+        .subcommand_help_heading(t("cliHelpCommands"))
+        .disable_help_flag(true)
+        .arg(
+            ClapArg::new("help")
+                .short('h')
+                .long("help")
+                .action(ArgAction::Help)
+                .help(t("cliHelpHelp"))
+                .display_order(LAST),
+        );
+    if let Some((_, key)) = COMMAND_HELP.iter().find(|(c, _)| *c == path) {
+        cmd = cmd.about(t(key));
+    }
+    let ids: Vec<String> = cmd
+        .get_arguments()
+        .map(|a| a.get_id().to_string())
+        .collect();
+    for (i, id) in ids.into_iter().enumerate() {
+        cmd = cmd.mut_arg(&id, |a| {
+            // The shared options follow a command's own.
+            let a = if path.is_empty() && a.get_display_order() < LAST {
+                a.display_order(SHARED.saturating_add(i))
+            } else {
+                a
+            };
+            let a = match ARG_HELP.iter().find(|(c, i, _)| *c == path && *i == id) {
+                Some((_, _, key)) => a.help(t(key)),
+                None => a,
+            };
+            let heading = if a.is_positional() {
+                arguments
+            } else {
+                options
+            };
+            a.help_heading(heading.to_owned())
+        });
+    }
+    cmd.mut_subcommands(|sub| {
+        let sub_name = sub.get_name().to_owned();
+        let child_path = if path.is_empty() {
+            sub_name
+        } else {
+            format!("{path} {sub_name}")
+        };
+        localize_command(s, &child_path, sub, template, options, arguments)
+    })
+}
 
 /// The command line with its help in the language of `s`: descriptions,
 /// headings and the help and version flags. Clap's own error messages
 /// stay English.
 fn help(s: &Strings) -> clap::Command {
-    // A command's own options, then the shared ones, then help and version.
-    const SHARED: usize = 100;
     const LAST: usize = 1000;
     let t = |key: &str| s.get(key, &[]);
     let (options, arguments) = (t("cliHelpOptions"), t("cliHelpArguments"));
@@ -212,48 +293,6 @@ fn help(s: &Strings) -> clap::Command {
         "{{about-with-newline}}\n{}: {{usage}}\n\n{{all-args}}{{after-help}}",
         t("cliHelpUsage")
     );
-    let localize = |name: &str, cmd: clap::Command| {
-        let mut cmd = cmd
-            .help_template(template.clone())
-            .subcommand_help_heading(t("cliHelpCommands"))
-            .disable_help_flag(true)
-            .arg(
-                ClapArg::new("help")
-                    .short('h')
-                    .long("help")
-                    .action(ArgAction::Help)
-                    .help(t("cliHelpHelp"))
-                    .display_order(LAST),
-            );
-        if let Some((_, key)) = COMMAND_HELP.iter().find(|(c, _)| *c == name) {
-            cmd = cmd.about(t(key));
-        }
-        let ids: Vec<String> = cmd
-            .get_arguments()
-            .map(|a| a.get_id().to_string())
-            .collect();
-        for (i, id) in ids.into_iter().enumerate() {
-            cmd = cmd.mut_arg(&id, |a| {
-                // The shared options follow a command's own.
-                let a = if name.is_empty() && a.get_display_order() < LAST {
-                    a.display_order(SHARED.saturating_add(i))
-                } else {
-                    a
-                };
-                let a = match ARG_HELP.iter().find(|(c, i, _)| *c == name && *i == id) {
-                    Some((_, _, key)) => a.help(t(key)),
-                    None => a,
-                };
-                let heading = if a.is_positional() {
-                    &arguments
-                } else {
-                    &options
-                };
-                a.help_heading(heading.clone())
-            });
-        }
-        cmd
-    };
     let cmd = Cli::command()
         .styles(clap::builder::styling::Styles::plain())
         .disable_version_flag(true)
@@ -265,15 +304,16 @@ fn help(s: &Strings) -> clap::Command {
                 .help(t("cliHelpVersion"))
                 .display_order(LAST),
         );
-    let mut cmd = localize("", cmd).mut_subcommands(|sub| {
-        let name = sub.get_name().to_owned();
-        localize(&name, sub)
-    });
+    let mut cmd = localize_command(s, "", cmd, &template, &options, &arguments);
     // Clap adds `help` as a command only when it builds the parser. Built
     // here, `help help` lists the commands instead of taking them as
     // arguments, and its own lines stay English; nothing else changes.
     cmd.build();
-    cmd.mut_subcommand("help", |h| h.about(t("cliHelpHelpCommand")))
+    let help_cmd_desc = t("cliHelpHelpCommand");
+    cmd.mut_subcommand("help", |h| h.about(help_cmd_desc.clone()))
+        .mut_subcommand("contacts", |c| {
+            c.mut_subcommand("help", |h| h.about(help_cmd_desc.clone()))
+        })
 }
 
 fn server(cli: Option<String>) -> String {
@@ -998,6 +1038,13 @@ fn main() -> ExitCode {
                 }
             };
         }
+        Command::Contacts {
+            contacts_file,
+            action,
+        } => {
+            runtime.shutdown_background();
+            return contacts::run(&strings, contacts_file, action);
+        }
         Command::Send {
             paths,
             text,
@@ -1097,6 +1144,7 @@ fn error_key(e: &totaldrop_core::Error, sending: bool) -> &'static str {
     use totaldrop_proto::wire::RejectReason;
     match e {
         E::WrongCode => "cliErrWrongCode",
+        E::ContactAuth => "cliErrContactAuth",
         E::PeerLeft => "cliErrPeerLeft",
         E::Rejected(RejectReason::Declined) => "cliErrDeclined",
         E::Rejected(RejectReason::TooLarge | RejectReason::NoSpace) => "cliErrNoRoom",
@@ -1359,19 +1407,34 @@ mod tests {
         }
         let tr = strings("tr");
         let mut cmd = help(&tr);
-        let text = |cmd: &mut clap::Command, name: &str| match name {
-            "" => cmd.render_help().to_string(),
-            _ => cmd
-                .find_subcommand_mut(name)
-                .unwrap()
-                .render_help()
-                .to_string(),
+        let text = |cmd: &mut clap::Command, path: &str| {
+            let mut cur = cmd;
+            for part in path.split_whitespace() {
+                cur = cur.find_subcommand_mut(part).unwrap();
+            }
+            cur.render_help().to_string()
         };
-        for name in ["", "send", "receive", "code"] {
+        let commands = [
+            ("", false),
+            ("send", true),
+            ("receive", true),
+            ("code", true),
+            ("contacts", false),
+            ("contacts list", false),
+            ("contacts show", true),
+            ("contacts delete", true),
+            ("contacts block", true),
+            ("contacts rename", true),
+        ];
+        for (name, has_args) in commands {
             let shown = text(&mut cmd, name);
             let mut keys: Vec<&str> = ARG_HELP
                 .iter()
-                .filter(|(c, _, _)| c.is_empty() || *c == name)
+                .filter(|(c, _, _)| {
+                    c.is_empty()
+                        || *c == name
+                        || (name.starts_with("contacts ") && *c == "contacts")
+                })
                 .map(|(_, _, k)| *k)
                 .collect();
             keys.extend(
@@ -1381,7 +1444,7 @@ mod tests {
                     .map(|(_, k)| *k),
             );
             keys.extend(["cliHelpUsage", "cliHelpOptions", "cliHelpHelp"]);
-            if !name.is_empty() {
+            if has_args {
                 keys.push("cliHelpArguments");
             }
             for key in keys {
@@ -1520,6 +1583,7 @@ mod tests {
             Error::Code(totaldrop_proto::TransferCode::parse("x").unwrap_err()),
             Error::Random,
             Error::RendezvousTimeout,
+            Error::ContactAuth,
         ];
         let strings = |tag: &str| {
             Strings::new(
@@ -1554,6 +1618,7 @@ mod tests {
         }
         let timed_out = Error::Connect("timed out".into());
         assert_eq!(timed_out.cause(), totaldrop_core::Cause::TimedOut);
+        assert_eq!(error_key(&Error::ContactAuth, false), "cliErrContactAuth");
         assert_eq!(error_key(&errors[3], false), "cliErrCodeNotInUse");
         assert_eq!(error_key(&errors[4], false), "cliErrBadServer");
         assert_eq!(error_key(&errors[5], false), "cliErrRateLimited");
