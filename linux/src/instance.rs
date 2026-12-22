@@ -381,8 +381,18 @@ fn delivery_queue() -> &'static DeliveryQueue {
 }
 
 /// Whether `req` needs Flatpak sandbox path checks (#357).
+///
+/// Matches `Main.qml:openArgs`: when a request carries a valid TotalDrop
+/// receive link or code, Receive takes precedence and accompanying local paths
+/// are ignored, so probing them must not stall or reorder the link behind the
+/// hand-off worker.
 fn needs_sandbox_filter(package: Package, req: &Request) -> bool {
-    package == Package::Flatpak && req.items.iter().any(|i| i.starts_with('/'))
+    package == Package::Flatpak
+        && req.items.iter().any(|i| i.starts_with('/'))
+        && !req
+            .items
+            .iter()
+            .any(|i| !i.starts_with("--") && totaldrop_proto::TransferCode::from_link(i).is_some())
 }
 
 /// Split the first launch's command line into arguments ready for the GUI
@@ -1583,14 +1593,14 @@ mod tests {
             }
         );
 
-        // Mixed Open retains non-path items in order, screen, and token while
-        // dropping only the unprobed local paths.
+        // Mixed Open with non-link items retains them in order, screen, and
+        // token while dropping only the unprobed local paths on overflow.
         let mixed_overflow = Opened {
             request: Request {
                 items: vec![
-                    "totaldrop://r/7-harbor-rocket".into(),
+                    "not-a-link".into(),
                     "/overflow.pdf".into(),
-                    "7-harbor-rocket".into(),
+                    "also-not-a-link".into(),
                 ],
                 screen: Some("receive".into()),
                 unreadable_in_flatpak: false,
@@ -1602,15 +1612,32 @@ mod tests {
             delivered_rx.recv_timeout(Duration::from_secs(2)).unwrap(),
             Opened {
                 request: Request {
-                    items: vec![
-                        "totaldrop://r/7-harbor-rocket".into(),
-                        "7-harbor-rocket".into(),
-                    ],
+                    items: vec!["not-a-link".into(), "also-not-a-link".into()],
                     screen: Some("receive".into()),
                     unreadable_in_flatpak: false,
                 },
                 token: Some("mixed-overflow".into()),
             }
+        );
+
+        // Mixed Open carrying a valid TotalDrop receive link bypasses the
+        // stalled/full probe queue entirely because Receive takes precedence.
+        let mixed_link = Opened {
+            request: Request {
+                items: vec![
+                    "totaldrop://r/12-zoo-zone-able".into(),
+                    "/overflow.pdf".into(),
+                    "7-abandon-ability".into(),
+                ],
+                screen: Some("receive".into()),
+                unreadable_in_flatpak: false,
+            },
+            token: Some("mixed-link".into()),
+        };
+        queue.enqueue_open(mixed_link.clone(), Package::Flatpak);
+        assert_eq!(
+            delivered_rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+            mixed_link
         );
 
         // Even with the probe queue completely full, Activate still delivers.
