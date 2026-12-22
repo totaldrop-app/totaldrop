@@ -5,7 +5,8 @@
 //!
 //! It is filled once without waiting and then kept current by watchers on a
 //! background runtime: the portal, the Omarchy theme folder, `kdeglobals`
-//! and Hyprland's event socket. Every change is queued onto the Qt thread.
+//! and Hyprland's event socket (in Flatpak, its configuration files). Every
+//! change is queued onto the Qt thread.
 
 use std::path::{Path, PathBuf};
 use std::pin::Pin;

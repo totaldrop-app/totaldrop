@@ -144,11 +144,17 @@
     `~/Downloads/TotalDrop` is enough.
   - Theme: only read access to the desktop's theme files is needed
     (`--filesystem=xdg-config/kdeglobals:ro`, the Omarchy and GTK theme
-    folders `:ro`, `--filesystem=xdg-run/hypr:ro`), or all theme reading is
-    moved to the portal. Mounting a single file misses live theme changes,
-    because KConfig renames the file when it saves; verified in step 1, and
-    to be dealt with together with the system GTK themes in
-    [#299](https://github.com/totaldrop-app/totaldrop/issues/299).
+    folders `:ro`; for Hyprland, the configuration folder
+    `--filesystem=xdg-config/hypr:ro`, never its socket, GHSA-3j8x-9m9f-2v6x),
+    or all theme reading is moved to the portal. Mounting a single file misses
+    live theme changes, because KConfig renames the file when it saves;
+    verified in step 1, and to be dealt with together with the system GTK
+    themes in [#299](https://github.com/totaldrop-app/totaldrop/issues/299).
+    Known limits of the config reader: an absolute `source = /...` path is
+    accepted by `Path::join` (inside a sandbox it reads only files already
+    granted), and `O_NONBLOCK` prevents blocking on a FIFO though a stalled
+    network mount under `~/.config` can still hold the `spawn_blocking`
+    thread.
   - Asking for permanent access to the Steam folders or to `/run/media`
     (`--filesystem=home`, `--filesystem=/run/media`) would be convenient,
     but needs a justification in the Flathub review and goes against the
