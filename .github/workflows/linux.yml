@@ -408,7 +408,7 @@ jobs:
     # Flathub's own build image, with the KDE 6.11 runtime and SDK. bwrap
     # needs the privileges inside the container.
     container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11@sha256:af391322d1fa15acc060a27d7aaf61ae548aad8625856ae94f064c51e25bd515
+      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11@sha256:4552f8a14e9d2fe8f2d3c5f8c5c963ae87ed9f0b243140a462010d3693771df3
       options: --privileged
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
