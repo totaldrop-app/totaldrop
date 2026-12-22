@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: "TotalDrop CodeQL config"
+
+# Exclude only verified test-only files so production cryptography and site
+# runtime code remain 100% scanned:
+# - crates/totaldrop-crypto/src/link_tests.rs: deterministic RFC/cross-worker
+#   test vectors (alerts #27-#32: rust/hard-coded-cryptographic-value).
+# - site/tools/test-*.mjs: static HTML assertion tests (alert #24:
+#   js/bad-tag-filter).
+paths-ignore:
+  - "crates/totaldrop-crypto/src/link_tests.rs"
+  - "site/tools/test-*.mjs"
