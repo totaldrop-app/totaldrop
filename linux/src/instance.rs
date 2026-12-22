@@ -22,6 +22,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -273,8 +274,19 @@ pub fn listen(deliver: impl Fn(Opened) + Send + 'static) {
     inbox.deliver = Some(Box::new(deliver));
 }
 
+/// Shared delivery sink and Receive-link watermark (#357).
+///
+/// Keeping `deliver` and `latest_link_seq` under one mutex prevents a race
+/// where an older path-only probe finishes filtering just as a newer
+/// Receive-link `Open` bypasses the queue.
+struct DeliveryState {
+    deliver: Box<dyn Fn(Opened) + Send>,
+    latest_link_seq: u64,
+}
+
 /// One Flatpak path probe waiting for the hand-off worker, in arrival order (#357).
 struct DeliveryJob {
+    seq: u64,
     opened: Opened,
     package: Package,
 }
@@ -284,12 +296,15 @@ struct DeliveryJob {
 /// capping queued work (#357).
 ///
 /// Non-probing calls (`filter: None`: `Activate`, `ActivateAction`, and
-/// pathless `Open`) always deliver directly without entering the probe channel,
-/// so a stalled FUSE or NFS mount can never prevent the window from being
-/// raised or trap an activation arriving just after a probe was queued.
+/// pathless or Receive-link `Open`) always deliver directly without entering
+/// the probe channel, so a stalled FUSE or NFS mount can never prevent the
+/// window from being raised or trap an activation arriving just after a probe
+/// was queued. Path-only probes queued before a delivered Receive link are
+/// dropped instead of covering the Receive screen.
 struct DeliveryQueue {
+    next_seq: AtomicU64,
     tx: Mutex<std::sync::mpsc::SyncSender<DeliveryJob>>,
-    deliver: Arc<Mutex<dyn Fn(Opened) + Send>>,
+    state: Arc<Mutex<DeliveryState>>,
 }
 
 impl DeliveryQueue {
@@ -304,16 +319,23 @@ impl DeliveryQueue {
         deliver: impl Fn(Opened) + Send + 'static,
         filter: impl Fn(Request, Package) -> Request + Send + 'static,
     ) -> Self {
-        let deliver: Arc<Mutex<dyn Fn(Opened) + Send>> = Arc::new(Mutex::new(deliver));
+        let state = Arc::new(Mutex::new(DeliveryState {
+            deliver: Box::new(deliver),
+            latest_link_seq: 0,
+        }));
         let (tx, rx) = std::sync::mpsc::sync_channel::<DeliveryJob>(MAX_PENDING);
-        let worker_deliver = Arc::clone(&deliver);
+        let worker_state = Arc::clone(&state);
         let worker = move || {
             while let Ok(mut job) = rx.recv() {
                 job.opened.request = filter(job.opened.request, job.package);
-                let deliver = worker_deliver
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner);
-                deliver(job.opened);
+                let state = worker_state.lock().unwrap_or_else(PoisonError::into_inner);
+                if job.seq < state.latest_link_seq {
+                    eprintln!(
+                        "totaldrop-desktop: dropping stale Flatpak path probe superseded by a newer Receive link"
+                    );
+                    continue;
+                }
+                (state.deliver)(job.opened);
             }
         };
         // If the OS refuses a thread, `rx` drops cleanly and `enqueue` returns
@@ -322,14 +344,33 @@ impl DeliveryQueue {
             .name("totaldrop-handoff".into())
             .spawn(worker);
         Self {
+            next_seq: AtomicU64::new(1),
             tx: Mutex::new(tx),
-            deliver,
+            state,
         }
     }
 
+    fn alloc_seq(&self) -> u64 {
+        self.next_seq.fetch_add(1, Ordering::Relaxed)
+    }
+
     fn deliver_now(&self, opened: Opened) {
-        let deliver = self.deliver.lock().unwrap_or_else(PoisonError::into_inner);
-        deliver(opened);
+        let seq = self.alloc_seq();
+        self.deliver_with_seq(opened, seq, false);
+    }
+
+    fn deliver_with_seq(&self, opened: Opened, seq: u64, is_probe: bool) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if is_probe && seq < state.latest_link_seq {
+            eprintln!(
+                "totaldrop-desktop: dropping stale Flatpak path probe superseded by a newer Receive link"
+            );
+            return;
+        }
+        if has_receive_link(&opened.request) && seq > state.latest_link_seq {
+            state.latest_link_seq = seq;
+        }
+        (state.deliver)(opened);
     }
 
     /// Enqueue `opened` without blocking the caller.
@@ -339,16 +380,21 @@ impl DeliveryQueue {
     /// (`filter: Some`) serialize on the bounded worker and return `false`
     /// (logging a warning) when the queue is full or the worker exited.
     fn enqueue(&self, opened: Opened, filter: Option<Package>) -> bool {
+        let seq = self.alloc_seq();
         let Some(package) = filter else {
-            self.deliver_now(opened);
+            self.deliver_with_seq(opened, seq, false);
             return true;
         };
-        self.try_enqueue(opened, package).is_none()
+        self.try_enqueue(seq, opened, package).is_none()
     }
 
-    fn try_enqueue(&self, opened: Opened, package: Package) -> Option<Opened> {
+    fn try_enqueue(&self, seq: u64, opened: Opened, package: Package) -> Option<DeliveryJob> {
         let tx = self.tx.lock().unwrap_or_else(PoisonError::into_inner);
-        match tx.try_send(DeliveryJob { opened, package }) {
+        match tx.try_send(DeliveryJob {
+            seq,
+            opened,
+            package,
+        }) {
             Ok(()) => None,
             Err(err) => {
                 eprintln!("totaldrop-desktop: hand-off queue full; dropping Flatpak path probe");
@@ -356,7 +402,7 @@ impl DeliveryQueue {
                     std::sync::mpsc::TrySendError::Full(job)
                     | std::sync::mpsc::TrySendError::Disconnected(job) => job,
                 };
-                Some(job.opened)
+                Some(job)
             }
         }
     }
@@ -367,21 +413,34 @@ impl DeliveryQueue {
     /// any remaining non-path items, screen, and activation token so links,
     /// screen requests, and window activation still succeed (#357).
     fn enqueue_open(&self, opened: Opened, package: Package) {
+        let seq = self.alloc_seq();
         if !needs_sandbox_filter(package, &opened.request) {
-            self.deliver_now(opened);
+            self.deliver_with_seq(opened, seq, false);
             return;
         }
-        if let Some(mut rejected) = self.try_enqueue(opened, package) {
-            rejected.request.items.retain(|i| !i.starts_with('/'));
-            rejected.request.unreadable_in_flatpak = false;
-            self.deliver_now(rejected);
+        if let Some(mut rejected) = self.try_enqueue(seq, opened, package) {
+            rejected
+                .opened
+                .request
+                .items
+                .retain(|i| !i.starts_with('/'));
+            rejected.opened.request.unreadable_in_flatpak = false;
+            self.deliver_with_seq(rejected.opened, rejected.seq, true);
         }
     }
 }
 
+static DELIVERY_QUEUE: OnceLock<DeliveryQueue> = OnceLock::new();
+
 fn delivery_queue() -> &'static DeliveryQueue {
-    static QUEUE: OnceLock<DeliveryQueue> = OnceLock::new();
-    QUEUE.get_or_init(|| DeliveryQueue::new(push))
+    DELIVERY_QUEUE.get_or_init(|| DeliveryQueue::new(push))
+}
+
+/// Whether `req` carries a valid TotalDrop receive link or code.
+fn has_receive_link(req: &Request) -> bool {
+    req.items
+        .iter()
+        .any(|i| !i.starts_with("--") && totaldrop_proto::TransferCode::from_link(i).is_some())
 }
 
 /// Whether `req` needs Flatpak sandbox path checks (#357).
@@ -393,10 +452,7 @@ fn delivery_queue() -> &'static DeliveryQueue {
 fn needs_sandbox_filter(package: Package, req: &Request) -> bool {
     package == Package::Flatpak
         && req.items.iter().any(|i| i.starts_with('/'))
-        && !req
-            .items
-            .iter()
-            .any(|i| !i.starts_with("--") && totaldrop_proto::TransferCode::from_link(i).is_some())
+        && !has_receive_link(req)
 }
 
 /// Split the first launch's command line into arguments ready for the GUI
@@ -473,7 +529,11 @@ impl Application {
             token: token(&platform_data),
         };
         if !needs_sandbox_filter(self.package, &opened.request) {
-            push(opened);
+            if let Some(queue) = DELIVERY_QUEUE.get() {
+                queue.deliver_now(opened);
+            } else {
+                push(opened);
+            }
             return;
         }
         // Probing host paths (`metadata` / `read_dir` / `canonicalize`) can
@@ -1535,6 +1595,7 @@ mod tests {
         let (delivered_tx, delivered_rx) = std::sync::mpsc::channel();
         let (entered_tx, entered_rx) = std::sync::mpsc::channel();
         let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let (filtered_tx, filtered_rx) = std::sync::mpsc::channel();
         let queue = DeliveryQueue::with_filter(
             move |o| {
                 let _ = delivered_tx.send(o);
@@ -1544,6 +1605,7 @@ mod tests {
                     let _ = entered_tx.send(());
                     let _ = release_rx.recv();
                 }
+                let _ = filtered_tx.send(());
                 req
             },
         );
@@ -1666,12 +1728,113 @@ mod tests {
             ["/first-launch.pdf", "--screen=send"]
         );
 
+        // Queued path-only probes from before `mixed_link` are filtered and
+        // dropped instead of covering the newer Receive screen; a fresh probe
+        // queued afterwards still delivers.
         release_tx.send(()).unwrap();
         for _ in 0..=MAX_PENDING {
-            delivered_rx
+            filtered_rx
                 .recv_timeout(Duration::from_secs(2))
-                .expect("queued probes drain once worker unblocks");
+                .expect("queued probes drain through filter once worker unblocks");
         }
+        let after_link = Opened {
+            request: Request {
+                items: vec!["/after-link.pdf".into()],
+                screen: None,
+                unreadable_in_flatpak: false,
+            },
+            token: Some("after-link".into()),
+        };
+        assert!(queue.enqueue(after_link.clone(), Some(Package::Flatpak)));
+        assert_eq!(
+            delivered_rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+            after_link
+        );
+        assert!(delivered_rx.try_recv().is_err());
+    }
+
+    /// A stalled path-only probe queued before a mixed Receive-link `Open`
+    /// must not deliver over the Receive screen once the probe finishes; a
+    /// path-only probe queued after the Receive link still delivers (#357).
+    #[test]
+    fn delivery_queue_drops_stale_probes_after_receive_link() {
+        let (delivered_tx, delivered_rx) = std::sync::mpsc::channel();
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let (filtered_tx, filtered_rx) = std::sync::mpsc::channel();
+        let queue = DeliveryQueue::with_filter(
+            move |o| {
+                let _ = delivered_tx.send(o);
+            },
+            move |req, _| {
+                if req.items.iter().any(|i| i == "/stalled.pdf") {
+                    let _ = entered_tx.send(());
+                    let _ = release_rx.recv();
+                }
+                let _ = filtered_tx.send(());
+                req
+            },
+        );
+
+        let stalled = Opened {
+            request: Request {
+                items: vec!["/stalled.pdf".into()],
+                screen: None,
+                unreadable_in_flatpak: false,
+            },
+            token: Some("stale-1".into()),
+        };
+        let queued = Opened {
+            request: Request {
+                items: vec!["/queued.pdf".into()],
+                screen: None,
+                unreadable_in_flatpak: false,
+            },
+            token: Some("stale-2".into()),
+        };
+        let receive_link = Opened {
+            request: Request {
+                items: vec![
+                    "totaldrop://r/12-zoo-zone-able".into(),
+                    "/ignored.pdf".into(),
+                ],
+                screen: None,
+                unreadable_in_flatpak: false,
+            },
+            token: Some("receive".into()),
+        };
+        let fresh = Opened {
+            request: Request {
+                items: vec!["/fresh.pdf".into()],
+                screen: None,
+                unreadable_in_flatpak: false,
+            },
+            token: Some("fresh".into()),
+        };
+
+        assert!(queue.enqueue(stalled, Some(Package::Flatpak)));
+        entered_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("worker enters stalled filter");
+        assert!(queue.enqueue(queued, Some(Package::Flatpak)));
+
+        queue.enqueue_open(receive_link.clone(), Package::Flatpak);
+        assert_eq!(
+            delivered_rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+            receive_link
+        );
+
+        release_tx.send(()).unwrap();
+        for _ in 0..2 {
+            filtered_rx
+                .recv_timeout(Duration::from_secs(2))
+                .expect("stale probes finish filtering");
+        }
+        assert!(queue.enqueue(fresh.clone(), Some(Package::Flatpak)));
+        assert_eq!(
+            delivered_rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+            fresh
+        );
         assert!(delivered_rx.try_recv().is_err());
     }
 
