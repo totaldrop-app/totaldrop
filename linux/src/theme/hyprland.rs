@@ -45,9 +45,10 @@ fn config_file() -> Option<PathBuf> {
 pub fn running() -> bool {
     if host::sandboxed() {
         // Hyprland sets this for every program it starts, and Flatpak/Snap
-        // pass it on; the socket itself is not in the sandbox.
-        return std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some()
-            && config_file().is_some_and(|p| p.is_file());
+        // pass it on; the socket itself is not in the sandbox. Do not stat
+        // the host config file here because SystemTheme calls running() before
+        // its bounded startup timeout; rounding() reads it off-thread.
+        return std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some();
     }
     socket_dir().is_some_and(|d| d.join(".socket.sock").exists())
 }
@@ -112,13 +113,13 @@ async fn watch_config(mut on_reload: impl FnMut() + Send + 'static) {
     let Some(file) = config_file() else { return };
     let home = host::host_home_dir();
     let read: Arc<Mutex<HashSet<PathBuf>>> = Arc::default();
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<()>();
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
     let seen = Arc::clone(&read);
     let Ok(mut watcher) = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         let Ok(event) = res else { return };
         let Ok(files) = seen.lock() else { return };
         if relevant(&event, &files) {
-            let _ = tx.send(());
+            let _ = tx.try_send(());
         }
     }) else {
         return;
@@ -150,12 +151,15 @@ async fn watch_config(mut on_reload: impl FnMut() + Send + 'static) {
         if let Ok(mut set) = read.lock() {
             *set = files;
         }
+        // Push the current value right after watches are armed so changes
+        // between startup and watch registration are never missed, and after
+        // each debounced event.
+        on_reload();
         if rx.recv().await.is_none() {
             return;
         }
         tokio::time::sleep(std::time::Duration::from_millis(150)).await;
         while rx.try_recv().is_ok() {}
-        on_reload();
     }
 }
 
@@ -227,6 +231,8 @@ fn relevant(event: &notify::Event, read: &HashSet<PathBuf>) -> bool {
 const MAX_FILES: usize = 64;
 const MAX_FILE_BYTES: u64 = 1 << 20;
 const MAX_LISTED: usize = 4096;
+const MAX_VAR_BYTES: usize = 64 * 1024;
+const MAX_EXPAND_BYTES: usize = 4096;
 
 /// `decoration:rounding` from Hyprland's configuration starting at `file`,
 /// following `source = …` lines in order; the last value set wins, as in
@@ -235,7 +241,11 @@ fn config_rounding(file: &Path, home: Option<&Path>) -> (Option<i32>, Vec<PathBu
     let mut state = Parse {
         home,
         vars: HashMap::new(),
+        var_bytes: 0,
         value: None,
+        reads: 0,
+        listed: 0,
+        active: Vec::new(),
         files: Vec::new(),
         globs: Vec::new(),
     };
@@ -249,7 +259,16 @@ fn config_rounding(file: &Path, home: Option<&Path>) -> (Option<i32>, Vec<PathBu
 struct Parse<'a> {
     home: Option<&'a Path>,
     vars: HashMap<String, String>,
+    /// Aggregate byte size of keys and values currently stored in `vars`.
+    var_bytes: usize,
     value: Option<i64>,
+    /// Total file reads performed so repeated `source` lines stay bounded.
+    reads: usize,
+    /// Shared directory-entry budget across all `source = …/*` directives.
+    listed: usize,
+    /// Files currently on the recursion stack (stops cycles without hiding repeats).
+    active: Vec<PathBuf>,
+    /// Unique file paths tried (kept deduplicated for watching).
     files: Vec<PathBuf>,
     /// `source = …/*` patterns, kept apart so they take no room from the
     /// files, and so their folder is watched even while empty or missing.
@@ -258,10 +277,19 @@ struct Parse<'a> {
 
 impl Parse<'_> {
     fn file(&mut self, path: &Path) {
-        if self.files.len() >= MAX_FILES || self.files.iter().any(|f| f == path) {
+        if self.reads >= MAX_FILES || self.active.iter().any(|f| f == path) {
             return;
         }
-        self.files.push(path.to_path_buf());
+        self.reads += 1;
+        if self.files.len() < MAX_FILES && !self.files.iter().any(|f| f == path) {
+            self.files.push(path.to_path_buf());
+        }
+        self.active.push(path.to_path_buf());
+        self.read_file(path);
+        self.active.pop();
+    }
+
+    fn read_file(&mut self, path: &Path) {
         // Only regular files: opening a FIFO or a device would block.
         if !std::fs::metadata(path).is_ok_and(|m| m.is_file()) {
             return;
@@ -298,14 +326,16 @@ impl Parse<'_> {
             };
             let (key, value) = (key.trim(), value.trim());
             if let Some(var) = key.strip_prefix('$') {
-                let v = self.expand(value);
-                self.vars.insert(var.to_owned(), v);
+                if let Some(v) = self.expand(value) {
+                    self.insert_var(var, v);
+                }
                 continue;
             }
             if categories.is_empty() && key == "source" {
-                let target = self.expand(value);
-                for p in self.sources(&target, &base) {
-                    self.file(&p);
+                if let Some(target) = self.expand(value) {
+                    for p in self.sources(&target, &base) {
+                        self.file(&p);
+                    }
                 }
                 continue;
             }
@@ -315,25 +345,84 @@ impl Parse<'_> {
             }
             full.push_str(key);
             if full == "decoration:rounding"
-                && let Ok(n) = self.expand(value).parse::<i64>()
+                && let Some(expanded) = self.expand(value)
+                && let Ok(n) = expanded.parse::<i64>()
             {
                 self.value = Some(n);
             }
         }
     }
 
-    /// `$name` replaced by its value, as Hyprland does for variables.
-    fn expand(&self, value: &str) -> String {
-        match value.strip_prefix('$') {
-            Some(name) => self.vars.get(name).cloned().unwrap_or_default(),
-            None => value.to_owned(),
+    fn insert_var(&mut self, var: &str, value: String) {
+        let prev = self.vars.get(var).map_or(0, String::len);
+        let cost = if self.vars.contains_key(var) {
+            value.len()
+        } else {
+            let Some(n) = var.len().checked_add(value.len()) else {
+                return;
+            };
+            n
+        };
+        let Some(next) = self
+            .var_bytes
+            .saturating_sub(prev)
+            .checked_add(cost)
+            .filter(|&n| n <= MAX_VAR_BYTES)
+        else {
+            return;
+        };
+        self.var_bytes = next;
+        self.vars.insert(var.to_owned(), value);
+    }
+
+    /// Replace `$name` tokens with their values, preserving surrounding text
+    /// (such as `$cfg/look.conf`). Returns `None` if the result exceeds
+    /// `MAX_EXPAND_BYTES` so a truncated prefix is never treated as a path.
+    fn expand(&self, value: &str) -> Option<String> {
+        let mut out = String::new();
+        let mut rest = value;
+        while let Some(pos) = rest.find('$') {
+            let prefix = &rest[..pos];
+            if out.len().checked_add(prefix.len())? > MAX_EXPAND_BYTES {
+                return None;
+            }
+            out.push_str(prefix);
+            let after = &rest[pos + 1..];
+            let name_len = after
+                .bytes()
+                .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_')
+                .count();
+            if name_len == 0 {
+                if out.len() >= MAX_EXPAND_BYTES {
+                    return None;
+                }
+                out.push('$');
+                rest = after;
+                continue;
+            }
+            let name = &after[..name_len];
+            if let Some(val) = self.vars.get(name) {
+                if out.len().checked_add(val.len())? > MAX_EXPAND_BYTES {
+                    return None;
+                }
+                out.push_str(val);
+            }
+            rest = &after[name_len..];
         }
+        if out.len().checked_add(rest.len())? > MAX_EXPAND_BYTES {
+            return None;
+        }
+        out.push_str(rest);
+        Some(out)
     }
 
     /// The files a `source` line names: `~` is the home folder, a relative
     /// path is beside the current file, and `*` in the last part matches
     /// any name (sorted, as Hyprland reads them).
     fn sources(&mut self, target: &str, base: &Path) -> Vec<PathBuf> {
+        if self.reads >= MAX_FILES {
+            return Vec::new();
+        }
         let path = match target.strip_prefix("~/") {
             Some(rest) => match self.home {
                 Some(h) => h.join(rest),
@@ -356,12 +445,17 @@ impl Parse<'_> {
         if self.globs.len() < MAX_FILES && !self.globs.contains(&path) {
             self.globs.push(path.clone());
         }
+        let remaining_listed = MAX_LISTED.saturating_sub(self.listed);
+        if remaining_listed == 0 {
+            return Vec::new();
+        }
         let Ok(entries) = std::fs::read_dir(dir) else {
             return Vec::new();
         };
-        // A folder with a huge number of names is read only so far.
+        // A folder with a huge number of names shares one budget per parse.
         let mut out: Vec<PathBuf> = entries
-            .take(MAX_LISTED)
+            .take(remaining_listed)
+            .inspect(|_| self.listed += 1)
             .filter_map(Result::ok)
             .map(|e| e.path())
             .filter(|p| {
@@ -373,7 +467,7 @@ impl Parse<'_> {
             })
             .collect();
         out.sort();
-        out.truncate(MAX_FILES);
+        out.truncate(MAX_FILES.saturating_sub(self.reads));
         out
     }
 }
@@ -705,6 +799,102 @@ mod tests {
             config_rounding(&d.join("hypr/hyprland.conf"), None).0,
             Some(4)
         );
+    }
+
+    #[test]
+    fn embedded_variables_expand_in_source_and_values() {
+        let d = tree(
+            "t13",
+            &[
+                (
+                    "hypr/hyprland.conf",
+                    "$cfg = conf.d\nsource = $cfg/look.conf\n",
+                ),
+                (
+                    "hypr/conf.d/look.conf",
+                    "$r = 9\ndecoration:rounding = $r\n",
+                ),
+            ],
+        );
+        assert_eq!(
+            config_rounding(&d.join("hypr/hyprland.conf"), None).0,
+            Some(9)
+        );
+    }
+
+    #[test]
+    fn repeated_source_overrides_earlier_rounding() {
+        let d = tree(
+            "t14",
+            &[
+                (
+                    "hypr/hyprland.conf",
+                    "source = base.conf\ndecoration:rounding = 10\nsource = base.conf\n",
+                ),
+                ("hypr/base.conf", "decoration:rounding = 3\n"),
+            ],
+        );
+        let (v, files) = config_rounding(&d.join("hypr/hyprland.conf"), None);
+        assert_eq!(v, Some(3));
+        assert_eq!(files.len(), 2);
+    }
+
+    #[test]
+    fn variable_expansion_respects_memory_budgets() {
+        let big = "a".repeat(3000);
+        let mut conf = format!("$a = {big}\n$b = $a$a\n");
+        for i in 0..30 {
+            let chunk = "b".repeat(3000);
+            conf.push_str(&format!("$v{i} = {chunk}\n"));
+        }
+        conf.push_str("decoration:rounding = 7\n");
+        let d = tree("t15", &[("hypr/hyprland.conf", &conf)]);
+        let mut state = Parse {
+            home: None,
+            vars: HashMap::new(),
+            var_bytes: 0,
+            value: None,
+            reads: 0,
+            listed: 0,
+            active: Vec::new(),
+            files: Vec::new(),
+            globs: Vec::new(),
+        };
+        state.file(&d.join("hypr/hyprland.conf"));
+        assert!(!state.vars.contains_key("b"));
+        assert!(state.var_bytes <= MAX_VAR_BYTES);
+        assert_eq!(state.value.and_then(clamp), Some(7));
+    }
+
+    #[test]
+    fn glob_listing_budget_is_shared_and_stops_at_max_files() {
+        let d = tree(
+            "t16",
+            &[
+                ("hypr/conf.d/a.conf", "decoration:rounding = 2\n"),
+                ("hypr/conf.d/b.conf", "decoration:rounding = 5\n"),
+            ],
+        );
+        let base = d.join("hypr");
+        let mut state = Parse {
+            home: None,
+            vars: HashMap::new(),
+            var_bytes: 0,
+            value: None,
+            reads: 0,
+            listed: MAX_LISTED - 1,
+            active: Vec::new(),
+            files: Vec::new(),
+            globs: Vec::new(),
+        };
+        let first = state.sources("conf.d/*.conf", &base);
+        assert!(first.len() <= 1);
+        assert_eq!(state.listed, MAX_LISTED);
+        assert!(state.sources("conf.d/*.conf", &base).is_empty());
+
+        state.listed = 0;
+        state.reads = MAX_FILES;
+        assert!(state.sources("conf.d/*.conf", &base).is_empty());
     }
 
     /// Opening a FIFO returns at once instead of waiting for a writer, even
