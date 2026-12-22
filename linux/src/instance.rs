@@ -354,19 +354,30 @@ impl DeliveryQueue {
 
     /// Deliver a D-Bus `Open` hand-off: non-probing requests deliver directly,
     /// while Flatpak path probes serialize on the bounded worker. If the worker
-    /// queue is full, still deliver an empty raise-only request with the
-    /// activation token so the second launch brings the window up (#357).
+    /// queue is full, drop only the unprobed local paths and deliver any
+    /// remaining non-path items, screen, and activation token so links,
+    /// screen requests, and window activation still succeed (#357).
     fn enqueue_open(&self, opened: Opened, package: Package) {
         if !needs_sandbox_filter(package, &opened.request) {
             self.deliver_now(opened);
             return;
         }
-        let token = opened.token.clone();
+        let fallback = Opened {
+            request: Request {
+                items: opened
+                    .request
+                    .items
+                    .iter()
+                    .filter(|i| !i.starts_with('/'))
+                    .cloned()
+                    .collect(),
+                screen: opened.request.screen.clone(),
+                unreadable_in_flatpak: false,
+            },
+            token: opened.token.clone(),
+        };
         if !self.enqueue(opened, Some(package)) {
-            self.deliver_now(Opened {
-                request: Request::default(),
-                token,
-            });
+            self.deliver_now(fallback);
         }
     }
 }
@@ -1576,6 +1587,29 @@ mod tests {
             Opened {
                 request: Request::default(),
                 token: Some("overflow-raise".into()),
+            }
+        );
+
+        // Mixed Open retains non-path items, screen, and token while dropping
+        // only the unprobed local paths.
+        let mixed_overflow = Opened {
+            request: Request {
+                items: vec!["/overflow.pdf".into(), "totaldrop://abc".into()],
+                screen: Some("receive".into()),
+                unreadable_in_flatpak: false,
+            },
+            token: Some("mixed-overflow".into()),
+        };
+        queue.enqueue_open(mixed_overflow, Package::Flatpak);
+        assert_eq!(
+            delivered_rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+            Opened {
+                request: Request {
+                    items: vec!["totaldrop://abc".into()],
+                    screen: Some("receive".into()),
+                    unreadable_in_flatpak: false,
+                },
+                token: Some("mixed-overflow".into()),
             }
         );
 

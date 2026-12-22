@@ -411,4 +411,39 @@ TestCase {
         settle()
         compare(s.page.fileNotice, "")
     }
+
+    function test_back_on_result_screen_drains_queued_files() {
+        const s = openSend()
+        let closed = 0
+        s.page.close.connect(() => { closed += 1 })
+        s.page.mode = "text"
+        const box = findTextBox(s.page)
+        verify(box)
+        box.text = "send me before escape"
+
+        s.page.add(["/tmp/queued-on-escape.txt"])
+        s.page.showFlatpakUnreadable()
+        settle()
+
+        // Reaching the result screen and dismissing via goBack() (shared by
+        // Escape and header Back) drains queued files instead of closing.
+        s.page.sendIt()
+        s.xfer.state = "done"
+        settle()
+        s.page.goBack()
+        settle()
+        settle()
+
+        compare(closed, 0)
+        compare(s.page.mode, "files")
+        compare(s.page.paths(), ["/tmp/queued-on-escape.txt"])
+        compare(s.page.fileNotice, Strings.s.sendFlatpakUnreadable)
+        compare(s.page.pendingFiles.length, 0)
+        compare(s.page.pendingFlatpakUnreadable, false)
+
+        // Idle Back keeps its existing close behavior.
+        s.page.goBack()
+        settle()
+        compare(closed, 1)
+    }
 }
