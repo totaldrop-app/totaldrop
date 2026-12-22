@@ -86,6 +86,7 @@
               ./server/totaldrop-relay
               ./app/rust
               ./packaging/linux
+              ./packaging/flatpak/app.totaldrop.TotalDrop.yml
               ./LICENSES
               ./LICENSING.md
             ];
