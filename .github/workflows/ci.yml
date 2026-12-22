@@ -340,6 +340,11 @@ jobs:
         run: node tools/check-agent-instructions.mjs
       - name: CI workflow hardening invariants hold
         run: node --test tools/test-workflow-hardening.mjs
+      - name: Audit workflows with zizmor
+        run: |
+          docker run --rm --volume "$PWD/.github/workflows:/src/.github/workflows:ro" --workdir /src \
+            ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516 \
+            --offline --min-severity medium .github/workflows
 
   # The required check. Skipped areas count as passed; anything failed or
   # cancelled, including the area detection, fails it.

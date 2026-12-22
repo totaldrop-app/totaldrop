@@ -161,3 +161,24 @@ test("ci.yml secrets job uses pipefail and scans merge commits", () => {
   assert.match(ci, /git -c core\.quotePath=false log -m --format= --name-only -z/);
   assert.match(ci, /--log-opts="--diff-merges=first-parent --text \$RANGE"/);
 });
+
+test("zizmor and Trivy scanners are digest-pinned and least-privilege (#940)", () => {
+  const ci = read(".github/workflows/ci.yml");
+  const agentJob = parseJobs(ci).get("agent-instructions");
+  assert.ok(agentJob, "ci.yml must define agent-instructions job");
+  assert.match(
+    stripComments(agentJob),
+    /ghcr\.io\/zizmorcore\/zizmor:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}/,
+  );
+  assert.match(stripComments(agentJob), /--offline --min-severity medium \.github\/workflows/);
+
+  const scans = read(".github/workflows/security-scans.yml");
+  assert.match(stripComments(scans), /^permissions:\s*\{\}/m);
+  assert.doesNotMatch(stripComments(scans), /pull_request_target:/);
+  assert.match(
+    stripComments(scans),
+    /ghcr\.io\/aquasecurity\/trivy:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}/,
+  );
+  assert.match(stripComments(scans), /--ignorefile \.trivyignore\.yaml/);
+  assert.match(stripComments(scans), /--exit-code 1/);
+});

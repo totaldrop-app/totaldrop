@@ -1,5 +1,5 @@
 {
-  ".github/workflows/android-release.yml:104-151": [
+  ".github/workflows/android-release.yml:106-153": [
     "sign:",
     "unsigned/app-release.aab"
   ],
