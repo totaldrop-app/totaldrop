@@ -7,11 +7,27 @@
 //! its own. What the app does take from Hyprland is its corner rounding,
 //! so cards inside the window have the same corners as the window itself.
 //! The value is read again whenever Hyprland reloads its configuration.
+//!
+//! Outside confined packages (Flatpak and Snap) the value comes from
+//! Hyprland's control socket (`j/getoption decoration:rounding`), which also
+//! has the value set at run time with `hyprctl keyword`.
+//!
+//! Inside confined packages (Flatpak and Snap) the socket is never used
+//! (GHSA-3j8x-9m9f-2v6x): Hyprland runs any command written to it
+//! (`dispatch exec …`) without asking who sent it, and a read-only mount does
+//! not stop a process from connecting to a socket and writing to it. Giving
+//! the sandbox the socket would let a flaw in the app run commands on the
+//! host. The sandbox reads the person's configuration files instead, read
+//! only (`xdg-config/hypr:ro` in Flatpak, `personal-files` in Snap), and
+//! reads them again when they change.
 
-use std::path::PathBuf;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
+
+use super::host;
 
 fn socket_dir() -> Option<PathBuf> {
     let sig = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?;
@@ -19,13 +35,33 @@ fn socket_dir() -> Option<PathBuf> {
     Some(PathBuf::from(runtime).join("hypr").join(sig))
 }
 
+/// Hyprland's main configuration file on the host, usually
+/// `~/.config/hypr/hyprland.conf`.
+fn config_file() -> Option<PathBuf> {
+    host::config_dir().map(|d| d.join("hypr").join("hyprland.conf"))
+}
+
 /// Whether this session runs under Hyprland.
 pub fn running() -> bool {
+    if host::sandboxed() {
+        // Hyprland sets this for every program it starts, and Flatpak/Snap
+        // pass it on; the socket itself is not in the sandbox.
+        return std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some()
+            && config_file().is_some_and(|p| p.is_file());
+    }
     socket_dir().is_some_and(|d| d.join(".socket.sock").exists())
 }
 
 /// `decoration:rounding`, in pixels.
 pub async fn rounding() -> Option<i32> {
+    if host::sandboxed() {
+        let file = config_file()?;
+        let home = host::host_home_dir();
+        return tokio::task::spawn_blocking(move || config_rounding(&file, home.as_deref()).0)
+            .await
+            .ok()
+            .flatten();
+    }
     let mut s = UnixStream::connect(socket_dir()?.join(".socket.sock"))
         .await
         .ok()?;
@@ -38,12 +74,22 @@ pub async fn rounding() -> Option<i32> {
 fn parse_rounding(reply: &str) -> Option<i32> {
     let v: serde_json::Value = serde_json::from_str(reply).ok()?;
     let n = v.get("int")?.as_i64()?;
+    clamp(n)
+}
+
+fn clamp(n: i64) -> Option<i32> {
     i32::try_from(n.clamp(0, 64)).ok()
 }
 
-/// Call `on_reload` each time Hyprland reloads its configuration. Returns
-/// when the event socket closes.
-pub async fn on_config_reload(mut on_reload: impl FnMut()) {
+/// Call `on_reload` each time Hyprland reloads its configuration (in
+/// Flatpak and Snap: each time one of its configuration files changes).
+/// Returns when the event socket closes.
+pub async fn on_config_reload(on_reload: impl FnMut() + Send + 'static) {
+    if host::sandboxed() {
+        watch_config(on_reload).await;
+        return;
+    }
+    let mut on_reload = on_reload;
     let Some(dir) = socket_dir() else { return };
     let Ok(s) = UnixStream::connect(dir.join(".socket2.sock")).await else {
         return;
@@ -54,6 +100,314 @@ pub async fn on_config_reload(mut on_reload: impl FnMut()) {
             on_reload();
         }
     }
+}
+
+/// Flatpak and Snap: watch the folders of every configuration file read, and
+/// call `on_reload` once changes settle. Hyprland itself reloads when its
+/// files change, so this follows the same moments.
+async fn watch_config(mut on_reload: impl FnMut() + Send + 'static) {
+    use notify::{RecursiveMode, Watcher};
+    use std::sync::{Arc, Mutex};
+
+    let Some(file) = config_file() else { return };
+    let home = host::host_home_dir();
+    let read: Arc<Mutex<HashSet<PathBuf>>> = Arc::default();
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<()>();
+    let seen = Arc::clone(&read);
+    let Ok(mut watcher) = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+        let Ok(event) = res else { return };
+        let Ok(files) = seen.lock() else { return };
+        if relevant(&event, &files) {
+            let _ = tx.send(());
+        }
+    }) else {
+        return;
+    };
+    let mut watched: HashSet<PathBuf> = HashSet::new();
+    loop {
+        // Read off the async threads: up to MAX_FILES files.
+        let (f, h) = (file.clone(), home.clone());
+        let Ok((files, folders)) = tokio::task::spawn_blocking(move || {
+            let (_, files) = config_rounding(&f, h.as_deref());
+            let folders = folders_to_watch(&files, h.as_deref());
+            (read_paths(&files), folders)
+        })
+        .await
+        else {
+            return;
+        };
+        // Watch again on every pass, not once: a folder that was removed
+        // and made again, or a link that now points elsewhere, is a new
+        // folder for inotify, and the old watch is gone. Only a watch that
+        // took is remembered.
+        for gone in watched.difference(&folders) {
+            let _ = watcher.unwatch(gone);
+        }
+        watched = folders
+            .into_iter()
+            .filter(|dir| watcher.watch(dir, RecursiveMode::NonRecursive).is_ok())
+            .collect();
+        if let Ok(mut set) = read.lock() {
+            *set = files;
+        }
+        if rx.recv().await.is_none() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        while rx.try_recv().is_ok() {}
+        on_reload();
+    }
+}
+
+/// The folders to watch for the files read (or tried): the nearest folder
+/// that exists above each one, so a folder made again is seen; the folder
+/// of each link on the way, since replacing a link changes what is read
+/// while a watch on it follows the old target; and the folder of the file
+/// the path leads to now.
+///
+/// Links are looked for only below the home folder: above it (`/home` is a
+/// link on Fedora Silverblue) a watch would be on `/` itself.
+fn folders_to_watch(paths: &[PathBuf], home: Option<&Path>) -> HashSet<PathBuf> {
+    let mut out = HashSet::new();
+    for path in paths {
+        if let Some(dir) = path.ancestors().skip(1).find(|a| a.is_dir()) {
+            out.insert(dir.to_path_buf());
+        }
+        for link in path
+            .ancestors()
+            .take_while(|a| home.is_some_and(|h| a.starts_with(h) && *a != h))
+            .filter(|a| std::fs::symlink_metadata(a).is_ok_and(|m| m.file_type().is_symlink()))
+        {
+            if let Some(dir) = link.parent() {
+                out.insert(dir.to_path_buf());
+            }
+        }
+        if let Some(dir) = std::fs::canonicalize(path)
+            .ok()
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+        {
+            out.insert(dir);
+        }
+    }
+    out
+}
+
+/// The paths a change can be reported under: each file as named, and the
+/// file it leads to through links. A link's folder and its target are one
+/// folder for inotify, and notify reports its events under either name.
+fn read_paths(files: &[PathBuf]) -> HashSet<PathBuf> {
+    files
+        .iter()
+        .flat_map(|f| [Some(f.clone()), std::fs::canonicalize(f).ok()])
+        .flatten()
+        .collect()
+}
+
+/// Whether a change in a watched folder can change the value. Reading the
+/// files is an event too (`Access`) and must not count, or every reload
+/// would cause the next one. A file written to counts when it is one the
+/// configuration reads; a name created, removed or renamed counts
+/// anywhere, since a `source = …/*` line may now match it, an editor may
+/// save by renaming, and a theme may be switched by replacing a link.
+fn relevant(event: &notify::Event, read: &HashSet<PathBuf>) -> bool {
+    use notify::EventKind;
+    use notify::event::ModifyKind;
+    match event.kind {
+        EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_)) => {
+            true
+        }
+        EventKind::Modify(ModifyKind::Metadata(_)) => false,
+        EventKind::Modify(_) => event.paths.iter().any(|p| read.contains(p)),
+        _ => false,
+    }
+}
+
+/// The most files and bytes read for one value, so a `source` loop or a
+/// huge file cannot hold the app.
+const MAX_FILES: usize = 64;
+const MAX_FILE_BYTES: u64 = 1 << 20;
+const MAX_LISTED: usize = 4096;
+
+/// `decoration:rounding` from Hyprland's configuration starting at `file`,
+/// following `source = …` lines in order; the last value set wins, as in
+/// Hyprland. Also returns every file read. `None` when no file sets it.
+fn config_rounding(file: &Path, home: Option<&Path>) -> (Option<i32>, Vec<PathBuf>) {
+    let mut state = Parse {
+        home,
+        vars: HashMap::new(),
+        value: None,
+        files: Vec::new(),
+        globs: Vec::new(),
+    };
+    state.file(file);
+    let value = state.value.and_then(clamp);
+    let mut files = state.files;
+    files.extend(state.globs);
+    (value, files)
+}
+
+struct Parse<'a> {
+    home: Option<&'a Path>,
+    vars: HashMap<String, String>,
+    value: Option<i64>,
+    files: Vec<PathBuf>,
+    /// `source = …/*` patterns, kept apart so they take no room from the
+    /// files, and so their folder is watched even while empty or missing.
+    globs: Vec<PathBuf>,
+}
+
+impl Parse<'_> {
+    fn file(&mut self, path: &Path) {
+        if self.files.len() >= MAX_FILES || self.files.iter().any(|f| f == path) {
+            return;
+        }
+        self.files.push(path.to_path_buf());
+        // Only regular files: opening a FIFO or a device would block.
+        if !std::fs::metadata(path).is_ok_and(|m| m.is_file()) {
+            return;
+        }
+        let Some(f) = open_regular(path) else {
+            return;
+        };
+        let mut bytes = Vec::new();
+        if std::io::Read::read_to_end(&mut std::io::Read::take(f, MAX_FILE_BYTES), &mut bytes)
+            .is_err()
+        {
+            return;
+        }
+        // A stray byte that is not UTF-8 must not hide the rest of the file.
+        let text = String::from_utf8_lossy(&bytes);
+        let base = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        let mut categories: Vec<String> = Vec::new();
+        for raw in text.lines() {
+            let line = strip_comment(raw);
+            let line = line.trim();
+            if line.is_empty() {
+                continue;
+            }
+            if line == "}" {
+                categories.pop();
+                continue;
+            }
+            if let Some(name) = line.strip_suffix('{') {
+                categories.push(name.trim().to_owned());
+                continue;
+            }
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
+            let (key, value) = (key.trim(), value.trim());
+            if let Some(var) = key.strip_prefix('$') {
+                let v = self.expand(value);
+                self.vars.insert(var.to_owned(), v);
+                continue;
+            }
+            if categories.is_empty() && key == "source" {
+                let target = self.expand(value);
+                for p in self.sources(&target, &base) {
+                    self.file(&p);
+                }
+                continue;
+            }
+            let mut full = categories.join(":");
+            if !full.is_empty() {
+                full.push(':');
+            }
+            full.push_str(key);
+            if full == "decoration:rounding"
+                && let Ok(n) = self.expand(value).parse::<i64>()
+            {
+                self.value = Some(n);
+            }
+        }
+    }
+
+    /// `$name` replaced by its value, as Hyprland does for variables.
+    fn expand(&self, value: &str) -> String {
+        match value.strip_prefix('$') {
+            Some(name) => self.vars.get(name).cloned().unwrap_or_default(),
+            None => value.to_owned(),
+        }
+    }
+
+    /// The files a `source` line names: `~` is the home folder, a relative
+    /// path is beside the current file, and `*` in the last part matches
+    /// any name (sorted, as Hyprland reads them).
+    fn sources(&mut self, target: &str, base: &Path) -> Vec<PathBuf> {
+        let path = match target.strip_prefix("~/") {
+            Some(rest) => match self.home {
+                Some(h) => h.join(rest),
+                None => return Vec::new(),
+            },
+            None => base.join(target),
+        };
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            return Vec::new();
+        };
+        if !name.contains('*') {
+            return vec![path];
+        }
+        let Some((prefix, suffix)) = name.split_once('*') else {
+            return Vec::new();
+        };
+        let Some(dir) = path.parent() else {
+            return Vec::new();
+        };
+        if self.globs.len() < MAX_FILES && !self.globs.contains(&path) {
+            self.globs.push(path.clone());
+        }
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return Vec::new();
+        };
+        // A folder with a huge number of names is read only so far.
+        let mut out: Vec<PathBuf> = entries
+            .take(MAX_LISTED)
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
+                    n.len() >= prefix.len() + suffix.len()
+                        && n.starts_with(prefix)
+                        && n.ends_with(suffix)
+                })
+            })
+            .collect();
+        out.sort();
+        out.truncate(MAX_FILES);
+        out
+    }
+}
+
+/// `path` opened for reading if it is a regular file. Opened without
+/// waiting (`O_NONBLOCK`), so a name changed into a FIFO after the check
+/// above cannot hold the reader; the check is then made on what was
+/// opened. Reading a regular file is the same either way.
+fn open_regular(path: &Path) -> Option<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let f = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(path)
+        .ok()?;
+    f.metadata().is_ok_and(|m| m.is_file()).then_some(f)
+}
+
+/// A line without its comment. `##` is a literal `#` in Hyprland.
+fn strip_comment(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '#' {
+            if chars.peek() == Some(&'#') {
+                chars.next();
+                out.push('#');
+                continue;
+            }
+            break;
+        }
+        out.push(c);
+    }
+    out
 }
 
 #[cfg(test)]
@@ -68,5 +422,375 @@ mod tests {
         );
         assert_eq!(parse_rounding(r#"{"int": 10}"#), Some(10));
         assert_eq!(parse_rounding("no such option"), None);
+    }
+
+    /// GHSA-3j8x-9m9f-2v6x: the Flatpak must never be given Hyprland's
+    /// control socket.
+    /// Hyprland runs `dispatch exec …` from anyone who can write to it, and
+    /// `:ro` does not stop writing to a socket.
+    #[test]
+    fn flatpak_has_no_hyprland_socket() {
+        let manifest = include_str!("../../../packaging/flatpak/app.totaldrop.TotalDrop.yml");
+        let grants: Vec<&str> = manifest
+            .lines()
+            .map(str::trim)
+            .filter(|l| l.starts_with("- --filesystem=") || l.starts_with("- --socket="))
+            .collect();
+        assert!(
+            !grants.iter().any(|g| g.contains("xdg-run/hypr")),
+            "the Flatpak must not see Hyprland's socket: {grants:?}"
+        );
+        assert!(
+            grants.contains(&"- --filesystem=xdg-config/hypr:ro"),
+            "the Flatpak reads Hyprland's configuration instead: {grants:?}"
+        );
+    }
+
+    fn tree(test: &str, files: &[(&str, &str)]) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("totaldrop-hypr-{}-{test}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for (name, text) in files {
+            let p = dir.join(name);
+            if let Some(parent) = p.parent() {
+                std::fs::create_dir_all(parent).unwrap();
+            }
+            std::fs::write(p, text).unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn reads_rounding_from_a_category_and_from_a_full_key() {
+        let d = tree(
+            "t1",
+            &[(
+                "hypr/hyprland.conf",
+                "general {\n  gaps_in = 5\n}\ndecoration {\n  blur {\n    size = 3 # not this\n  }\n  rounding = 8\n}\n",
+            )],
+        );
+        let (v, files) = config_rounding(&d.join("hypr/hyprland.conf"), None);
+        assert_eq!(v, Some(8));
+        assert_eq!(files.len(), 1);
+
+        let d = tree(
+            "t2",
+            &[(
+                "hypr/hyprland.conf",
+                "decoration {\n  rounding = 8\n}\ndecoration:rounding=12\n",
+            )],
+        );
+        assert_eq!(
+            config_rounding(&d.join("hypr/hyprland.conf"), None).0,
+            Some(12)
+        );
+    }
+
+    /// Omarchy's layout: the main file sources the defaults, then the
+    /// person's own file, which sets rounding through a variable.
+    #[test]
+    fn follows_sources_in_order_and_the_last_value_wins() {
+        let d = tree(
+            "t3",
+            &[
+                (
+                    "home/.config/hypr/hyprland.conf",
+                    "source = ~/.local/share/omarchy/default/hypr/looknfeel.conf\nsource = looknfeel.conf\n",
+                ),
+                (
+                    "home/.local/share/omarchy/default/hypr/looknfeel.conf",
+                    "decoration {\n    rounding = 0\n}\n",
+                ),
+                (
+                    "home/.config/hypr/looknfeel.conf",
+                    "$r = 6\ndecoration {\n    rounding = $r\n}\n",
+                ),
+            ],
+        );
+        let home = d.join("home");
+        let (v, files) = config_rounding(&home.join(".config/hypr/hyprland.conf"), Some(&home));
+        assert_eq!(v, Some(6));
+        assert_eq!(files.len(), 3);
+    }
+
+    #[test]
+    fn a_glob_source_reads_matching_files_sorted() {
+        let d = tree(
+            "t4",
+            &[
+                ("hypr/hyprland.conf", "source = conf.d/*.conf\n"),
+                ("hypr/conf.d/10-a.conf", "decoration:rounding = 3\n"),
+                ("hypr/conf.d/20-b.conf", "decoration:rounding = 9\n"),
+                ("hypr/conf.d/30-c.txt", "decoration:rounding = 40\n"),
+            ],
+        );
+        assert_eq!(
+            config_rounding(&d.join("hypr/hyprland.conf"), None).0,
+            Some(9)
+        );
+    }
+
+    #[test]
+    fn a_source_loop_ends_and_values_are_clamped() {
+        let d = tree(
+            "t5",
+            &[
+                (
+                    "hypr/hyprland.conf",
+                    "source = other.conf\ndecoration:rounding = 500\n",
+                ),
+                ("hypr/other.conf", "source = hyprland.conf\n"),
+            ],
+        );
+        let (v, files) = config_rounding(&d.join("hypr/hyprland.conf"), None);
+        assert_eq!(v, Some(64));
+        assert_eq!(files.len(), 2);
+    }
+
+    #[test]
+    fn no_file_or_no_value_gives_none() {
+        let d = tree(
+            "t6",
+            &[(
+                "hypr/hyprland.conf",
+                "# decoration:rounding = 4\ngeneral {\n}\n",
+            )],
+        );
+        assert_eq!(config_rounding(&d.join("hypr/hyprland.conf"), None).0, None);
+        assert_eq!(config_rounding(&d.join("hypr/missing.conf"), None).0, None);
+    }
+
+    /// Reading the files must not count as a change, or each reload would
+    /// start the next one (notify reports opens as `Access`).
+    #[test]
+    fn only_changes_to_read_files_reload() {
+        use notify::event::{
+            AccessKind, CreateKind, DataChange, MetadataKind, ModifyKind, RenameMode,
+        };
+        use notify::{Event, EventKind};
+        let conf = PathBuf::from("/h/.config/hypr/hyprland.conf");
+        let other = PathBuf::from("/h/.config/hypr/hyprlock.conf");
+        let read: HashSet<PathBuf> = [conf.clone()].into();
+        let ev = |kind, p: &PathBuf| Event::new(kind).add_path(p.clone());
+        assert!(!relevant(
+            &ev(EventKind::Access(AccessKind::Any), &conf),
+            &read
+        ));
+        assert!(!relevant(
+            &ev(
+                EventKind::Modify(ModifyKind::Metadata(MetadataKind::Any)),
+                &conf
+            ),
+            &read
+        ));
+        assert!(relevant(
+            &ev(EventKind::Modify(ModifyKind::Data(DataChange::Any)), &conf),
+            &read
+        ));
+        assert!(!relevant(
+            &ev(EventKind::Modify(ModifyKind::Data(DataChange::Any)), &other),
+            &read
+        ));
+        assert!(relevant(
+            &ev(EventKind::Create(CreateKind::File), &other),
+            &read
+        ));
+        // An editor saving by rename, or a theme link replaced.
+        assert!(relevant(
+            &ev(EventKind::Modify(ModifyKind::Name(RenameMode::Any)), &other),
+            &read
+        ));
+    }
+
+    /// A `source` line naming a FIFO is skipped, not opened: opening it
+    /// would wait for a writer forever.
+    #[test]
+    fn a_fifo_is_not_opened() {
+        let d = tree(
+            "t7",
+            &[(
+                "hypr/hyprland.conf",
+                "source = pipe\ndecoration:rounding = 5\n",
+            )],
+        );
+        let fifo = d.join("hypr/pipe");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let file = d.join("hypr/hyprland.conf");
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(config_rounding(&file, None).0));
+        // An upper bound for a hang, not a wait: the answer comes at once.
+        assert_eq!(
+            rx.recv_timeout(std::time::Duration::from_secs(10)),
+            Ok(Some(5))
+        );
+    }
+
+    /// A folder removed and made again, a link replaced (Omarchy switches
+    /// themes so) and an empty `source = …/*` folder are all still seen.
+    #[test]
+    fn watches_folders_that_can_come_back_and_links() {
+        let d = tree(
+            "t8",
+            &[
+                (
+                    "hypr/hyprland.conf",
+                    "source = gone/x.conf\nsource = empty.d/*.conf\nsource = theme/look.conf\n",
+                ),
+                ("themes/a/look.conf", "decoration:rounding = 2\n"),
+            ],
+        );
+        std::os::unix::fs::symlink(d.join("themes/a"), d.join("hypr/theme")).unwrap();
+        let (v, files) = config_rounding(&d.join("hypr/hyprland.conf"), None);
+        assert_eq!(v, Some(2));
+        let folders = folders_to_watch(&files, Some(&d));
+        let canonical = |p: &str| std::fs::canonicalize(d.join(p)).unwrap();
+        // `gone/` and `empty.d/` do not exist: their nearest folder is
+        // watched, so making them is seen.
+        assert!(folders.contains(&d.join("hypr")), "{folders:?}");
+        assert!(!folders.contains(&d.join("hypr/gone")), "{folders:?}");
+        // The link's own folder, and where it leads now.
+        assert!(folders.contains(&canonical("themes/a")), "{folders:?}");
+        assert!(
+            files.iter().any(|f| f.ends_with("empty.d/*.conf")),
+            "{files:?}"
+        );
+
+        // The folder appears: it is watched itself on the next pass.
+        std::fs::create_dir(d.join("hypr/gone")).unwrap();
+        std::fs::write(d.join("hypr/gone/x.conf"), "").unwrap();
+        let (_, files) = config_rounding(&d.join("hypr/hyprland.conf"), None);
+        assert!(folders_to_watch(&files, Some(&d)).contains(&d.join("hypr/gone")));
+
+        // A file written in place through the link: notify may name it by
+        // the link's target, and that still counts.
+        let read = read_paths(&files);
+        let through_target = notify::Event::new(notify::EventKind::Modify(
+            notify::event::ModifyKind::Data(notify::event::DataChange::Any),
+        ))
+        .add_path(canonical("themes/a/look.conf"));
+        assert!(relevant(&through_target, &read));
+    }
+
+    /// Links above the home folder are not followed up to `/`.
+    #[test]
+    fn links_above_home_are_not_watched() {
+        let d = tree("t10", &[("real/home/.config/hypr/hyprland.conf", "")]);
+        std::os::unix::fs::symlink(d.join("real"), d.join("link")).unwrap();
+        let home = d.join("link/home");
+        let files = [home.join(".config/hypr/hyprland.conf")];
+        let folders = folders_to_watch(&files, Some(&home));
+        assert!(!folders.contains(&d), "{folders:?}");
+        assert!(folders.contains(&home.join(".config/hypr")), "{folders:?}");
+    }
+
+    /// Many `source = …/*` lines leave room for the files themselves.
+    #[test]
+    fn glob_lines_take_no_room_from_files() {
+        let mut main: String = (0..MAX_FILES)
+            .map(|i| format!("source = none{i}/*.conf\n"))
+            .collect();
+        main.push_str("source = look.conf\n");
+        let d = tree(
+            "t11",
+            &[
+                ("hypr/hyprland.conf", main.as_str()),
+                ("hypr/look.conf", "decoration:rounding = 4\n"),
+            ],
+        );
+        assert_eq!(
+            config_rounding(&d.join("hypr/hyprland.conf"), None).0,
+            Some(4)
+        );
+    }
+
+    /// Opening a FIFO returns at once instead of waiting for a writer, even
+    /// without the check before it.
+    #[test]
+    fn opening_a_fifo_does_not_wait() {
+        let d = tree("t12", &[]);
+        std::fs::create_dir_all(&d).unwrap();
+        let fifo = d.join("pipe");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(open_regular(&fifo).is_none()));
+        assert_eq!(
+            rx.recv_timeout(std::time::Duration::from_secs(10)),
+            Ok(true)
+        );
+    }
+
+    /// Exactly the sandbox permissions reviewed for GHSA-3j8x-9m9f-2v6x.
+    /// A new one must be added here on purpose, with its reason in the
+    /// manifest: a list of what is forbidden misses grants such as
+    /// `--filesystem=xdg-run` or `--socket=session-bus`.
+    fn finish_args(manifest: &str) -> Vec<&str> {
+        manifest
+            .lines()
+            .skip_while(|l| *l != "finish-args:")
+            .skip(1)
+            .take_while(|l| l.starts_with(' ') || l.is_empty() || l.starts_with('#'))
+            .map(str::trim)
+            .filter_map(|l| l.strip_prefix("- "))
+            .collect()
+    }
+
+    #[test]
+    fn flatpak_permissions_are_exactly_the_reviewed_ones() {
+        let manifest = include_str!("../../../packaging/flatpak/app.totaldrop.TotalDrop.yml");
+        let grants = finish_args(manifest);
+        assert_eq!(
+            grants,
+            [
+                "--share=network",
+                "--share=ipc",
+                "--socket=wayland",
+                "--socket=fallback-x11",
+                "--device=dri",
+                "--filesystem=xdg-download/TotalDrop:create",
+                "--talk-name=org.freedesktop.Notifications",
+                "--filesystem=xdg-config/kdeglobals:ro",
+                "--filesystem=xdg-config/omarchy:ro",
+                "--filesystem=xdg-data/omarchy:ro",
+                "--filesystem=~/.local/state/omarchy:ro",
+                "--filesystem=xdg-config/gtk-3.0:ro",
+                "--filesystem=xdg-config/gtk-4.0:ro",
+                "--filesystem=xdg-data/themes:ro",
+                "--filesystem=xdg-config/hypr:ro",
+            ]
+        );
+        let with_col0_comment = "finish-args:\n  - --share=network\n# note\n  - --filesystem=xdg-run/hypr:ro\nmodules:\n";
+        assert_eq!(
+            finish_args(with_col0_comment),
+            ["--share=network", "--filesystem=xdg-run/hypr:ro"]
+        );
+    }
+
+    /// A byte that is not UTF-8 (a Latin-1 comment) does not hide the value.
+    #[test]
+    fn a_file_with_a_stray_byte_is_still_read() {
+        let d = tree("t9", &[]);
+        std::fs::create_dir_all(d.join("hypr")).unwrap();
+        std::fs::write(
+            d.join("hypr/hyprland.conf"),
+            b"# caf\xe9\ndecoration:rounding = 7\n",
+        )
+        .unwrap();
+        assert_eq!(
+            config_rounding(&d.join("hypr/hyprland.conf"), None).0,
+            Some(7)
+        );
+    }
+
+    #[test]
+    fn a_double_hash_is_a_literal_hash() {
+        assert_eq!(strip_comment("col = rgba(##ff) # c"), "col = rgba(#ff) ");
     }
 }

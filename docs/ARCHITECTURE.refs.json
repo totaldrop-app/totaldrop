@@ -549,10 +549,10 @@
   "linux/src/theme/host.rs:80": [
     ".then(|| std::env::var_os(\"HOST_XDG_DATA_HOME\"))"
   ],
-  "linux/src/theme/hyprland.rs:17": [
+  "linux/src/theme/hyprland.rs:33": [
     "let sig = std::env::var_os(\"HYPRLAND_INSTANCE_SIGNATURE\")?;"
   ],
-  "linux/src/theme/hyprland.rs:18": [
+  "linux/src/theme/hyprland.rs:34": [
     "let runtime = std::env::var_os(\"XDG_RUNTIME_DIR\")?;"
   ],
   "linux/src/theme/mod.rs:67": [
