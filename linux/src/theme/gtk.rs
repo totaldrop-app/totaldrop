@@ -12,6 +12,7 @@
 //! turns those into a [`Palette`]; Adwaita stands in for anything missing.
 
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use super::color::{Palette, Rgb, best_text};
@@ -374,9 +375,43 @@ pub fn user_css() -> Option<PathBuf> {
     super::host::config_dir().map(|d| d.join("gtk-4.0/gtk.css"))
 }
 
-/// The `gtk.css` of the GTK theme called `name`, GTK 4 first, in the
-/// places GTK looks.
-pub fn theme_css(name: &str, dark: bool) -> Option<PathBuf> {
+/// Theme root directories in GTK's search order: the person's own theme
+/// folders first, then each absolute entry of `XDG_DATA_DIRS` (which inside
+/// Flatpak includes `/usr/share/runtime/share` where Flathub
+/// `org.gtk.Gtk3theme.*` extensions mount, #299), with the XDG defaults
+/// `/usr/local/share/themes` and `/usr/share/themes` as fallback.
+fn theme_roots(
+    data_home: Option<PathBuf>,
+    home: Option<PathBuf>,
+    xdg_data_dirs: Option<&OsStr>,
+) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    let mut push_unique = |path: PathBuf| {
+        if !roots.contains(&path) {
+            roots.push(path);
+        }
+    };
+    if let Some(d) = data_home {
+        push_unique(d.join("themes"));
+    }
+    if let Some(h) = home {
+        push_unique(h.join(".themes"));
+    }
+    let mut added_xdg = false;
+    if let Some(raw) = xdg_data_dirs {
+        for dir in std::env::split_paths(raw).filter(|p| p.is_absolute()) {
+            push_unique(dir.join("themes"));
+            added_xdg = true;
+        }
+    }
+    if !added_xdg {
+        push_unique(PathBuf::from("/usr/local/share/themes"));
+    }
+    push_unique(PathBuf::from("/usr/share/themes"));
+    roots
+}
+
+fn theme_css_in(roots: &[PathBuf], name: &str, dark: bool) -> Option<PathBuf> {
     if name.is_empty()
         || name == "."
         || name == ".."
@@ -385,14 +420,6 @@ pub fn theme_css(name: &str, dark: bool) -> Option<PathBuf> {
     {
         return None;
     }
-    let mut roots = Vec::new();
-    if let Some(d) = super::host::data_dir() {
-        roots.push(d.join("themes"));
-    }
-    if let Some(h) = dirs::home_dir() {
-        roots.push(h.join(".themes"));
-    }
-    roots.push(PathBuf::from("/usr/share/themes"));
     let files: &[&str] = if dark {
         &[
             "gtk-4.0/gtk-dark.css",
@@ -407,6 +434,18 @@ pub fn theme_css(name: &str, dark: bool) -> Option<PathBuf> {
         .iter()
         .flat_map(|r| files.iter().map(move |f| r.join(name).join(f)))
         .find(|p| p.is_file())
+}
+
+/// The `gtk.css` of the GTK theme called `name`, GTK 4 first, in the
+/// places GTK looks (including `XDG_DATA_DIRS/themes` for Flatpak
+/// `org.gtk.Gtk3theme.*` extensions, #299).
+pub fn theme_css(name: &str, dark: bool) -> Option<PathBuf> {
+    let roots = theme_roots(
+        super::host::data_dir(),
+        dirs::home_dir(),
+        std::env::var_os("XDG_DATA_DIRS").as_deref(),
+    );
+    theme_css_in(&roots, name, dark)
 }
 
 /// `~/.config/gtk-3.0/settings.ini`, where GTK settings tools write the
@@ -673,5 +712,68 @@ mod tests {
         assert_eq!(theme_css("..", true), None);
         assert_eq!(theme_css(".", true), None);
         assert_eq!(theme_css("a\0b", true), None);
+    }
+
+    #[test]
+    fn theme_roots_include_xdg_data_dirs_and_flatpak_runtime_extensions() {
+        let roots = theme_roots(
+            Some(PathBuf::from("/home/deck/.local/share")),
+            Some(PathBuf::from("/home/deck")),
+            Some(OsStr::new(
+                "/app/share:relative/ignored:/usr/share:/usr/share/runtime/share:/usr/share",
+            )),
+        );
+        assert_eq!(
+            roots,
+            vec![
+                PathBuf::from("/home/deck/.local/share/themes"),
+                PathBuf::from("/home/deck/.themes"),
+                PathBuf::from("/app/share/themes"),
+                PathBuf::from("/usr/share/themes"),
+                PathBuf::from("/usr/share/runtime/share/themes"),
+            ]
+        );
+
+        let fallback = theme_roots(None, None, Some(OsStr::new("relative-only:")));
+        assert_eq!(
+            fallback,
+            vec![
+                PathBuf::from("/usr/local/share/themes"),
+                PathBuf::from("/usr/share/themes"),
+            ]
+        );
+    }
+
+    #[test]
+    fn flatpak_runtime_gtk3_extension_is_found_and_user_theme_wins() {
+        let base = std::env::temp_dir().join(format!("totaldrop-gtk-xdg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let user_data = base.join("user-data");
+        let runtime_share = base.join("runtime-share");
+        let ext_css = runtime_share.join("themes/adw-gtk3/gtk-3.0/gtk.css");
+        let ext_dark = runtime_share.join("themes/adw-gtk3/gtk-3.0/gtk-dark.css");
+        std::fs::create_dir_all(ext_css.parent().unwrap()).unwrap();
+        std::fs::write(&ext_css, "@define-color window_bg_color #fafafa;").unwrap();
+        std::fs::write(&ext_dark, "@define-color window_bg_color #242424;").unwrap();
+
+        let roots = theme_roots(
+            Some(user_data.clone()),
+            None,
+            Some(runtime_share.as_os_str()),
+        );
+        assert_eq!(
+            theme_css_in(&roots, "adw-gtk3", false),
+            Some(ext_css.clone())
+        );
+        assert_eq!(theme_css_in(&roots, "adw-gtk3", true), Some(ext_dark));
+
+        // A theme in the person's own data dir still takes precedence over
+        // runtime extensions.
+        let user_css = user_data.join("themes/adw-gtk3/gtk-4.0/gtk.css");
+        std::fs::create_dir_all(user_css.parent().unwrap()).unwrap();
+        std::fs::write(&user_css, "@define-color window_bg_color #111111;").unwrap();
+        assert_eq!(theme_css_in(&roots, "adw-gtk3", false), Some(user_css));
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

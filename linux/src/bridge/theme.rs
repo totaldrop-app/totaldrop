@@ -18,7 +18,7 @@ use cxx_qt_lib::{QColor, QString};
 use crate::runtime::RUNTIME;
 use crate::theme::color::Rgb;
 use crate::theme::{
-    Inputs, Look, Session, Source, gtk, gtk_palettes, hyprland, kde, omarchy, portal,
+    Inputs, Look, Session, Source, gtk, gtk_palettes, host, hyprland, kde, omarchy, portal,
 };
 
 #[cxx_qt::bridge]
@@ -145,6 +145,14 @@ impl cxx_qt::Initialize for qobject::SystemTheme {
         if let Some(a) = first(portal::current()) {
             inputs.portal = a;
         }
+        let mut portal_kde_active = false;
+        if inputs.source == Source::System
+            && session.is_kde()
+            && let Some(g) = first(portal::kde_globals())
+        {
+            inputs.kde_globals = g;
+            portal_kde_active = true;
+        }
         let gtk_theme = if inputs.source == Source::Portal {
             first(portal::gtk_theme())
         } else {
@@ -168,6 +176,17 @@ impl cxx_qt::Initialize for qobject::SystemTheme {
         {
             let (s, t) = (shared.clone(), thread.clone());
             RUNTIME.spawn(portal::watch(move |a| push(&s, &t, |i| i.portal = a)));
+        }
+
+        // KDE: watch either the Settings portal (always inside sandbox, or
+        // outside when `kde_globals()` answered at start) or the `kdeglobals`
+        // file outside Flatpak — never both, avoiding last-writer-wins races (#299).
+        if source == Source::System && session.is_kde() && (portal_kde_active || host::sandboxed())
+        {
+            let (s, t) = (shared.clone(), thread.clone());
+            RUNTIME.spawn(portal::watch_kde_globals(move |g| {
+                push(&s, &t, |i| i.kde_globals = g);
+            }));
         }
 
         // GTK: the theme's name, when GNOME Tweaks or nwg-look switch it.
@@ -197,16 +216,18 @@ impl cxx_qt::Initialize for qobject::SystemTheme {
             });
         }
 
-        // Omarchy: the theme folder; KDE: kdeglobals; GTK: the person's
-        // gtk.css and settings.ini.
+        // Omarchy: the theme folder; KDE (outside Flatpak, when the portal did
+        // not answer): kdeglobals fallback; GTK: the person's gtk.css and settings.ini.
         let watched = match source {
             Source::Omarchy => omarchy::roots()
                 .into_iter()
                 .filter(|r| r.exists())
                 .collect(),
-            Source::System if session.is_kde() => kde::kdeglobals()
-                .and_then(|p| p.parent().map(|d| vec![d.to_path_buf()]))
-                .unwrap_or_default(),
+            Source::System if session.is_kde() && !host::sandboxed() && !portal_kde_active => {
+                kde::kdeglobals()
+                    .and_then(|p| p.parent().map(|d| vec![d.to_path_buf()]))
+                    .unwrap_or_default()
+            }
             Source::Portal => gtk_dirs()
                 .into_iter()
                 // A folder made later shows up in the one above it.
