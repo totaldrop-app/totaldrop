@@ -343,41 +343,34 @@ impl DeliveryQueue {
             self.deliver_now(opened);
             return true;
         };
+        self.try_enqueue(opened, package).is_none()
+    }
+
+    fn try_enqueue(&self, opened: Opened, package: Package) -> Option<Opened> {
         let tx = self.tx.lock().unwrap_or_else(PoisonError::into_inner);
-        if tx.try_send(DeliveryJob { opened, package }).is_ok() {
-            true
-        } else {
-            eprintln!("totaldrop-desktop: hand-off queue full; dropping Flatpak path probe");
-            false
+        match tx.try_send(DeliveryJob { opened, package }) {
+            Ok(()) => None,
+            Err(err) => {
+                eprintln!("totaldrop-desktop: hand-off queue full; dropping Flatpak path probe");
+                Some(err.into_inner().opened)
+            }
         }
     }
 
     /// Deliver a D-Bus `Open` hand-off: non-probing requests deliver directly,
     /// while Flatpak path probes serialize on the bounded worker. If the worker
-    /// queue is full, drop only the unprobed local paths and deliver any
-    /// remaining non-path items, screen, and activation token so links,
+    /// queue is full, drop only the unprobed local paths in place and deliver
+    /// any remaining non-path items, screen, and activation token so links,
     /// screen requests, and window activation still succeed (#357).
     fn enqueue_open(&self, opened: Opened, package: Package) {
         if !needs_sandbox_filter(package, &opened.request) {
             self.deliver_now(opened);
             return;
         }
-        let fallback = Opened {
-            request: Request {
-                items: opened
-                    .request
-                    .items
-                    .iter()
-                    .filter(|i| !i.starts_with('/'))
-                    .cloned()
-                    .collect(),
-                screen: opened.request.screen.clone(),
-                unreadable_in_flatpak: false,
-            },
-            token: opened.token.clone(),
-        };
-        if !self.enqueue(opened, Some(package)) {
-            self.deliver_now(fallback);
+        if let Some(mut rejected) = self.try_enqueue(opened, package) {
+            rejected.request.items.retain(|i| !i.starts_with('/'));
+            rejected.request.unreadable_in_flatpak = false;
+            self.deliver_now(rejected);
         }
     }
 }
@@ -1590,11 +1583,15 @@ mod tests {
             }
         );
 
-        // Mixed Open retains non-path items, screen, and token while dropping
-        // only the unprobed local paths.
+        // Mixed Open retains non-path items in order, screen, and token while
+        // dropping only the unprobed local paths.
         let mixed_overflow = Opened {
             request: Request {
-                items: vec!["/overflow.pdf".into(), "totaldrop://abc".into()],
+                items: vec![
+                    "totaldrop://r/7-harbor-rocket".into(),
+                    "/overflow.pdf".into(),
+                    "7-harbor-rocket".into(),
+                ],
                 screen: Some("receive".into()),
                 unreadable_in_flatpak: false,
             },
@@ -1605,7 +1602,10 @@ mod tests {
             delivered_rx.recv_timeout(Duration::from_secs(2)).unwrap(),
             Opened {
                 request: Request {
-                    items: vec!["totaldrop://abc".into()],
+                    items: vec![
+                        "totaldrop://r/7-harbor-rocket".into(),
+                        "7-harbor-rocket".into(),
+                    ],
                     screen: Some("receive".into()),
                     unreadable_in_flatpak: false,
                 },
