@@ -2101,7 +2101,18 @@ export function isStaticErrorKeyMatch(bodySrc) {
     }
     if (arrowIdx === -1 || pDepth !== 0 || bDepth !== 0 || cDepth !== 0) return false;
     const lhsMasked = armMasked.slice(0, arrowIdx).trim();
-    if (!lhsMasked || /[;{}]|\breturn\b|=>/.test(lhsMasked)) return false;
+    if (!lhsMasked || /[;]|\breturn\b|=>/.test(lhsMasked)) return false;
+    // Permit strictly `{ .. }` struct-wildcard patterns attached to a variant
+    // name before any `if` guard (e.g. `E::RelayLimitExceeded { .. }`), while
+    // rejecting all braces inside guards and any non-wildcard brace pattern.
+    const guardMatch = /\bif\b/.exec(lhsMasked);
+    const patternPart = guardMatch ? lhsMasked.slice(0, guardMatch.index) : lhsMasked;
+    const guardPart = guardMatch ? lhsMasked.slice(guardMatch.index) : "";
+    const patternWithoutWildcards = patternPart.replace(
+      /([\p{ID_Continue}])\s*\{\s*\.\.\s*\}/gu,
+      "$1",
+    );
+    if (/[{}]/.test(patternWithoutWildcards) || /[{}]/.test(guardPart)) return false;
     // Reject macro invocations (including UAX #31 Unicode identifiers) inside match guards,
     // while still permitting ordinary `if !(cond)` negation.
     const macroGuardRe = /(?<![\p{ID_Continue}])([\p{ID_Continue}]+)\s*!\s*[(\[{]/gu;
