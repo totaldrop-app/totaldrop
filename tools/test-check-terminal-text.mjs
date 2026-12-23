@@ -555,6 +555,8 @@ test("validates error_key structurally in linear time without regex backtracking
     match e {
       E::WrongCode => "cliErrWrongCode",
       E::Rejected(RejectReason::TooLarge | RejectReason::NoSpace) => "cliErrNoRoom",
+      E::RelayLimitExceeded { .. } => "cliErrRelayLimit",
+      E::Connect(_) | E::RelayLimitExceeded { .. } if sending => "cliErrConnect",
       // Guard with negation and string containing => must still parse cleanly
       E::Rendezvous(r) if !(sending && r == "a => b") => "cliErrCodeExpired",
       E::Protocol(_) | E::Random => "cliErrOther"
@@ -573,6 +575,11 @@ test("validates error_key structurally in linear time without regex backtracking
     `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { E::WrongCode => { "cliErrWrongCode" }, } }`,
     // Guard with early return block
     `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { E::WrongCode if { return raw; true } => "cliErrWrongCode", } }`,
+    // Struct-wildcard braces remain forbidden inside guards, with fields, bare, or chained
+    `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { E::RelayLimitExceeded { .. } if E::RelayLimitExceeded { .. } => "cliErrRelayLimit", } }`,
+    `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { E::RelayLimitExceeded { bytes, .. } => "cliErrRelayLimit", } }`,
+    `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { { .. } => "cliErrRelayLimit", } }`,
+    `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { E::RelayLimitExceeded { .. } { .. } => "cliErrRelayLimit", } }`,
     // Guard with macro invocation (paren, bracket, raw identifier, qualified path, Unicode ident)
     `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { E::WrongCode if leak!(e) => "cliErrWrongCode", } }`,
     `{ use totaldrop_core::Error as E; use totaldrop_proto::wire::RejectReason; match e { E::WrongCode if leak![e] => "cliErrWrongCode", } }`,
