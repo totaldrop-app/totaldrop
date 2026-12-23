@@ -12,6 +12,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  ALLOWLIST,
   RULE,
   checkRepo,
   computeCfgTestSpans,
@@ -504,7 +505,7 @@ test("addresses all 12 CodeRabbit review findings cleanly", () => {
   assert.equal(scanFile("crates/totaldrop-cli/src/sample.rs", badKeyPop, [], false).findings.length, 1);
 
   // 7. Explicit named format args accepted when safe, rejected when unsafe
-  const namedOk = `fn f(peer: &str) { println!("{label}", label = visible(peer)); }`;
+  const namedOk = `use totaldrop_l10n::reveal_controls as visible; fn f(peer: &str) { println!("{label}", label = visible(peer)); }`;
   assert.deepEqual(scanFile("crates/totaldrop-cli/src/sample.rs", namedOk, [], false).findings, []);
   const namedBad = `fn f(peer: &str) { println!("{label}", label = peer); }`;
   assert.equal(scanFile("crates/totaldrop-cli/src/sample.rs", namedBad, [], false).findings.length, 1);
@@ -646,3 +647,55 @@ test("validates error_key structurally in linear time without regex backtracking
     assert.ok(res.findings.some((f) => f.includes("error_key() guard")), `expected guard failure for: ${src}`);
   }
 });
+
+test("closes 5 additional CodeRabbit bypasses (raw concat, Strings origin, r# writers, sibling sanitizers, ask guard)", () => {
+  // 1. Raw string concatenation must NOT pass unquoteStringLiteral / isSafeExpr
+  const rawConcat = `fn f(peer: &str) { println!("{}", r"".to_owned() + peer + r""); }`;
+  assert.equal(scanFile("crates/totaldrop-cli/src/sample.rs", rawConcat, [], false).findings.length, 1);
+  const rawHashConcat = `fn f(peer: &str) { println!("{}", r#""#.to_owned() + peer + r#""#); }`;
+  assert.equal(scanFile("crates/totaldrop-cli/src/sample.rs", rawHashConcat, [], false).findings.length, 1);
+  const rawStandalone = `fn f() { println!("{}", r#"static ok "quoted""#); }`;
+  assert.deepEqual(scanFile("crates/totaldrop-cli/src/sample.rs", rawStandalone, [], false).findings, []);
+
+  // 2. Unrelated `Strings` type or shadowing import must NOT trust `.get()`
+  const fakeStrings = `struct Strings(String); impl Strings { fn get(&self, _k: &str, _a: &[()]) -> &str { &self.0 } } fn f(s: &Strings, _peer: &str) { println!("{}", s.get("cliX", &[])); }`;
+  assert.equal(scanFile("crates/totaldrop-cli/src/sample.rs", fakeStrings, [], false).findings.length, 1);
+  const shadowStringsUse = `use totaldrop_l10n::Strings; mod inner { use other::Strings; fn f(s: &Strings) { println!("{}", s.get("cliX", &[])); } }`;
+  assert.equal(scanFile("crates/totaldrop-cli/src/sample.rs", shadowStringsUse, [], false).findings.length, 1);
+  const validStringsUse = `use totaldrop_l10n::Strings; fn f(s: &Strings) { println!("{}", s.get("cliX", &[])); }`;
+  assert.deepEqual(scanFile("crates/totaldrop-cli/src/sample.rs", validStringsUse, [], false).findings, []);
+
+  // 3. Raw identifier writers (`r#type`) across declarations, params, macros, methods, UFCS
+  const rawWriterCases = [
+    `fn f(peer: &str) { let mut r#type = std::io::stdout(); let _ = writeln!(r#type, "{peer}"); }`,
+    `fn f(peer: &str) { let r#type = std::io::stderr(); let _ = r#type.write_all(peer.as_bytes()); }`,
+    `fn f(r#type: &mut std::io::Stdout, peer: &str) { let _ = std::io::Write::write_all(r#type, peer.as_bytes()); }`,
+    `fn f(peer: &str) { let r#match = std::io::stdout; let _ = writeln!(r#match(), "{peer}"); }`,
+    `fn f(peer: &str) { let mut r#type = std::io::stdout(); let r#loop = r#type.lock(); let _ = writeln!(r#loop, "{peer}"); }`,
+  ];
+  for (const src of rawWriterCases) {
+    assert.ok(scanFile("crates/totaldrop-cli/src/sample.rs", src, [], false).findings.length >= 1, `expected raw ident finding: ${src}`);
+  }
+
+  // 4. Sibling CLI files must verify sanitizer provenance (no trusting `identity as visible`)
+  const fakeVisibleSibling = `use std::convert::identity as visible; fn show(peer: &str) { println!("{}", visible(peer)); }`;
+  assert.equal(scanFile("crates/totaldrop-cli/src/other.rs", fakeVisibleSibling, [], true).findings.length, 1);
+  const validVisibleSibling = `use totaldrop_l10n::reveal_controls as visible; fn show(peer: &str) { println!("{}", visible(peer)); }`;
+  assert.deepEqual(scanFile("crates/totaldrop-cli/src/other.rs", validVisibleSibling, [], true).findings, []);
+
+  // 5. `ask` guard must match executable tokens, never raw string text inside `receive()`
+  const askAllow = ALLOWLIST.filter((e) => e.fn === "ask");
+  const spoofedReceive = `
+    fn receive(summary: Summary, s: &Strings, dest: &Path) {
+      let _decoy = r#"let prompt = if summary.text { s.get("cliPromptShow", &[]) } else { save_prompt(&s, &dest) };"#;
+      let prompt = summary.top_level[0].clone();
+      let _ = ask(&prompt, &mut std::io::stdin().lock(), &mut std::io::stderr(), false);
+    }
+    fn ask(prompt: &str, _in: &mut dyn std::io::Read, out: &mut dyn std::io::Write, _t: bool) {
+      let _ = write!(out, "{prompt}");
+    }
+  `;
+  const resSpoof = scanFile("crates/totaldrop-cli/src/main.rs", spoofedReceive, askAllow, false);
+  assert.ok(resSpoof.findings.some((f) => f.includes("receive() guard")), `expected receive() guard failure: ${resSpoof.findings.join("; ")}`);
+});
+
