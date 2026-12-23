@@ -283,7 +283,7 @@ export const ALLOWLIST = [
     count: 1,
     requiresInFn: {
       fn: "receive",
-      pattern: /let\s+prompt\s*=\s*if\s+summary\.text\s*\{[\s\S]*?s\.get\("cliPromptShow",\s*&\[\]\)[\s\S]*?save_prompt\(&s,\s*&dest\)[\s\S]*?\}\s*;/,
+      check: isVerifiedReceivePrompt,
     },
     reason: "prompt is strictly constructed from localized cliPromptShow or the verified save_prompt helper (which sanitizes dest with visible()), and receive is the sole caller of ask().",
   },
@@ -941,8 +941,12 @@ function decodeRustStringBody(raw) {
 function unquoteStringLiteral(expr) {
   const t = expr.trim();
   if (/^"(?:\\.|[^"\\])*"$/s.test(t)) return decodeRustStringBody(t.slice(1, -1));
-  const raw = /^r(#*)"([\s\S]*?)"\1$/.exec(t);
-  return raw ? raw[2] : null;
+  const open = /^r(#*)"/.exec(t);
+  if (!open) return null;
+  const closeDelim = `"${open[1]}`;
+  const closeIdx = t.indexOf(closeDelim, open[0].length);
+  if (closeIdx === -1 || closeIdx + closeDelim.length !== t.length) return null;
+  return t.slice(open[0].length, closeIdx);
 }
 
 function isStringLiteral(expr) {
@@ -1232,8 +1236,179 @@ function collectStdoutTerminalFlags(fn) {
   return flags;
 }
 
+function normIdent(name) {
+  return name.startsWith("r#") ? name.slice(2) : name;
+}
+
+/** Parse Rust `use ...;` statements from comment-stripped text (with inner scopes
+ * pre-blanked) into `{ bound, path }` entries. Linear-time, supports nested `{}`. */
+function parseUseBindings(text) {
+  const entries = [];
+  const useRe = /\buse\s+/g;
+  let m;
+  while ((m = useRe.exec(text)) !== null) {
+    const start = m.index + m[0].length;
+    let depth = 0;
+    let end = -1;
+    for (let i = start; i < text.length; i += 1) {
+      const ch = text[i];
+      if (ch === "{") depth += 1;
+      else if (ch === "}") depth -= 1;
+      else if (ch === ";" && depth === 0) {
+        end = i;
+        break;
+      }
+    }
+    if (end === -1) continue;
+    collectUseTree("", text.slice(start, end).trim(), entries);
+  }
+  return entries;
+}
+
+function collectUseTree(prefix, tree, entries) {
+  let depth = 0;
+  let start = 0;
+  const parts = [];
+  for (let i = 0; i < tree.length; i += 1) {
+    const ch = tree[i];
+    if (ch === "{") depth += 1;
+    else if (ch === "}") depth -= 1;
+    else if (ch === "," && depth === 0) {
+      parts.push(tree.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(tree.slice(start));
+  for (const rawPart of parts) {
+    const part = rawPart.trim();
+    if (!part) continue;
+    const braceIdx = part.indexOf("{");
+    if (braceIdx !== -1 && part.endsWith("}")) {
+      const subPrefix = part.slice(0, braceIdx).trim().replace(/::$/, "");
+      const combined = prefix ? (subPrefix ? `${prefix}::${subPrefix}` : prefix) : subPrefix;
+      collectUseTree(combined, part.slice(braceIdx + 1, -1), entries);
+      continue;
+    }
+    const asMatch = /^([\s\S]+?)\s+as\s+((?:r#)?[A-Za-z_][A-Za-z0-9_]*)$/.exec(part);
+    const pathPart = (asMatch ? asMatch[1] : part).trim().replace(/^::/, "").replace(/\s+/g, "");
+    if (!pathPart) continue;
+    const fullPath = prefix
+      ? (pathPart === "self" ? prefix : `${prefix}::${pathPart}`)
+      : pathPart;
+    const segs = fullPath.split("::");
+    const last = segs[segs.length - 1];
+    if (last === "*") {
+      entries.push({ bound: "*", path: fullPath });
+      continue;
+    }
+    const boundRaw = asMatch ? asMatch[2] : last;
+    if (boundRaw === "_") continue;
+    entries.push({ bound: normIdent(boundRaw), path: fullPath });
+  }
+}
+
+function scopeTextWithoutInnerBodies(codeNoComments, containers, fns, targetFn) {
+  const fnModSpans = [];
+  for (const c of containers) {
+    if (c.kind === "mod") fnModSpans.push([c.bodyStart, c.bodyEnd]);
+  }
+  for (const f of fns) fnModSpans.push([f.bodyStart, f.bodyEnd]);
+  const rootText = applyBlankSpans(codeNoComments, fnModSpans);
+  const scopes = [rootText];
+  if (targetFn) {
+    const enclosingMods = containers
+      .filter((c) => c.kind === "mod" && targetFn.start > c.bodyStart && targetFn.bodyEnd < c.bodyEnd)
+      .sort((a, b) => a.bodyStart - b.bodyStart);
+    for (const mod of enclosingMods) {
+      const innerSpans = [];
+      for (const c of containers) {
+        if (c !== mod && c.kind === "mod" && c.bodyStart > mod.bodyStart && c.bodyEnd < mod.bodyEnd) {
+          innerSpans.push([c.bodyStart - mod.bodyStart, c.bodyEnd - mod.bodyStart]);
+        }
+      }
+      for (const f of fns) {
+        if (f.bodyStart > mod.bodyStart && f.bodyEnd < mod.bodyEnd) {
+          innerSpans.push([f.bodyStart - mod.bodyStart, f.bodyEnd - mod.bodyStart]);
+        }
+      }
+      const modBody = codeNoComments.slice(mod.bodyStart, mod.bodyEnd + 1);
+      scopes.push(applyBlankSpans(modBody, innerSpans));
+    }
+    const innerFnSpans = [];
+    for (const f of fns) {
+      if (f !== targetFn && f.bodyStart > targetFn.bodyStart && f.bodyEnd < targetFn.bodyEnd) {
+        innerFnSpans.push([f.bodyStart - targetFn.bodyStart, f.bodyEnd - targetFn.bodyStart]);
+      }
+    }
+    scopes.push(applyBlankSpans(targetFn.bodySrc, innerFnSpans));
+  }
+  return scopes;
+}
+
+/** Verify `Strings` resolves uniquely to `totaldrop_l10n::Strings` in the function's lexical scope. */
+function isTrustedStringsInScope(codeNoComments, containers, fns, fn) {
+  const scopes = scopeTextWithoutInnerBodies(codeNoComments, containers, fns, fn);
+  let trusted = false;
+  for (const text of scopes) {
+    const masked = maskRustSource(text);
+    if (/\b(?:struct|enum|type|trait|union)\s+(?:r#)?Strings\b/.test(masked)) {
+      trusted = false;
+      continue;
+    }
+    for (const entry of parseUseBindings(masked)) {
+      if (entry.bound === "*") {
+        if (!entry.path.startsWith("totaldrop_l10n::")) {
+          trusted = false;
+        }
+        continue;
+      }
+      if (entry.bound !== "Strings") continue;
+      const canon = entry.path.replace(/r#/g, "");
+      trusted = canon === "totaldrop_l10n::Strings";
+    }
+  }
+  return trusted;
+}
+
+/** Return the set of direct sanitizer names (`visible`, `reveal_controls`, `reveal_text`)
+ * verified to resolve to `totaldrop_l10n` in the given scope without conflicting imports/bindings. */
+function resolveTrustedSanitizers(codeNoComments, containers, fns, fn) {
+  const TRUSTED_PATHS = new Set([
+    "totaldrop_l10n::reveal_controls",
+    "totaldrop_l10n::reveal_text",
+  ]);
+  const scopes = scopeTextWithoutInnerBodies(codeNoComments, containers, fns, fn);
+  const trusted = new Set();
+  for (const text of scopes) {
+    const masked = maskRustSource(text);
+    for (const name of DIRECT_SANITIZERS) {
+      const esc = escapeRegExp(name);
+      if (new RegExp(`\\b(?:fn|const|static(?:\\s+mut)?|struct|enum|type)\\s+(?:r#)?${esc}\\b`).test(masked)) {
+        trusted.delete(name);
+      }
+    }
+    for (const entry of parseUseBindings(masked)) {
+      if (entry.bound === "*") {
+        if (!entry.path.startsWith("totaldrop_l10n::")) {
+          trusted.clear();
+        }
+        continue;
+      }
+      if (!DIRECT_SANITIZERS.has(entry.bound)) continue;
+      const canon = entry.path.replace(/r#/g, "");
+      if (TRUSTED_PATHS.has(canon)) {
+        trusted.add(entry.bound);
+      } else {
+        trusted.delete(entry.bound);
+      }
+    }
+  }
+  return trusted;
+}
+
 /** Collect lexically scoped, unshadowed `Strings` receivers (including verified `Arc::clone`). */
-function collectStringsVarBindings(fn) {
+function collectStringsVarBindings(fn, trustedStrings = false) {
+  if (!trustedStrings) return { params: new Set(), locals: [] };
   const params = new Set();
   const fullScope = { start: 0, end: fn.bodyMasked.length - 1 };
   const paramRe = /\b([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(?:&\s*Arc<Strings>|Arc<Strings>|&\s*Strings|Strings)(?![A-Za-z0-9_])/g;
@@ -1480,14 +1655,18 @@ function classifyTerminalExpr(expr, ioAliases, writerVars, fnVarAliases, depth =
   // Local function-pointer aliases: `let e = std::io::stderr; e()`.
   for (const [alias, kind] of fnVarAliases.entries()) {
     const esc = escapeRegExp(alias);
-    if (new RegExp(`^${esc}\\s*\\(\\s*\\)$`).test(t)) return kind;
+    if (new RegExp(`^(?:r#)?${esc}\\s*\\(\\s*\\)$`).test(t)) return kind;
   }
 
-  const baseIdent = /^([A-Za-z_][A-Za-z0-9_]*)$/.exec(t);
-  if (baseIdent && writerVars.has(baseIdent[1])) return writerVars.get(baseIdent[1]);
-  const leadingIdent = /^([A-Za-z_][A-Za-z0-9_]*)\b/.exec(t);
-  if (leadingIdent && writerVars.has(leadingIdent[1]) && !t.slice(leadingIdent[0].length).trim()) {
-    return writerVars.get(leadingIdent[1]);
+  const baseIdent = /^((?:r#)?[A-Za-z_][A-Za-z0-9_]*)$/.exec(t);
+  if (baseIdent) {
+    const norm = normIdent(baseIdent[1]);
+    if (writerVars.has(norm)) return writerVars.get(norm);
+  }
+  const leadingIdent = /^((?:r#)?[A-Za-z_][A-Za-z0-9_]*)\b/.exec(t);
+  if (leadingIdent && !t.slice(leadingIdent[0].length).trim()) {
+    const norm = normIdent(leadingIdent[1]);
+    if (writerVars.has(norm)) return writerVars.get(norm);
   }
   return null;
 }
@@ -1501,59 +1680,60 @@ function collectWriterVars(fn, ioAliases) {
 
   // 1a. `impl Write` / `dyn Write` parameters.
   const writeTraitRe = new RegExp(
-    `\\b([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*(?:&\\s*mut\\s+)?(?:impl|dyn)\\s+(?:(?:${modAlt})::)?Write\\b`,
+    `\\b((?:r#)?[A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*(?:&\\s*mut\\s+)?(?:impl|dyn)\\s+(?:(?:${modAlt})::)?Write\\b`,
     "g",
   );
   let m;
   while ((m = writeTraitRe.exec(fn.paramsMasked)) !== null) {
-    writers.set(m[1], "unknown");
+    writers.set(normIdent(m[1]), "unknown");
   }
 
   // 1b. Concrete `Stdout`, `StdoutLock`, `Stderr`, `StderrLock` parameters.
   const concreteRe = new RegExp(
-    `\\b([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*(?:&\\s*(?:mut\\s+)?)?(?:(?:${modAlt})::)?(Stdout(?:Lock)?|Stderr(?:Lock)?)(?:\\s*<[^>]*>)?(?![A-Za-z0-9_])`,
+    `\\b((?:r#)?[A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*(?:&\\s*(?:mut\\s+)?)?(?:(?:${modAlt})::)?(Stdout(?:Lock)?|Stderr(?:Lock)?)(?:\\s*<[^>]*>)?(?![A-Za-z0-9_])`,
     "g",
   );
   while ((m = concreteRe.exec(fn.paramsMasked)) !== null) {
-    writers.set(m[1], m[2].startsWith("Stdout") ? "stdout" : "stderr");
+    writers.set(normIdent(m[1]), m[2].startsWith("Stdout") ? "stdout" : "stderr");
   }
 
   // 2. Generic type parameters bounded by `Write` in `<...>` or `where ...`.
   const writeTypeParams = new Set();
   const headerBoundRe = new RegExp(
-    `\\b([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*[^,>{};]*\\b(?:(?:${modAlt})::)?Write\\b`,
+    `\\b((?:r#)?[A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*[^,>{};]*\\b(?:(?:${modAlt})::)?Write\\b`,
     "g",
   );
   const headerNoParams = fn.headerMasked.replace(fn.paramsMasked, "");
   while ((m = headerBoundRe.exec(headerNoParams)) !== null) {
-    writeTypeParams.add(m[1]);
+    writeTypeParams.add(normIdent(m[1]));
   }
   if (writeTypeParams.size > 0) {
     const tpAlt = [...writeTypeParams].map(escapeRegExp).join("|");
-    const tpParamRe = new RegExp(`\\b([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*(?:&\\s*mut\\s+)?(?:${tpAlt})(?![A-Za-z0-9_])`, "g");
+    const tpParamRe = new RegExp(`\\b((?:r#)?[A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*(?:&\\s*mut\\s+)?(?:r#)?(?:${tpAlt})(?![A-Za-z0-9_])`, "g");
     while ((m = tpParamRe.exec(fn.paramsMasked)) !== null) {
-      writers.set(m[1], "unknown");
+      writers.set(normIdent(m[1]), "unknown");
     }
   }
 
   // 3. Collect local `let` bindings for fn-pointer aliases and terminal writers.
   const fnAlt = [...ioAliases.fnAliases.keys()].map(escapeRegExp).join("|");
   const fnPtrRe = new RegExp(
-    `\\blet\\s+(?:mut\\s+)?([A-Za-z_][A-Za-z0-9_]*)\\s*(?::[^=;]+)?=\\s*(?:(?:${modAlt})::)?(${fnAlt})\\s*;`,
+    `\\blet\\s+(?:mut\\s+)?((?:r#)?[A-Za-z_][A-Za-z0-9_]*)\\s*(?::[^=;]+)?=\\s*(?:(?:${modAlt})::)?(?:r#)?(${fnAlt})\\s*;`,
     "g",
   );
   while ((m = fnPtrRe.exec(fn.bodyMasked)) !== null) {
+    const name = normIdent(m[1]);
     const kind = ioAliases.fnAliases.get(m[2]);
-    if (kind) fnVarAliases.set(m[1], fnVarAliases.has(m[1]) && fnVarAliases.get(m[1]) !== kind ? "unknown" : kind);
+    if (kind) fnVarAliases.set(name, fnVarAliases.has(name) && fnVarAliases.get(name) !== kind ? "unknown" : kind);
   }
 
   const localDecls = [];
-  const letRe = /\blet\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*(?::[^=;]+)?=\s*/g;
+  const letRe = /\blet\s+(?:mut\s+)?((?:r#)?[A-Za-z_][A-Za-z0-9_]*)\s*(?::[^=;]+)?=\s*/g;
   while ((m = letRe.exec(fn.bodyMasked)) !== null) {
     const rhsStart = m.index + m[0].length;
     const end = findStatementEnd(fn.bodyMasked, rhsStart);
     if (end === -1) continue;
-    localDecls.push({ name: m[1], rhs: fn.bodySrc.slice(rhsStart, end).trim() });
+    localDecls.push({ name: normIdent(m[1]), rhs: fn.bodySrc.slice(rhsStart, end).trim() });
   }
 
   let changed = true;
@@ -1574,7 +1754,7 @@ function collectWriterVars(fn, ioAliases) {
   for (const name of [...writers.keys()]) {
     const esc = escapeRegExp(name);
     const declCount = localDecls.filter((d) => d.name === name).length;
-    const assignMatches = fn.bodyMasked.match(new RegExp(`(^|[^=!<>A-Za-z0-9_])${esc}\\s*=[^=]`, "g")) ?? [];
+    const assignMatches = fn.bodyMasked.match(new RegExp(`(^|[^=!<>A-Za-z0-9_])(?:r#)?${esc}\\s*=[^=]`, "g")) ?? [];
     if (assignMatches.length > declCount) {
       writers.set(name, "unknown");
     }
@@ -1582,7 +1762,7 @@ function collectWriterVars(fn, ioAliases) {
   for (const name of [...fnVarAliases.keys()]) {
     const esc = escapeRegExp(name);
     const declCount = localDecls.filter((d) => d.name === name).length;
-    const assignMatches = fn.bodyMasked.match(new RegExp(`(^|[^=!<>A-Za-z0-9_])${esc}\\s*=[^=]`, "g")) ?? [];
+    const assignMatches = fn.bodyMasked.match(new RegExp(`(^|[^=!<>A-Za-z0-9_])(?:r#)?${esc}\\s*=[^=]`, "g")) ?? [];
     if (assignMatches.length > declCount) {
       fnVarAliases.set(name, "unknown");
     }
@@ -1625,7 +1805,7 @@ function isSafeExpr(expr, ctx, depth = 0) {
     return ph.names.length === 0 && ph.positional === 0;
   }
   if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(t) && ctx.sanitizedVars.has(t)) return true;
-  if (isExactCall(t, DIRECT_SANITIZERS)) return true;
+  if (isExactCall(t, ctx.trustedSanitizers ?? new Set())) return true;
   if (isExactCall(t, ctx.lineHelpers)) return true;
   if (isSafeShownTextCall(t, ctx.okHelpers, ctx.isStdoutTarget, ctx.terminalFlags, ctx.relOffset)) {
     return true;
@@ -1827,13 +2007,13 @@ function extractMethodReceiver(textBeforeDot) {
         if (depth === 0) {
           if (last === "}") return trimmed.slice(i);
           const beforeParen = trimmed.slice(0, i);
-          const lead = /([A-Za-z0-9_:&().]*)$/.exec(beforeParen);
+          const lead = /([A-Za-z0-9_:&().#]*)$/.exec(beforeParen);
           return (lead ? lead[1] : "") + trimmed.slice(i);
         }
       }
     }
   }
-  const recvMatch = /([A-Za-z0-9_:().&]+(?:\s*\(\s*\))?)$/.exec(trimmed);
+  const recvMatch = /([A-Za-z0-9_:().&#]+(?:\s*\(\s*\))?)$/.exec(trimmed);
   return recvMatch ? recvMatch[1] : trimmed;
 }
 
@@ -1937,6 +2117,47 @@ export function isStaticErrorKeyMatch(bodySrc) {
 }
 
 /** Find all terminal output sink calls in a single Rust source file. */
+/** Verify `receive()` constructs its immutable `prompt` strictly from localized
+ * `cliPromptShow` or `save_prompt(&s, &dest)` using executable tokens (`bodyMasked`),
+ * and passes that exact binding to `ask(&prompt, ...)`. */
+export function isVerifiedReceivePrompt(bodySrc, bodyMasked = maskRustSource(bodySrc)) {
+  const declRe = /\blet\s+(?!mut\b)prompt\s*=\s*if\s+summary\.text\s*\{/g;
+  const m = declRe.exec(bodyMasked);
+  if (!m) return false;
+  if (declRe.exec(bodyMasked) !== null) return false;
+  const thenOpen = m.index + m[0].length - 1;
+  const thenClose = findMatchingDelim(bodyMasked, thenOpen, "{", "}");
+  if (thenClose === -1) return false;
+  const afterThen = bodyMasked.slice(thenClose + 1);
+  const elseMatch = /^\s*else\s*\{/.exec(afterThen);
+  if (!elseMatch) return false;
+  const elseOpen = thenClose + 1 + elseMatch[0].length - 1;
+  const elseClose = findMatchingDelim(bodyMasked, elseOpen, "{", "}");
+  if (elseClose === -1) return false;
+  const tail = bodyMasked.slice(elseClose + 1);
+  if (!/^\s*;/.test(tail)) return false;
+
+  const thenMasked = bodyMasked.slice(thenOpen + 1, thenClose);
+  const thenGetRe = /\bs\.get\s*\(\s*("[^"]*")\s*,\s*&\s*\[\s*\]\s*\)\s*$/;
+  const thenGet = thenGetRe.exec(thenMasked);
+  if (!thenGet) return false;
+  const litStart = thenOpen + 1 + thenGet.index + thenGet[0].indexOf(thenGet[1]);
+  const litEnd = litStart + thenGet[1].length;
+  if (unquoteStringLiteral(bodySrc.slice(litStart, litEnd)) !== "cliPromptShow") return false;
+
+  const elseMasked = bodyMasked.slice(elseOpen + 1, elseClose);
+  if (!/\bsave_prompt\s*\(\s*&\s*s\s*,\s*&\s*dest\s*\)\s*$/.test(elseMasked)) return false;
+
+  const declEnd = elseClose + 1 + tail.indexOf(";") + 1;
+  const scope = enclosingBlockSpan(bodyMasked, m.index);
+  const eqPos = bodyMasked.indexOf("=", m.index + "let".length);
+  const fakeFn = { paramsMasked: "", bodyMasked };
+  if (hasOtherBindingOrMutation(fakeFn, "prompt", m.index, eqPos, scope)) return false;
+  const afterDecl = bodyMasked.slice(declEnd, scope.end + 1);
+  if (!/\bask\s*\(\s*&\s*prompt\s*,/.test(afterDecl)) return false;
+  return true;
+}
+
 export function scanFile(fileRel, src, allowlist = ALLOWLIST, requireHelpers = true) {
   const codeNoCommentsRaw = stripCommentsOnly(src);
   const maskedRaw = maskRustSource(src);
@@ -1947,8 +2168,10 @@ export function scanFile(fileRel, src, allowlist = ALLOWLIST, requireHelpers = t
   const fns = extractFunctions(src, masked, codeNoComments);
   const fileIoAliases = collectIoAliases(codeNoComments, containers, fns);
 
+  const fileTrustedSanitizers = resolveTrustedSanitizers(codeNoComments, containers, fns, null);
   const sanitizedByFn = new Map();
   const stringsByFn = new Map();
+  const trustedSanitizersByFn = new Map();
   const ioAliasesByFn = new Map();
   const writersByFn = new Map();
   const termFlagsByFn = new Map();
@@ -1956,7 +2179,9 @@ export function scanFile(fileRel, src, allowlist = ALLOWLIST, requireHelpers = t
     const fnIoAliases = collectIoAliasesForFn(fileIoAliases, codeNoComments, containers, fn, fns);
     ioAliasesByFn.set(fn, fnIoAliases);
     sanitizedByFn.set(fn, collectSanitizedVars(fn));
-    stringsByFn.set(fn, collectStringsVarBindings(fn));
+    const trustedStrings = isTrustedStringsInScope(codeNoComments, containers, fns, fn);
+    stringsByFn.set(fn, collectStringsVarBindings(fn, trustedStrings));
+    trustedSanitizersByFn.set(fn, resolveTrustedSanitizers(codeNoComments, containers, fns, fn));
     writersByFn.set(fn, collectWriterVars(fn, fnIoAliases));
     termFlagsByFn.set(fn, collectStdoutTerminalFlags(fn));
   }
@@ -2012,6 +2237,7 @@ export function scanFile(fileRel, src, allowlist = ALLOWLIST, requireHelpers = t
       sanitizedVars: fn ? activeSanitizedVars(sanitizedByFn.get(fn) ?? [], relOffset) : new Set(),
       stringsVars: fn ? activeStringsVars(stringsByFn.get(fn) ?? { params: new Set(), locals: [] }, relOffset) : new Set(),
       terminalFlags: fn ? (termFlagsByFn.get(fn) ?? new Set()) : new Set(),
+      trustedSanitizers: fn ? (trustedSanitizersByFn.get(fn) ?? fileTrustedSanitizers) : fileTrustedSanitizers,
       okHelpers,
       lineHelpers,
       isStdoutTarget,
@@ -2079,7 +2305,7 @@ export function scanFile(fileRel, src, allowlist = ALLOWLIST, requireHelpers = t
           targetFn !== null &&
           !shadowedLocally &&
           (typeof entry.requiresInFn.check === "function"
-            ? entry.requiresInFn.check(targetFn.bodySrc)
+            ? entry.requiresInFn.check(targetFn.bodySrc, targetFn.bodyMasked)
             : entry.requiresInFn.pattern.test(targetFn.bodySrc));
         if (!ok) {
           findings.push(
