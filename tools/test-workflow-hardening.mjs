@@ -181,6 +181,7 @@ test("zizmor and Trivy scanners are digest-pinned and least-privilege (#940)", (
     /ghcr\.io\/aquasecurity\/trivy:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}/,
   );
   assert.match(stripComments(scans), /--ignorefile \.trivyignore\.yaml/);
+  assert.match(stripComments(scans), /--include-dev-deps/);
   assert.match(stripComments(scans), /--exit-code 1/);
 
   const ciJobs = parseJobs(ci);
