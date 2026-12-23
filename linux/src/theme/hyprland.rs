@@ -72,10 +72,26 @@ fn socket_dir() -> Option<PathBuf> {
     )
 }
 
-/// Hyprland's main configuration file on the host, usually
-/// `~/.config/hypr/hyprland.conf`.
-fn config_file() -> Option<PathBuf> {
-    host::config_dir().map(|d| d.join("hypr").join("hyprland.conf"))
+/// Hyprland's configuration folder on the host, usually `~/.config/hypr`.
+fn config_dir() -> Option<PathBuf> {
+    host::config_dir().map(|d| d.join("hypr"))
+}
+
+/// Read `decoration:rounding` from `hyprland.lua` when present (Hyprland
+/// 0.55+ loads Lua instead of `.conf` whenever `hyprland.lua` exists), else
+/// from `hyprland.conf`. Also returns `hyprland.lua` even when missing so the
+/// watcher notices if it is created later.
+fn active_config_rounding(dir: &Path, home: Option<&Path>) -> (Option<i32>, Vec<PathBuf>) {
+    let lua = dir.join("hyprland.lua");
+    if std::fs::metadata(&lua).is_ok_and(|m| m.is_file()) {
+        return config_rounding(&lua, home);
+    }
+    let conf = dir.join("hyprland.conf");
+    let (value, mut files) = config_rounding(&conf, home);
+    if !files.iter().any(|f| f == &lua) {
+        files.push(lua);
+    }
+    (value, files)
 }
 
 /// Whether this session runs under Hyprland.
@@ -113,12 +129,14 @@ async fn rounding_at(socket: &Path) -> Option<i32> {
 /// `decoration:rounding`, in pixels.
 pub async fn rounding() -> Option<i32> {
     if host::sandboxed() {
-        let file = config_file()?;
+        let dir = config_dir()?;
         let home = host::host_home_dir();
-        return tokio::task::spawn_blocking(move || config_rounding(&file, home.as_deref()).0)
-            .await
-            .ok()
-            .flatten();
+        return tokio::task::spawn_blocking(move || {
+            active_config_rounding(&dir, home.as_deref()).0
+        })
+        .await
+        .ok()
+        .flatten();
     }
     rounding_at(&socket_dir()?.join(".socket.sock")).await
 }
@@ -203,7 +221,7 @@ async fn watch_config(mut on_reload: impl FnMut() + Send + 'static) {
     use notify::{RecursiveMode, Watcher};
     use std::sync::{Arc, Mutex};
 
-    let Some(file) = config_file() else { return };
+    let Some(dir) = config_dir() else { return };
     let home = host::host_home_dir();
     let read: Arc<Mutex<HashSet<PathBuf>>> = Arc::default();
     let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
@@ -220,9 +238,9 @@ async fn watch_config(mut on_reload: impl FnMut() + Send + 'static) {
     let mut watched: HashSet<PathBuf> = HashSet::new();
     loop {
         // Read off the async threads: up to MAX_FILES files.
-        let (f, h) = (file.clone(), home.clone());
+        let (d, h) = (dir.clone(), home.clone());
         let Ok((files, folders)) = tokio::task::spawn_blocking(move || {
-            let (_, files) = config_rounding(&f, h.as_deref());
+            let (_, files) = active_config_rounding(&d, h.as_deref());
             let folders = folders_to_watch(&files, h.as_deref());
             (read_paths(&files), folders)
         })
@@ -327,18 +345,23 @@ const MAX_LISTED: usize = 4096;
 const MAX_VAR_BYTES: usize = 64 * 1024;
 const MAX_EXPAND_BYTES: usize = 4096;
 
+const MAX_LUA_DEPTH: usize = 64;
+
 /// `decoration:rounding` from Hyprland's configuration starting at `file`,
-/// following `source = …` lines in order; the last value set wins, as in
-/// Hyprland. Also returns every file read. `None` when no file sets it.
+/// following `source = …` lines (for `.conf`) or `require` / `dofile` calls
+/// (for `.lua`) in order; the last value set wins, as in Hyprland. Also
+/// returns every file read. `None` when no file sets it.
 fn config_rounding(file: &Path, home: Option<&Path>) -> (Option<i32>, Vec<PathBuf>) {
     let mut state = Parse {
         home,
+        config_dir: file.parent().map(Path::to_path_buf).unwrap_or_default(),
         vars: HashMap::new(),
         var_bytes: 0,
         value: None,
         reads: 0,
         listed: 0,
         active: Vec::new(),
+        required: HashSet::new(),
         files: Vec::new(),
         globs: Vec::new(),
     };
@@ -351,6 +374,8 @@ fn config_rounding(file: &Path, home: Option<&Path>) -> (Option<i32>, Vec<PathBu
 
 struct Parse<'a> {
     home: Option<&'a Path>,
+    /// Root folder of the entry config file (used to resolve Lua `require`).
+    config_dir: PathBuf,
     vars: HashMap<String, String>,
     /// Aggregate byte size of keys and values currently stored in `vars`.
     var_bytes: usize,
@@ -361,6 +386,8 @@ struct Parse<'a> {
     listed: usize,
     /// Files currently on the recursion stack (stops cycles without hiding repeats).
     active: Vec<PathBuf>,
+    /// Files already loaded via Lua `require` (memoized per Lua semantics).
+    required: HashSet<PathBuf>,
     /// Unique file paths tried (kept deduplicated for watching).
     files: Vec<PathBuf>,
     /// `source = …/*` patterns, kept apart so they take no room from the
@@ -399,6 +426,10 @@ impl Parse<'_> {
         // A stray byte that is not UTF-8 must not hide the rest of the file.
         let text = String::from_utf8_lossy(&bytes);
         let base = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        if path.extension().and_then(|e| e.to_str()) == Some("lua") {
+            self.read_lua(&text, &base);
+            return;
+        }
         let mut categories: Vec<String> = Vec::new();
         for raw in text.lines() {
             let line = strip_comment(raw);
@@ -595,6 +626,627 @@ fn strip_comment(line: &str) -> String {
         out.push(c);
     }
     out
+}
+
+impl Parse<'_> {
+    /// Read `decoration:rounding` from a Hyprland 0.55+ Lua configuration
+    /// file (`hl.config({ decoration = { rounding = … } })`), following
+    /// literal `require`, `pcall(require, …)`, and `dofile` calls within the
+    /// same `MAX_FILES` and cycle budgets as `.conf`.
+    fn read_lua(&mut self, text: &str, base: &Path) {
+        let mut cur = LuaCursor::new(text);
+        let mut ints: HashMap<String, i64> = HashMap::new();
+        let mut int_bytes: usize = 0;
+        let mut prev_dot = false;
+        loop {
+            match cur.next_tok() {
+                LuaTok::Eof => break,
+                LuaTok::Sym('.') => prev_dot = true,
+                LuaTok::Ident(name) if !prev_dot && name == "local" => {
+                    prev_dot = false;
+                    self.read_lua_local_int(&mut cur, &mut ints, &mut int_bytes);
+                }
+                LuaTok::Ident(name) if !prev_dot && (name == "require" || name == "__require") => {
+                    prev_dot = false;
+                    if let Some(module) = read_lua_call_str(&mut cur) {
+                        self.load_lua_module(&module, base);
+                    }
+                }
+                LuaTok::Ident(name) if !prev_dot && name == "pcall" => {
+                    prev_dot = false;
+                    if cur.peek() == &LuaTok::Sym('(') {
+                        cur.next_tok();
+                        let is_req = matches!(
+                            cur.peek(),
+                            LuaTok::Ident(f) if f == "require" || f == "__require"
+                        );
+                        if is_req {
+                            cur.next_tok();
+                            if cur.peek() == &LuaTok::Sym(',') {
+                                cur.next_tok();
+                                if let LuaTok::Str(module) = cur.next_tok() {
+                                    self.load_lua_module(&module, base);
+                                }
+                            }
+                        }
+                    }
+                }
+                LuaTok::Ident(name) if !prev_dot && name == "dofile" => {
+                    prev_dot = false;
+                    if let Some(target) = read_lua_call_str(&mut cur)
+                        && let Some(path) = self.lua_dofile_path(&target, base)
+                    {
+                        self.file(&path);
+                    }
+                }
+                LuaTok::Ident(name) if !prev_dot && name == "hl" => {
+                    prev_dot = false;
+                    if cur.peek() == &LuaTok::Sym('.') {
+                        cur.next_tok();
+                        if matches!(cur.peek(), LuaTok::Ident(m) if m == "config") {
+                            cur.next_tok();
+                            let has_paren = if cur.peek() == &LuaTok::Sym('(') {
+                                cur.next_tok();
+                                true
+                            } else {
+                                false
+                            };
+                            if cur.peek() == &LuaTok::Sym('{') {
+                                cur.next_tok();
+                                self.parse_lua_config(&mut cur, &ints);
+                            }
+                            if has_paren && cur.peek() == &LuaTok::Sym(')') {
+                                cur.next_tok();
+                            }
+                        }
+                    }
+                }
+                _ => prev_dot = false,
+            }
+        }
+    }
+
+    fn read_lua_local_int(
+        &self,
+        cur: &mut LuaCursor<'_>,
+        ints: &mut HashMap<String, i64>,
+        int_bytes: &mut usize,
+    ) {
+        let LuaTok::Ident(var) = cur.peek().clone() else {
+            return;
+        };
+        cur.next_tok();
+        if cur.peek() != &LuaTok::Sym('=') {
+            return;
+        }
+        cur.next_tok();
+        let Some(val) = read_lua_int(cur, ints) else {
+            return;
+        };
+        if matches!(
+            cur.peek(),
+            LuaTok::Sym('+' | '-' | '*' | '/' | '%' | '^' | '.')
+        ) {
+            return;
+        }
+        let prev = ints.get(&var).map_or(0, |_| std::mem::size_of::<i64>());
+        let cost = if ints.contains_key(&var) {
+            std::mem::size_of::<i64>()
+        } else {
+            let Some(n) = var.len().checked_add(std::mem::size_of::<i64>()) else {
+                return;
+            };
+            n
+        };
+        let Some(next) = int_bytes
+            .saturating_sub(prev)
+            .checked_add(cost)
+            .filter(|&n| n <= MAX_VAR_BYTES)
+        else {
+            return;
+        };
+        *int_bytes = next;
+        ints.insert(var, val);
+    }
+
+    /// Iteratively scan the table body passed to `hl.config({ ... })` (the
+    /// opening `{` has already been consumed). Never recurses on table depth.
+    fn parse_lua_config(&mut self, cur: &mut LuaCursor<'_>, ints: &HashMap<String, i64>) {
+        let mut stack: Vec<Option<String>> = Vec::new();
+        let mut skip_depth: usize = 0;
+        loop {
+            match cur.peek().clone() {
+                LuaTok::Eof => break,
+                LuaTok::Sym('}') => {
+                    cur.next_tok();
+                    if skip_depth > 0 {
+                        skip_depth -= 1;
+                    } else if stack.pop().is_none() {
+                        break;
+                    }
+                }
+                LuaTok::Sym(',' | ';') => {
+                    cur.next_tok();
+                }
+                LuaTok::Sym('{') => {
+                    cur.next_tok();
+                    if skip_depth > 0 || stack.len() >= MAX_LUA_DEPTH {
+                        skip_depth = skip_depth.saturating_add(1);
+                    } else {
+                        stack.push(None);
+                    }
+                }
+                LuaTok::Sym('[') => {
+                    cur.next_tok();
+                    let key = if let LuaTok::Str(s) = cur.peek().clone() {
+                        cur.next_tok();
+                        if cur.peek() == &LuaTok::Sym(']') {
+                            cur.next_tok();
+                            Some(s)
+                        } else {
+                            None
+                        }
+                    } else {
+                        skip_lua_delimited(cur, '[', ']');
+                        None
+                    };
+                    if cur.peek() == &LuaTok::Sym('=') {
+                        cur.next_tok();
+                        self.read_lua_entry(cur, ints, &mut stack, &mut skip_depth, key);
+                    }
+                }
+                LuaTok::Ident(key) => {
+                    cur.next_tok();
+                    if cur.peek() == &LuaTok::Sym('=') {
+                        cur.next_tok();
+                        self.read_lua_entry(cur, ints, &mut stack, &mut skip_depth, Some(key));
+                    } else {
+                        skip_lua_value(cur);
+                    }
+                }
+                _ => {
+                    cur.next_tok();
+                }
+            }
+        }
+    }
+
+    fn read_lua_entry(
+        &mut self,
+        cur: &mut LuaCursor<'_>,
+        ints: &HashMap<String, i64>,
+        stack: &mut Vec<Option<String>>,
+        skip_depth: &mut usize,
+        key: Option<String>,
+    ) {
+        if cur.peek() == &LuaTok::Sym('{') {
+            cur.next_tok();
+            if *skip_depth > 0 || stack.len() >= MAX_LUA_DEPTH {
+                *skip_depth = skip_depth.saturating_add(1);
+            } else {
+                stack.push(key);
+            }
+            return;
+        }
+        let is_rounding = *skip_depth == 0
+            && match (stack.as_slice(), key.as_deref()) {
+                ([Some(cat)], Some("rounding")) => cat == "decoration",
+                ([], Some("decoration:rounding" | "decoration.rounding")) => true,
+                _ => false,
+            };
+        if is_rounding
+            && let Some(n) = read_lua_int(cur, ints)
+            && matches!(cur.peek(), LuaTok::Sym(',' | ';' | '}') | LuaTok::Eof)
+        {
+            self.value = Some(n);
+            return;
+        }
+        skip_lua_value(cur);
+    }
+
+    fn load_lua_module(&mut self, module: &str, base: &Path) {
+        if self.reads >= MAX_FILES {
+            return;
+        }
+        let Some(target) = self.lua_module_path(module, base) else {
+            return;
+        };
+        if !self.required.insert(target.clone()) {
+            return;
+        }
+        self.file(&target);
+    }
+
+    fn lua_module_path(&mut self, module: &str, base: &Path) -> Option<PathBuf> {
+        if module.is_empty()
+            || module.len() > MAX_EXPAND_BYTES
+            || module.contains('/')
+            || module.contains('\\')
+            || module.contains('\0')
+        {
+            return None;
+        }
+        let mut rel = PathBuf::new();
+        for seg in module.split('.') {
+            if seg.is_empty() || seg == "." || seg == ".." {
+                return None;
+            }
+            rel.push(seg);
+        }
+        let lua_rel = rel.with_extension("lua");
+        let init_rel = rel.join("init.lua");
+        let mut candidates = vec![
+            self.config_dir.join(&lua_rel),
+            self.config_dir.join(&init_rel),
+            base.join(&lua_rel),
+        ];
+        if let Some(parent) = self.config_dir.parent() {
+            candidates.push(parent.join(&lua_rel));
+            candidates.push(parent.join(&init_rel));
+        }
+        for c in &candidates {
+            if std::fs::metadata(c).is_ok_and(|m| m.is_file()) {
+                return Some(c.clone());
+            }
+        }
+        // Remember the primary candidate so creating it later wakes the watcher.
+        if let Some(primary) = candidates.into_iter().next()
+            && self.files.len() < MAX_FILES
+            && !self.files.iter().any(|f| f == &primary)
+        {
+            self.files.push(primary);
+        }
+        None
+    }
+
+    fn lua_dofile_path(&self, target: &str, base: &Path) -> Option<PathBuf> {
+        if target.is_empty()
+            || target.len() > MAX_EXPAND_BYTES
+            || target.contains('\0')
+            || target.contains('*')
+        {
+            return None;
+        }
+        let path = match target.strip_prefix("~/") {
+            Some(rest) => self.home?.join(rest),
+            None => base.join(target),
+        };
+        Some(path)
+    }
+}
+
+fn read_lua_call_str(cur: &mut LuaCursor<'_>) -> Option<String> {
+    if cur.peek() == &LuaTok::Sym('(') {
+        cur.next_tok();
+        let LuaTok::Str(s) = cur.next_tok() else {
+            return None;
+        };
+        if cur.peek() == &LuaTok::Sym(')') {
+            cur.next_tok();
+        }
+        Some(s)
+    } else if let LuaTok::Str(s) = cur.peek().clone() {
+        cur.next_tok();
+        Some(s)
+    } else {
+        None
+    }
+}
+
+fn read_lua_int(cur: &mut LuaCursor<'_>, ints: &HashMap<String, i64>) -> Option<i64> {
+    let neg = if cur.peek() == &LuaTok::Sym('-') {
+        cur.next_tok();
+        true
+    } else {
+        false
+    };
+    match cur.peek().clone() {
+        LuaTok::Int(n) => {
+            cur.next_tok();
+            Some(if neg { n.checked_neg()? } else { n })
+        }
+        LuaTok::Ident(name) if !neg => {
+            cur.next_tok();
+            ints.get(&name).copied()
+        }
+        _ => None,
+    }
+}
+
+fn skip_lua_delimited(cur: &mut LuaCursor<'_>, open: char, close: char) {
+    let mut depth: usize = 1;
+    loop {
+        match cur.next_tok() {
+            LuaTok::Eof => break,
+            LuaTok::Sym(c) if c == open => depth = depth.saturating_add(1),
+            LuaTok::Sym(c) if c == close => {
+                depth -= 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Skip the remainder of a Lua table entry value without consuming its
+/// terminating `,`, `;`, or `}` at depth 0.
+fn skip_lua_value(cur: &mut LuaCursor<'_>) {
+    let mut paren: usize = 0;
+    let mut bracket: usize = 0;
+    let mut brace: usize = 0;
+    loop {
+        match cur.peek() {
+            LuaTok::Eof => break,
+            LuaTok::Sym(',' | ';') if paren == 0 && bracket == 0 && brace == 0 => break,
+            LuaTok::Sym('}') if paren == 0 && bracket == 0 && brace == 0 => break,
+            LuaTok::Sym('(') => {
+                paren = paren.saturating_add(1);
+                cur.next_tok();
+            }
+            LuaTok::Sym(')') => {
+                paren = paren.saturating_sub(1);
+                cur.next_tok();
+            }
+            LuaTok::Sym('[') => {
+                bracket = bracket.saturating_add(1);
+                cur.next_tok();
+            }
+            LuaTok::Sym(']') => {
+                bracket = bracket.saturating_sub(1);
+                cur.next_tok();
+            }
+            LuaTok::Sym('{') => {
+                brace = brace.saturating_add(1);
+                cur.next_tok();
+            }
+            LuaTok::Sym('}') => {
+                brace = brace.saturating_sub(1);
+                cur.next_tok();
+            }
+            _ => {
+                cur.next_tok();
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum LuaTok {
+    Ident(String),
+    Str(String),
+    Int(i64),
+    NotInt,
+    Sym(char),
+    Eof,
+}
+
+/// Streaming Lua lexer: O(1) token memory, ignores comments, bounds strings.
+struct LuaCursor<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+    peeked: Option<LuaTok>,
+}
+
+impl<'a> LuaCursor<'a> {
+    fn new(text: &'a str) -> Self {
+        Self {
+            bytes: text.as_bytes(),
+            pos: 0,
+            peeked: None,
+        }
+    }
+
+    fn peek(&mut self) -> &LuaTok {
+        if self.peeked.is_none() {
+            self.peeked = Some(self.scan());
+        }
+        self.peeked.as_ref().unwrap_or(&LuaTok::Eof)
+    }
+
+    fn next_tok(&mut self) -> LuaTok {
+        self.peeked.take().unwrap_or_else(|| self.scan())
+    }
+
+    fn skip_ws_and_comments(&mut self) {
+        while let Some(&b) = self.bytes.get(self.pos) {
+            if b.is_ascii_whitespace() {
+                self.pos += 1;
+                continue;
+            }
+            if b == b'-' && self.bytes.get(self.pos + 1) == Some(&b'-') {
+                self.pos += 2;
+                if let Some((eqs, hdr)) = long_bracket_open(self.bytes, self.pos) {
+                    self.pos += hdr;
+                    self.skip_long_bracket(eqs);
+                } else {
+                    while let Some(&c) = self.bytes.get(self.pos) {
+                        self.pos += 1;
+                        if c == b'\n' {
+                            break;
+                        }
+                    }
+                }
+                continue;
+            }
+            break;
+        }
+    }
+
+    fn skip_long_bracket(&mut self, eqs: usize) {
+        while let Some(&b) = self.bytes.get(self.pos) {
+            if b == b']'
+                && let Some(close_len) = long_bracket_close(self.bytes, self.pos, eqs)
+            {
+                self.pos += close_len;
+                return;
+            }
+            self.pos += 1;
+        }
+    }
+
+    fn scan_long_string(&mut self, eqs: usize) -> LuaTok {
+        let mut out: Vec<u8> = Vec::new();
+        let mut overflow = false;
+        if self.bytes.get(self.pos) == Some(&b'\r') {
+            self.pos += 1;
+        }
+        if self.bytes.get(self.pos) == Some(&b'\n') {
+            self.pos += 1;
+        }
+        while let Some(&b) = self.bytes.get(self.pos) {
+            if b == b']'
+                && let Some(close_len) = long_bracket_close(self.bytes, self.pos, eqs)
+            {
+                self.pos += close_len;
+                return if overflow {
+                    LuaTok::NotInt
+                } else {
+                    LuaTok::Str(String::from_utf8_lossy(&out).into_owned())
+                };
+            }
+            if out.len() < MAX_EXPAND_BYTES {
+                out.push(b);
+            } else {
+                overflow = true;
+            }
+            self.pos += 1;
+        }
+        LuaTok::Eof
+    }
+
+    fn scan_quoted_string(&mut self, quote: u8) -> LuaTok {
+        let mut out: Vec<u8> = Vec::new();
+        let mut overflow = false;
+        while let Some(&b) = self.bytes.get(self.pos) {
+            self.pos += 1;
+            if b == quote {
+                return if overflow {
+                    LuaTok::NotInt
+                } else {
+                    LuaTok::Str(String::from_utf8_lossy(&out).into_owned())
+                };
+            }
+            if b == b'\n' || b == b'\r' {
+                return LuaTok::NotInt;
+            }
+            let ch = if b == b'\\' {
+                let Some(&esc) = self.bytes.get(self.pos) else {
+                    return LuaTok::Eof;
+                };
+                self.pos += 1;
+                match esc {
+                    b'n' => b'\n',
+                    b'r' => b'\r',
+                    b't' => b'\t',
+                    other => other,
+                }
+            } else {
+                b
+            };
+            if out.len() < MAX_EXPAND_BYTES {
+                out.push(ch);
+            } else {
+                overflow = true;
+            }
+        }
+        LuaTok::Eof
+    }
+
+    fn scan(&mut self) -> LuaTok {
+        self.skip_ws_and_comments();
+        let Some(&b) = self.bytes.get(self.pos) else {
+            return LuaTok::Eof;
+        };
+        if b == b'"' || b == b'\'' {
+            self.pos += 1;
+            return self.scan_quoted_string(b);
+        }
+        if b == b'['
+            && let Some((eqs, hdr)) = long_bracket_open(self.bytes, self.pos)
+        {
+            self.pos += hdr;
+            return self.scan_long_string(eqs);
+        }
+        if b.is_ascii_alphabetic() || b == b'_' {
+            let start = self.pos;
+            while self
+                .bytes
+                .get(self.pos)
+                .is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_')
+            {
+                self.pos += 1;
+            }
+            let ident = self
+                .bytes
+                .get(start..self.pos)
+                .map(|s| String::from_utf8_lossy(s).into_owned())
+                .unwrap_or_default();
+            return LuaTok::Ident(ident);
+        }
+        if b.is_ascii_digit() {
+            let start = self.pos;
+            while self.bytes.get(self.pos).is_some_and(u8::is_ascii_digit) {
+                self.pos += 1;
+            }
+            let next = self.bytes.get(self.pos).copied();
+            let is_non_int = match next {
+                Some(b'.') => self.bytes.get(self.pos + 1) != Some(&b'.'),
+                Some(c) => c.is_ascii_alphanumeric() || c == b'_',
+                None => false,
+            };
+            if is_non_int {
+                while self
+                    .bytes
+                    .get(self.pos)
+                    .is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'.')
+                {
+                    self.pos += 1;
+                }
+                return LuaTok::NotInt;
+            }
+            let num = self
+                .bytes
+                .get(start..self.pos)
+                .and_then(|s| std::str::from_utf8(s).ok())
+                .and_then(|s| s.parse::<i64>().ok());
+            return num.map_or(LuaTok::NotInt, LuaTok::Int);
+        }
+        self.pos += 1;
+        LuaTok::Sym(char::from(b))
+    }
+}
+
+fn long_bracket_open(bytes: &[u8], pos: usize) -> Option<(usize, usize)> {
+    if bytes.get(pos) != Some(&b'[') {
+        return None;
+    }
+    let mut i = pos + 1;
+    while bytes.get(i) == Some(&b'=') {
+        i += 1;
+    }
+    if bytes.get(i) == Some(&b'[') {
+        Some((i - pos - 1, i - pos + 1))
+    } else {
+        None
+    }
+}
+
+fn long_bracket_close(bytes: &[u8], pos: usize, eqs: usize) -> Option<usize> {
+    if bytes.get(pos) != Some(&b']') {
+        return None;
+    }
+    let mut i = pos + 1;
+    let mut seen = 0;
+    while seen < eqs {
+        if bytes.get(i) != Some(&b'=') {
+            return None;
+        }
+        i += 1;
+        seen += 1;
+    }
+    (bytes.get(i) == Some(&b']')).then_some(i - pos + 1)
 }
 
 #[cfg(test)]
@@ -944,12 +1596,14 @@ mod tests {
         let d = tree("t15", &[("hypr/hyprland.conf", &conf)]);
         let mut state = Parse {
             home: None,
+            config_dir: PathBuf::new(),
             vars: HashMap::new(),
             var_bytes: 0,
             value: None,
             reads: 0,
             listed: 0,
             active: Vec::new(),
+            required: HashSet::new(),
             files: Vec::new(),
             globs: Vec::new(),
         };
@@ -971,12 +1625,14 @@ mod tests {
         let base = d.join("hypr");
         let mut state = Parse {
             home: None,
+            config_dir: PathBuf::new(),
             vars: HashMap::new(),
             var_bytes: 0,
             value: None,
             reads: 0,
             listed: MAX_LISTED - 1,
             active: Vec::new(),
+            required: HashSet::new(),
             files: Vec::new(),
             globs: Vec::new(),
         };
@@ -1142,5 +1798,208 @@ mod tests {
             let _ = server.await;
             let _ = std::fs::remove_file(&sock);
         });
+    }
+
+    #[test]
+    fn lua_reads_hl_config_nested_sugar_and_bracket_keys() {
+        let d = tree(
+            "t17",
+            &[(
+                "hypr/hyprland.lua",
+                r#"
+                local decoy = { decoration = { rounding = 99 } }
+                other.hl.config({ decoration = { rounding = 88 } })
+                hl.config({
+                    general = { gaps_in = 5 },
+                    decoration = {
+                        blur = { rounding = 77, size = 3 },
+                        rounding = 14,
+                        rounding_power = 4.5,
+                    },
+                })
+                hl.config { ["decoration:rounding"] = 8 }
+                hl.config({ ["decoration.rounding"] = 11 })
+                "#,
+            )],
+        );
+        let (v, files) = config_rounding(&d.join("hypr/hyprland.lua"), None);
+        assert_eq!(v, Some(11));
+        assert_eq!(files.len(), 1);
+
+        let d2 = tree(
+            "t17b",
+            &[(
+                "hypr/hyprland.lua",
+                "hl.config({ decoration = { blur = { rounding = 77 }, rounding = 6 } })\n",
+            )],
+        );
+        assert_eq!(
+            config_rounding(&d2.join("hypr/hyprland.lua"), None).0,
+            Some(6)
+        );
+    }
+
+    #[test]
+    fn lua_handles_local_ints_and_ignores_non_integer_expressions() {
+        let d = tree(
+            "t18",
+            &[(
+                "hypr/hyprland.lua",
+                r#"
+                local r = 9
+                hl.config({
+                    decoration = {
+                        rounding = r,
+                        shadow = { enabled = true },
+                    },
+                })
+                hl.config({ decoration = { rounding = 3.5 } })
+                hl.config({ decoration = { rounding = 4 + 2 } })
+                hl.config({ decoration = { extra = bar({ rounding = 55 }) } })
+                "#,
+            )],
+        );
+        assert_eq!(
+            config_rounding(&d.join("hypr/hyprland.lua"), None).0,
+            Some(9)
+        );
+
+        let neg = tree(
+            "t18b",
+            &[(
+                "hypr/hyprland.lua",
+                "hl.config({ decoration = { rounding = -4 } })\n",
+            )],
+        );
+        assert_eq!(
+            config_rounding(&neg.join("hypr/hyprland.lua"), None).0,
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn lua_follows_require_memoizes_and_rejects_traversal() {
+        let d = tree(
+            "t19",
+            &[
+                (
+                    "home/.config/hypr/hyprland.lua",
+                    r#"
+                    require("base")
+                    hl.config({ decoration = { rounding = 10 } })
+                    require("base")
+                    pcall(require, "hypr.docking")
+                    __require("../escape")
+                    require("a/b")
+                    require("missing_mod")
+                    "#,
+                ),
+                (
+                    "home/.config/hypr/base.lua",
+                    "hl.config({ decoration = { rounding = 3 } })\n",
+                ),
+                (
+                    "home/.config/hypr/docking.lua",
+                    "hl.config({ decoration = { rounding = 12 } })\n",
+                ),
+                (
+                    "home/.config/escape.lua",
+                    "hl.config({ decoration = { rounding = 64 } })\n",
+                ),
+            ],
+        );
+        let (v, files) = config_rounding(&d.join("home/.config/hypr/hyprland.lua"), None);
+        assert_eq!(v, Some(12));
+        assert!(files.iter().any(|p| p.ends_with("missing_mod.lua")));
+        assert!(!files.iter().any(|p| p.ends_with("escape.lua")));
+
+        let memo = tree(
+            "t19b",
+            &[
+                (
+                    "home/.config/hypr/hyprland.lua",
+                    "require(\"base\")\nhl.config({ decoration = { rounding = 10 } })\nrequire(\"base\")\n",
+                ),
+                (
+                    "home/.config/hypr/base.lua",
+                    "hl.config({ decoration = { rounding = 3 } })\n",
+                ),
+            ],
+        );
+        assert_eq!(
+            config_rounding(&memo.join("home/.config/hypr/hyprland.lua"), None).0,
+            Some(10)
+        );
+    }
+
+    #[test]
+    fn lua_dofile_repeats_and_stops_on_cycles() {
+        let d = tree(
+            "t20",
+            &[
+                (
+                    "home/.config/hypr/hyprland.lua",
+                    "dofile(\"~/shared.lua\")\nhl.config({ decoration = { rounding = 10 } })\ndofile(\"~/shared.lua\")\ndofile(\"a.lua\")\n",
+                ),
+                (
+                    "home/shared.lua",
+                    "hl.config({ decoration = { rounding = 4 } })\n",
+                ),
+                ("home/.config/hypr/a.lua", "dofile(\"b.lua\")\n"),
+                ("home/.config/hypr/b.lua", "dofile(\"a.lua\")\n"),
+            ],
+        );
+        let (v, _) = config_rounding(
+            &d.join("home/.config/hypr/hyprland.lua"),
+            Some(&d.join("home")),
+        );
+        assert_eq!(v, Some(4));
+    }
+
+    #[test]
+    fn lua_takes_precedence_over_conf_and_conf_watches_lua() {
+        let d_both = tree(
+            "t21a",
+            &[
+                ("hypr/hyprland.conf", "decoration:rounding = 5\n"),
+                (
+                    "hypr/hyprland.lua",
+                    "hl.config({ decoration = { rounding = 16 } })\n",
+                ),
+            ],
+        );
+        let (v, _) = active_config_rounding(&d_both.join("hypr"), None);
+        assert_eq!(v, Some(16));
+
+        let d_conf = tree(
+            "t21b",
+            &[("hypr/hyprland.conf", "decoration:rounding = 5\n")],
+        );
+        let (v, files) = active_config_rounding(&d_conf.join("hypr"), None);
+        assert_eq!(v, Some(5));
+        assert!(files.iter().any(|p| p.ends_with("hyprland.lua")));
+    }
+
+    #[test]
+    fn lua_skips_comments_long_strings_bad_utf8_and_deep_nesting() {
+        let d = tree("t22", &[]);
+        std::fs::create_dir_all(d.join("hypr")).unwrap();
+        let mut raw = Vec::new();
+        raw.extend_from_slice(b"-- caf\xe9\n-- hl.config({ decoration = { rounding = 99 } })\n");
+        raw.extend_from_slice(b"--[=[ hl.config({ decoration = { rounding = 88 } }) ]=]\n");
+        raw.extend_from_slice(b"local s = [[ hl.config({ decoration = { rounding = 77 } }) ]]\n");
+        let deep_open = "{".repeat(500);
+        let deep_close = "}".repeat(500);
+        raw.extend_from_slice(
+            format!(
+                "hl.config({{ deep = {deep_open}{deep_close}, decoration = {{ rounding = 7 }} }})\n"
+            )
+            .as_bytes(),
+        );
+        std::fs::write(d.join("hypr/hyprland.lua"), &raw).unwrap();
+        assert_eq!(
+            config_rounding(&d.join("hypr/hyprland.lua"), None).0,
+            Some(7)
+        );
     }
 }
