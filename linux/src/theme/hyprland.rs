@@ -632,6 +632,8 @@ fn strip_comment(line: &str) -> String {
     out
 }
 
+type LuaShadowList = Vec<(String, Option<Option<i64>>)>;
+
 impl Parse<'_> {
     /// Read `decoration:rounding` from a Hyprland 0.55+ Lua configuration
     /// file (`hl.config({ decoration = { rounding = … } })`), following
@@ -640,7 +642,7 @@ impl Parse<'_> {
     fn read_lua(&mut self, text: &str, base: &Path) {
         enum BlockKind {
             Fn,
-            Scope(Vec<(String, Option<Option<i64>>)>),
+            Scope(LuaShadowList),
         }
 
         let mut cur = LuaCursor::new(text);
@@ -884,7 +886,7 @@ impl Parse<'_> {
         cur: &mut LuaCursor<'_>,
         ints: &mut HashMap<String, Option<i64>>,
         int_bytes: &mut usize,
-        mut shadows: Option<&mut Vec<(String, Option<Option<i64>>)>>,
+        mut shadows: Option<&mut LuaShadowList>,
     ) {
         if matches!(cur.peek(), LuaTok::Ident(k) if k == "function") {
             return;
