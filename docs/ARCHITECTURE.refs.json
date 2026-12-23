@@ -210,8 +210,8 @@
   "crates/totaldrop-core/src/lib.rs:295": [
     "fn paths_to("
   ],
-  "crates/totaldrop-core/src/lib.rs:346": [
-    "enum Keep {"
+  "crates/totaldrop-core/src/lib.rs:345": [
+    "#[derive(Debug, Clone, Copy, PartialEq, Eq)]"
   ],
   "crates/totaldrop-core/src/lib.rs:418": [
     "pub struct SendOptions {"
@@ -271,11 +271,11 @@
     ".add(\"hints\", cipher.seal(\"hints\", &own_hints.encode())?)",
     ".open(\"hints\", &sealed)"
   ],
-  "crates/totaldrop-core/src/path.rs:115": [
-    "pub struct Fallback(Arc<FallbackState>);"
+  "crates/totaldrop-core/src/path.rs:120": [
+    "})"
   ],
-  "crates/totaldrop-core/src/path.rs:86": [
-    "pub const FALLBACK_SILENCE: Duration = Duration::from_secs(8);"
+  "crates/totaldrop-core/src/path.rs:91": [
+    "}"
   ],
   "crates/totaldrop-core/src/portmap.rs:331": [
     "/// answer (#425, #463)."
@@ -299,10 +299,10 @@
   "crates/totaldrop-core/src/relay.rs:287": [
     "async fn collect_stun_replies<S: StunSocket>("
   ],
-  "crates/totaldrop-core/src/relay.rs:454": [
+  "crates/totaldrop-core/src/relay.rs:505": [
     "pub fn spawn("
   ],
-  "crates/totaldrop-core/src/relay.rs:656": [
+  "crates/totaldrop-core/src/relay.rs:708": [
     "async fn ping_within(ws: &mut crate::rendezvous::Ws, wait: Duration) -> Result<bool> {"
   ],
   "crates/totaldrop-core/src/rendezvous.rs:242": [
@@ -428,17 +428,17 @@
     "/// Reads `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LC_NUMERIC` and `LANG`.",
     "if !c_locale && let Some(list) = get(\"LANGUAGE\") {"
   ],
-  "crates/totaldrop-proto/src/lib.rs:113": [
+  "crates/totaldrop-proto/src/lib.rs:114": [
     "pub struct SafePath(Vec<String>);"
   ],
-  "crates/totaldrop-proto/src/lib.rs:148": [
+  "crates/totaldrop-proto/src/lib.rs:149": [
     "pub fn validate_path<S: AsRef<str>>(segments: &[S]) -> Result<SafePath, PathError> {"
   ],
-  "crates/totaldrop-proto/src/lib.rs:16-49": [
+  "crates/totaldrop-proto/src/lib.rs:17-50": [
     "pub mod limits {",
     "}"
   ],
-  "crates/totaldrop-proto/src/lib.rs:230": [
+  "crates/totaldrop-proto/src/lib.rs:231": [
     "pub struct TransferCode {"
   ],
   "crates/totaldrop-proto/src/relay.rs:157": [
