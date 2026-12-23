@@ -397,6 +397,10 @@ struct Parse<'a> {
 
 impl Parse<'_> {
     fn file(&mut self, path: &Path) {
+        self.file_as(path, false);
+    }
+
+    fn file_as(&mut self, path: &Path, force_lua: bool) {
         if self.reads >= MAX_FILES || self.active.iter().any(|f| f == path) {
             return;
         }
@@ -405,11 +409,11 @@ impl Parse<'_> {
             self.files.push(path.to_path_buf());
         }
         self.active.push(path.to_path_buf());
-        self.read_file(path);
+        self.read_file(path, force_lua);
         self.active.pop();
     }
 
-    fn read_file(&mut self, path: &Path) {
+    fn read_file(&mut self, path: &Path, force_lua: bool) {
         // Only regular files: opening a FIFO or a device would block.
         if !std::fs::metadata(path).is_ok_and(|m| m.is_file()) {
             return;
@@ -426,7 +430,7 @@ impl Parse<'_> {
         // A stray byte that is not UTF-8 must not hide the rest of the file.
         let text = String::from_utf8_lossy(&bytes);
         let base = path.parent().map(Path::to_path_buf).unwrap_or_default();
-        if path.extension().and_then(|e| e.to_str()) == Some("lua") {
+        if force_lua || path.extension().and_then(|e| e.to_str()) == Some("lua") {
             self.read_lua(&text, &base);
             return;
         }
@@ -634,76 +638,191 @@ impl Parse<'_> {
     /// literal `require`, `pcall(require, …)`, and `dofile` calls within the
     /// same `MAX_FILES` and cycle budgets as `.conf`.
     fn read_lua(&mut self, text: &str, base: &Path) {
+        enum BlockKind {
+            Fn,
+            Scope(Vec<(String, Option<Option<i64>>)>),
+        }
+
         let mut cur = LuaCursor::new(text);
-        let mut ints: HashMap<String, i64> = HashMap::new();
+        let mut ints: HashMap<String, Option<i64>> = HashMap::new();
         let mut int_bytes: usize = 0;
-        let mut prev_dot = false;
+        let mut blocks: Vec<BlockKind> = Vec::new();
+        let mut skip_fn_depth: usize = 0;
+        let mut overflow_block_depth: usize = 0;
+        let mut overflow_fn_depth: usize = 0;
+        let mut pending_loop_do = false;
+        let mut prev_member = false;
         let mut prev_cmp_prefix = false;
         let mut brace_depth: usize = 0;
+
+        let push_block = |blocks: &mut Vec<BlockKind>,
+                          is_fn: bool,
+                          skip_fn_depth: &mut usize,
+                          overflow_block_depth: &mut usize,
+                          overflow_fn_depth: &mut usize| {
+            if is_fn {
+                *skip_fn_depth = skip_fn_depth.saturating_add(1);
+            }
+            if blocks.len() >= MAX_LUA_DEPTH {
+                *overflow_block_depth = overflow_block_depth.saturating_add(1);
+                if is_fn {
+                    *overflow_fn_depth = overflow_fn_depth.saturating_add(1);
+                }
+            } else {
+                blocks.push(if is_fn {
+                    BlockKind::Fn
+                } else {
+                    BlockKind::Scope(Vec::new())
+                });
+            }
+        };
+
+        let pop_block = |blocks: &mut Vec<BlockKind>,
+                         ints: &mut HashMap<String, Option<i64>>,
+                         int_bytes: &mut usize,
+                         skip_fn_depth: &mut usize,
+                         overflow_block_depth: &mut usize,
+                         overflow_fn_depth: &mut usize| {
+            if *overflow_block_depth > 0 {
+                *overflow_block_depth -= 1;
+                if *overflow_fn_depth > 0 {
+                    *overflow_fn_depth -= 1;
+                    *skip_fn_depth = skip_fn_depth.saturating_sub(1);
+                }
+                return;
+            }
+            match blocks.pop() {
+                Some(BlockKind::Fn) => {
+                    *skip_fn_depth = skip_fn_depth.saturating_sub(1);
+                }
+                Some(BlockKind::Scope(shadows)) => {
+                    for (name, prev) in shadows.into_iter().rev() {
+                        match prev {
+                            Some(v) => set_lua_int(ints, int_bytes, name, v),
+                            None => remove_lua_int(ints, int_bytes, &name),
+                        }
+                    }
+                }
+                None => {}
+            }
+        };
+
         loop {
             match cur.next_tok() {
                 LuaTok::Eof => break,
-                LuaTok::Sym('.') => {
-                    prev_dot = true;
+                LuaTok::Sym('.' | ':') => {
+                    prev_member = true;
                     prev_cmp_prefix = false;
                 }
                 LuaTok::Sym('{') => {
                     brace_depth = brace_depth.saturating_add(1);
-                    prev_dot = false;
+                    prev_member = false;
                     prev_cmp_prefix = false;
                 }
                 LuaTok::Sym('}') => {
                     brace_depth = brace_depth.saturating_sub(1);
-                    prev_dot = false;
+                    prev_member = false;
                     prev_cmp_prefix = false;
                 }
                 LuaTok::Sym('=' | '~' | '<' | '>') => {
-                    prev_dot = false;
+                    prev_member = false;
                     prev_cmp_prefix = true;
                 }
-                LuaTok::Ident(name) if !prev_dot && name == "local" => {
-                    prev_dot = false;
+                LuaTok::Ident(name) if !prev_member && name == "function" => {
+                    prev_member = false;
                     prev_cmp_prefix = false;
-                    self.read_lua_local_int(&mut cur, &mut ints, &mut int_bytes);
+                    push_block(
+                        &mut blocks,
+                        true,
+                        &mut skip_fn_depth,
+                        &mut overflow_block_depth,
+                        &mut overflow_fn_depth,
+                    );
                 }
-                LuaTok::Ident(name) if !prev_dot && (name == "require" || name == "__require") => {
-                    prev_dot = false;
+                LuaTok::Ident(name)
+                    if !prev_member && matches!(name.as_str(), "if" | "for" | "while") =>
+                {
+                    prev_member = false;
+                    prev_cmp_prefix = false;
+                    if name == "for" || name == "while" {
+                        pending_loop_do = true;
+                    }
+                    push_block(
+                        &mut blocks,
+                        false,
+                        &mut skip_fn_depth,
+                        &mut overflow_block_depth,
+                        &mut overflow_fn_depth,
+                    );
+                }
+                LuaTok::Ident(name) if !prev_member && name == "do" => {
+                    prev_member = false;
+                    prev_cmp_prefix = false;
+                    if pending_loop_do {
+                        pending_loop_do = false;
+                    } else {
+                        push_block(
+                            &mut blocks,
+                            false,
+                            &mut skip_fn_depth,
+                            &mut overflow_block_depth,
+                            &mut overflow_fn_depth,
+                        );
+                    }
+                }
+                LuaTok::Ident(name) if !prev_member && name == "end" => {
+                    prev_member = false;
+                    prev_cmp_prefix = false;
+                    pending_loop_do = false;
+                    pop_block(
+                        &mut blocks,
+                        &mut ints,
+                        &mut int_bytes,
+                        &mut skip_fn_depth,
+                        &mut overflow_block_depth,
+                        &mut overflow_fn_depth,
+                    );
+                }
+                _ if skip_fn_depth > 0 => {
+                    prev_member = false;
+                    prev_cmp_prefix = false;
+                }
+                LuaTok::Ident(name) if !prev_member && name == "local" => {
+                    prev_member = false;
+                    prev_cmp_prefix = false;
+                    let shadows = blocks.last_mut().and_then(|b| match b {
+                        BlockKind::Scope(s) => Some(s),
+                        BlockKind::Fn => None,
+                    });
+                    self.read_lua_local_ints(&mut cur, &mut ints, &mut int_bytes, shadows);
+                }
+                LuaTok::Ident(name)
+                    if !prev_member && (name == "require" || name == "__require") =>
+                {
+                    prev_member = false;
                     prev_cmp_prefix = false;
                     if let Some(module) = read_lua_call_str(&mut cur) {
                         self.load_lua_module(&module, base);
                     }
                 }
-                LuaTok::Ident(name) if !prev_dot && name == "pcall" => {
-                    prev_dot = false;
+                LuaTok::Ident(name) if !prev_member && name == "pcall" => {
+                    prev_member = false;
                     prev_cmp_prefix = false;
-                    if cur.peek() == &LuaTok::Sym('(') {
-                        cur.next_tok();
-                        let is_req = matches!(
-                            cur.peek(),
-                            LuaTok::Ident(f) if f == "require" || f == "__require"
-                        );
-                        if is_req {
-                            cur.next_tok();
-                            if cur.peek() == &LuaTok::Sym(',') {
-                                cur.next_tok();
-                                if let LuaTok::Str(module) = cur.next_tok() {
-                                    self.load_lua_module(&module, base);
-                                }
-                            }
-                        }
+                    if let Some(module) = read_lua_pcall_require_str(&mut cur) {
+                        self.load_lua_module(&module, base);
                     }
                 }
-                LuaTok::Ident(name) if !prev_dot && name == "dofile" => {
-                    prev_dot = false;
+                LuaTok::Ident(name) if !prev_member && name == "dofile" => {
+                    prev_member = false;
                     prev_cmp_prefix = false;
                     if let Some(target) = read_lua_call_str(&mut cur)
                         && let Some(path) = self.lua_dofile_path(&target, base)
                     {
-                        self.file(&path);
+                        self.file_as(&path, true);
                     }
                 }
-                LuaTok::Ident(name) if !prev_dot && name == "hl" => {
-                    prev_dot = false;
+                LuaTok::Ident(name) if !prev_member && name == "hl" => {
+                    prev_member = false;
                     prev_cmp_prefix = false;
                     if cur.peek() == &LuaTok::Sym('.') {
                         cur.next_tok();
@@ -727,63 +846,99 @@ impl Parse<'_> {
                 }
                 LuaTok::Ident(name)
                     if brace_depth == 0
-                        && !prev_dot
+                        && !prev_member
                         && !prev_cmp_prefix
-                        && ints.contains_key(&name)
-                        && cur.peek() == &LuaTok::Sym('=') =>
+                        && (cur.peek() == &LuaTok::Sym('=') || cur.peek() == &LuaTok::Sym(',')) =>
                 {
-                    prev_dot = false;
-                    cur.next_tok();
-                    if cur.peek() == &LuaTok::Sym('=') {
-                        // Equality comparison (`==`), not reassignment.
-                        cur.next_tok();
-                        prev_cmp_prefix = true;
-                    } else {
-                        prev_cmp_prefix = false;
-                        assign_lua_int(&mut cur, name, &mut ints, &mut int_bytes);
+                    prev_member = false;
+                    prev_cmp_prefix = false;
+                    if let Some(targets) = read_lua_assign_targets(&mut cur, name) {
+                        let vals = read_lua_int_rhs_list(&mut cur, &ints, targets.len());
+                        for (idx, var) in targets.into_iter().enumerate() {
+                            if ints.contains_key(&var) {
+                                let v = vals.get(idx).copied().flatten();
+                                set_lua_int(&mut ints, &mut int_bytes, var, v);
+                            }
+                        }
+                    } else if cur.peek() == &LuaTok::Sym('=') {
+                        // Look past `=` so `==` sets `prev_cmp_prefix` on the comparison RHS.
+                        let mut probe = cur.clone();
+                        probe.next_tok();
+                        if probe.peek() == &LuaTok::Sym('=') {
+                            cur.next_tok();
+                            cur.next_tok();
+                            prev_cmp_prefix = true;
+                        }
                     }
                 }
                 _ => {
-                    prev_dot = false;
+                    prev_member = false;
                     prev_cmp_prefix = false;
                 }
             }
         }
     }
 
-    fn read_lua_local_int(
+    fn read_lua_local_ints(
         &self,
         cur: &mut LuaCursor<'_>,
-        ints: &mut HashMap<String, i64>,
+        ints: &mut HashMap<String, Option<i64>>,
         int_bytes: &mut usize,
+        mut shadows: Option<&mut Vec<(String, Option<Option<i64>>)>>,
     ) {
-        let LuaTok::Ident(var) = cur.peek().clone() else {
+        if matches!(cur.peek(), LuaTok::Ident(k) if k == "function") {
             return;
-        };
-        cur.next_tok();
-        if cur.peek() == &LuaTok::Sym('<') {
+        }
+        let mut names: Vec<String> = Vec::new();
+        loop {
+            let LuaTok::Ident(var) = cur.peek().clone() else {
+                return;
+            };
             cur.next_tok();
-            if matches!(cur.peek(), LuaTok::Ident(_)) {
+            if cur.peek() == &LuaTok::Sym('<') {
                 cur.next_tok();
-                if cur.peek() == &LuaTok::Sym('>') {
+                if matches!(cur.peek(), LuaTok::Ident(_)) {
                     cur.next_tok();
+                    if cur.peek() == &LuaTok::Sym('>') {
+                        cur.next_tok();
+                    } else {
+                        return;
+                    }
                 } else {
                     return;
                 }
-            } else {
-                return;
             }
+            if names.len() < MAX_LUA_DEPTH {
+                names.push(var);
+            }
+            if cur.peek() == &LuaTok::Sym(',') {
+                cur.next_tok();
+                continue;
+            }
+            break;
         }
-        if cur.peek() != &LuaTok::Sym('=') {
-            return;
+        let vals = if cur.peek() == &LuaTok::Sym('=') {
+            cur.next_tok();
+            read_lua_int_rhs_list(cur, ints, names.len())
+        } else {
+            Vec::new()
+        };
+        for (idx, var) in names.into_iter().enumerate() {
+            if let Some(scope) = shadows.as_deref_mut()
+                && !scope.iter().any(|(k, _)| k == &var)
+                && scope.len() < MAX_LUA_DEPTH
+            {
+                let prev = ints.get(&var).copied();
+                scope.push((var.clone(), prev));
+            }
+            let v = vals.get(idx).copied().flatten();
+            set_lua_int(ints, int_bytes, var, v);
         }
-        cur.next_tok();
-        assign_lua_int(cur, var, ints, int_bytes);
     }
 
     /// Iteratively scan the table body passed to `hl.config({ ... })` (the
     /// opening `{` has already been consumed). Never recurses on table depth.
-    fn parse_lua_config(&mut self, cur: &mut LuaCursor<'_>, ints: &HashMap<String, i64>) {
+    fn parse_lua_config(&mut self, cur: &mut LuaCursor<'_>, ints: &HashMap<String, Option<i64>>) {
         let mut stack: Vec<Option<String>> = Vec::new();
         let mut skip_depth: usize = 0;
         loop {
@@ -846,7 +1001,7 @@ impl Parse<'_> {
     fn read_lua_entry(
         &mut self,
         cur: &mut LuaCursor<'_>,
-        ints: &HashMap<String, i64>,
+        ints: &HashMap<String, Option<i64>>,
         stack: &mut Vec<Option<String>>,
         skip_depth: &mut usize,
         key: Option<String>,
@@ -921,12 +1076,15 @@ impl Parse<'_> {
                 return Some(c.clone());
             }
         }
-        // Remember the primary candidate so creating it later wakes the watcher.
-        if let Some(primary) = candidates.into_iter().next()
-            && self.files.len() < MAX_FILES
-            && !self.files.iter().any(|f| f == &primary)
-        {
-            self.files.push(primary);
+        // Remember alternative candidates (including `mod/init.lua`) within the
+        // watch budget so creating any matching file wakes the watcher.
+        for candidate in candidates {
+            if self.files.len() >= MAX_FILES {
+                break;
+            }
+            if !self.files.iter().any(|f| f == &candidate) {
+                self.files.push(candidate);
+            }
         }
         None
     }
@@ -955,39 +1113,136 @@ fn read_lua_call_str(cur: &mut LuaCursor<'_>) -> Option<String> {
         };
         if cur.peek() == &LuaTok::Sym(')') {
             cur.next_tok();
+            Some(s)
+        } else {
+            None
         }
-        Some(s)
     } else if let LuaTok::Str(s) = cur.peek().clone() {
         cur.next_tok();
-        Some(s)
+        if is_lua_call_arg_continued(cur.peek()) {
+            None
+        } else {
+            Some(s)
+        }
     } else {
         None
     }
 }
 
-fn assign_lua_int(
-    cur: &mut LuaCursor<'_>,
-    var: String,
-    ints: &mut HashMap<String, i64>,
-    int_bytes: &mut usize,
-) {
-    let val = read_lua_int(cur, ints);
-    let is_expr = matches!(
-        cur.peek(),
-        LuaTok::Sym('+' | '-' | '*' | '/' | '%' | '^' | '.')
-    );
-    let Some(val) = val.filter(|_| !is_expr) else {
-        if let Some(old_key) = ints.remove_entry(&var).map(|(k, _)| k) {
-            let cost = old_key.len().saturating_add(std::mem::size_of::<i64>());
-            *int_bytes = int_bytes.saturating_sub(cost);
-        }
-        return;
+fn read_lua_pcall_require_str(cur: &mut LuaCursor<'_>) -> Option<String> {
+    if cur.peek() != &LuaTok::Sym('(') {
+        return None;
+    }
+    cur.next_tok();
+    if !matches!(cur.peek(), LuaTok::Ident(f) if f == "require" || f == "__require") {
+        return None;
+    }
+    cur.next_tok();
+    if cur.peek() != &LuaTok::Sym(',') {
+        return None;
+    }
+    cur.next_tok();
+    let LuaTok::Str(module) = cur.next_tok() else {
+        return None;
     };
+    if cur.peek() == &LuaTok::Sym(')') {
+        cur.next_tok();
+        Some(module)
+    } else {
+        None
+    }
+}
+
+fn is_lua_call_arg_continued(tok: &LuaTok) -> bool {
+    matches!(
+        tok,
+        LuaTok::Sym(
+            '.' | '+'
+                | '-'
+                | '*'
+                | '/'
+                | '%'
+                | '^'
+                | ':'
+                | '('
+                | '['
+                | '&'
+                | '|'
+                | '~'
+                | '='
+                | '<'
+                | '>'
+        )
+    ) || matches!(tok, LuaTok::Ident(kw) if kw == "and" || kw == "or")
+}
+
+fn read_lua_assign_targets(cur: &mut LuaCursor<'_>, first: String) -> Option<Vec<String>> {
+    let mut probe = cur.clone();
+    let mut names = vec![first];
+    while probe.peek() == &LuaTok::Sym(',') {
+        probe.next_tok();
+        let LuaTok::Ident(next) = probe.next_tok() else {
+            return None;
+        };
+        if names.len() >= MAX_LUA_DEPTH {
+            return None;
+        }
+        names.push(next);
+    }
+    if probe.peek() != &LuaTok::Sym('=') {
+        return None;
+    }
+    probe.next_tok();
+    // Reject equality comparison (`==`).
+    if probe.peek() == &LuaTok::Sym('=') {
+        return None;
+    }
+    *cur = probe;
+    Some(names)
+}
+
+fn is_lua_int_end(tok: &LuaTok) -> bool {
+    match tok {
+        LuaTok::Eof | LuaTok::Sym(',' | ';' | ')' | '}' | ']') => true,
+        LuaTok::Ident(kw) => !matches!(kw.as_str(), "and" | "or"),
+        _ => false,
+    }
+}
+
+fn read_lua_int_rhs_list(
+    cur: &mut LuaCursor<'_>,
+    ints: &HashMap<String, Option<i64>>,
+    max_targets: usize,
+) -> Vec<Option<i64>> {
+    let mut vals = Vec::with_capacity(max_targets);
+    for idx in 0..max_targets {
+        let Some(v) = read_lua_int(cur, ints) else {
+            break;
+        };
+        if !is_lua_int_end(cur.peek()) {
+            break;
+        }
+        vals.push(Some(v));
+        if idx + 1 < max_targets && cur.peek() == &LuaTok::Sym(',') {
+            cur.next_tok();
+        } else {
+            break;
+        }
+    }
+    vals
+}
+
+fn set_lua_int(
+    ints: &mut HashMap<String, Option<i64>>,
+    int_bytes: &mut usize,
+    var: String,
+    val: Option<i64>,
+) {
     if let Some(slot) = ints.get_mut(&var) {
         *slot = val;
         return;
     }
-    let Some(cost) = var.len().checked_add(std::mem::size_of::<i64>()) else {
+    let Some(cost) = var.len().checked_add(std::mem::size_of::<Option<i64>>()) else {
         return;
     };
     let Some(next) = int_bytes.checked_add(cost).filter(|&n| n <= MAX_VAR_BYTES) else {
@@ -997,7 +1252,16 @@ fn assign_lua_int(
     ints.insert(var, val);
 }
 
-fn read_lua_int(cur: &mut LuaCursor<'_>, ints: &HashMap<String, i64>) -> Option<i64> {
+fn remove_lua_int(ints: &mut HashMap<String, Option<i64>>, int_bytes: &mut usize, var: &str) {
+    if let Some(old_key) = ints.remove_entry(var).map(|(k, _)| k) {
+        let cost = old_key
+            .len()
+            .saturating_add(std::mem::size_of::<Option<i64>>());
+        *int_bytes = int_bytes.saturating_sub(cost);
+    }
+}
+
+fn read_lua_int(cur: &mut LuaCursor<'_>, ints: &HashMap<String, Option<i64>>) -> Option<i64> {
     let neg = if cur.peek() == &LuaTok::Sym('-') {
         cur.next_tok();
         true
@@ -1009,10 +1273,9 @@ fn read_lua_int(cur: &mut LuaCursor<'_>, ints: &HashMap<String, i64>) -> Option<
             cur.next_tok();
             Some(if neg { n.checked_neg()? } else { n })
         }
-        LuaTok::Ident(name) if !neg => {
-            let val = ints.get(&name).copied()?;
+        LuaTok::Ident(name) if !neg && ints.contains_key(&name) => {
             cur.next_tok();
-            Some(val)
+            ints.get(&name).copied().flatten()
         }
         _ => None,
     }
@@ -1088,6 +1351,7 @@ enum LuaTok {
 }
 
 /// Streaming Lua lexer: O(1) token memory, ignores comments, bounds strings.
+#[derive(Clone)]
 struct LuaCursor<'a> {
     bytes: &'a [u8],
     pos: usize,
@@ -2168,5 +2432,169 @@ mod tests {
             config_rounding(&d_reassign_req.join("home/.config/hypr/hyprland.lua"), None);
         assert_eq!(v, None);
         assert!(files.iter().any(|p| p.ends_with("look.lua")));
+    }
+
+    #[test]
+    fn lua_handles_dofile_scopes_multi_assign_and_strict_calls() {
+        // 1. Extensionless dofile target parses as Lua.
+        let d_dofile = tree(
+            "t24_dofile",
+            &[
+                ("hypr/hyprland.lua", "dofile(\"look\")\n"),
+                (
+                    "hypr/look",
+                    "hl.config({ decoration = { rounding = 27 } })\n",
+                ),
+            ],
+        );
+        assert_eq!(
+            config_rounding(&d_dofile.join("hypr/hyprland.lua"), None).0,
+            Some(27)
+        );
+
+        // 2. Uncalled function bodies (with nested blocks) are ignored.
+        let d_fn = tree(
+            "t24_fn",
+            &[
+                (
+                    "home/.config/hypr/hyprland.lua",
+                    "hl.config({ decoration = { rounding = 5 } })\n\
+                     local function unused()\n\
+                         if true then return 1 end\n\
+                         require(\"side\")\n\
+                         hl.config({ decoration = { rounding = 27 } })\n\
+                     end\n\
+                     local f = function()\n\
+                         pcall(require, \"side\")\n\
+                         hl.config({ decoration = { rounding = 33 } })\n\
+                     end\n",
+                ),
+                (
+                    "home/.config/hypr/side.lua",
+                    "hl.config({ decoration = { rounding = 44 } })\n",
+                ),
+            ],
+        );
+        let (v, files) = config_rounding(&d_fn.join("home/.config/hypr/hyprland.lua"), None);
+        assert_eq!(v, Some(5));
+        assert!(!files.iter().any(|p| p.ends_with("side.lua")));
+
+        // 3. Unsupported reassignment invalidates value without forgetting the local.
+        let d_restore = tree(
+            "t24_restore",
+            &[(
+                "hypr/hyprland.lua",
+                "local r = 5\nr = 4 + 2\nr = 27\nhl.config({ decoration = { rounding = r } })\n",
+            )],
+        );
+        assert_eq!(
+            config_rounding(&d_restore.join("hypr/hyprland.lua"), None).0,
+            Some(27)
+        );
+
+        // 4. Multiple assignment updates tracked locals (including swap and invalidation).
+        let d_multi_assign = tree(
+            "t24_multi_assign",
+            &[(
+                "hypr/hyprland.lua",
+                "local r = 5\nr, other = 27, 1\nhl.config({ decoration = { rounding = r } })\n",
+            )],
+        );
+        assert_eq!(
+            config_rounding(&d_multi_assign.join("hypr/hyprland.lua"), None).0,
+            Some(27)
+        );
+        let d_multi_assign_second = tree(
+            "t24_multi_assign_second",
+            &[(
+                "hypr/hyprland.lua",
+                "local r = 5\nother, r = 1, 19\nhl.config({ decoration = { rounding = r } })\n",
+            )],
+        );
+        assert_eq!(
+            config_rounding(&d_multi_assign_second.join("hypr/hyprland.lua"), None).0,
+            Some(19)
+        );
+        let d_swap = tree(
+            "t24_swap",
+            &[(
+                "hypr/hyprland.lua",
+                "local a, b = 5, 13\na, b = b, a\nhl.config({ decoration = { rounding = a } })\n",
+            )],
+        );
+        assert_eq!(
+            config_rounding(&d_swap.join("hypr/hyprland.lua"), None).0,
+            Some(13)
+        );
+
+        // 5. Multiple local declaration tracks each name.
+        let d_multi_local = tree(
+            "t24_multi_local",
+            &[(
+                "hypr/hyprland.lua",
+                "local r, other = 5, 1\nhl.config({ decoration = { rounding = r } })\n",
+            )],
+        );
+        assert_eq!(
+            config_rounding(&d_multi_local.join("hypr/hyprland.lua"), None).0,
+            Some(5)
+        );
+
+        // 6. Alternative module candidate `look/init.lua` is retained for watching.
+        let d_watch = tree(
+            "t24_watch",
+            &[(
+                "home/.config/hypr/hyprland.lua",
+                "pcall(require, \"look\")\n",
+            )],
+        );
+        std::fs::create_dir_all(d_watch.join("home/.config/hypr/look")).unwrap();
+        let (_, files) = config_rounding(&d_watch.join("home/.config/hypr/hyprland.lua"), None);
+        assert!(files.iter().any(|p| p.ends_with("look.lua")));
+        assert!(files.iter().any(|p| p.ends_with("look/init.lua")));
+
+        // 7. Concatenated require / pcall(require, ...) arguments are rejected.
+        let d_concat = tree(
+            "t24_concat",
+            &[
+                (
+                    "home/.config/hypr/hyprland.lua",
+                    "require(\"base\" .. \".look\")\npcall(require, \"base\" .. \".look\")\nrequire \"base\" .. \".look\"\n",
+                ),
+                (
+                    "home/.config/hypr/base.lua",
+                    "hl.config({ decoration = { rounding = 3 } })\n",
+                ),
+            ],
+        );
+        let (v, files) = config_rounding(&d_concat.join("home/.config/hypr/hyprland.lua"), None);
+        assert_eq!(v, None);
+        assert!(!files.iter().any(|p| p.ends_with("base.lua")));
+
+        // 8. Logical/comparison/bitwise initializers are rejected completely.
+        let d_logic = tree(
+            "t24_logic",
+            &[(
+                "hypr/hyprland.lua",
+                "local r = 5 and 27\nhl.config({ decoration = { rounding = r } })\n",
+            )],
+        );
+        assert_eq!(
+            config_rounding(&d_logic.join("hypr/hyprland.lua"), None).0,
+            None
+        );
+
+        // 9. Nested local shadowing restores outer value on `end`.
+        let d_scope = tree(
+            "t24_scope",
+            &[(
+                "hypr/hyprland.lua",
+                "local r = 5\ndo local r = 27 end\nhl.config({ decoration = { rounding = r } })\n",
+            )],
+        );
+        assert_eq!(
+            config_rounding(&d_scope.join("hypr/hyprland.lua"), None).0,
+            Some(5)
+        );
     }
 }
