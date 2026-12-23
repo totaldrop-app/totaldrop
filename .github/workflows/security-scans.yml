@@ -1,9 +1,10 @@
 # SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Trivy filesystem scan covering non-Rust lockfiles (npm Workers, Flutter/Dart,
-# Gradle) and Dockerfile/configuration misconfigurations alongside cargo-deny
-# and CodeQL (#940).
+# Trivy filesystem scan covering lockfiles (Rust, npm Workers including
+# devDependencies, Flutter/Dart) and Dockerfile/configuration misconfigurations
+# alongside cargo-deny and CodeQL (#940, #956). Android Gradle currently has no
+# committed lockfile, so Gradle dependencies are not scanned by Trivy yet.
 name: Security scans
 
 on:
@@ -33,6 +34,6 @@ jobs:
         run: |
           docker run --rm --volume "$PWD:/src:ro" --workdir /src \
             ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
-            fs --scanners misconfig,vuln --severity HIGH,CRITICAL --exit-code 1 \
+            fs --scanners misconfig,vuln --include-dev-deps --severity HIGH,CRITICAL --exit-code 1 \
             --no-progress --ignorefile .trivyignore.yaml \
             --skip-dirs fuzz --skip-dirs server/fuzz .
