@@ -594,6 +594,63 @@ test("planComponent and bumpComponent update every component atomically, includi
   }
 });
 
+test("bumpComponent rejects missing or malformed RPM spec fields without writing any files", () => {
+  const cases = [
+    {
+      label: "Fedora missing upstream_version",
+      file: "packaging/rpm/totaldrop.spec",
+      transform: (s) => s.replace(/^%global\s+upstream_version\s+\S+\n/m, ""),
+      err: /packaging\/rpm\/totaldrop\.spec: missing required "%global upstream_version" field/,
+    },
+    {
+      label: "Fedora missing Version",
+      file: "packaging/rpm/totaldrop.spec",
+      transform: (s) => s.replace(/^Version:\s*\S+\n/m, ""),
+      err: /packaging\/rpm\/totaldrop\.spec: missing required "Version:" field/,
+    },
+    {
+      label: "openSUSE missing upstream_version",
+      file: "packaging/rpm/totaldrop-opensuse.spec",
+      transform: (s) => s.replace(/^%global\s+upstream_version\s+\S+\n/m, ""),
+      err: /packaging\/rpm\/totaldrop-opensuse\.spec: missing required "%global upstream_version" field/,
+    },
+    {
+      label: "openSUSE missing Version",
+      file: "packaging/rpm/totaldrop-opensuse.spec",
+      transform: (s) => s.replace(/^Version:\s*\S+\n/m, ""),
+      err: /packaging\/rpm\/totaldrop-opensuse\.spec: missing required "Version:" field/,
+    },
+    {
+      label: "openSUSE trailing token on Version",
+      file: "packaging/rpm/totaldrop-opensuse.spec",
+      transform: (s) => s.replace(/^(Version:\s*\S+)$/m, "$1 extra"),
+      err: /packaging\/rpm\/totaldrop-opensuse\.spec: missing required "Version:" field/,
+    },
+  ];
+  for (const tc of cases) {
+    const root = makeFixture();
+    try {
+      const targetPath = join(root, tc.file);
+      const mutatedSpec = tc.transform(readFileSync(targetPath, "utf8"));
+      writeFileSync(targetPath, mutatedSpec);
+      const watched = [
+        "versions.json",
+        "linux/Cargo.toml",
+        "packaging/arch/PKGBUILD",
+        "packaging/rpm/totaldrop.spec",
+        "packaging/rpm/totaldrop-opensuse.spec",
+      ];
+      const before = new Map(watched.map((rel) => [rel, readFileSync(join(root, rel), "utf8")]));
+      assert.throws(() => bumpComponent(root, "linux", { date: "2026-11-15" }), tc.err, tc.label);
+      for (const rel of watched) {
+        assert.equal(readFileSync(join(root, rel), "utf8"), before.get(rel), `${tc.label}: ${rel} must not change`);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
 test("checkTag enforces origin/main ancestry, SemVer monotonicity, and highest buildCode across all merge parents", () => {
   const root = makeFixture();
   const shallow = `${root}-shallow`;
