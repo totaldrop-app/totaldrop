@@ -211,8 +211,12 @@ function checkHrefFragment(label, href, defaultIds, defaultFile, targets, errors
     return;
   }
   if (url.hash.length <= 1) return;
+  if (!SAME_SITE_ORIGINS.has(url.origin)) return;
   const target = resolveSameSiteTarget(url, targets);
-  if (!target) return;
+  if (!target) {
+    errors.push(`${label} ${href}: unverifiable same-site fragment target path ${url.pathname}`);
+    return;
+  }
   let frag = url.hash.slice(1);
   try {
     frag = decodeURIComponent(frag);
