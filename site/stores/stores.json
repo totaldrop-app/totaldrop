@@ -1,0 +1,435 @@
+{
+  "categories": [
+    {
+      "id": "mobile",
+      "titleKey": "stores.cat.mobile.t",
+      "descKey": "stores.cat.mobile.d"
+    },
+    {
+      "id": "apple",
+      "titleKey": "stores.cat.apple.t",
+      "descKey": "stores.cat.apple.d"
+    },
+    {
+      "id": "windows",
+      "titleKey": "stores.cat.windows.t",
+      "descKey": "stores.cat.windows.d"
+    },
+    {
+      "id": "linux",
+      "titleKey": "stores.cat.linux.t",
+      "descKey": "stores.cat.linux.d"
+    },
+    {
+      "id": "bsd-cli",
+      "titleKey": "stores.cat.bsd.t",
+      "descKey": "stores.cat.bsd.d",
+      "noteKey": "stores.cat.bsd.note",
+      "noteHref": "#cli",
+      "noteCtaKey": "stores.cat.bsd.cta"
+    }
+  ],
+  "stores": [
+    {
+      "id": "google-play",
+      "category": "mobile",
+      "name": "Google Play",
+      "status": "beta",
+      "featured": true,
+      "iconSource": "simple",
+      "iconKey": "googleplay",
+      "channelType": "official-store",
+      "homeHref": "https://download.totaldrop.app/#android",
+      "downloadHref": "#android",
+      "ctaKey": "stores.cta.play",
+      "meta": {
+        "platforms": "Android 15+",
+        "platformsNoteKey": "stores.plat.play",
+        "format": "Google Play",
+        "arches": "arm64-v8a",
+        "trustKey": "stores.trust.play"
+      }
+    },
+    {
+      "id": "fdroid",
+      "category": "mobile",
+      "name": "F-Droid",
+      "status": "planned",
+      "featured": true,
+      "iconSource": "simple",
+      "iconKey": "fdroid",
+      "channelType": "community-repo",
+      "meta": {
+        "platforms": "Android",
+        "format": "APK",
+        "arches": "arm64-v8a",
+        "trustKey": "stores.trust.fdroid"
+      }
+    },
+    {
+      "id": "app-store",
+      "category": "apple",
+      "name": "App Store",
+      "status": "planned",
+      "year": "2027",
+      "featured": true,
+      "iconSource": "simple",
+      "iconKey": "appstore",
+      "channelType": "official-store",
+      "meta": {
+        "platforms": "iPhone, iPad",
+        "platformsNoteKey": "stores.plat.apple",
+        "format": "App Store",
+        "arches": "arm64",
+        "trustKey": "stores.trust.apple"
+      }
+    },
+    {
+      "id": "mac-app-store",
+      "category": "apple",
+      "name": "Mac App Store",
+      "status": "planned",
+      "year": "2027",
+      "featured": true,
+      "iconSource": "simple",
+      "iconKey": "apple",
+      "channelType": "official-store",
+      "meta": {
+        "platforms": "macOS",
+        "format": "App Store",
+        "arches": "arm64 · x86_64",
+        "trustKey": "stores.trust.mac"
+      }
+    },
+    {
+      "id": "microsoft-store",
+      "category": "windows",
+      "name": "Microsoft Store",
+      "status": "planned",
+      "year": "2027",
+      "featured": true,
+      "iconSource": "custom",
+      "iconKey": "microsoft-store",
+      "channelType": "official-store",
+      "meta": {
+        "platforms": "Windows 11",
+        "format": "MSIX",
+        "arches": "x64 · ARM64",
+        "trustKey": "stores.trust.msstore"
+      }
+    },
+    {
+      "id": "winget",
+      "category": "windows",
+      "name": "winget",
+      "status": "planned",
+      "featured": false,
+      "iconSource": "custom",
+      "iconKey": "winget",
+      "channelType": "registry",
+      "meta": {
+        "platforms": "Windows",
+        "format": "TotalDrop.CLI · msstore",
+        "arches": "x64 · ARM64",
+        "trustKey": "stores.trust.winget"
+      }
+    },
+    {
+      "id": "scoop",
+      "category": "windows",
+      "name": "Scoop",
+      "status": "planned",
+      "featured": false,
+      "iconSource": "custom",
+      "iconKey": "scoop",
+      "channelType": "project-repo",
+      "meta": {
+        "platforms": "Windows",
+        "format": "scoop-bucket · totaldrop-cli",
+        "arches": "x64 · ARM64",
+        "trustKey": "stores.trust.scoop"
+      }
+    },
+    {
+      "id": "github-releases",
+      "category": "linux",
+      "name": "GitHub Releases",
+      "status": "available",
+      "featured": true,
+      "iconSource": "simple",
+      "iconKey": "github",
+      "channelType": "project-releases",
+      "homeHref": "https://github.com/totaldrop-app/totaldrop/releases",
+      "downloadHref": "https://github.com/totaldrop-app/totaldrop/releases",
+      "ctaKey": "stores.cta.github",
+      "meta": {
+        "platforms": "Arch, Omarchy, Debian 13+, Ubuntu 25.04+, Fedora 44+, Flatpak",
+        "format": ".pkg.tar.zst · .deb · .rpm · .flatpak (+ CLI)",
+        "arches": "x86_64 · aarch64",
+        "archesNoteKey": "stores.arch.github",
+        "trustKey": "stores.trust.github"
+      }
+    },
+    {
+      "id": "flathub",
+      "category": "linux",
+      "name": "Flathub",
+      "status": "in-preparation",
+      "featured": true,
+      "iconSource": "simple",
+      "iconKey": "flathub",
+      "channelType": "official-store",
+      "meta": {
+        "platforms": "GNOME Software, KDE Discover, Steam Deck / SteamOS, Mint, Pop!_OS, COSMIC Store, Bazaar, Elementary",
+        "format": "app.totaldrop.TotalDrop",
+        "arches": "x86_64 · aarch64",
+        "trustKey": "stores.trust.flathub"
+      }
+    },
+    {
+      "id": "snap-store",
+      "category": "linux",
+      "name": "Snap Store",
+      "status": "in-preparation",
+      "featured": true,
+      "iconSource": "simple",
+      "iconKey": "snapcraft",
+      "channelType": "official-store",
+      "meta": {
+        "platforms": "Ubuntu App Center, Kubuntu, Ubuntu flavors",
+        "format": "snap (core24 strict)",
+        "arches": "amd64",
+        "trustKey": "stores.trust.snap"
+      }
+    },
+    {
+      "id": "apt-repo",
+      "category": "linux",
+      "name": "TotalDrop APT repo",
+      "status": "in-preparation",
+      "featured": false,
+      "iconSource": "custom",
+      "iconKey": "apt-repo",
+      "channelType": "project-repo",
+      "meta": {
+        "platforms": "Debian, Ubuntu, Mint, Pop!_OS, Zorin, Elementary, Kali, Raspberry Pi OS, MX Linux",
+        "format": "apt · pkg.totaldrop.app/apt",
+        "arches": "amd64 · arm64 · armhf · ppc64el · riscv64 · s390x",
+        "trustKey": "stores.trust.apt"
+      }
+    },
+    {
+      "id": "rpm-repo",
+      "category": "linux",
+      "name": "TotalDrop RPM repo",
+      "status": "in-preparation",
+      "featured": false,
+      "iconSource": "custom",
+      "iconKey": "rpm-repo",
+      "channelType": "project-repo",
+      "meta": {
+        "platforms": "Fedora, RHEL / Rocky / Alma, Nobara, openSUSE Tumbleweed / Leap",
+        "format": "dnf / zypper · pkg.totaldrop.app/rpm",
+        "arches": "x86_64 · aarch64 · ppc64le · s390x",
+        "archesNoteKey": "stores.arch.rpm",
+        "trustKey": "stores.trust.rpm"
+      }
+    },
+    {
+      "id": "arch-repo",
+      "category": "linux",
+      "name": "TotalDrop Arch repo",
+      "status": "in-preparation",
+      "featured": false,
+      "iconSource": "custom",
+      "iconKey": "arch-repo",
+      "channelType": "project-repo",
+      "meta": {
+        "platforms": "Arch Linux, EndeavourOS, CachyOS, Manjaro, Garuda, Omarchy",
+        "format": "pacman · pkg.totaldrop.app/arch",
+        "arches": "x86_64 · aarch64 · armv7h · riscv64",
+        "trustKey": "stores.trust.archRepo"
+      }
+    },
+    {
+      "id": "aur",
+      "category": "linux",
+      "name": "AUR",
+      "status": "in-preparation",
+      "featured": false,
+      "iconSource": "simple",
+      "iconKey": "archlinux",
+      "channelType": "project-repo",
+      "meta": {
+        "platforms": "Arch Linux, Omarchy, EndeavourOS, Manjaro, CachyOS, Garuda, Chaotic-AUR",
+        "format": "totaldrop / totaldrop-bin",
+        "arches": "x86_64 · aarch64 · armv7h · riscv64",
+        "trustKey": "stores.trust.aur"
+      }
+    },
+    {
+      "id": "omarchy",
+      "category": "linux",
+      "name": "Omarchy Package Repo",
+      "status": "in-preparation",
+      "featured": false,
+      "iconSource": "simple",
+      "iconKey": "omarchy",
+      "channelType": "distribution-repo",
+      "meta": {
+        "platforms": "Omarchy (Install > Package)",
+        "format": "omarchy pkg add totaldrop",
+        "arches": "x86_64 · aarch64",
+        "trustKey": "stores.trust.omarchy"
+      }
+    },
+    {
+      "id": "appimagehub",
+      "category": "linux",
+      "name": "AppImageHub / AM",
+      "status": "in-preparation",
+      "featured": false,
+      "iconSource": "simple",
+      "iconKey": "appimage",
+      "channelType": "community-repo",
+      "meta": {
+        "platforms": "AppImageHub, Gear Lever, AppImageLauncher, AM / AppMan",
+        "format": ".AppImage",
+        "arches": "x86_64 · aarch64 · armhf",
+        "trustKey": "stores.trust.appimage"
+      }
+    },
+    {
+      "id": "copr",
+      "category": "linux",
+      "name": "Fedora COPR",
+      "status": "in-preparation",
+      "featured": false,
+      "iconSource": "simple",
+      "iconKey": "fedora",
+      "channelType": "distribution-repo",
+      "meta": {
+        "platforms": "Fedora, RHEL / CentOS Stream",
+        "format": "dnf copr enable",
+        "arches": "",
+        "archesNoteKey": "stores.arch.distro",
+        "trustKey": "stores.trust.copr"
+      }
+    },
+    {
+      "id": "obs",
+      "category": "linux",
+      "name": "openSUSE OBS",
+      "status": "in-preparation",
+      "featured": false,
+      "iconSource": "simple",
+      "iconKey": "opensuse",
+      "channelType": "distribution-repo",
+      "meta": {
+        "platforms": "openSUSE Tumbleweed, Leap, software.opensuse.org",
+        "format": "One-click RPM",
+        "arches": "",
+        "archesNoteKey": "stores.arch.distro",
+        "trustKey": "stores.trust.obs"
+      }
+    },
+    {
+      "id": "nixpkgs",
+      "category": "linux",
+      "name": "Nixpkgs",
+      "status": "in-preparation",
+      "featured": false,
+      "iconSource": "simple",
+      "iconKey": "nixos",
+      "channelType": "distribution-repo",
+      "meta": {
+        "platforms": "NixOS, Home Manager, search.nixos.org",
+        "format": "flake.nix / package.nix",
+        "arches": "",
+        "archesNoteKey": "stores.arch.nix",
+        "trustKey": "stores.trust.nixpkgs"
+      }
+    },
+    {
+      "id": "alpine",
+      "category": "linux",
+      "name": "Alpine aports",
+      "status": "in-preparation",
+      "featured": false,
+      "iconSource": "simple",
+      "iconKey": "alpinelinux",
+      "channelType": "distribution-repo",
+      "meta": {
+        "platforms": "Alpine Linux, postmarketOS",
+        "format": "apk add totaldrop",
+        "arches": "x86_64 · aarch64 · armv7 · ppc64le · riscv64 · loongarch64",
+        "trustKey": "stores.trust.alpine"
+      }
+    },
+    {
+      "id": "freebsd",
+      "category": "bsd-cli",
+      "name": "FreeBSD pkg",
+      "status": "planned",
+      "featured": false,
+      "iconSource": "simple",
+      "iconKey": "freebsd",
+      "channelType": "distribution-repo",
+      "meta": {
+        "platforms": "FreeBSD",
+        "format": "ports / pkg",
+        "arches": "x86_64 · aarch64 · riscv64",
+        "trustKey": "stores.trust.freebsd"
+      }
+    },
+    {
+      "id": "openbsd",
+      "category": "bsd-cli",
+      "name": "OpenBSD pkg",
+      "status": "planned",
+      "featured": false,
+      "iconSource": "simple",
+      "iconKey": "openbsd",
+      "channelType": "distribution-repo",
+      "meta": {
+        "platforms": "OpenBSD",
+        "format": "ports / pkg",
+        "arches": "x86_64 · aarch64 · riscv64",
+        "trustKey": "stores.trust.openbsd"
+      }
+    },
+    {
+      "id": "homebrew",
+      "category": "bsd-cli",
+      "name": "Homebrew",
+      "status": "in-preparation",
+      "featured": false,
+      "iconSource": "simple",
+      "iconKey": "homebrew",
+      "channelType": "project-repo",
+      "meta": {
+        "platforms": "Linuxbrew (Silverblue, Bazzite, Bluefin, WSL, Ubuntu), macOS",
+        "format": "totaldrop-app/tap/totaldrop-cli · cask",
+        "arches": "x86_64 · aarch64 · universal macOS",
+        "trustKey": "stores.trust.homebrew"
+      }
+    },
+    {
+      "id": "crates-io",
+      "category": "bsd-cli",
+      "name": "crates.io",
+      "status": "planned",
+      "featured": false,
+      "iconSource": "simple",
+      "iconKey": "rust",
+      "channelType": "registry",
+      "meta": {
+        "platforms": "Rust toolchain (Linux, macOS, Windows)",
+        "format": "cargo install / cargo binstall",
+        "arches": "",
+        "archesNoteKey": "stores.arch.crates",
+        "trustKey": "stores.trust.crates"
+      }
+    }
+  ]
+}
