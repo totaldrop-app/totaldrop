@@ -120,9 +120,15 @@ test ! -e "$tmp/docker-called"
 grep -F -- '--exclude=./app/android' "$here/build.sh" >/dev/null
 grep -F -- '--exclude=./app/ios' "$here/build.sh" >/dev/null
 grep -F -- 'chmod 0440 /etc/sudoers.d/builder' "$here/containers/arch.Dockerfile" >/dev/null
-! grep -F -- 'NOPASSWD: ALL' "$here/containers/arch.Dockerfile" >/dev/null
+if grep -F -- 'NOPASSWD: ALL' "$here/containers/arch.Dockerfile" >/dev/null; then
+  echo "FAIL: arch.Dockerfile must not grant NOPASSWD: ALL" >&2
+  exit 1
+fi
 for df in "$here"/containers/*.Dockerfile; do
-  ! grep -F -- 'a+rwX' "$df" >/dev/null
+  if grep -F -- 'a+rwX' "$df" >/dev/null; then
+    echo "FAIL: $df must not make directories world-writable (a+rwX)" >&2
+    exit 1
+  fi
 done
 for df in appimage arch debian fedora; do
   grep -F -- 'a+rX,go-w /opt/rustup /opt/cargo' "$here/containers/$df.Dockerfile" >/dev/null

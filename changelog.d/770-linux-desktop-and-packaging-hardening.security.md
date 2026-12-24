@@ -1,5 +1,5 @@
-- **Linux & Packaging:** Removed Flatpak's Hyprland socket mount and
-  direct D-Bus notification permission (using the notification portal),
+- **Linux & Packaging:** Removed Flatpak's direct D-Bus notification
+  permission (using the notification portal),
   snapshotted environment variables at startup and restricted
   `qputenv("XDG_ACTIVATION_TOKEN")` to Wayland sessions, switched
   `Transfer.describe` to JSON with plain-text Bidi-safe QML rendering,
