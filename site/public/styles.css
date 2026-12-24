@@ -1340,13 +1340,13 @@ pre.cmd {
 .stat dt, .tm-stats dt { color: var(--text-2); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .stat dd, .tm-stats dd { margin: 0; font-family: var(--display); font-size-adjust: from-font; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; color: var(--text); }
 .stat dd { font-size: 1.45rem; }
-:is(:lang(ar), :lang(fa), :lang(ur), :lang(ps)) :is(.stat dt, .tm-stats dt, .person .role, .helper .role) { text-transform: none; letter-spacing: 0; }
+:is(:lang(ar), :lang(fa), :lang(ur), :lang(ps)) :is(.stat dt, .tm-stats dt) { text-transform: none; letter-spacing: 0; }
 
 .tm-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s16); margin-top: var(--s8); padding: var(--s24); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-card); max-width: 48rem; }
 .tm-stats dd { font-size: clamp(1.75rem, 1.15rem + 2.2vw, 2.6rem); letter-spacing: -0.02em; }
 @media (max-width: 34rem) { .tm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--s24); padding: var(--s16); } }
 
-/* People: ranked by commit count, no hierarchy titles. */
+/* People: ranked by commit count, no role labels. */
 .people, .helpers { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s24); grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr)); }
 .person, .helper { display: flex; gap: var(--s24); align-items: flex-start; padding: clamp(1.25rem, 3vw, 2rem); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-card); min-width: 0; }
 .person.is-top { border-color: color-mix(in srgb, var(--accent) 45%, var(--rule)); }
@@ -1361,7 +1361,6 @@ pre.cmd {
 }
 .person.is-top .rank-badge { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
 .person p, .helper p { color: var(--text-2); font-size: 0.95rem; }
-.helper .role { color: var(--accent); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; margin-top: -0.25rem; }
 .contrib-meter { display: flex; align-items: center; gap: 0.65rem; margin-top: 0.25rem; }
 .contrib-bar { display: block; flex: 1; height: 6px; border-radius: 999px; overflow: hidden; background: var(--bg-raised); }
 [dir="rtl"] .contrib-bar { transform: scaleX(-1); }

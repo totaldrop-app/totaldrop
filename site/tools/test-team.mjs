@@ -131,6 +131,8 @@ test("personCard omits titles and renders rank badge, share bar, and links; omit
     totals: { ozdil: 400 },
   };
   const html = personCard({}, s, { login: "ozdil", contributions: 400, profile: s.profiles.ozdil, coffee: "ozdil" }, 1, 500);
+  assert.match(html, /<h3 dir="ltr"><bdi>@ozdil<\/bdi><\/h3>/, "person card heading must render @username");
+  assert.doesNotMatch(html, /Ozan Özdil/, "person card heading must not render display name");
   assert.doesNotMatch(html, /class="role"/, "human contributor cards must not render role titles");
   assert.doesNotMatch(html, /tm\.role\./, "human contributor cards must not reference tm.role.* keys");
   assert.match(html, /class="person is-top" data-login="ozdil" data-contributions="400"/);
@@ -139,6 +141,7 @@ test("personCard omits titles and renders rank badge, share bar, and links; omit
   assert.match(html, /<svg class="contrib-bar"[^>]*><rect class="s-rank-1" x="0" width="80" height="6"\/><\/svg>/);
 
   const zeroHtml = personCard({}, s, { login: "carol", contributions: 0, profile: s.profiles.carol }, 3, 500);
+  assert.match(zeroHtml, /<h3 dir="ltr"><bdi>@carol<\/bdi><\/h3>/);
   assert.doesNotMatch(zeroHtml, /is-top/);
   assert.doesNotMatch(zeroHtml, /rank-badge/);
   assert.doesNotMatch(zeroHtml, /contrib-meter/);
@@ -290,16 +293,19 @@ test("each AI and automation helper renders its own name, i18n text and optional
 
   const claude = helperCard(c, s, c.helpers[0]);
   assert.match(claude, /<h3>Claude<\/h3>/);
+  assert.doesNotMatch(claude, /class="role"|tm\.role\./);
   assert.match(claude, /data-i18n="tm\.ai\.d"/);
   assert.match(claude, /<dd>195<\/dd>/);
 
   const agy = helperCard(c, s, c.helpers[1]);
   assert.match(agy, /<h3>Antigravity \(Gemini\)<\/h3>/);
+  assert.doesNotMatch(agy, /class="role"|tm\.role\./);
   assert.match(agy, /data-i18n="tm\.ai\.antigravity\.d"/);
   assert.doesNotMatch(agy, /person-foot/);
 
   const bot = helperCard(c, s, c.helpers[2]);
   assert.match(bot, /<h3>Dependabot<\/h3>/);
+  assert.doesNotMatch(bot, /class="role"|tm\.role\./);
   assert.match(bot, /data-i18n="tm\.bot\.d"/);
   assert.match(bot, /person-foot/);
   assert.match(bot, /<dd>9<\/dd>/);
@@ -307,6 +313,12 @@ test("each AI and automation helper renders its own name, i18n text and optional
 
   const custom = helperCard(c, s, c.helpers[0], { "tm.ai.d": `A <b> & "c"` });
   assert.match(custom, /<p data-i18n="tm\.ai\.d">A &lt;b&gt; &amp; &quot;c&quot;<\/p>/);
+
+  const page = readFileSync(new URL("../public/team/index.html", import.meta.url), "utf8");
+  assert.doesNotMatch(page, /class="role"|tm\.role\./, "team/index.html must contain no role labels");
+  assert.match(page, /<th scope="row"><bdi dir="ltr">@ozdil<\/bdi><\/th>/);
+  assert.match(page, /<th scope="row"><bdi dir="ltr">@sadikkuzu<\/bdi><\/th>/);
+  assert.doesNotMatch(page, /Ozan Özdil|Sadık Kuzu|SADIK KUZU/);
 });
 
 test("team.json coffee is a page name, and only on a person (#486)", async () => {

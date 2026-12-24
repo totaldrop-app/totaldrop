@@ -518,11 +518,10 @@ function who(c, s, login) {
   const h = (c.helpers || []).find((x) => x.login === login);
   if (login === "") return `<span data-i18n="tm.others">Others without a linked GitHub account</span>`;
   if (h) return esc(h.name || HELPERS[login].name);
-  const ov = c.overrides && Object.hasOwn(c.overrides, login) ? c.overrides[login] : null;
-  if (s.profiles && Object.hasOwn(s.profiles, login)) return `<bdi>${esc(ov?.name || s.profiles[login].name)}</bdi>`;
+  if (s.profiles && Object.hasOwn(s.profiles, login)) return `<bdi dir="ltr">@${esc(login)}</bdi>`;
   const bot = /^(.+)\[bot\]$/.exec(login);
   const href = bot ? `https://github.com/apps/${bot[1]}` : `https://github.com/${login}`;
-  return `<a href="${esc(href)}"><bdi>${esc(login)}</bdi></a>`;
+  return `<a href="${esc(href)}"><bdi dir="ltr">${bot ? esc(login) : `@${esc(login)}`}</bdi></a>`;
 }
 
 const stat = (n) => (n ? `<dl class="stat"><dt data-i18n="tm.col.changes">Changes</dt><dd>${esc(String(n))}</dd></dl>` : "");
@@ -541,7 +540,7 @@ export function personCard(c, s, p, rank = 1, humanTotal = p.contributions) {
     `          <img class="avatar" src="/team/avatars/${esc(pr.avatar)}" alt="" width="88" height="88" decoding="async">`,
     `          <div class="person-body">`,
     `            <div class="person-head">`,
-    `              <h3 dir="auto">${esc(p.name || pr.name)}</h3>`,
+    `              <h3 dir="ltr"><bdi>@${esc(p.login)}</bdi></h3>`,
   ];
   if (active) lines.push(`              <span class="rank-badge">#${rank}</span>`);
   lines.push(`            </div>`);
@@ -578,7 +577,6 @@ export function helperCard(c, s, p, en = loadEn()) {
     `          <span class="avatar avatar-sign" aria-hidden="true">${ai ? "AI" : "BOT"}</span>`,
     `          <div class="person-body">`,
     `            <h3>${esc(p.name || h.name)}</h3>`,
-    ai ? `            <p class="role" data-i18n="tm.role.ai">AI development assistant</p>` : `            <p class="role" data-i18n="tm.role.bot">Automation</p>`,
     `            <p data-i18n="${h.key}">${esc(text)}</p>`,
   ];
   if (st || h.github) {
