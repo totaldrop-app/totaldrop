@@ -1198,7 +1198,14 @@ export function bumpComponent(
 
     const spec = join(root, "packaging", "rpm", "totaldrop.spec");
     if (existsSync(spec)) {
-      let updated = readStaged(spec)
+      const current = readStaged(spec);
+      if (!/^%global\s+upstream_version\s+\S+\s*$/m.test(current)) {
+        throw new Error('packaging/rpm/totaldrop.spec: missing required "%global upstream_version" field');
+      }
+      if (!/^Version:\s*\S+\s*$/m.test(current)) {
+        throw new Error('packaging/rpm/totaldrop.spec: missing required "Version:" field');
+      }
+      let updated = current
         .replace(/^(%global\s+upstream_version\s+)\S+/m, `$1${targetVersion}`)
         .replace(/^(Version:\s*)\S+/m, `$1${proj.rpm}`)
         .replace(/^(Release:\s*)[0-9]+(%\{\?dist\})/m, "$11$2");
@@ -1211,7 +1218,14 @@ export function bumpComponent(
 
     const suseSpec = join(root, "packaging", "rpm", "totaldrop-opensuse.spec");
     if (existsSync(suseSpec)) {
-      let updated = readStaged(suseSpec)
+      const current = readStaged(suseSpec);
+      if (!/^%global\s+upstream_version\s+\S+\s*$/m.test(current)) {
+        throw new Error('packaging/rpm/totaldrop-opensuse.spec: missing required "%global upstream_version" field');
+      }
+      if (!/^Version:\s*\S+\s*$/m.test(current)) {
+        throw new Error('packaging/rpm/totaldrop-opensuse.spec: missing required "Version:" field');
+      }
+      let updated = current
         .replace(/^(%global\s+upstream_version\s+)\S+/m, `$1${targetVersion}`)
         .replace(/^(Version:\s*)\S+/m, `$1${proj.rpm}`)
         .replace(/^(Release:\s*)[0-9]+(\.opensuse)/m, "$11$2");
