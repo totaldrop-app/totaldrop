@@ -56,7 +56,7 @@ test("login rule matches GitHub's", () => {
 test("rankedPeople orders by commits descending, keeps listed overrides, and drops unlisted zero-commit profiles", async () => {
   const { rankedPeople } = await import("./team.mjs");
   const c = {
-    overrides: { bob: { name: "Bob Display" }, zaforcan: {} },
+    overrides: { bob: { name: "Bob Display" }, carol: {} },
     helpers: [{ login: "claude", kind: "ai" }, { login: "dependabot[bot]", kind: "bot" }],
   };
   const s = {
@@ -64,7 +64,7 @@ test("rankedPeople orders by commits descending, keeps listed overrides, and dro
       alice: { name: "Alice", bio: "", website: null, avatar: "alice.jpg" },
       bob: { name: "bob", bio: "", website: null, avatar: "bob.jpg" },
       zero: { name: "Zero User", bio: "", website: null, avatar: "zero.jpg" },
-      zaforcan: { name: "Zafer Can", bio: "", website: null, avatar: "zaforcan.jpg" },
+      carol: { name: "Carol", bio: "", website: null, avatar: "carol.jpg" },
       tieB: { name: "Tie B", bio: "", website: null, avatar: "tieB.jpg" },
       tieA: { name: "Tie A", bio: "", website: null, avatar: "tieA.jpg" },
     },
@@ -78,7 +78,7 @@ test("rankedPeople orders by commits descending, keeps listed overrides, and dro
     },
   };
   const ranked = rankedPeople(c, s);
-  assert.deepEqual(ranked.map((p) => p.login), ["bob", "alice", "tieA", "tieB", "zaforcan"]);
+  assert.deepEqual(ranked.map((p) => p.login), ["bob", "alice", "tieA", "tieB", "carol"]);
   assert.equal(ranked[0].name, "Bob Display");
   assert.equal(ranked[0].contributions, 320);
   assert.equal(ranked[4].contributions, 0);
@@ -126,7 +126,7 @@ test("personCard omits titles and renders rank badge, share bar, and links; omit
   const s = {
     profiles: {
       ozdil: { name: "Ozan Özdil", bio: "", website: "https://ozanozdil.com/", avatar: "ozdil.jpg" },
-      zaforcan: { name: "Zafer Can", bio: "", website: null, avatar: "zaforcan.jpg" },
+      carol: { name: "Carol", bio: "", website: null, avatar: "carol.jpg" },
     },
     totals: { ozdil: 400 },
   };
@@ -138,12 +138,12 @@ test("personCard omits titles and renders rank badge, share bar, and links; omit
   assert.match(html, /<span class="person-pct">80%<\/span>/);
   assert.match(html, /<svg class="contrib-bar"[^>]*><rect class="s-rank-1" x="0" width="80" height="6"\/><\/svg>/);
 
-  const zeroHtml = personCard({}, s, { login: "zaforcan", contributions: 0, profile: s.profiles.zaforcan }, 3, 500);
+  const zeroHtml = personCard({}, s, { login: "carol", contributions: 0, profile: s.profiles.carol }, 3, 500);
   assert.doesNotMatch(zeroHtml, /is-top/);
   assert.doesNotMatch(zeroHtml, /rank-badge/);
   assert.doesNotMatch(zeroHtml, /contrib-meter/);
   assert.doesNotMatch(zeroHtml, /tm\.col\.changes/);
-  assert.match(zeroHtml, /href="https:\/\/github\.com\/zaforcan"/);
+  assert.match(zeroHtml, /href="https:\/\/github\.com\/carol"/);
 });
 
 test("bar colours follow dynamic contribution rank and helper kind, not static titles", async () => {
@@ -232,7 +232,8 @@ test("team.json rejects roles, bad bios, unknown helpers, and preserves governan
   const orig = JSON.parse(readFileSync(new URL("../team/team.json", import.meta.url), "utf8"));
   const errs = (edit) => { const c = structuredClone(orig); edit(c); return configErrors(c).join("\n"); };
   assert.equal(errs(() => {}), "");
-  assert.ok(Object.hasOwn(orig.overrides || {}, "zaforcan"), "zaforcan (GOVERNANCE.md Developer) must stay in team.json");
+  assert.equal(Object.hasOwn(orig.overrides || {}, "zaforcan"), false, "zaforcan must not remain in team.json overrides");
+  assert.equal((orig.exclude || []).includes("zaforcan"), false, "zaforcan must not be excluded if they later contribute");
   assert.match(errs((c) => { c.overrides.ozdil.role = "maintainer"; }), /ozdil: roles are not used/);
   assert.match(errs((c) => { c.overrides.ozdil.bio = " padded"; }), /ozdil: bad bio/);
   assert.match(errs((c) => { c.overrides.sadikkuzu.bio = "Untranslated."; }), /sadikkuzu: tm\.bio\.sadikkuzu is not translated in [a-z]{2,3}(-[A-Za-z0-9]+)*\.json/);
