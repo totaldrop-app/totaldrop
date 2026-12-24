@@ -619,6 +619,140 @@ function tokenizeNix(content, source) {
   let i = 0;
   let line = 1;
   const n = content.length;
+  const safeSource = sanitizeForLog(source);
+
+  function skipLineComment() {
+    while (i < n && content[i] !== "\n") i += 1;
+  }
+
+  function skipBlockComment() {
+    const startLine = line;
+    i += 2;
+    while (i < n) {
+      if (content[i] === "\n") line += 1;
+      if (content[i] === "*" && content[i + 1] === "/") {
+        i += 2;
+        return;
+      }
+      i += 1;
+    }
+    throw new EolCheckError(
+      "INVALID_NIXPKGS_REF",
+      `${safeSource}:${startLine}: unterminated block comment`,
+    );
+  }
+
+  function skipInterpolation() {
+    const startLine = line;
+    let depth = 1;
+    while (i < n && depth > 0) {
+      const c = content[i];
+      if (c === "\n") {
+        line += 1;
+        i += 1;
+      } else if (c === "#") {
+        skipLineComment();
+      } else if (c === "/" && content[i + 1] === "*") {
+        skipBlockComment();
+      } else if (c === "'" && content[i + 1] === "'") {
+        skipIndentedString();
+      } else if (c === '"') {
+        readDoubleQuotedString();
+      } else if (c === "{") {
+        depth += 1;
+        i += 1;
+      } else if (c === "}") {
+        depth -= 1;
+        i += 1;
+      } else {
+        i += 1;
+      }
+    }
+    if (depth !== 0) {
+      throw new EolCheckError(
+        "INVALID_NIXPKGS_REF",
+        `${safeSource}:${startLine}: unterminated string interpolation`,
+      );
+    }
+  }
+
+  function skipIndentedString() {
+    const startLine = line;
+    i += 2;
+    while (i < n) {
+      const c = content[i];
+      if (c === "\n") {
+        line += 1;
+        i += 1;
+        continue;
+      }
+      if (c === "'" && content[i + 1] === "'") {
+        const third = content[i + 2];
+        if (third === "\\") {
+          if (i + 3 >= n) {
+            throw new EolCheckError(
+              "INVALID_NIXPKGS_REF",
+              `${safeSource}:${startLine}: unterminated indented string`,
+            );
+          }
+          if (content[i + 3] === "\n") line += 1;
+          i += 4;
+          continue;
+        }
+        if (third === "'" || third === "$") {
+          i += 3;
+          continue;
+        }
+        i += 2;
+        return startLine;
+      }
+      if (c === "$" && content[i + 1] === "{") {
+        i += 2;
+        skipInterpolation();
+        continue;
+      }
+      i += 1;
+    }
+    throw new EolCheckError(
+      "INVALID_NIXPKGS_REF",
+      `${safeSource}:${startLine}: unterminated indented string`,
+    );
+  }
+
+  function readDoubleQuotedString() {
+    const startLine = line;
+    i += 1;
+    let value = "";
+    let hasInterpolation = false;
+    while (i < n) {
+      const c = content[i];
+      if (c === "\n") line += 1;
+      if (c === "\\") {
+        if (i + 1 >= n) break;
+        if (content[i + 1] === "\n") line += 1;
+        value += content[i + 1];
+        i += 2;
+        continue;
+      }
+      if (c === "$" && content[i + 1] === "{") {
+        hasInterpolation = true;
+        i += 2;
+        skipInterpolation();
+        value += "${...}";
+        continue;
+      }
+      if (c === '"') {
+        i += 1;
+        return { value, hasInterpolation, line: startLine };
+      }
+      value += c;
+      i += 1;
+    }
+    throw new EolCheckError(
+      "INVALID_NIXPKGS_REF",
+      `${safeSource}:${startLine}: unterminated string literal`,
+    );
+  }
 
   while (i < n) {
     const ch = content[i];
@@ -632,94 +766,21 @@ function tokenizeNix(content, source) {
       continue;
     }
     if (ch === "#") {
-      while (i < n && content[i] !== "\n") i += 1;
+      skipLineComment();
       continue;
     }
     if (ch === "/" && content[i + 1] === "*") {
-      const startLine = line;
-      i += 2;
-      let closed = false;
-      while (i < n) {
-        if (content[i] === "\n") line += 1;
-        if (content[i] === "*" && content[i + 1] === "/") {
-          i += 2;
-          closed = true;
-          break;
-        }
-        i += 1;
-      }
-      if (!closed) {
-        throw new EolCheckError(
-          "INVALID_NIXPKGS_REF",
-          `${sanitizeForLog(source)}:${startLine}: unterminated block comment`,
-        );
-      }
+      skipBlockComment();
       continue;
     }
     if (ch === "'" && content[i + 1] === "'") {
-      const startLine = line;
-      i += 2;
-      let closed = false;
-      while (i < n) {
-        if (content[i] === "\n") line += 1;
-        if (content[i] === "'" && content[i + 1] === "'") {
-          const third = content[i + 2];
-          if (third === "'" || third === "$" || third === "\\") {
-            i += 3;
-            continue;
-          }
-          i += 2;
-          closed = true;
-          break;
-        }
-        i += 1;
-      }
-      if (!closed) {
-        throw new EolCheckError(
-          "INVALID_NIXPKGS_REF",
-          `${sanitizeForLog(source)}:${startLine}: unterminated indented string`,
-        );
-      }
+      const startLine = skipIndentedString();
       tokens.push({ type: "other_string", line: startLine });
       continue;
     }
     if (ch === '"') {
-      const startLine = line;
-      i += 1;
-      let value = "";
-      let hasInterpolation = false;
-      let closed = false;
-      while (i < n) {
-        const c = content[i];
-        if (c === "\n") line += 1;
-        if (c === "\\") {
-          if (i + 1 >= n) break;
-          if (content[i + 1] === "\n") line += 1;
-          value += content[i + 1];
-          i += 2;
-          continue;
-        }
-        if (c === "$" && content[i + 1] === "{") {
-          hasInterpolation = true;
-          value += "${";
-          i += 2;
-          continue;
-        }
-        if (c === '"') {
-          i += 1;
-          closed = true;
-          break;
-        }
-        value += c;
-        i += 1;
-      }
-      if (!closed) {
-        throw new EolCheckError(
-          "INVALID_NIXPKGS_REF",
-          `${sanitizeForLog(source)}:${startLine}: unterminated string literal`,
-        );
-      }
-      tokens.push({ type: "string", value, hasInterpolation, line: startLine });
+      const str = readDoubleQuotedString();
+      tokens.push({ type: "string", value: str.value, hasInterpolation: str.hasInterpolation, line: str.line });
       continue;
     }
     if ("{}()[].=;:".includes(ch)) {
@@ -764,6 +825,12 @@ function isNixpkgsUrlPath(prefix, keyParts) {
   if (prefix === null || prefix.length + keyParts.length !== 3) return false;
   const full = [...prefix, ...keyParts];
   return full[0] === "inputs" && full[1] === "nixpkgs" && full[2] === "url";
+}
+
+function readAttrSegment(tok) {
+  if (tok.type === "ident") return tok.value;
+  if (tok.type === "string" && !tok.hasInterpolation) return tok.value;
+  return null;
 }
 
 /**
@@ -818,6 +885,30 @@ export function extractNixTarget(root) {
       if (top && top.kind === want) stack.pop();
       continue;
     }
+
+    // Track `let ... in` expression scopes so semicolons inside local bindings
+    // never reset an enclosing attribute-set frame.
+    if (tok.type === "ident" && tok.value === "let") {
+      if (
+        top &&
+        (top.kind === "let" ||
+          (top.kind === "attrset" &&
+            top.prefix !== null &&
+            (top.state === "after_eq" || top.state === "value")))
+      ) {
+        if (top.kind === "attrset") {
+          top.state = "value";
+          top.pendingKey = [];
+        }
+        stack.push({ kind: "let", prefix: null, state: "value", pendingKey: [] });
+        continue;
+      }
+    }
+    if (tok.type === "ident" && tok.value === "in" && top && top.kind === "let") {
+      stack.pop();
+      continue;
+    }
+
     if (!top || top.kind !== "attrset" || top.prefix === null) continue;
 
     if (tok.type === ";") {
@@ -826,9 +917,15 @@ export function extractNixTarget(root) {
       continue;
     }
     if (top.state === "key_start") {
-      if (tok.type === "ident") {
-        top.pendingKey = [tok.value];
+      const seg = readAttrSegment(tok);
+      if (seg !== null) {
+        top.pendingKey = [seg];
         top.state = "key_after_ident";
+      } else if (tok.type === "string" && tok.hasInterpolation && top.prefix.length === 0) {
+        throw new EolCheckError(
+          "INVALID_NIXPKGS_REF",
+          `${rel}:${tok.line}: dynamic top-level attribute name in flake.nix is unsupported`,
+        );
       } else {
         top.state = "value";
       }
@@ -863,9 +960,19 @@ export function extractNixTarget(root) {
         top.pendingKey = [];
       }
     } else if (top.state === "key_after_dot") {
-      if (tok.type === "ident") {
-        top.pendingKey.push(tok.value);
+      const seg = readAttrSegment(tok);
+      if (seg !== null) {
+        top.pendingKey.push(seg);
         top.state = "key_after_ident";
+      } else if (
+        tok.type === "string" &&
+        tok.hasInterpolation &&
+        (top.prefix[0] === "inputs" || top.pendingKey[0] === "inputs")
+      ) {
+        throw new EolCheckError(
+          "INVALID_NIXPKGS_REF",
+          `${rel}:${tok.line}: dynamic attribute name under inputs is unsupported`,
+        );
       } else {
         top.state = "value";
         top.pendingKey = [];

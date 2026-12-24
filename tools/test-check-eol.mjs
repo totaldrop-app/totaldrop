@@ -884,3 +884,101 @@ test("rejects moving, pinned-by-query, malformed, missing, duplicate, and unterm
     });
   }
 });
+
+test("handles nested Nix string interpolations, indented backslash escapes, let..in scopes, and quoted attr segments", async () => {
+  const validCases = [
+    {
+      label: "indented string containing interpolation with double-quoted ''",
+      nix: `{
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+  outputs = _: { text = ''\${"''"}''; };
+}
+`,
+      wantCycle: "26.11",
+    },
+    {
+      label: "double-quoted string containing nested quoted interpolation and }",
+      nix: `{
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+  outputs = _: { text = "a\${"b}c"}d"; };
+}
+`,
+      wantCycle: "26.11",
+    },
+    {
+      label: "indented string with backslash-escaped single quote before closing delimiter",
+      nix: `{
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+  outputs = _: { text = ''a''\\'''; };
+}
+`,
+      wantCycle: "26.11",
+    },
+    {
+      label: "let..in local inputs binding inside outputs does not collide with flake inputs",
+      nix: `{
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+  outputs = _: let
+    unused = null;
+    inputs = {
+      nixpkgs.url = "github:NixOS/nixpkgs/nixos-27.05";
+    };
+  in {};
+}
+`,
+      wantCycle: "26.11",
+    },
+    {
+      label: "quoted nixpkgs attribute segment takes precedence over local let binding",
+      nix: `{
+  inputs."nixpkgs".url = "github:NixOS/nixpkgs/nixos-26.11";
+  outputs = _: let
+    unused = null;
+    inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.05";
+  in {};
+}
+`,
+      wantCycle: "26.11",
+    },
+  ];
+
+  for (const tc of validCases) {
+    await withTempRepo({ "flake.nix": tc.nix }, (root) => {
+      const target = extractNixTarget(root);
+      assert.equal(target.cycle, tc.wantCycle, tc.label);
+      assert.equal(target.product, "nixos", tc.label);
+    });
+  }
+
+  // Dynamic/interpolated attribute segment under inputs must fail closed.
+  await withTempRepo(
+    {
+      "flake.nix": `{
+  inputs."\${name}".url = "github:NixOS/nixpkgs/nixos-26.11";
+}
+`,
+    },
+    (root) => {
+      assert.throws(
+        () => extractNixTarget(root),
+        (err) => err instanceof EolCheckError && err.code === "INVALID_NIXPKGS_REF",
+      );
+    },
+  );
+  // Unterminated interpolation inside an indented string must fail closed.
+  await withTempRepo(
+    {
+      "flake.nix": `{
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+  outputs = _: { text = ''\${"unclosed''"; };
+}
+`,
+    },
+    (root) => {
+      assert.throws(
+        () => extractNixTarget(root),
+        (err) => err instanceof EolCheckError && err.code === "INVALID_NIXPKGS_REF",
+      );
+    },
+  );
+});
