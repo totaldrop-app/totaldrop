@@ -52,12 +52,19 @@ primitives onto a Q1–Q4 2027 schedule) identified four concrete gaps:
      crates, adds zero external crates to `Cargo.lock`, and avoids C/CMake/bindgen
      cross-compilation failures across Android NDK, Windows ARM64, and offline
      Flatpak builds.
-   - Remove `TLS13_AES_128_GCM_SHA256` and `SECP256R1` from TotalDrop's TLS 1.3
-     profile. Prefer `TLS13_AES_256_GCM_SHA384` first (with
-     `TLS13_CHACHA20_POLY1305_SHA256` second). Supply the RFC 9001 section 5.2
-     QUIC Initial packet obfuscation suite separately via Quinn's
-     `with_initial` API so `AES-128-GCM` is never negotiated for encrypted
-     traffic.
+   - Remove `SECP256R1` from TotalDrop's TLS 1.3 profile and remove
+     `TLS13_AES_128_GCM_SHA256` from `websocket_provider` completely. Prefer
+     `TLS13_AES_256_GCM_SHA384` first and `TLS13_CHACHA20_POLY1305_SHA256`
+     second. On QUIC, `rustls 0.23.47+` (`#3472`, `#3489`) requires
+     `TLS13_AES_128_GCM_SHA256` inside `provider.cipher_suites` for RFC 9001
+     section 5.2 Initial packets even when Quinn is constructed with
+     `with_initial`; `quic_provider` therefore appends it at lowest priority
+     and `transport.rs` sets `server_tls.ignore_client_order = true` so
+     TotalDrop peers always negotiate `TLS13_AES_256_GCM_SHA384` (while inner
+     payloads remain protected by 256-bit `Noise_XXpsk3` + `ML-KEM-768`).
+     Re-evaluate strict removal if upstream `rustls`/`quinn` separates the
+     Initial suite from offered handshake suites or exposes the negotiated
+     cipher suite on `HandshakeData`.
    - Prefer `X25519MLKEM768` first on both `wss://` (1-RTT with Cloudflare and
      Caddy >= 2.10) and peer-to-peer QUIC/TLS 1.3, with `SecP384r1MLKEM1024`
      offered second. On P2P QUIC, the inner `TD0` session already provides

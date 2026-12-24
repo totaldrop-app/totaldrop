@@ -482,6 +482,9 @@ fn endpoint_with_provider(
     server_tls.alpn_protocols = vec![ALPN.to_vec()];
     server_tls.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
     server_tls.send_tls13_tickets = 0;
+    // Always select the server's preferred 256-bit TLS 1.3 cipher suite even if
+    // a peer advertises RFC 9001's AES-128-GCM initial suite first (#723).
+    server_tls.ignore_client_order = true;
     let initial = crate::tls::quic_initial_suite()?;
     let server_crypto = QuicServerConfig::with_initial(Arc::new(server_tls), initial)
         .map_err(|e| Error::Connect(e.to_string()))?;

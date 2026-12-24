@@ -9,9 +9,16 @@
 //! and IETF RFC 10024:
 //!
 //! - **TLS 1.3 only** (no TLS 1.2 or earlier).
-//! - **256-bit AEAD cipher suites only:** `TLS13_AES_256_GCM_SHA384` (CNSA 2.0
-//!   preferred) and `TLS13_CHACHA20_POLY1305_SHA256`; `TLS13_AES_128_GCM_SHA256`
-//!   is removed.
+//! - **256-bit AEAD cipher suites preferred (WebSocket: 256-bit only):**
+//!   `TLS13_AES_256_GCM_SHA384` (CNSA 2.0 preferred) and
+//!   `TLS13_CHACHA20_POLY1305_SHA256`. `websocket_provider` excludes
+//!   `TLS13_AES_128_GCM_SHA256` completely. `quic_provider` appends
+//!   `TLS13_AES_128_GCM_SHA256` last solely because `rustls 0.23.47+`
+//!   (`provider.quic_initial()`) requires it in `cipher_suites` for RFC 9001
+//!   section 5.2 Initial packets even when Quinn receives `with_initial`; paired
+//!   with `server_tls.ignore_client_order = true`, peer-to-peer TotalDrop QUIC
+//!   always negotiates `TLS13_AES_256_GCM_SHA384`, and inner payloads stay
+//!   encrypted with 256-bit `Noise_XXpsk3` + `ML-KEM-768`.
 //! - **RFC 10024 PQ/T hybrid key exchange preferred:** `X25519MLKEM768`
 //!   (`0x11EC`) and `SecP384r1MLKEM1024` (`0x11ED`, combining CNSA 2.0
 //!   ML-KEM-1024 with CNSA 1.0 P-384). Weak/legacy `SECP256R1` (P-256) and
@@ -73,7 +80,9 @@ pub enum TlsPolicy {
     /// Prefer RFC 10024 PQ hybrid key exchange, allowing fallback to strong
     /// classical groups (`SECP384R1`, `X25519`) for interoperability with
     /// older TotalDrop clients and non-PQC relays. `SECP256R1` and
-    /// `AES_128_GCM_SHA256` are never offered.
+    /// `AES_128_GCM_SHA256` is never offered on WebSocket TLS (on QUIC it is
+    /// placed last only because `rustls 0.23.47+` requires it in
+    /// `provider.cipher_suites` for RFC 9001 Initial packets).
     #[default]
     HybridPreferred,
     /// Exclusively permit RFC 10024 PQ hybrid key exchange (`X25519MLKEM768`
@@ -247,7 +256,17 @@ pub fn quic_provider(policy: TlsPolicy) -> Arc<CryptoProvider> {
         ],
         TlsPolicy::PostQuantumOnly => vec![X25519MLKEM768_STRICT, SECP384R1MLKEM1024_STRICT],
     };
-    build_provider(kx_groups)
+    let mut provider =
+        Arc::try_unwrap(build_provider(kx_groups)).unwrap_or_else(|arc| (*arc).clone());
+    // rustls 0.23.47+ (#3472, #3489) checks provider.cipher_suites unconditionally
+    // inside rustls::quic::{Client,Server}Connection::new for RFC 9001 section 5.2
+    // Initial packet protection, even when Quinn is constructed with with_initial.
+    // Keep it last so server_tls.ignore_client_order = true always prefers
+    // TLS13_AES_256_GCM_SHA384 then TLS13_CHACHA20_POLY1305_SHA256.
+    provider
+        .cipher_suites
+        .push(rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256);
+    Arc::new(provider)
 }
 
 /// Seed a `CryptoProvider` from `rustls::crypto::ring`.
@@ -282,9 +301,9 @@ fn build_provider(kx_groups: Vec<&'static dyn SupportedKxGroup>) -> Arc<CryptoPr
 }
 
 /// The RFC 9001 section 5.2 QUIC Initial packet obfuscation suite
-/// (`TLS13_AES_128_GCM_SHA256`), supplied separately to Quinn via
-/// `with_initial` so `AES-128-GCM` is never negotiated for encrypted
-/// handshake or application traffic.
+/// (`TLS13_AES_128_GCM_SHA256`), supplied explicitly to Quinn via
+/// `with_initial` alongside its lowest-priority entry in [`quic_provider`]
+/// required by `rustls 0.23.47+`.
 pub fn quic_initial_suite() -> core::result::Result<rustls::quic::Suite, crate::error::Error> {
     rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256
         .tls13()
@@ -585,6 +604,15 @@ mod tests {
         server_provider: Arc<CryptoProvider>,
         server_versions: &[&'static rustls::SupportedProtocolVersion],
     ) -> core::result::Result<(ClientConnection, ServerConnection), rustls::Error> {
+        run_raw_tls_handshake_with_order(client_provider, server_provider, server_versions, false)
+    }
+
+    fn run_raw_tls_handshake_with_order(
+        client_provider: Arc<CryptoProvider>,
+        server_provider: Arc<CryptoProvider>,
+        server_versions: &[&'static rustls::SupportedProtocolVersion],
+        ignore_client_order: bool,
+    ) -> core::result::Result<(ClientConnection, ServerConnection), rustls::Error> {
         let cert_key = {
             let rng = ring::rand::SystemRandom::new();
             let doc = ring::signature::Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
@@ -669,14 +697,14 @@ mod tests {
             }
         }
 
-        let server_cfg = Arc::new(
-            ServerConfig::builder_with_provider(server_provider)
-                .with_protocol_versions(server_versions)?
-                .with_no_client_auth()
-                .with_cert_resolver(Arc::new(
-                    rustls::server::AlwaysResolvesServerRawPublicKeys::new(cert_key.1),
-                )),
-        );
+        let mut server_cfg_inner = ServerConfig::builder_with_provider(server_provider)
+            .with_protocol_versions(server_versions)?
+            .with_no_client_auth()
+            .with_cert_resolver(Arc::new(
+                rustls::server::AlwaysResolvesServerRawPublicKeys::new(cert_key.1),
+            ));
+        server_cfg_inner.ignore_client_order = ignore_client_order;
+        let server_cfg = Arc::new(server_cfg_inner);
         let client_algs = client_provider.signature_verification_algorithms;
         let client_cfg = Arc::new(
             ClientConfig::builder_with_provider(client_provider)
@@ -935,8 +963,6 @@ mod tests {
         for p in [
             websocket_provider(TlsPolicy::HybridPreferred),
             websocket_provider(TlsPolicy::PostQuantumOnly),
-            quic_provider(TlsPolicy::HybridPreferred),
-            quic_provider(TlsPolicy::PostQuantumOnly),
         ] {
             assert!(
                 p.cipher_suites
@@ -953,6 +979,53 @@ mod tests {
                     .all(|g| g.name() != NamedGroup::secp256r1)
             );
         }
+
+        for p in [
+            quic_provider(TlsPolicy::HybridPreferred),
+            quic_provider(TlsPolicy::PostQuantumOnly),
+        ] {
+            assert_eq!(
+                p.cipher_suites
+                    .iter()
+                    .map(|s| s.suite())
+                    .collect::<Vec<_>>(),
+                vec![
+                    CipherSuite::TLS13_AES_256_GCM_SHA384,
+                    CipherSuite::TLS13_CHACHA20_POLY1305_SHA256,
+                    // Required by rustls 0.23.47+ provider.quic_initial() (RFC 9001 s5.2).
+                    CipherSuite::TLS13_AES_128_GCM_SHA256,
+                ]
+            );
+            assert!(
+                p.kx_groups
+                    .iter()
+                    .all(|g| g.name() != NamedGroup::secp256r1)
+            );
+        }
+    }
+
+    #[test]
+    fn quic_server_ignores_client_aes128_preference() {
+        let mut client = classical_ring_provider();
+        client.cipher_suites = vec![
+            rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256,
+            rustls::crypto::ring::cipher_suite::TLS13_AES_256_GCM_SHA384,
+        ];
+        let (c, s) = run_raw_tls_handshake_with_order(
+            Arc::new(client),
+            quic_provider(TlsPolicy::HybridPreferred),
+            &[&rustls::version::TLS13],
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            NegotiatedTls::from_connection(&c).cipher_suite,
+            "TLS13_AES_256_GCM_SHA384"
+        );
+        assert_eq!(
+            NegotiatedTls::from_connection(&s).cipher_suite,
+            "TLS13_AES_256_GCM_SHA384"
+        );
     }
 
     #[test]
