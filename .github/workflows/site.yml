@@ -61,6 +61,8 @@ jobs:
         run: node --test site/tools/test-download.mjs
       - name: Homepage protocol flow and proof strip stay accurate and translated
         run: node --test site/tools/test-protocol-flow.mjs
+      - name: Store catalog, icons, and 24-channel directory stay in sync
+        run: node --test site/tools/test-stores.mjs && node site/tools/stores.mjs
       - name: Every page links only to files that exist
         working-directory: site/public
         run: |
