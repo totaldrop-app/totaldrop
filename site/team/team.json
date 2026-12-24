@@ -9,8 +9,7 @@
     "sadikkuzu": {
       "name": "Sadık Kuzu",
       "areas": ["core", "cli"]
-    },
-    "zaforcan": {}
+    }
   },
   "helpers": [
     { "login": "claude", "kind": "ai" },
