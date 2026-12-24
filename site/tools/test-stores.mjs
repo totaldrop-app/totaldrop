@@ -4,7 +4,7 @@
 // node --test site/tools/test-stores.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import {
   buildIconMap,
   escapeHtml,
@@ -240,4 +240,36 @@ test("store CSS references only defined tokens, preserves sticky-header scroll o
   assert.match(block, /\.pill\.is-prep\s*\{[^}]*background:\s*var\(--bg\)/);
   assert.match(block, /\.store-grid:has\(>\s*\.store-card\s*>\s*footer\)\s*>\s*\.store-card/);
   assert.match(block, /\.store-grid:not\(:has\(>\s*\.store-card\s*>\s*footer\)\)\s*>\s*\.store-card/);
+});
+
+test("rejects missing or blank store name, meta.platforms, and missing meta.arches/archesNoteKey", () => {
+  const { catalog, simpleIcons, customIcons } = loadStoreData();
+  const bad = clone(catalog);
+  bad.stores.find((s) => s.id === "winget").name = "   ";
+  bad.stores.find((s) => s.id === "scoop").meta.platforms = "";
+  const copr = bad.stores.find((s) => s.id === "copr");
+  copr.meta.arches = "";
+  delete copr.meta.archesNoteKey;
+  const errors = validateCatalog(bad, simpleIcons, customIcons, {
+    homeHtml: '<section id="apps"></section>',
+    downloadHtml: '<div id="android"></div><div id="cli"></div>',
+  });
+  assert.ok(errors.some((e) => e.includes("winget") && e.includes("name")));
+  assert.ok(errors.some((e) => e.includes("scoop") && e.includes("meta.platforms")));
+  assert.ok(errors.some((e) => e.includes("copr") && e.includes("meta.arches")));
+});
+
+test("stores.trust.* strings omit internal ADR and threat-model row references in all 35 locales", () => {
+  const { catalog, simpleIcons, customIcons } = loadStoreData();
+  const dir = renderDirectoryBlock(catalog, buildIconMap(simpleIcons, customIcons));
+  assert.doesNotMatch(dir, /\bADR\s+\d{4}\b|\bT15\b/);
+  const i18nDir = new URL("site/public/i18n/", root);
+  for (const file of readdirSync(i18nDir).filter((f) => f.endsWith(".json")).sort()) {
+    const data = JSON.parse(readFileSync(new URL(file, i18nDir), "utf8"));
+    for (const [k, v] of Object.entries(data)) {
+      if (k.startsWith("stores.trust.")) {
+        assert.doesNotMatch(v, /\bADR\s+\d{4}\b|\bT15\b/, `${file}: ${k} leaks internal reference: ${v}`);
+      }
+    }
+  }
 });
