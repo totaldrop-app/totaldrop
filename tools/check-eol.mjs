@@ -2,9 +2,10 @@
 // SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Checks that container base images in packaging/containers/*.Dockerfile and
-// the pinned Node major in .github/workflows/ are not within 60 days of their
-// end-of-life date on endoflife.date (#399, #392).
+// Checks that container base images in packaging/containers/*.Dockerfile,
+// the pinned Node major in .github/workflows/, and the pinned NixOS release
+// cycle in flake.nix are not within 60 days of their end-of-life date on
+// endoflife.date (#399, #392, #845).
 //
 //   node tools/check-eol.mjs --extract
 //       Parses repository files offline and prints every tracked release cycle
@@ -39,6 +40,16 @@ const MOVING_DEBIAN_TAGS = new Set([
 const MOVING_FEDORA_TAGS = new Set(["latest", "rawhide", "branched"]);
 
 const MOVING_ALPINE_TAGS = new Set(["latest", "edge"]);
+
+const MOVING_NIXPKGS_REFS = new Set([
+  "nixos-unstable",
+  "nixos-unstable-small",
+  "nixpkgs-unstable",
+  "master",
+  "main",
+  "staging",
+  "staging-next",
+]);
 
 /** Structured error thrown by check-eol extraction, fetching, and evaluation. */
 export class EolCheckError extends Error {
@@ -554,8 +565,336 @@ function extractNodeTarget(root) {
 }
 
 /**
- * Extracts all container base-image targets from packaging/containers/*.Dockerfile
- * and the pinned Node major from .github/workflows/*.{yml,yaml}.
+ * Parses a flake.nix nixpkgs input URL into an endoflife.date NixOS target.
+ */
+export function parseNixpkgsUrl(rawUrl, source = "flake.nix", lineNumber = 1) {
+  const where = `${sanitizeForLog(source)}:${lineNumber}`;
+  const safeUrl = sanitizeForLog(rawUrl);
+  if (typeof rawUrl !== "string" || rawUrl.trim() === "") {
+    throw new EolCheckError("INVALID_NIXPKGS_REF", `${where}: empty nixpkgs.url`);
+  }
+  if (rawUrl.includes("?") || rawUrl.includes("#")) {
+    throw new EolCheckError(
+      "INVALID_NIXPKGS_REF",
+      `${where}: nixpkgs.url "${safeUrl}" must not carry query or fragment parameters`,
+    );
+  }
+  const m = /^github:nixos\/nixpkgs\/([A-Za-z0-9._-]+)$/i.exec(rawUrl);
+  if (!m) {
+    throw new EolCheckError(
+      "INVALID_NIXPKGS_REF",
+      `${where}: unrecognized nixpkgs.url "${safeUrl}" (expected github:NixOS/nixpkgs/nixos-XX.YY)`,
+    );
+  }
+  const ref = m[1];
+  const lower = ref.toLowerCase();
+  if (MOVING_NIXPKGS_REFS.has(lower)) {
+    throw new EolCheckError(
+      "MOVING_NIXPKGS_REF",
+      `${where}: moving nixpkgs ref "${sanitizeForLog(ref, 80)}" has no fixed release cycle`,
+    );
+  }
+  const relMatch = /^nixos-(\d{2}\.(?:0[1-9]|1[0-2]))(?:-small)?$/i.exec(ref);
+  if (!relMatch) {
+    throw new EolCheckError(
+      "INVALID_NIXPKGS_REF",
+      `${where}: nixpkgs ref "${sanitizeForLog(ref, 80)}" is not a pinned nixos-XX.YY branch`,
+    );
+  }
+  const cycle = relMatch[1];
+  return {
+    kind: "eol",
+    source,
+    image: null,
+    label: `NixOS ${cycle} (${sanitizeForLog(ref, 80)})`,
+    product: "nixos",
+    matchBy: "cycle",
+    cycle,
+    codename: null,
+  };
+}
+
+function tokenizeNix(content, source) {
+  const tokens = [];
+  let i = 0;
+  let line = 1;
+  const n = content.length;
+
+  while (i < n) {
+    const ch = content[i];
+    if (ch === "\n") {
+      line += 1;
+      i += 1;
+      continue;
+    }
+    if (ch === " " || ch === "\t" || ch === "\r" || ch === "\f") {
+      i += 1;
+      continue;
+    }
+    if (ch === "#") {
+      while (i < n && content[i] !== "\n") i += 1;
+      continue;
+    }
+    if (ch === "/" && content[i + 1] === "*") {
+      const startLine = line;
+      i += 2;
+      let closed = false;
+      while (i < n) {
+        if (content[i] === "\n") line += 1;
+        if (content[i] === "*" && content[i + 1] === "/") {
+          i += 2;
+          closed = true;
+          break;
+        }
+        i += 1;
+      }
+      if (!closed) {
+        throw new EolCheckError(
+          "INVALID_NIXPKGS_REF",
+          `${sanitizeForLog(source)}:${startLine}: unterminated block comment`,
+        );
+      }
+      continue;
+    }
+    if (ch === "'" && content[i + 1] === "'") {
+      const startLine = line;
+      i += 2;
+      let closed = false;
+      while (i < n) {
+        if (content[i] === "\n") line += 1;
+        if (content[i] === "'" && content[i + 1] === "'") {
+          const third = content[i + 2];
+          if (third === "'" || third === "$" || third === "\\") {
+            i += 3;
+            continue;
+          }
+          i += 2;
+          closed = true;
+          break;
+        }
+        i += 1;
+      }
+      if (!closed) {
+        throw new EolCheckError(
+          "INVALID_NIXPKGS_REF",
+          `${sanitizeForLog(source)}:${startLine}: unterminated indented string`,
+        );
+      }
+      tokens.push({ type: "other_string", line: startLine });
+      continue;
+    }
+    if (ch === '"') {
+      const startLine = line;
+      i += 1;
+      let value = "";
+      let hasInterpolation = false;
+      let closed = false;
+      while (i < n) {
+        const c = content[i];
+        if (c === "\n") line += 1;
+        if (c === "\\") {
+          if (i + 1 >= n) break;
+          if (content[i + 1] === "\n") line += 1;
+          value += content[i + 1];
+          i += 2;
+          continue;
+        }
+        if (c === "$" && content[i + 1] === "{") {
+          hasInterpolation = true;
+          value += "${";
+          i += 2;
+          continue;
+        }
+        if (c === '"') {
+          i += 1;
+          closed = true;
+          break;
+        }
+        value += c;
+        i += 1;
+      }
+      if (!closed) {
+        throw new EolCheckError(
+          "INVALID_NIXPKGS_REF",
+          `${sanitizeForLog(source)}:${startLine}: unterminated string literal`,
+        );
+      }
+      tokens.push({ type: "string", value, hasInterpolation, line: startLine });
+      continue;
+    }
+    if ("{}()[].=;:".includes(ch)) {
+      tokens.push({ type: ch, line });
+      i += 1;
+      continue;
+    }
+    const code = ch.charCodeAt(0);
+    if (
+      (code >= 65 && code <= 90) ||
+      (code >= 97 && code <= 122) ||
+      ch === "_"
+    ) {
+      const start = i;
+      i += 1;
+      while (i < n) {
+        const c = content[i];
+        const cc = c.charCodeAt(0);
+        if (
+          (cc >= 65 && cc <= 90) ||
+          (cc >= 97 && cc <= 122) ||
+          (cc >= 48 && cc <= 57) ||
+          c === "_" ||
+          c === "'" ||
+          c === "-"
+        ) {
+          i += 1;
+        } else {
+          break;
+        }
+      }
+      tokens.push({ type: "ident", value: content.slice(start, i), line });
+      continue;
+    }
+    tokens.push({ type: "other", line });
+    i += 1;
+  }
+  return tokens;
+}
+
+function isNixpkgsUrlPath(prefix, keyParts) {
+  if (prefix === null || prefix.length + keyParts.length !== 3) return false;
+  const full = [...prefix, ...keyParts];
+  return full[0] === "inputs" && full[1] === "nixpkgs" && full[2] === "url";
+}
+
+/**
+ * Extracts the pinned NixOS release cycle from `flake.nix` when present.
+ * Returns null if `flake.nix` does not exist in `root`.
+ */
+export function extractNixTarget(root) {
+  const rel = "flake.nix";
+  const flakePath = join(root, rel);
+  if (!existsSync(flakePath)) {
+    return null;
+  }
+  const tokens = tokenizeNix(readFileSync(flakePath, "utf8"), rel);
+  const stack = [];
+  const foundUrls = [];
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    const top = stack.length > 0 ? stack[stack.length - 1] : null;
+
+    if (tok.type === "{") {
+      if (stack.length === 0) {
+        stack.push({ kind: "attrset", prefix: [], state: "key_start", pendingKey: [] });
+      } else if (top.kind === "attrset" && top.state === "after_eq") {
+        const nextPrefix = top.prefix !== null ? [...top.prefix, ...top.pendingKey] : null;
+        top.state = "value";
+        top.pendingKey = [];
+        stack.push({ kind: "attrset", prefix: nextPrefix, state: "key_start", pendingKey: [] });
+      } else {
+        if (top.kind === "attrset") {
+          top.state = "value";
+          top.pendingKey = [];
+        }
+        stack.push({ kind: "attrset", prefix: null, state: "value", pendingKey: [] });
+      }
+      continue;
+    }
+    if (tok.type === "}") {
+      if (top && top.kind === "attrset") stack.pop();
+      continue;
+    }
+    if (tok.type === "(" || tok.type === "[") {
+      if (top && top.kind === "attrset") {
+        top.state = "value";
+        top.pendingKey = [];
+      }
+      stack.push({ kind: tok.type, prefix: null, state: "value", pendingKey: [] });
+      continue;
+    }
+    if (tok.type === ")" || tok.type === "]") {
+      const want = tok.type === ")" ? "(" : "[";
+      if (top && top.kind === want) stack.pop();
+      continue;
+    }
+    if (!top || top.kind !== "attrset" || top.prefix === null) continue;
+
+    if (tok.type === ";") {
+      top.state = "key_start";
+      top.pendingKey = [];
+      continue;
+    }
+    if (top.state === "key_start") {
+      if (tok.type === "ident") {
+        top.pendingKey = [tok.value];
+        top.state = "key_after_ident";
+      } else {
+        top.state = "value";
+      }
+    } else if (top.state === "key_after_ident") {
+      if (tok.type === ".") {
+        top.state = "key_after_dot";
+      } else if (tok.type === "=") {
+        if (isNixpkgsUrlPath(top.prefix, top.pendingKey)) {
+          const valTok = tokens[i + 1];
+          const semiTok = tokens[i + 2];
+          if (
+            !valTok ||
+            valTok.type !== "string" ||
+            valTok.hasInterpolation ||
+            !semiTok ||
+            semiTok.type !== ";"
+          ) {
+            throw new EolCheckError(
+              "INVALID_NIXPKGS_REF",
+              `${rel}:${tok.line}: inputs.nixpkgs.url must be a plain string literal`,
+            );
+          }
+          foundUrls.push({ value: valTok.value, line: valTok.line });
+          top.state = "value";
+          top.pendingKey = [];
+          i += 1;
+        } else {
+          top.state = "after_eq";
+        }
+      } else {
+        top.state = "value";
+        top.pendingKey = [];
+      }
+    } else if (top.state === "key_after_dot") {
+      if (tok.type === "ident") {
+        top.pendingKey.push(tok.value);
+        top.state = "key_after_ident";
+      } else {
+        top.state = "value";
+        top.pendingKey = [];
+      }
+    } else if (top.state === "after_eq") {
+      top.state = "value";
+      top.pendingKey = [];
+    }
+  }
+
+  if (foundUrls.length === 0) {
+    throw new EolCheckError(
+      "MISSING_NIXPKGS_URL",
+      `${rel}: no inputs.nixpkgs.url found`,
+    );
+  }
+  if (foundUrls.length > 1) {
+    throw new EolCheckError(
+      "DUPLICATE_NIXPKGS_URL",
+      `${rel}:${foundUrls[1].line}: duplicate inputs.nixpkgs.url assignment`,
+    );
+  }
+  return parseNixpkgsUrl(foundUrls[0].value, rel, foundUrls[0].line);
+}
+
+/**
+ * Extracts all container base-image targets from packaging/containers/*.Dockerfile,
+ * the pinned Node major from .github/workflows/*.{yml,yaml}, and (when present)
+ * the pinned NixOS release cycle from flake.nix.
  */
 export function extractTargets(root) {
   const containersDir = join(root, "packaging", "containers");
@@ -583,6 +922,8 @@ export function extractTargets(root) {
     targets.push(...parseDockerfile(content, rel));
   }
   targets.push(extractNodeTarget(root));
+  const nixTarget = extractNixTarget(root);
+  if (nixTarget) targets.push(nixTarget);
   return targets;
 }
 

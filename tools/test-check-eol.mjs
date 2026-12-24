@@ -14,9 +14,11 @@ import {
   EolCheckError,
   MAX_RESPONSE_BYTES,
   evaluateTargets,
+  extractNixTarget,
   extractTargets,
   fetchProductReleases,
   parseContainerImage,
+  parseNixpkgsUrl,
   parseUtcDate,
   runCheck,
   runCli,
@@ -162,7 +164,12 @@ test("extracts real repository targets cleanly without network calls", () => {
   const products = [
     ...new Set(targets.filter((t) => t.kind === "eol").map((t) => t.product)),
   ].sort();
-  assert.deepEqual(products, ["alpine-linux", "debian", "fedora", "nodejs"]);
+  assert.deepEqual(products, ["alpine-linux", "debian", "fedora", "nixos", "nodejs"]);
+  const nixTargets = targets.filter((t) => t.product === "nixos");
+  assert.equal(nixTargets.length, 1);
+  assert.equal(nixTargets[0].source, "flake.nix");
+  assert.equal(nixTargets[0].matchBy, "cycle");
+  assert.equal(nixTargets[0].cycle, "26.11");
   assert.ok(
     targets.some(
       (t) =>
@@ -722,4 +729,158 @@ test("parses pathological repeated inputs in linear time without backtracking", 
     },
   );
   assert.ok(performance.now() - start < 1000);
+});
+
+test("extracts flake.nix nixpkgs across Nix attrset forms while ignoring comments, indented strings, and follows", async () => {
+  const validCases = [
+    {
+      label: "flat inside inputs",
+      nix: `{
+  # inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  /* inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.11"; */
+  inputs = {
+    rust-overlay = {
+      url = "github:oxalica/rust-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+  };
+  outputs = { self, nixpkgs }: {
+    script = ''
+      inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+      echo ''\${args[@]}
+    '';
+  };
+}
+`,
+      wantCycle: "26.11",
+    },
+    {
+      label: "nested nixpkgs block with -small",
+      nix: `{
+  inputs = {
+    nixpkgs = {
+      url = "github:NixOS/nixpkgs/nixos-26.05-small";
+    };
+  };
+}
+`,
+      wantCycle: "26.05",
+    },
+    {
+      label: "top-level dotted attribute",
+      nix: `{
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-27.05";
+}
+`,
+      wantCycle: "27.05",
+    },
+  ];
+
+  for (const tc of validCases) {
+    await withTempRepo({ "flake.nix": tc.nix }, (root) => {
+      const target = extractNixTarget(root);
+      assert.equal(target.kind, "eol", tc.label);
+      assert.equal(target.product, "nixos", tc.label);
+      assert.equal(target.matchBy, "cycle", tc.label);
+      assert.equal(target.cycle, tc.wantCycle, tc.label);
+      assert.equal(target.source, "flake.nix", tc.label);
+    });
+  }
+
+  // Absent flake.nix returns null without breaking container-only fixtures.
+  await withTempRepo({}, (root) => {
+    assert.equal(extractNixTarget(root), null);
+  });
+
+  // NixOS 60-day boundary warning and passing check using live API schema shape.
+  const nixTarget = parseNixpkgsUrl("github:NixOS/nixpkgs/nixos-26.11");
+  const releases = new Map([
+    ["nixos", [{ cycle: "26.11", codename: "Zokor", releaseDate: "2026-12-03", eol: "2027-06-30", lts: false }]],
+  ]);
+  const warnReport = evaluateTargets([nixTarget], releases, { now: "2027-05-01", warnDays: 60 });
+  assert.equal(warnReport.ok, false);
+  assert.equal(warnReport.failures[0].status, "warning");
+  assert.equal(warnReport.failures[0].daysRemaining, 60);
+  assert.ok(warnReport.failures[0].message.includes("nixos 26.11 (Zokor) [flake.nix]"));
+
+  const okReport = evaluateTargets([nixTarget], releases, { now: "2027-04-30", warnDays: 60 });
+  assert.equal(okReport.ok, true);
+  assert.equal(okReport.results[0].daysRemaining, 61);
+});
+
+test("rejects moving, pinned-by-query, malformed, missing, duplicate, and unterminated flake.nix nixpkgs entries", async () => {
+  for (const moving of [
+    "github:NixOS/nixpkgs/nixos-unstable",
+    "github:NixOS/nixpkgs/nixos-unstable-small",
+    "github:NixOS/nixpkgs/nixpkgs-unstable",
+    "github:NixOS/nixpkgs/master",
+  ]) {
+    assert.throws(
+      () => parseNixpkgsUrl(moving),
+      (err) => err instanceof EolCheckError && err.code === "MOVING_NIXPKGS_REF",
+    );
+  }
+
+  for (const invalid of [
+    "",
+    "github:NixOS/nixpkgs/nixos-26.11?rev=0123456789abcdef",
+    "github:NixOS/nixpkgs/0123456789abcdef",
+    "github:NixOS/nixpkgs/nixos-26.13",
+    "github:other/nixpkgs/nixos-26.11",
+    "https://github.com/NixOS/nixpkgs/archive/nixos-26.11.tar.gz",
+  ]) {
+    assert.throws(
+      () => parseNixpkgsUrl(invalid),
+      (err) => err instanceof EolCheckError && err.code === "INVALID_NIXPKGS_REF",
+    );
+  }
+
+  const badFlakes = [
+    {
+      label: "missing nixpkgs.url",
+      nix: `{ inputs = { rust-overlay.url = "github:oxalica/rust-overlay"; }; }\n`,
+      code: "MISSING_NIXPKGS_URL",
+    },
+    {
+      label: "duplicate nixpkgs.url",
+      nix: `{ inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11"; inputs = { nixpkgs = { url = "github:NixOS/nixpkgs/nixos-26.05"; }; }; }\n`,
+      code: "DUPLICATE_NIXPKGS_URL",
+    },
+    {
+      label: "interpolated nixpkgs.url",
+      nix: `{ inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-\${ver}"; }\n`,
+      code: "INVALID_NIXPKGS_REF",
+    },
+    {
+      label: "indented string nixpkgs.url",
+      nix: `{ inputs.nixpkgs.url = ''github:NixOS/nixpkgs/nixos-26.11''; }\n`,
+      code: "INVALID_NIXPKGS_REF",
+    },
+    {
+      label: "unterminated block comment",
+      nix: `{ /* unclosed\n  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11"; }\n`,
+      code: "INVALID_NIXPKGS_REF",
+    },
+    {
+      label: "unterminated string",
+      nix: `{ inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11 }\n`,
+      code: "INVALID_NIXPKGS_REF",
+    },
+    {
+      label: "unterminated indented string",
+      nix: `{ outputs = { ... }: { s = ''oops; }; inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11"; }\n`,
+      code: "INVALID_NIXPKGS_REF",
+    },
+  ];
+
+  for (const tc of badFlakes) {
+    await withTempRepo({ "flake.nix": tc.nix }, (root) => {
+      assert.throws(
+        () => extractNixTarget(root),
+        (err) => err instanceof EolCheckError && err.code === tc.code,
+        tc.label,
+      );
+    });
+  }
 });

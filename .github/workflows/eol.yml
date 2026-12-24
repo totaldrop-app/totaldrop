@@ -1,12 +1,13 @@
 # SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# End-of-life check (#399, #392): compares the container base images in
-# packaging/containers/ (Debian, Fedora, Alpine; Arch is rolling) and the pinned Node
-# major in .github/workflows/ against endoflife.date, failing 60 days ahead of
-# end of life so an upgrade can be planned calmly. Pull requests run only the
-# offline unit tests and target extraction so external downtime never blocks a
-# merge; the weekly schedule and manual runs query endoflife.date live.
+# End-of-life check (#399, #392, #845): compares the container base images in
+# packaging/containers/ (Debian, Fedora, Alpine; Arch is rolling), the pinned Node
+# major in .github/workflows/, and the pinned NixOS cycle in flake.nix against
+# endoflife.date, failing 60 days ahead of end of life so an upgrade can be
+# planned calmly. Pull requests run only the offline unit tests and target
+# extraction so external downtime never blocks a merge; the weekly schedule and
+# manual runs query endoflife.date live.
 name: End of life
 
 on:
@@ -19,6 +20,7 @@ on:
       - "tools/test-check-eol.mjs"
       - "packaging/containers/**"
       - ".github/workflows/**"
+      - "flake.nix"
 
 permissions:
   contents: read
