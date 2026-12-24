@@ -575,10 +575,13 @@ test("OS console tabs auto-select by device and respond to URL hash and hashchan
         scrollIntoView() {},
       };
     };
+    const calls = { focused: [], scrolled: [] };
     const osKeys = ["linux", "android", "cli", "soon"];
     const tabs = osKeys.map((k, idx) => {
       const t = mkEl("button", { id: `os-tab-${k}`, role: "tab", "aria-selected": idx === 0 ? "true" : "false" });
       t.dataset.osTab = k;
+      t.focus = () => calls.focused.push(k);
+      t.scrollIntoView = () => calls.scrolled.push(k);
       return t;
     });
     const panels = osKeys.map((k, idx) => {
@@ -628,7 +631,7 @@ test("OS console tabs auto-select by device and respond to URL hash and hashchan
       location.hash = next;
       (winListeners.hashchange || []).forEach((fn) => fn());
     };
-    return { selected, panels, setHash };
+    return { selected, panels, setHash, calls };
   };
 
   assert.equal(bootOsTabs({ ua: "Mozilla/5.0 (X11; Linux x86_64)" }).selected(), "linux");
@@ -641,11 +644,14 @@ test("OS console tabs auto-select by device and respond to URL hash and hashchan
   assert.equal(hashed.selected(), "cli");
   assert.equal(hashed.panels[2].hidden, false);
   assert.equal(hashed.panels[1].hidden, "until-found");
+  assert.deepEqual(hashed.calls.scrolled, []);
 
   hashed.setHash("#android");
   assert.equal(hashed.selected(), "android");
   assert.equal(hashed.panels[1].hidden, false);
   assert.equal(hashed.panels[2].hidden, "until-found");
+  assert.deepEqual(hashed.calls.focused, ["android"]);
+  assert.deepEqual(hashed.calls.scrolled, ["android"]);
 
   // Unrelated anchor jumps must not reset a manually selected OS tab.
   hashed.setHash("#cli");

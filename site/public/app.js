@@ -432,9 +432,9 @@
       "#macos": "soon",
       "#ios": "soon",
     };
-    function activateOsKey(key) {
+    function activateOsKey(key, opts = { focus: false, scroll: false }) {
       const tab = osCtrl.tabs.find((item) => item.dataset && item.dataset.osTab === key);
-      if (tab) osCtrl.activate(tab, { focus: false, scroll: false });
+      if (tab) osCtrl.activate(tab, opts);
     }
     function pickOsFromHashOrDevice() {
       const hashTarget = hashMap[(location.hash || "").toLowerCase()];
@@ -443,12 +443,12 @@
           : ["windows", "macos"].includes(detectedPlatform) ? "cli"
           : detectedPlatform === "ios" ? "soon"
           : "linux");
-      activateOsKey(key);
+      activateOsKey(key, { focus: false, scroll: false });
     }
     pickOsFromHashOrDevice();
     window.addEventListener("hashchange", () => {
       const hashTarget = hashMap[(location.hash || "").toLowerCase()];
-      if (hashTarget) activateOsKey(hashTarget);
+      if (hashTarget) activateOsKey(hashTarget, { focus: true, scroll: true });
     });
   }
 
