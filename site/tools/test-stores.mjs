@@ -172,3 +172,18 @@ test("rendered output includes unique accessible link text on active footer CTAs
   const replaced = replaceMarkerBlock("a\n<!-- demo:start -->\nold\n<!-- demo:end -->\nb", "demo", "new");
   assert.equal(replaced, "a\n<!-- demo:start -->\nnew\n<!-- demo:end -->\nb");
 });
+
+test("store CSS references only defined tokens, preserves sticky-header scroll offset, and scopes 3-row subgrid", () => {
+  const css = readPage("site/public/styles.css");
+  const start = css.indexOf("/* Store logos and 24-channel distribution directory (#stores) */");
+  assert.ok(start !== -1, "store CSS block exists");
+  const block = css.slice(start, css.indexOf("@media (forced-colors: active)", start));
+  const defined = new Set([...css.matchAll(/(--[a-z0-9-]+)\s*:/gi)].map((m) => m[1]));
+  for (const m of block.matchAll(/var\((--[a-z0-9-]+)\)/gi)) {
+    assert.ok(defined.has(m[1]), `store CSS uses undefined custom property ${m[1]}`);
+  }
+  assert.doesNotMatch(block, /\.store-group\s*\{[^}]*scroll-margin-top:\s*var\(--s24\)/);
+  assert.match(css, /\.dl-os-tab\s*\{[^}]*scroll-margin-block-start:\s*5rem/);
+  assert.match(block, /\.store-grid:has\(>\s*\.store-card\s*>\s*footer\)\s*>\s*\.store-card/);
+  assert.match(block, /\.store-grid:not\(:has\(>\s*\.store-card\s*>\s*footer\)\)\s*>\s*\.store-card/);
+});

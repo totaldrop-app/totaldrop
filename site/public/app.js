@@ -450,6 +450,21 @@
       const hashTarget = hashMap[(location.hash || "").toLowerCase()];
       if (hashTarget) activateOsKey(hashTarget, { focus: true, scroll: true });
     });
+    if (typeof document.addEventListener === "function") {
+      document.addEventListener("click", (e) => {
+        const link = e.target && typeof e.target.closest === "function" ? e.target.closest('a[href^="#"]') : null;
+        if (!link) return;
+        const href = (link.getAttribute("href") || "").toLowerCase();
+        const hashTarget = hashMap[href];
+        if (hashTarget) {
+          if (typeof e.preventDefault === "function") e.preventDefault();
+          if (location.hash.toLowerCase() !== href && typeof history !== "undefined" && typeof history.pushState === "function") {
+            history.pushState(null, "", href);
+          }
+          activateOsKey(hashTarget, { focus: true, scroll: true });
+        }
+      });
+    }
   }
 
   // Open the collapsible 35-language directory when jumping to #languages.

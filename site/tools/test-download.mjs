@@ -624,6 +624,12 @@ test("OS console tabs auto-select by device and respond to URL hash and hashchan
       URL,
       Intl,
     };
+    const docListeners = {};
+    const origAdd = win.document.addEventListener;
+    win.document.addEventListener = (type, fn) => {
+      (docListeners[type] ||= []).push(fn);
+      if (typeof origAdd === "function") origAdd(type, fn);
+    };
     win.window = win;
     vm.runInNewContext(js, win);
     const selected = () => tabs.find((t) => t.getAttribute("aria-selected") === "true")?.dataset.osTab;
@@ -631,7 +637,12 @@ test("OS console tabs auto-select by device and respond to URL hash and hashchan
       location.hash = next;
       (winListeners.hashchange || []).forEach((fn) => fn());
     };
-    return { selected, panels, setHash, calls };
+    const clickHashLink = (href) => {
+      const link = { getAttribute: (k) => (k === "href" ? href : null) };
+      const target = { closest: (sel) => (sel === 'a[href^="#"]' ? link : null) };
+      (docListeners.click || []).forEach((fn) => fn({ target }));
+    };
+    return { selected, panels, setHash, clickHashLink, calls };
   };
 
   assert.equal(bootOsTabs({ ua: "Mozilla/5.0 (X11; Linux x86_64)" }).selected(), "linux");
@@ -652,6 +663,11 @@ test("OS console tabs auto-select by device and respond to URL hash and hashchan
   assert.equal(hashed.panels[2].hidden, "until-found");
   assert.deepEqual(hashed.calls.focused, ["android"]);
   assert.deepEqual(hashed.calls.scrolled, ["android"]);
+
+  // Re-clicking #android when location.hash is already #android still scrolls/focuses the tab.
+  hashed.clickHashLink("#android");
+  assert.deepEqual(hashed.calls.focused, ["android", "android"]);
+  assert.deepEqual(hashed.calls.scrolled, ["android", "android"]);
 
   // Unrelated anchor jumps must not reset a manually selected OS tab.
   hashed.setHash("#cli");

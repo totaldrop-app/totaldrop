@@ -570,7 +570,7 @@ select.lang {
   border-bottom: 1px solid var(--rule); max-width: 100%; scrollbar-width: thin;
 }
 .dl-os-tab {
-  position: relative; flex: none; scroll-snap-align: start;
+  position: relative; flex: none; scroll-snap-align: start; scroll-margin-block-start: 5rem;
   display: inline-flex; align-items: center; gap: 0.6rem;
   min-height: 52px; padding: 0.7rem 1.15rem;
   font: inherit; font-size: 0.95rem; font-weight: 700; line-height: 1.25; white-space: nowrap;
@@ -1556,7 +1556,7 @@ pre.cmd {
 .store-directory {
   display: flex;
   flex-direction: column;
-  gap: var(--s32);
+  gap: var(--s40);
 }
 .store-legend {
   list-style: none;
@@ -1598,7 +1598,6 @@ pre.cmd {
   display: flex;
   flex-direction: column;
   gap: var(--s16);
-  scroll-margin-top: var(--s24);
 }
 .store-group-head {
   display: flex;
@@ -1633,9 +1632,16 @@ pre.cmd {
   .store-card { padding: var(--s16); }
 }
 @supports (grid-template-rows: subgrid) {
-  .store-card {
+  .store-grid { row-gap: var(--s16); }
+  .store-grid:has(> .store-card > footer) > .store-card {
     display: grid;
     grid-row: span 3;
+    grid-template-rows: subgrid;
+    align-content: start;
+  }
+  .store-grid:not(:has(> .store-card > footer)) > .store-card {
+    display: grid;
+    grid-row: span 2;
     grid-template-rows: subgrid;
     align-content: start;
   }
