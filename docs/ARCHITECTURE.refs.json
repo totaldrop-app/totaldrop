@@ -305,11 +305,11 @@
   "crates/totaldrop-core/src/relay.rs:708": [
     "async fn ping_within(ws: &mut crate::rendezvous::Ws, wait: Duration) -> Result<bool> {"
   ],
-  "crates/totaldrop-core/src/rendezvous.rs:242": [
-    "Some(Ok(Message::Close(_))) | None => {"
+  "crates/totaldrop-core/src/rendezvous.rs:288": [
+    "pub async fn allocate(server: &str) -> Result<Allocation> {"
   ],
-  "crates/totaldrop-core/src/rendezvous.rs:279": [
-    "impl core::fmt::Debug for Allocation {"
+  "crates/totaldrop-core/src/rendezvous.rs:325": [
+    "pub async fn claim(server: &str, nameplate: u32, token: Option<&Allocation>) -> Result<Self> {"
   ],
   "crates/totaldrop-core/src/secure.rs:108": [
     "pub async fn handshake("
