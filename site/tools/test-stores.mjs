@@ -197,10 +197,12 @@ test("rejects malformed SVG path command syntax while accepting all catalog icon
   }
 });
 
-test("rejects misspelled fragments in same-site absolute URLs while allowing external fragments", () => {
+test("rejects misspelled or unverifiable fragments in same-site absolute URLs while allowing external fragments", () => {
   const { catalog, simpleIcons, customIcons } = loadStoreData();
   const bad = clone(catalog);
   bad.stores.find((s) => s.id === "google-play").homeHref = "https://download.totaldrop.app/#andriod";
+  bad.stores.find((s) => s.id === "google-play").downloadHref = "https://totaldrop.app/roadmap/#missing";
+  bad.stores.find((s) => s.id === "github-releases").homeHref = "https://download.totaldrop.app/other/#foo";
   bad.stores.find((s) => s.id === "github-releases").downloadHref = "https://github.com/totaldrop-app/totaldrop/releases#latest";
   bad.categories.find((c) => c.id === "bsd-cli").noteHref = "https://download.totaldrop.app/#missing";
   const errors = validateCatalog(bad, simpleIcons, customIcons, {
@@ -208,8 +210,10 @@ test("rejects misspelled fragments in same-site absolute URLs while allowing ext
     downloadHtml: '<div id="android"></div><div id="cli"></div>',
   });
   assert.ok(errors.some((e) => e.includes("google-play") && e.includes("#andriod")));
+  assert.ok(errors.some((e) => e.includes("google-play") && e.includes("/roadmap/") && e.includes("unverifiable")));
+  assert.ok(errors.some((e) => e.includes("github-releases: homeHref") && e.includes("/other/") && e.includes("unverifiable")));
   assert.ok(errors.some((e) => e.includes("bsd-cli") && e.includes("#missing")));
-  assert.ok(!errors.some((e) => e.includes("github-releases")), "external fragment URL must remain allowed");
+  assert.ok(!errors.some((e) => e.includes("github-releases: downloadHref")), "external fragment URL must remain allowed");
 });
 
 test("localizes descriptive metadata phrases via data-i18n while keeping technical tokens verbatim", () => {
