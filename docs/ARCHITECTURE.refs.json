@@ -480,7 +480,7 @@
     "totaldrop-core = { version = \"0.2.0-beta.6\", path = \"../crates/totaldrop-core\" }",
     "totaldrop-l10n = { version = \"0.2.0-beta.6\", path = \"../crates/totaldrop-l10n\" }"
   ],
-  "linux/qml/ResultPanel.qml:183": [
+  "linux/qml/ResultPanel.qml:184": [
     "onClicked: Qt.openUrlExternally(r.folderUrl)"
   ],
   "linux/src/bridge/stage.rs:101": [
@@ -493,22 +493,22 @@
     "#[qproperty(QString, state, READ, NOTIFY)]",
     "#[qproperty(i32, offer_files, cxx_name = \"offerFiles\")]"
   ],
-  "linux/src/bridge/transfer.rs:669": [
+  "linux/src/bridge/transfer.rs:720": [
     "fn start_send(mut self: Pin<&mut Self>, source: Source, strong: bool) {"
   ],
-  "linux/src/bridge/transfer.rs:686": [
+  "linux/src/bridge/transfer.rs:743": [
     "Source::Paths(paths) => PreparedSend::new(&opts, paths.clone()).await,"
   ],
-  "linux/src/bridge/transfer.rs:722": [
+  "linux/src/bridge/transfer.rs:779": [
     ".run_with(Self::events(thread.clone(), g), stop)"
   ],
-  "linux/src/bridge/transfer.rs:740": [
+  "linux/src/bridge/transfer.rs:797": [
     "fn receive(mut self: Pin<&mut Self>, code: &QString) {"
   ],
-  "linux/src/bridge/transfer.rs:751": [
+  "linux/src/bridge/transfer.rs:814": [
     "match IncomingOffer::connect_with(&opts, &code, &stop).await {"
   ],
-  "linux/src/bridge/transfer.rs:827": [
+  "linux/src/bridge/transfer.rs:890": [
     ".accept_with(&dest, Self::events(thread.clone(), g), &stop)"
   ],
   "linux/src/instance.rs:840": [
@@ -524,10 +524,10 @@
     "let has_display =",
     "// SAFETY: no other thread exists yet."
   ],
-  "linux/src/main.rs:81": [
-    "let style = choose_style(&session);"
+  "linux/src/main.rs:84": [
+    "let style = choose_style(is_kde);"
   ],
-  "linux/src/settings.rs:12-17": [
+  "linux/src/settings.rs:17-22": [
     "pub struct Settings {",
     "pub privacy_mode: bool,"
   ],
@@ -537,29 +537,29 @@
   "linux/src/sleep.rs:203": [
     "assert!(std::env::var_os(\"CI\").is_none(), \"{why}\");"
   ],
-  "linux/src/theme/host.rs:26": [
-    "std::env::var_os(\"SNAP\").is_some()"
+  "linux/src/theme/host.rs:66": [
+    "let is_snap = std::env::var_os(\"SNAP\").is_some();"
   ],
-  "linux/src/theme/host.rs:42": [
-    "std::env::var_os(\"SNAP_REAL_HOME\"),"
+  "linux/src/theme/host.rs:68": [
+    ".then(|| std::env::var_os(\"SNAP_REAL_HOME\"))"
   ],
-  "linux/src/theme/host.rs:67": [
-    ".then(|| std::env::var_os(\"HOST_XDG_CONFIG_HOME\"))"
+  "linux/src/theme/host.rs:71": [
+    "host_xdg_config_home: std::env::var_os(\"HOST_XDG_CONFIG_HOME\"),"
   ],
-  "linux/src/theme/host.rs:80": [
-    ".then(|| std::env::var_os(\"HOST_XDG_DATA_HOME\"))"
+  "linux/src/theme/host.rs:72": [
+    "host_xdg_data_home: std::env::var_os(\"HOST_XDG_DATA_HOME\"),"
   ],
-  "linux/src/theme/hyprland.rs:33": [
-    "let sig = std::env::var_os(\"HYPRLAND_INSTANCE_SIGNATURE\")?;"
+  "linux/src/theme/host.rs:73": [
+    "xdg_runtime_dir: std::env::var_os(\"XDG_RUNTIME_DIR\"),"
   ],
-  "linux/src/theme/hyprland.rs:34": [
-    "let runtime = std::env::var_os(\"XDG_RUNTIME_DIR\")?;"
+  "linux/src/theme/host.rs:74": [
+    "hyprland_instance_signature: std::env::var_os(\"HYPRLAND_INSTANCE_SIGNATURE\"),"
   ],
-  "linux/src/theme/mod.rs:67": [
-    "forced: std::env::var(\"TOTALDROP_THEME\")"
+  "linux/src/theme/mod.rs:116": [
+    "forced: e.totaldrop_theme.clone(),"
   ],
-  "linux/src/theme/mod.rs:70-72": [
-    "desktop: var(\"XDG_CURRENT_DESKTOP\"),",
+  "linux/src/theme/mod.rs:117-119": [
+    "desktop: e.xdg_current_desktop.clone(),",
     "omarchy: omarchy::theme_dir().is_some(),"
   ],
   "server/mail-worker/wrangler.jsonc:6-9": [

@@ -35,7 +35,6 @@ zbus = { version = "6", default-features = false, features = ["tokio", "service"
 qrcode = { version = "0.15", default-features = false }
 rqrr = "0.11"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
-libc = "0.2"
 
 [dev-dependencies]
 # A private connection pair for the single-window hand-off test.
