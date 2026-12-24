@@ -636,14 +636,30 @@ export function renderNewsHub(posts) {
       <span>TotalDrop</span>
     </a>
     <nav class="top-nav" aria-label="Main" data-i18n-label="nav.label">
-      <a href="${SITE}/#why" data-i18n="nav.why">Why TotalDrop</a>
-      <a href="${SITE}/#how" data-i18n="nav.how">How it works</a>
-      <a href="${SITE}/#security" data-i18n="nav.security">Security</a>
-      <a href="/news/" aria-current="page" data-i18n="nav.news">News</a>
+      <div class="top-links">
+        <a href="${SITE}/#security" data-i18n="nav.security">Security</a>
+        <a href="/news/" aria-current="page" data-i18n="nav.news">News</a>
+        <a href="${SITE}/roadmap/" data-i18n="foot.roadmap">Roadmap</a>
+        <a href="${SITE}/team/" data-i18n="foot.team">Team</a>
+        <a href="${SITE}/donate/" data-i18n="foot.donate">Donate</a>
+        <a href="${SITE}/brand/" data-i18n="foot.brand">Brand</a>
+      </div>
       <a class="nav-dl" href="https://download.totaldrop.app/"><svg class="nav-dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span data-i18n="nav.download">Download</span></a>
       ${THEME_TOGGLE_I18N}
       <a class="lang-jump" href="#languages" data-i18n="lang.label">Language</a>
       <select class="lang" id="lang-select" aria-label="Language" data-i18n-label="lang.label" hidden></select>
+      <details class="nav-menu">
+        <summary class="nav-menu-btn" aria-label="Main" data-i18n-label="nav.label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+        <div class="nav-menu-panel">
+          <a href="${SITE}/#security" data-i18n="nav.security">Security</a>
+          <a href="/news/" aria-current="page" data-i18n="nav.news">News</a>
+          <a href="${SITE}/roadmap/" data-i18n="foot.roadmap">Roadmap</a>
+          <a href="${SITE}/team/" data-i18n="foot.team">Team</a>
+          <a href="${SITE}/donate/" data-i18n="foot.donate">Donate</a>
+          <a href="${SITE}/brand/" data-i18n="foot.brand">Brand</a>
+          <a class="nav-menu-dl" href="https://download.totaldrop.app/" data-i18n="nav.download">Download</a>
+        </div>
+      </details>
     </nav>
   </header>
 
@@ -756,11 +772,28 @@ export function renderNewsPost(post, prevPost = null, nextPost = null) {
       <span>TotalDrop</span>
     </a>
     <nav class="top-nav" aria-label="Main">
-      <a href="${SITE}/#why">Why TotalDrop</a>
-      <a href="${SITE}/#security">Security</a>
-      <a href="/news/">News</a>
+      <div class="top-links">
+        <a href="${SITE}/#security">Security</a>
+        <a href="/news/">News</a>
+        <a href="${SITE}/roadmap/">Roadmap</a>
+        <a href="${SITE}/team/">Team</a>
+        <a href="${SITE}/donate/">Donate</a>
+        <a href="${SITE}/brand/">Brand</a>
+      </div>
       <a class="nav-dl" href="https://download.totaldrop.app/"><svg class="nav-dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Download</span></a>
       ${THEME_TOGGLE_EN}
+      <details class="nav-menu">
+        <summary class="nav-menu-btn" aria-label="Main"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+        <div class="nav-menu-panel">
+          <a href="${SITE}/#security">Security</a>
+          <a href="/news/">News</a>
+          <a href="${SITE}/roadmap/">Roadmap</a>
+          <a href="${SITE}/team/">Team</a>
+          <a href="${SITE}/donate/">Donate</a>
+          <a href="${SITE}/brand/">Brand</a>
+          <a class="nav-menu-dl" href="https://download.totaldrop.app/">Download</a>
+        </div>
+      </details>
     </nav>
   </header>
 
