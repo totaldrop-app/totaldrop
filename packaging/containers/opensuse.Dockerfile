@@ -19,7 +19,7 @@ RUN set -eu; \
       [ "$attempt" -lt 3 ] || exit 1; \
       sleep 5; \
     done; \
-    zypper --non-interactive clean --all
+    zypper clean --all
 ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH
 # rustup-init from a fixed rustup release, checked against its sha256
 # before it runs (no curl | sh).

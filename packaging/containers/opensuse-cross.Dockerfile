@@ -129,7 +129,7 @@ RUN set -eu; \
       exit 1; \
     }; \
     rm -rf "$S/var/cache"; \
-    zypper --non-interactive clean --all; \
+    zypper clean --all; \
     gcc_triple=""; \
     for d in "$S/usr/$libdir/gcc"/*; do \
       [ -d "$d" ] || continue; \
