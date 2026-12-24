@@ -1684,7 +1684,7 @@ pre.cmd {
 .store-card.is-soon .store-card-id h4 { color: var(--text-2); }
 .pill.is-prep {
   color: var(--text-2);
-  background: var(--bg-raised);
+  background: var(--bg);
   border-color: var(--rule);
 }
 .pill.is-planned {

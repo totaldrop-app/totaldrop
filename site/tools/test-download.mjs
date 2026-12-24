@@ -637,10 +637,12 @@ test("OS console tabs auto-select by device and respond to URL hash and hashchan
       location.hash = next;
       (winListeners.hashchange || []).forEach((fn) => fn());
     };
-    const clickHashLink = (href) => {
+    const clickHashLink = (href, extra = {}) => {
       const link = { getAttribute: (k) => (k === "href" ? href : null) };
       const target = { closest: (sel) => (sel === 'a[href^="#"]' ? link : null) };
-      (docListeners.click || []).forEach((fn) => fn({ target }));
+      const ev = { target, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...extra };
+      (docListeners.click || []).forEach((fn) => fn(ev));
+      return ev;
     };
     return { selected, panels, setHash, clickHashLink, calls };
   };
@@ -665,7 +667,19 @@ test("OS console tabs auto-select by device and respond to URL hash and hashchan
   assert.deepEqual(hashed.calls.scrolled, ["android"]);
 
   // Re-clicking #android when location.hash is already #android still scrolls/focuses the tab.
-  hashed.clickHashLink("#android");
+  const normalClick = hashed.clickHashLink("#android");
+  assert.equal(normalClick.defaultPrevented, true);
+  assert.deepEqual(hashed.calls.focused, ["android", "android"]);
+  assert.deepEqual(hashed.calls.scrolled, ["android", "android"]);
+
+  // Modified or non-primary clicks must keep default browser navigation behavior.
+  for (const mod of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }, { defaultPrevented: true }]) {
+    const ev = hashed.clickHashLink("#cli", mod);
+    assert.equal(hashed.selected(), "android", `click with ${JSON.stringify(mod)} must not switch tab`);
+    if (!mod.defaultPrevented) {
+      assert.equal(ev.defaultPrevented, false, `click with ${JSON.stringify(mod)} must not call preventDefault`);
+    }
+  }
   assert.deepEqual(hashed.calls.focused, ["android", "android"]);
   assert.deepEqual(hashed.calls.scrolled, ["android", "android"]);
 
