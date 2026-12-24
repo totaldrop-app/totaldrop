@@ -173,7 +173,56 @@ test("rendered output includes unique accessible link text on active footer CTAs
   assert.equal(replaced, "a\n<!-- demo:start -->\nnew\n<!-- demo:end -->\nb");
 });
 
-test("store CSS references only defined tokens, preserves sticky-header scroll offset, and scopes 3-row subgrid", () => {
+test("rejects malformed SVG path command syntax while accepting all catalog icons", () => {
+  const { catalog, simpleIcons, customIcons } = loadStoreData();
+  for (const badPath of [
+    "M0 0 L",
+    "L10 10",
+    "M0",
+    "M0 0 A1 1 0 2 0 1 1",
+    "M0 0 Z 10",
+    "M0,0, L1 1",
+    "M0 0 L1, 2,",
+  ]) {
+    const badSimple = clone(simpleIcons);
+    badSimple.icons.github.path = badPath;
+    const errors = validateCatalog(catalog, badSimple, customIcons, {
+      homeHtml: "",
+      downloadHtml: '<div id="android"></div><div id="cli"></div>',
+    });
+    assert.ok(
+      errors.some((e) => e.includes("github") && e.includes("syntax")),
+      `expected syntax error for path ${JSON.stringify(badPath)}, got: ${errors.join("; ")}`,
+    );
+  }
+});
+
+test("rejects misspelled fragments in same-site absolute URLs while allowing external fragments", () => {
+  const { catalog, simpleIcons, customIcons } = loadStoreData();
+  const bad = clone(catalog);
+  bad.stores.find((s) => s.id === "google-play").homeHref = "https://download.totaldrop.app/#andriod";
+  bad.stores.find((s) => s.id === "github-releases").downloadHref = "https://github.com/totaldrop-app/totaldrop/releases#latest";
+  bad.categories.find((c) => c.id === "bsd-cli").noteHref = "https://download.totaldrop.app/#missing";
+  const errors = validateCatalog(bad, simpleIcons, customIcons, {
+    homeHtml: '<section id="apps"></section>',
+    downloadHtml: '<div id="android"></div><div id="cli"></div>',
+  });
+  assert.ok(errors.some((e) => e.includes("google-play") && e.includes("#andriod")));
+  assert.ok(errors.some((e) => e.includes("bsd-cli") && e.includes("#missing")));
+  assert.ok(!errors.some((e) => e.includes("github-releases")), "external fragment URL must remain allowed");
+});
+
+test("localizes descriptive metadata phrases via data-i18n while keeping technical tokens verbatim", () => {
+  const { catalog, simpleIcons, customIcons } = loadStoreData();
+  const dir = renderDirectoryBlock(catalog, buildIconMap(simpleIcons, customIcons));
+  assert.match(dir, /data-i18n="stores\.plat\.ubuntuFlavors">Ubuntu flavors</);
+  assert.match(dir, /data-i18n="stores\.format\.oneClickRpm">One-click RPM</);
+  assert.match(dir, /data-i18n="stores\.plat\.rustToolchain">Rust toolchain</);
+  assert.match(dir, /<span lang="en">Ubuntu App Center, Kubuntu<\/span>/);
+  assert.match(dir, /<span lang="en">Linux, macOS, Windows<\/span>/);
+});
+
+test("store CSS references only defined tokens, preserves sticky-header scroll offset, AAA prep pill contrast, and scopes 3-row subgrid", () => {
   const css = readPage("site/public/styles.css");
   const start = css.indexOf("/* Store logos and 24-channel distribution directory (#stores) */");
   assert.ok(start !== -1, "store CSS block exists");
@@ -184,6 +233,7 @@ test("store CSS references only defined tokens, preserves sticky-header scroll o
   }
   assert.doesNotMatch(block, /\.store-group\s*\{[^}]*scroll-margin-top:\s*var\(--s24\)/);
   assert.match(css, /\.dl-os-tab\s*\{[^}]*scroll-margin-block-start:\s*5rem/);
+  assert.match(block, /\.pill\.is-prep\s*\{[^}]*background:\s*var\(--bg\)/);
   assert.match(block, /\.store-grid:has\(>\s*\.store-card\s*>\s*footer\)\s*>\s*\.store-card/);
   assert.match(block, /\.store-grid:not\(:has\(>\s*\.store-card\s*>\s*footer\)\)\s*>\s*\.store-card/);
 });

@@ -58,6 +58,7 @@ export const ENGLISH_COPY = {
   "stores.cta.github": "Open GitHub Releases",
   "stores.cta.play": "Go to Android beta instructions",
   "stores.eyebrow": "All platforms and channels",
+  "stores.format.oneClickRpm": "One-click RPM",
   "stores.lede":
     "Reachable channels appear in full contrast and link directly to their instructions. Channels not yet published are dimmed and non-clickable until verified.",
   "stores.legend.live": "Available or in closed beta today",
@@ -71,6 +72,8 @@ export const ENGLISH_COPY = {
   "stores.nav": "Store categories",
   "stores.plat.apple": "planned: tvOS, watchOS, visionOS",
   "stores.plat.play": "planned: Android TV, Wear OS",
+  "stores.plat.rustToolchain": "Rust toolchain",
+  "stores.plat.ubuntuFlavors": "Ubuntu flavors",
   "stores.status.planned": "Planned",
   "stores.status.prep": "In preparation",
   "stores.strip.title": "Stores and package channels",
@@ -106,6 +109,120 @@ export const ENGLISH_COPY = {
   "stores.type.project-repo": "Project repository",
   "stores.type.registry": "Package registry",
 };
+
+const SVG_PATH_ARITY = {
+  M: 2, m: 2, L: 2, l: 2, T: 2, t: 2,
+  H: 1, h: 1, V: 1, v: 1,
+  C: 6, c: 6, S: 4, s: 4, Q: 4, q: 4,
+  A: 7, a: 7, Z: 0, z: 0,
+};
+const SVG_NUM_RE = /[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y;
+const SAME_SITE_ORIGINS = new Set(["https://totaldrop.app", "https://download.totaldrop.app"]);
+
+export function isValidSvgPath(d) {
+  if (typeof d !== "string" || d.trim().length === 0 || !SAFE_PATH_RE.test(d)) return false;
+  let i = 0;
+  const n = d.length;
+  const skipWs = () => {
+    while (i < n && /\s/.test(d[i])) i++;
+  };
+  const skipSep = () => {
+    skipWs();
+    if (i < n && d[i] === ",") {
+      i++;
+      skipWs();
+      return true;
+    }
+    return false;
+  };
+  skipWs();
+  if (i >= n || (d[i] !== "M" && d[i] !== "m")) return false;
+  while (i < n) {
+    const cmd = d[i];
+    if (!(cmd in SVG_PATH_ARITY)) return false;
+    i++;
+    const arity = SVG_PATH_ARITY[cmd];
+    skipWs();
+    if (arity === 0) {
+      if (i < n && !(d[i] in SVG_PATH_ARITY)) return false;
+      continue;
+    }
+    let tuples = 0;
+    while (i < n && !(d[i] in SVG_PATH_ARITY)) {
+      if (tuples > 0) {
+        const hadComma = skipSep();
+        if (hadComma && (i >= n || d[i] in SVG_PATH_ARITY)) return false;
+      }
+      for (let arg = 0; arg < arity; arg++) {
+        if (arg > 0) {
+          const hadComma = skipSep();
+          if (hadComma && (i >= n || d[i] in SVG_PATH_ARITY)) return false;
+        } else if (d[i] === ",") {
+          return false;
+        }
+        if ((cmd === "A" || cmd === "a") && (arg === 3 || arg === 4)) {
+          if (d[i] !== "0" && d[i] !== "1") return false;
+          i++;
+        } else {
+          SVG_NUM_RE.lastIndex = i;
+          const m = SVG_NUM_RE.exec(d);
+          if (!m) return false;
+          i = SVG_NUM_RE.lastIndex;
+        }
+      }
+      tuples++;
+      skipWs();
+    }
+    if (tuples === 0) return false;
+  }
+  return true;
+}
+
+function resolveSameSiteTarget(url, targets) {
+  if (!SAME_SITE_ORIGINS.has(url.origin)) return null;
+  if (url.origin === "https://download.totaldrop.app") {
+    if (url.pathname === "/" || url.pathname === "/index.html") {
+      return { ids: targets.downloadIds, file: "download/index.html" };
+    }
+    return null;
+  }
+  if (url.pathname === "/" || url.pathname === "/index.html") {
+    return { ids: targets.homeIds, file: "index.html" };
+  }
+  if (url.pathname === "/download" || url.pathname === "/download/" || url.pathname === "/download/index.html") {
+    return { ids: targets.downloadIds, file: "download/index.html" };
+  }
+  return null;
+}
+
+function checkHrefFragment(label, href, defaultIds, defaultFile, targets, errors) {
+  if (href.startsWith("#")) {
+    if (!defaultIds.has(href.slice(1))) {
+      errors.push(`${label} ${href} target id missing on ${defaultFile}`);
+    }
+    return;
+  }
+  if (!href.startsWith("https://")) return;
+  let url;
+  try {
+    url = new URL(href);
+  } catch {
+    errors.push(`${label}: invalid URL ${href}`);
+    return;
+  }
+  if (url.hash.length <= 1) return;
+  const target = resolveSameSiteTarget(url, targets);
+  if (!target) return;
+  let frag = url.hash.slice(1);
+  try {
+    frag = decodeURIComponent(frag);
+  } catch {
+    // Keep raw fragment if percent-decoding fails so validation still rejects unknown IDs.
+  }
+  if (!target.ids.has(frag)) {
+    errors.push(`${label} ${href} target id #${frag} missing on ${target.file}`);
+  }
+}
 
 const t = (key) => {
   if (!(key in ENGLISH_COPY)) throw new Error(`Unknown English copy key: ${key}`);
@@ -163,6 +280,8 @@ function validateIconCatalog(name, data, errors) {
     }
     if (typeof icon.path !== "string" || icon.path.trim().length === 0 || !SAFE_PATH_RE.test(icon.path)) {
       errors.push(`${name}:${key}: SVG path failed strict character allowlist`);
+    } else if (!isValidSvgPath(icon.path)) {
+      errors.push(`${name}:${key}: SVG path failed command syntax check`);
     }
   }
 }
@@ -191,13 +310,14 @@ export function validateCatalog(catalog, simpleIcons, customIcons, htmlTargets =
   const downloadIds = collectIds(stripMarkerBlock(htmlTargets.downloadHtml || "", "stores:directory"));
   downloadIds.add("stores");
   for (const id of categoryIds) downloadIds.add(`stores-${id}`);
+  const targets = { homeIds, downloadIds };
 
   for (const cat of catalog.categories) {
     if (cat.noteHref) {
       if (!SAFE_HREF_RE.test(cat.noteHref)) {
         errors.push(`category ${cat.id}: unsafe noteHref ${cat.noteHref}`);
-      } else if (cat.noteHref.startsWith("#") && !downloadIds.has(cat.noteHref.slice(1))) {
-        errors.push(`category ${cat.id}: noteHref ${cat.noteHref} missing in download/index.html`);
+      } else {
+        checkHrefFragment(`category ${cat.id}: noteHref`, cat.noteHref, downloadIds, "download/index.html", targets, errors);
       }
     }
   }
@@ -235,12 +355,10 @@ export function validateCatalog(catalog, simpleIcons, customIcons, htmlTargets =
         const href = store[field];
         if (!href || !SAFE_HREF_RE.test(href)) {
           errors.push(`${store.id}: active store requires safe ${field}`);
-        } else if (href.startsWith("#")) {
+        } else {
           const targetIds = field === "homeHref" ? homeIds : downloadIds;
           const targetFile = field === "homeHref" ? "index.html" : "download/index.html";
-          if (!targetIds.has(href.slice(1))) {
-            errors.push(`${store.id}: ${field} ${href} target id missing on ${targetFile}`);
-          }
+          checkHrefFragment(`${store.id}: ${field}`, href, targetIds, targetFile, targets, errors);
         }
       }
       if (!store.ctaKey || !(store.ctaKey in ENGLISH_COPY)) {
@@ -255,9 +373,10 @@ export function validateCatalog(catalog, simpleIcons, customIcons, htmlTargets =
     }
 
     const m = store.meta || {};
-    for (const k of [m.platformsNoteKey, m.archesNoteKey, m.trustKey]) {
+    for (const k of [m.platformsPrefixKey, m.platformsSuffixKey, m.platformsNoteKey, m.formatKey, m.archesNoteKey, m.trustKey]) {
       if (k && !(k in ENGLISH_COPY)) errors.push(`${store.id}: unknown meta i18n key ${k}`);
     }
+    if (!m.format && !m.formatKey) errors.push(`${store.id}: missing meta.format or meta.formatKey`);
     if (!m.trustKey) errors.push(`${store.id}: missing meta.trustKey`);
   }
 
@@ -328,9 +447,17 @@ function renderMetaRow(labelKey, valueHtml) {
 function renderStoreCard(store) {
   const isLive = ACTIVE_STATUSES.has(store.status);
   const m = store.meta;
-  const platformsHtml = m.platformsNoteKey
-    ? `<span lang="en">${escapeHtml(m.platforms)}</span> (<span data-i18n="${escapeHtml(m.platformsNoteKey)}">${escapeHtml(t(m.platformsNoteKey))}</span>)`
+  const basePlatforms = m.platformsPrefixKey
+    ? `<span data-i18n="${escapeHtml(m.platformsPrefixKey)}">${escapeHtml(t(m.platformsPrefixKey))}</span> (<span lang="en">${escapeHtml(m.platforms)}</span>)`
     : `<span lang="en">${escapeHtml(m.platforms)}</span>`;
+  const platformsHtml = m.platformsSuffixKey
+    ? `${basePlatforms}, <span data-i18n="${escapeHtml(m.platformsSuffixKey)}">${escapeHtml(t(m.platformsSuffixKey))}</span>`
+    : m.platformsNoteKey
+      ? `${basePlatforms} (<span data-i18n="${escapeHtml(m.platformsNoteKey)}">${escapeHtml(t(m.platformsNoteKey))}</span>)`
+      : basePlatforms;
+  const formatHtml = m.formatKey
+    ? `<span data-i18n="${escapeHtml(m.formatKey)}">${escapeHtml(t(m.formatKey))}</span>`
+    : `<code lang="en">${escapeHtml(m.format)}</code>`;
   const archesHtml = m.arches
     ? m.archesNoteKey
       ? `<code lang="en">${escapeHtml(m.arches)}</code> (<span data-i18n="${escapeHtml(m.archesNoteKey)}">${escapeHtml(t(m.archesNoteKey))}</span>)`
@@ -349,7 +476,7 @@ function renderStoreCard(store) {
     `              </header>`,
     `              <dl class="store-meta">`,
     renderMetaRow("stores.meta.platforms", platformsHtml),
-    renderMetaRow("stores.meta.format", `<code lang="en">${escapeHtml(m.format)}</code>`),
+    renderMetaRow("stores.meta.format", formatHtml),
     renderMetaRow("stores.meta.arches", archesHtml),
     renderMetaRow("stores.meta.trust", `<span data-i18n="${escapeHtml(m.trustKey)}">${escapeHtml(t(m.trustKey))}</span>`),
     renderMetaRow("stores.meta.type", `<span data-i18n="${escapeHtml(typeKey)}">${escapeHtml(t(typeKey))}</span>`),

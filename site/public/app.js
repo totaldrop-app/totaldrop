@@ -452,6 +452,7 @@
     });
     if (typeof document.addEventListener === "function") {
       document.addEventListener("click", (e) => {
+        if (e.defaultPrevented || (typeof e.button === "number" && e.button !== 0) || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         const link = e.target && typeof e.target.closest === "function" ? e.target.closest('a[href^="#"]') : null;
         if (!link) return;
         const href = (link.getAttribute("href") || "").toLowerCase();

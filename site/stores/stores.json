@@ -196,7 +196,8 @@
       "iconKey": "snapcraft",
       "channelType": "official-store",
       "meta": {
-        "platforms": "Ubuntu App Center, Kubuntu, Ubuntu flavors",
+        "platforms": "Ubuntu App Center, Kubuntu",
+        "platformsSuffixKey": "stores.plat.ubuntuFlavors",
         "format": "snap (core24 strict)",
         "arches": "amd64",
         "trustKey": "stores.trust.snap"
@@ -327,7 +328,8 @@
       "channelType": "distribution-repo",
       "meta": {
         "platforms": "openSUSE Tumbleweed, Leap, software.opensuse.org",
-        "format": "One-click RPM",
+        "format": "",
+        "formatKey": "stores.format.oneClickRpm",
         "arches": "",
         "archesNoteKey": "stores.arch.distro",
         "trustKey": "stores.trust.obs"
@@ -424,7 +426,8 @@
       "iconKey": "rust",
       "channelType": "registry",
       "meta": {
-        "platforms": "Rust toolchain (Linux, macOS, Windows)",
+        "platforms": "Linux, macOS, Windows",
+        "platformsPrefixKey": "stores.plat.rustToolchain",
         "format": "cargo install / cargo binstall",
         "arches": "",
         "archesNoteKey": "stores.arch.crates",
