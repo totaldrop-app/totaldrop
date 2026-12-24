@@ -85,23 +85,23 @@ export const ENGLISH_COPY = {
   "stores.trust.archRepo": "CI .pkg.tar.zst · GPG db.sig",
   "stores.trust.aur": "Source or CI binary · SHA-256",
   "stores.trust.copr": "COPR build farm · SHA-256",
-  "stores.trust.crates": "Source or CI binstall (ADR 0015)",
-  "stores.trust.fdroid": "F-Droid build (tracked separately, ADR 0015)",
-  "stores.trust.flathub": "Flathub buildbot (ADR 0014, T15)",
+  "stores.trust.crates": "Source or CI binstall",
+  "stores.trust.fdroid": "F-Droid build (tracked separately)",
+  "stores.trust.flathub": "Flathub buildbot",
   "stores.trust.freebsd": "Ports bootstrap (totaldrop-freebsd)",
   "stores.trust.github": "GitHub Actions · SHA-256 · Sigstore",
-  "stores.trust.homebrew": "CI cli-v* archives (ADR 0015)",
+  "stores.trust.homebrew": "CI cli-v* archives",
   "stores.trust.mac": "Apple notarized (same 99 USD/yr account)",
-  "stores.trust.msstore": "Microsoft Store-signed (ADR 0016)",
+  "stores.trust.msstore": "Microsoft Store-signed",
   "stores.trust.nixpkgs": "Hydra or local source build",
   "stores.trust.obs": "OBS build farm · SHA-256",
   "stores.trust.omarchy": "Omarchy build farm (pkgs.omarchy.org)",
   "stores.trust.openbsd": "Ports bootstrap (totaldrop-openbsd)",
   "stores.trust.play": "GitHub Actions · Play-signed",
   "stores.trust.rpm": "CI .rpm · GPG repomd.xml.asc",
-  "stores.trust.scoop": "CI archive · SHA-256 (ADR 0015)",
-  "stores.trust.snap": "CI .snap · official publisher (ADR 0015)",
-  "stores.trust.winget": "CI archive and Store ID (ADR 0015)",
+  "stores.trust.scoop": "CI archive · SHA-256",
+  "stores.trust.snap": "CI .snap · official publisher",
+  "stores.trust.winget": "CI archive and Store ID",
   "stores.type.community-repo": "Community repository",
   "stores.type.distribution-repo": "Distribution repository",
   "stores.type.official-store": "Official store",
@@ -376,11 +376,22 @@ export function validateCatalog(catalog, simpleIcons, customIcons, htmlTargets =
       }
     }
 
+    if (typeof store.name !== "string" || store.name.trim() === "") {
+      errors.push(`${store.id}: missing or blank name`);
+    }
     const m = store.meta || {};
     for (const k of [m.platformsPrefixKey, m.platformsSuffixKey, m.platformsNoteKey, m.formatKey, m.archesNoteKey, m.trustKey]) {
       if (k && !(k in ENGLISH_COPY)) errors.push(`${store.id}: unknown meta i18n key ${k}`);
     }
-    if (!m.format && !m.formatKey) errors.push(`${store.id}: missing meta.format or meta.formatKey`);
+    if (typeof m.platforms !== "string" || m.platforms.trim() === "") {
+      errors.push(`${store.id}: missing or blank meta.platforms`);
+    }
+    if ((typeof m.format !== "string" || m.format.trim() === "") && !m.formatKey) {
+      errors.push(`${store.id}: missing meta.format or meta.formatKey`);
+    }
+    if ((typeof m.arches !== "string" || m.arches.trim() === "") && !m.archesNoteKey) {
+      errors.push(`${store.id}: missing meta.arches or meta.archesNoteKey`);
+    }
     if (!m.trustKey) errors.push(`${store.id}: missing meta.trustKey`);
   }
 
