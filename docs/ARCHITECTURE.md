@@ -384,18 +384,18 @@ into their own UI state: Qt properties on Linux
    for occasional platform "internal error" responses live in `withRetry`
    (`server/rendezvous-worker/src/retry.ts`, #119).
 5. The relay Worker follows the same pattern:
-   `server/relay-worker/src/index.ts:31`. Upgrades with an `Origin` header
-   get 403 here too (`server/relay-worker/src/index.ts:38-40`), before the
-   `PREFIX` path check (`server/relay-worker/src/index.ts:41`). Then
-   → `PAIR.getByName(name).fetch` (`server/relay-worker/src/index.ts:47`)
+   `server/relay-worker/src/index.ts:30`. Upgrades with an `Origin` header
+   get 403 here too (`server/relay-worker/src/pair-core.ts:252-254`), before the
+   `RELAY_PREFIX` path check (`server/relay-worker/src/pair-core.ts:255`). Then
+   → `PAIR.getByName(name).fetch` (`server/relay-worker/src/pair-core.ts:265`)
    → `Pair.fetch` (`server/relay-worker/src/pair.ts:34`),
-   `webSocketMessage` (`server/relay-worker/src/pair.ts:46`),
-   `alarm` (`server/relay-worker/src/pair.ts:58`); the state machine lives in
-   `PairCore` (`server/relay-worker/src/pair-core.ts:177`).
+   `webSocketMessage` (`server/relay-worker/src/pair.ts:53`),
+   `alarm` (`server/relay-worker/src/pair.ts:65`); the state machine lives in
+   `PairCore` (`server/relay-worker/src/pair-core.ts:268`).
 
 The Rust servers are the second implementation of the same protocol:
 `server/totaldrop-rendezvous/src/lib.rs:540` `serve`,
-`server/totaldrop-relay/src/lib.rs:390` `serve`.
+`server/totaldrop-relay/src/lib.rs:560` `serve`.
 
 ## 3. Data model and state
 
@@ -409,7 +409,7 @@ The Rust servers are the second implementation of the same protocol:
 | `ClientMessage` / `ServerMessage` | `crates/totaldrop-proto/src/wire.rs:86`, `crates/totaldrop-proto/src/wire.rs:200` | Rendezvous wire messages (CBOR) |
 | `Certificate`, `Hints` | `crates/totaldrop-proto/src/wire.rs:344`, `crates/totaldrop-proto/src/wire.rs:536` | Device certificate; addresses, endpoint key, relay URL |
 | `Manifest`, `Entry`, `Control`, `DataHeader` | `crates/totaldrop-proto/src/wire.rs:789`, `crates/totaldrop-proto/src/wire.rs:658`, `crates/totaldrop-proto/src/wire.rs:916`, `crates/totaldrop-proto/src/wire.rs:1230` | Offer, entries, control messages, data stream header |
-| `Batch` | `crates/totaldrop-proto/src/relay.rs:157` | Relay frames (custom binary format) |
+| `Batch` | `crates/totaldrop-proto/src/relay.rs:238` | Relay frames (custom binary format) |
 | `DeviceKeys` | `crates/totaldrop-crypto/src/identity.rs:66` | Ed25519 + ML-DSA-65 + X25519 + ML-KEM-768 keys regenerated for every transfer |
 | `Cpace`, `MailboxCipher`, `Sealer`/`Opener`, `EntryCipher` | `crates/totaldrop-crypto/src/cpace.rs:144`, `crates/totaldrop-crypto/src/channel.rs:32`, `crates/totaldrop-crypto/src/channel.rs:166`/`crates/totaldrop-crypto/src/channel.rs:172`, `crates/totaldrop-crypto/src/lib.rs:164` | Key agreement and encryption states |
 | `SendOptions`, `ReceiveOptions`, `PathOptions` | `crates/totaldrop-core/src/lib.rs:418`, `crates/totaldrop-core/src/lib.rs:816`, `crates/totaldrop-core/src/lib.rs:156` | Inputs to the client engine |
@@ -451,12 +451,12 @@ both sides close or on a wrong code
 
 **`Pair`** (relay; one instance per key pair): no custom SQL tables. Per-socket
 state is kept as a WebSocket attachment (`Attachment`,
-`server/relay-worker/src/pair-core.ts:59-83`: challenge, key, closing flag,
+`server/relay-worker/src/pair-core.ts:75-96`: challenge, key, closing flag,
 unanswered pings); across reconnections the pair's start time and per-key
 sent byte totals live in `ctx.storage.kv` under `"totals"` (`PairTotals`,
 `server/relay-worker/src/totals.ts:56`) alongside the alarm that wipes
 storage once the 6-hour window ends
-(`server/relay-worker/src/pair-core.ts:581`). Verification: `sql.exec` does
+(`server/relay-worker/src/pair-core.ts:814`). Verification: `sql.exec` does
 not appear in `pair.ts`, `pair-core.ts`, or `totals.ts` (checked with grep).
 
 ### 3.3 Where state lives
@@ -468,7 +468,7 @@ not appear in `pair.ts`, `pair-core.ts`, or `totals.ts` (checked with grep).
 | Android | `SharedPreferencesWithCache`: `rendezvous_server`, `privacy_mode`, background-permission flags (`app/lib/data/settings_repository.dart:13-17`); stages `SendStage`, `ReceiveStage` (`app/lib/ui/send/send_view_model.dart:21`, `app/lib/ui/receive/receive_view_model.dart:27`) | Settings persistent, stage in memory |
 | Rendezvous Worker | The SQLite tables above; rate-limit counters in memory (`server/rendezvous-worker/src/limit.ts:114` `RateLimiter`) | Mailbox at most 60 min; counters drop when the object sleeps |
 | Relay Worker | WebSocket attachments + per-pair `"totals"` in DO KV + alarm | Pair window at most 6 hours, then `deleteAll()` |
-| Rust servers | In memory only: `HashMap` (`server/totaldrop-rendezvous/src/lib.rs:349-352`, `server/totaldrop-relay/src/lib.rs:201-213`) | Pair totals swept after 6 hours; dropped on process restart |
+| Rust servers | In memory only: `HashMap` (`server/totaldrop-rendezvous/src/lib.rs:349-352`, `server/totaldrop-relay/src/lib.rs:213-225`) | Pair totals swept after 6 hours; dropped on process restart |
 
 ## 4. Configuration
 
@@ -487,7 +487,7 @@ not counted.
 | `XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID` | Linux single window (`linux/src/instance.rs:840`, `linux/src/instance.rs:844`) | Brings the existing window to the front on a second launch |
 | `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LC_NUMERIC`, `LANG` | `totaldrop-l10n` (`crates/totaldrop-l10n/src/locale.rs:91-109`) | Interface language and number formatting (gettext order) |
 | `TOTALDROP_TEST_SERVER`, `TOTALDROP_TEST_SERVER_LIMITED`, `TOTALDROP_TEST_RELAY`, `TOTALDROP_TEST_RELAY_LIMITED` | End-to-end tests (`crates/totaldrop-cli/tests/end_to_end.rs:28`, `crates/totaldrop-cli/tests/end_to_end.rs:49`, `crates/totaldrop-cli/tests/end_to_end.rs:80`, `crates/totaldrop-cli/tests/end_to_end.rs:95`) | Runs tests against Workers (`wrangler dev`) instead of the Rust servers (`.github/workflows/server.yml:118-121`) |
-| `SESSION_BYTES`, `SESSION_TIME_MS` | Relay Worker vars (`server/relay-worker/src/pair-core.ts:214-230`) | Per-key byte limit and per-pair time limit; unset in production, CI passes low values to local `wrangler dev --var` (`.github/workflows/server.yml:104`) |
+| `SESSION_BYTES`, `SESSION_TIME_MS` | Relay Worker vars (`server/relay-worker/src/pair-core.ts:321-337`) | Per-key byte limit and per-pair time limit; unset in production, CI passes low values to local `wrangler dev --var` (`.github/workflows/server.yml:104`) |
 | `TOTALDROP_REQUIRE_IPV6` | Core tests (`crates/totaldrop-core/src/transport.rs:1137`) | Fails the test instead of skipping on machines without IPv6 |
 | `CI` | Linux tests (`linux/src/instance.rs:956`, `linux/src/sleep.rs:203`) | Adjusts checks that require a desktop session in CI |
 | `TOTALDROP_UNSIGNED_RELEASE`, `ANDROID_UPLOAD_STORE_FILE`, `ANDROID_UPLOAD_PASSWORD`, `ANDROID_UPLOAD_ALIAS`, `TOTALDROP_REQUIRE_RELEASE_KEY` | Android build (`app/android/app/build.gradle.kts:18-63`) | CI sets `TOTALDROP_UNSIGNED_RELEASE=1` in a secret-free `build` job and signs the unsigned AAB artifact afterwards in an isolated `sign` job with no checkout or build steps (`.github/workflows/android-release.yml:106-153`); local release builds can supply `ANDROID_UPLOAD_STORE_FILE` (with `TOTALDROP_REQUIRE_RELEASE_KEY` failing if unsigned unless `TOTALDROP_UNSIGNED_RELEASE=1` is set, which takes precedence) |
@@ -539,7 +539,7 @@ the WebSocket address and the UDP discovery address (both default to
 Timeouts and limits come from the in-code defaults of `Config`
 (`Config::default()`, `server/totaldrop-rendezvous/src/main.rs:206-210`; structs at
 `server/totaldrop-rendezvous/src/lib.rs:58`,
-`server/totaldrop-relay/src/lib.rs:53`); no config file is read.
+`server/totaldrop-relay/src/lib.rs:65`); no config file is read.
 
 ### 4.3 Feature flags
 
@@ -689,8 +689,8 @@ affairs; if work is needed, an issue is opened.
    Worker side.
 3. **Servers do not link client cryptography.** Server crates link only
    `proto`; the relay server checks the challenge signature itself with
-   `ring` (`server/totaldrop-relay/src/lib.rs:471-472`), and the Worker
-   with Web Crypto (`server/relay-worker/src/pair-core.ts:152-154`). That rule
+   `ring` (`server/totaldrop-relay/src/lib.rs:776-777`), and the Worker
+   with Web Crypto (`server/relay-worker/src/pair-core.ts:189-191`). That rule
    is not what guarantees "the server cannot decrypt contents": that
    guarantee comes from keys never leaving the two devices (CPace and
    Noise keys stay on the endpoints, [tehdit-modeli.md](tehdit-modeli.md)).
