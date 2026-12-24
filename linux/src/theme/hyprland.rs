@@ -64,10 +64,11 @@ fn socket_dir_from(
 }
 
 fn socket_dir() -> Option<PathBuf> {
+    let e = host::env();
     socket_dir_from(
         host::sandboxed(),
-        std::env::var_os("XDG_RUNTIME_DIR"),
-        std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE"),
+        e.xdg_runtime_dir.clone(),
+        e.hyprland_instance_signature.clone(),
     )
 }
 
@@ -84,7 +85,7 @@ pub fn running() -> bool {
         // pass it on; the socket itself is not in the sandbox. Do not stat
         // the host config file here because SystemTheme calls running() before
         // its bounded startup timeout; rounding() reads it off-thread.
-        return std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some();
+        return host::env().hyprland_instance_signature.is_some();
     }
     socket_dir().is_some_and(|d| d.join(".socket.sock").exists())
 }
