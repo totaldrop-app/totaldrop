@@ -558,13 +558,28 @@ export function renderRoadmapPage(config, snapshot, enDict, refs = null) {
       <span>TotalDrop</span>
     </a>
     <nav class="top-nav" aria-label="${esc(txt(enDict, "nav.label"))}" data-i18n-label="nav.label">
-      <a href="https://totaldrop.app/#why" data-i18n="nav.why">${esc(txt(enDict, "nav.why"))}</a>
-      <a href="https://totaldrop.app/#how" data-i18n="nav.how">${esc(txt(enDict, "nav.how"))}</a>
-      <a href="https://totaldrop.app/#security" data-i18n="nav.security">${esc(txt(enDict, "nav.security"))}</a>
+      <div class="top-links">
+        <a href="https://totaldrop.app/#security" data-i18n="nav.security">${esc(txt(enDict, "nav.security"))}</a>
+        <a href="https://totaldrop.app/roadmap/" aria-current="page" data-i18n="foot.roadmap">${esc(txt(enDict, "foot.roadmap"))}</a>
+        <a href="https://totaldrop.app/team/" data-i18n="foot.team">${esc(txt(enDict, "foot.team"))}</a>
+        <a href="https://totaldrop.app/donate/" data-i18n="foot.donate">${esc(txt(enDict, "foot.donate"))}</a>
+        <a href="https://totaldrop.app/brand/" data-i18n="foot.brand">${esc(txt(enDict, "foot.brand"))}</a>
+      </div>
       <a class="nav-dl" href="https://download.totaldrop.app/"><svg class="nav-dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span data-i18n="nav.download">${esc(txt(enDict, "nav.download"))}</span></a>
       <button type="button" class="theme-toggle"><span class="theme-to-dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><span class="visually-hidden" data-i18n="theme.toDark">${esc(txt(enDict, "theme.toDark"))}</span></span><span class="theme-to-light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><span class="visually-hidden" data-i18n="theme.toLight">${esc(txt(enDict, "theme.toLight"))}</span></span></button>
       <a class="lang-jump" href="#languages" data-i18n="lang.label">${esc(txt(enDict, "lang.label"))}</a>
       <select class="lang" id="lang-select" aria-label="${esc(txt(enDict, "lang.label"))}" data-i18n-label="lang.label" hidden></select>
+      <details class="nav-menu">
+        <summary class="nav-menu-btn" aria-label="${esc(txt(enDict, "nav.label"))}" data-i18n-label="nav.label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+        <div class="nav-menu-panel">
+          <a href="https://totaldrop.app/#security" data-i18n="nav.security">${esc(txt(enDict, "nav.security"))}</a>
+          <a href="https://totaldrop.app/roadmap/" aria-current="page" data-i18n="foot.roadmap">${esc(txt(enDict, "foot.roadmap"))}</a>
+          <a href="https://totaldrop.app/team/" data-i18n="foot.team">${esc(txt(enDict, "foot.team"))}</a>
+          <a href="https://totaldrop.app/donate/" data-i18n="foot.donate">${esc(txt(enDict, "foot.donate"))}</a>
+          <a href="https://totaldrop.app/brand/" data-i18n="foot.brand">${esc(txt(enDict, "foot.brand"))}</a>
+          <a class="nav-menu-dl" href="https://download.totaldrop.app/" data-i18n="nav.download">${esc(txt(enDict, "nav.download"))}</a>
+        </div>
+      </details>
     </nav>
   </header>
 
