@@ -355,6 +355,37 @@ impl Drop for PartFile {
     }
 }
 
+/// Gates `Progress` callbacks from blocking writer threads so `accept` can
+/// detach and drop the caller's callback (and any stream sink it owns) as soon
+/// as a transfer ends, fails, stops, or is aborted, eliminating any late
+/// callback window even if a blocking write outlives the shutdown wait (#341).
+struct ProgressGate(std::sync::Mutex<Option<Progress>>);
+
+impl ProgressGate {
+    fn new(progress: Progress) -> Self {
+        Self(std::sync::Mutex::new(Some(progress)))
+    }
+
+    fn emit(&self, done: u64, total: u64) {
+        let guard = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(cb) = guard.as_ref() {
+            cb(done, total);
+        }
+    }
+
+    fn close(&self) {
+        let cb = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        drop(cb);
+    }
+}
+
 /// Directories and active `.part` files belonging to one `accept` call (#528).
 /// Unless the transfer finishes, dropping it halts placement, marks the
 /// receive abandoned, aborts in-flight stream tasks, removes every unplaced
@@ -367,6 +398,7 @@ struct ReceiveCleanup {
     streams: Option<tokio::task::JoinSet<()>>,
     prep_done: Option<tokio::sync::oneshot::Receiver<()>>,
     stop: Option<Stop>,
+    progress: Option<Arc<ProgressGate>>,
     keep: bool,
 }
 
@@ -378,17 +410,24 @@ impl ReceiveCleanup {
             streams: None,
             prep_done: None,
             stop: None,
+            progress: None,
             keep: false,
         }
     }
 
-    fn with_gate_and_stop(state: Arc<ReceiveShared>, gate: Arc<PlacementGate>, stop: Stop) -> Self {
+    fn with_gate_and_stop(
+        state: Arc<ReceiveShared>,
+        gate: Arc<PlacementGate>,
+        stop: Stop,
+        progress: Arc<ProgressGate>,
+    ) -> Self {
         Self {
             state,
             gate: Some(gate),
             streams: None,
             prep_done: None,
             stop: Some(stop),
+            progress: Some(progress),
             keep: false,
         }
     }
@@ -398,6 +437,9 @@ impl ReceiveCleanup {
             gate.signal_halt();
         }
         self.state.abandon();
+        if let Some(progress) = &self.progress {
+            progress.close();
+        }
     }
 
     /// Run failure/stop cleanup on a blocking thread so removing many created
@@ -407,6 +449,9 @@ impl ReceiveCleanup {
     async fn clean_blocking(&mut self) {
         if let Some(gate) = &self.gate {
             gate.signal_halt();
+        }
+        if let Some(progress) = &self.progress {
+            progress.close();
         }
         if let Some(streams) = self.streams.as_mut() {
             streams.shutdown().await;
@@ -450,6 +495,9 @@ impl ReceiveCleanup {
 
 impl Drop for ReceiveCleanup {
     fn drop(&mut self) {
+        if let Some(progress) = &self.progress {
+            progress.close();
+        }
         if !self.keep {
             if let Some(gate) = &self.gate {
                 gate.signal_halt();
@@ -1988,8 +2036,11 @@ struct Target {
 
 /// Ciphertext chunks queued between the QUIC reader and the blocking
 /// decrypt/hash/write worker of one stream (#341): 3 queued plus 1 in the
-/// worker keeps at most 4 MiB per stream (`PARALLEL_STREAMS × 4 MiB = 16 MiB`
-/// across all streams, within `MAX_IN_FLIGHT`).
+/// worker keeps at most 4 MiB of ciphertext per stream ahead of `done`
+/// (`PARALLEL_STREAMS × 4 MiB = 16 MiB` across all streams, within
+/// `MAX_IN_FLIGHT`). Including the 1 MiB decrypted chunk buffer and up to
+/// `WRITE_BUFFER` (4 MiB), peak heap is ~9 MiB per active large-file stream
+/// (~36 MiB across 4 concurrent streams).
 const STREAM_PIPELINE: usize = 3;
 
 /// Coalesces decrypted 1 MiB chunks into 4 MiB `write()` calls (#341), cutting
@@ -2038,7 +2089,7 @@ async fn receive_stream(
     transfer_id: [u8; 16],
     done: Arc<AtomicU64>,
     total: u64,
-    progress: Progress,
+    progress: Arc<ProgressGate>,
     stop: Stop,
     gate: Arc<PlacementGate>,
     state: Arc<ReceiveShared>,
@@ -2121,9 +2172,13 @@ async fn receive_stream(
         let state_write = Arc::clone(&state);
         #[cfg(test)]
         let slow_write = tests::slow_write(&parent);
+        #[cfg(test)]
+        let writer_done = tests::take_writer_done(&parent);
         let buf_cap =
             usize::try_from(size.clamp(4096, WRITE_BUFFER as u64)).unwrap_or(WRITE_BUFFER);
         tokio::task::spawn_blocking(move || -> Result<(GuardedPart, bool)> {
+            #[cfg(test)]
+            let _writer_done = writer_done;
             let guard = guard;
             let mut writer = std::io::BufWriter::with_capacity(
                 buf_cap,
@@ -2138,7 +2193,7 @@ async fn receive_stream(
             while let Some((idx, last, ct)) = chunk_rx.blocking_recv() {
                 if gate_write.is_halted()
                     || state_write.is_abandoned()
-                    || abort_write.load(Ordering::Relaxed)
+                    || abort_write.load(Ordering::Acquire)
                 {
                     writer.get_mut().file = None;
                     return Err(Error::Stopped);
@@ -2160,13 +2215,20 @@ async fn receive_stream(
                     writer.get_mut().file = None;
                     return Err(Error::Io(e));
                 }
+                if gate_write.is_halted()
+                    || state_write.is_abandoned()
+                    || abort_write.load(Ordering::Acquire)
+                {
+                    writer.get_mut().file = None;
+                    return Err(Error::Stopped);
+                }
                 remaining = remaining.saturating_sub(want);
                 let now = done.fetch_add(want, Ordering::Relaxed).saturating_add(want);
-                progress(now, total);
+                progress.emit(now, total);
             }
             if gate_write.is_halted()
                 || state_write.is_abandoned()
-                || abort_write.load(Ordering::Relaxed)
+                || abort_write.load(Ordering::Acquire)
             {
                 writer.get_mut().file = None;
                 return Err(Error::Stopped);
@@ -2240,13 +2302,18 @@ async fn receive_stream(
     drop(chunk_tx);
     let mut writer_task = writer_task;
     let (trailing_res, write_join) = if read_res.is_ok() && !writer_failed_early {
+        let trailing_read = read_frame(&mut stream, MAX_FRAME);
+        tokio::pin!(trailing_read);
         tokio::select! {
             biased;
             joined = &mut writer_task => {
                 // Only skip the trailing-frame check when the writer failed;
-                // a successful write still needs EOF verification.
-                let tr = if matches!(joined, Ok(Ok((_, true)))) {
-                    match read_frame(&mut stream, MAX_FRAME).await {
+                // any successful write (including a hash mismatch) still needs
+                // EOF verification on the same pinned read future so already-read
+                // bytes are never lost and extra trailing data surfaces as a
+                // protocol error.
+                let tr = if matches!(joined, Ok(Ok(_))) {
+                    match trailing_read.await {
                         Ok(Some(_)) => Err(Error::Protocol("data after the final chunk")),
                         Ok(None) => Ok(()),
                         Err(e) => Err(e),
@@ -2256,7 +2323,7 @@ async fn receive_stream(
                 };
                 (tr, joined)
             }
-            extra = read_frame(&mut stream, MAX_FRAME) => {
+            extra = &mut trailing_read => {
                 let tr = match extra {
                     Ok(Some(_)) => {
                         abort_write.store(true, Ordering::SeqCst);
@@ -2717,8 +2784,13 @@ where
 
     let state = Arc::new(ReceiveShared::default());
     let gate = Arc::new(PlacementGate::with_hooks(place_hook, pre_publish.clone()));
-    let mut cleanup =
-        ReceiveCleanup::with_gate_and_stop(Arc::clone(&state), Arc::clone(&gate), stop.clone());
+    let progress = Arc::new(ProgressGate::new(progress));
+    let mut cleanup = ReceiveCleanup::with_gate_and_stop(
+        Arc::clone(&state),
+        Arc::clone(&gate),
+        stop.clone(),
+        Arc::clone(&progress),
+    );
 
     struct PrepSignal(Option<tokio::sync::oneshot::Sender<()>>);
     impl Drop for PrepSignal {
@@ -7839,6 +7911,34 @@ mod tests {
             .and_then(|map| map.get(dir).cloned())
     }
 
+    pub(super) struct WriterDoneGuard(Arc<tokio::sync::Notify>);
+
+    impl Drop for WriterDoneGuard {
+        fn drop(&mut self) {
+            self.0.notify_one();
+        }
+    }
+
+    static WRITER_DONE_DIRS: std::sync::LazyLock<
+        std::sync::Mutex<std::collections::HashMap<PathBuf, Arc<tokio::sync::Notify>>>,
+    > = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+
+    fn watch_writer_done(dir: &Path) -> Arc<tokio::sync::Notify> {
+        let notify = Arc::new(tokio::sync::Notify::new());
+        if let Ok(mut map) = WRITER_DONE_DIRS.lock() {
+            map.insert(dir.to_path_buf(), Arc::clone(&notify));
+        }
+        notify
+    }
+
+    pub(super) fn take_writer_done(dir: &Path) -> Option<WriterDoneGuard> {
+        WRITER_DONE_DIRS
+            .lock()
+            .ok()
+            .and_then(|mut map| map.remove(dir))
+            .map(WriterDoneGuard)
+    }
+
     /// Corrupt ciphertext on chunk 0 of a multi-chunk file aborts the stream
     /// read immediately (even if the sender stalls before chunk 1) and removes
     /// both the `.totaldrop-*.part` file and empty created subdirectories.
@@ -8137,6 +8237,340 @@ mod tests {
             names(&dest).is_empty(),
             "leftover files after stop: {:?}",
             names(&dest)
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Partial trailing bytes read while the blocking writer is still flushing
+    /// must not be dropped if the writer completes before EOF arrives (#341).
+    #[tokio::test]
+    async fn pipeline_catches_split_trailing_bytes_across_writer_finish() {
+        let (sender, receiver) =
+            crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+        let (mut schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
+        let dest = temp_test_dir("split-trailing");
+        std::fs::create_dir_all(&dest).unwrap();
+
+        let canonical_dest = std::fs::canonicalize(&dest).unwrap();
+        // Hold `PartSink::write` during final flush long enough for the first
+        // trailing byte to be consumed by `trailing_read`, then wait for the
+        // blocking writer to finish before closing the stream.
+        let write_calls =
+            set_slow_write(&canonical_dest, Some(Duration::from_millis(100))).unwrap();
+        let writer_done = watch_writer_done(&canonical_dest);
+
+        let transfer_id = [0x44; 16];
+        let ck = ContentKey::generate().unwrap();
+        let plain = b"split-trailing-payload";
+        let manifest = Manifest {
+            transfer_id,
+            entries: vec![Entry {
+                path: vec!["split.bin".into()],
+                kind: EntryKind::File,
+                size: plain.len() as u64,
+                hash: Some(*blake3::hash(plain).as_bytes()),
+                mtime: None,
+            }],
+            total_size: plain.len() as u64,
+            chunk_size: limits::CHUNK_SIZE,
+        };
+        let signature = skeys.sign(&manifest.signed_bytes());
+        send_control(
+            &mut schan.sealer,
+            &mut schan.send,
+            &Control::Offer {
+                manifest,
+                content_key: (*ck.as_bytes()).into(),
+                signature,
+                progress: false,
+                text: false,
+            },
+        )
+        .await
+        .unwrap();
+
+        let peer_calls = Arc::clone(&write_calls);
+        let peer_done = Arc::clone(&writer_done);
+        let peer = tokio::spawn(async move {
+            let (_reader, mut ctl_rx) = control_reader(schan.opener, schan.recv);
+            let _ = ctl_rx.recv().await;
+            let mut uni = sender.open_uni().await.unwrap();
+            let hdr = DataHeader {
+                transfer_id,
+                entry: 0,
+                first_chunk: 0,
+            };
+            let cipher = EntryCipher::new(&ck, &transfer_id, 0);
+            let ct = cipher.seal(0, true, plain).unwrap();
+            write_frame(&mut uni, &hdr.encode()).await.unwrap();
+            write_frame(&mut uni, &ct).await.unwrap();
+            // Wait until the blocking writer is inside its 100 ms flush, then
+            // send a single incomplete LEB128 byte (`0x80`) so the `select!`
+            // `read_frame` consumes it and pends while the writer finishes.
+            let _ = tokio::time::timeout(Duration::from_secs(5), async {
+                while peer_calls.load(Ordering::Relaxed) == 0 {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await;
+            uni.write_all(&[0x80]).await.unwrap();
+            // Wait until the blocking writer has exited before closing FIN so
+            // `select!` transitions to the writer arm and awaits `trailing_read`.
+            let _ = tokio::time::timeout(Duration::from_secs(5), peer_done.notified()).await;
+            let _ = uni.finish();
+            // If the receiver erroneously missed the split byte and accepted
+            // the file, close the connection cleanly so `accept` returns `Ok`
+            // immediately instead of timing out.
+            if matches!(ctl_rx.recv().await, Some(Ok(Control::EntryDone { .. }))) {
+                let _ = schan.send.finish();
+                sender.close(0u32.into(), b"done");
+            }
+            std::future::pending::<()>().await;
+        });
+
+        let offer = receive_offer(&mut rchan, &scert).await.unwrap();
+        let res = tokio::time::timeout(
+            Duration::from_secs(5),
+            accept(
+                &receiver,
+                rchan,
+                offer,
+                &dest,
+                Arc::new(|_, _| {}),
+                &Stop::new(),
+            ),
+        )
+        .await
+        .unwrap();
+        peer.abort();
+        set_slow_write(&canonical_dest, None);
+
+        assert!(
+            matches!(res, Err(Error::Protocol("stream ended inside a frame"))),
+            "expected truncated-frame protocol error, got {res:?}"
+        );
+        assert!(
+            names(&dest).is_empty(),
+            "leftover files: {:?}",
+            names(&dest)
+        );
+        let _ = std::fs::remove_dir_all(&dest);
+    }
+
+    /// Extra frames after the final chunk must surface as a protocol error even
+    /// when the file's BLAKE3 hash mismatches and the writer finishes before
+    /// the extra frame arrives (#341).
+    #[tokio::test]
+    async fn pipeline_surfaces_trailing_data_even_on_hash_mismatch() {
+        let (sender, receiver) =
+            crate::transport::testing::over_slow_relay(Duration::from_millis(1)).await;
+        let (mut schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
+        let dest = temp_test_dir("hash-mismatch-trailing");
+        std::fs::create_dir_all(&dest).unwrap();
+        let canonical_dest = std::fs::canonicalize(&dest).unwrap();
+        let writer_done = watch_writer_done(&canonical_dest);
+
+        let transfer_id = [0x55; 16];
+        let ck = ContentKey::generate().unwrap();
+        let plain = b"wrong-hash-payload";
+        let manifest = Manifest {
+            transfer_id,
+            entries: vec![Entry {
+                path: vec!["badhash.bin".into()],
+                kind: EntryKind::File,
+                size: plain.len() as u64,
+                hash: Some([0xaa; 32]),
+                mtime: None,
+            }],
+            total_size: plain.len() as u64,
+            chunk_size: limits::CHUNK_SIZE,
+        };
+        let signature = skeys.sign(&manifest.signed_bytes());
+        send_control(
+            &mut schan.sealer,
+            &mut schan.send,
+            &Control::Offer {
+                manifest,
+                content_key: (*ck.as_bytes()).into(),
+                signature,
+                progress: false,
+                text: false,
+            },
+        )
+        .await
+        .unwrap();
+
+        let peer_done = Arc::clone(&writer_done);
+        let peer = tokio::spawn(async move {
+            let (_reader, mut ctl_rx) = control_reader(schan.opener, schan.recv);
+            let _ = ctl_rx.recv().await;
+            let mut uni = sender.open_uni().await.unwrap();
+            let hdr = DataHeader {
+                transfer_id,
+                entry: 0,
+                first_chunk: 0,
+            };
+            let cipher = EntryCipher::new(&ck, &transfer_id, 0);
+            let ct = cipher.seal(0, true, plain).unwrap();
+            write_frame(&mut uni, &hdr.encode()).await.unwrap();
+            write_frame(&mut uni, &ct).await.unwrap();
+            // Wait until the writer finishes hash verification (`hash_ok = false`)
+            // before sending the trailing frame.
+            let _ = tokio::time::timeout(Duration::from_secs(5), peer_done.notified()).await;
+            let _ = write_frame(&mut uni, b"unexpected").await;
+            let _ = uni.finish();
+            if matches!(ctl_rx.recv().await, Some(Ok(Control::EntryDone { .. }))) {
+                let _ = schan.send.finish();
+                sender.close(0u32.into(), b"done");
+            }
+            std::future::pending::<()>().await;
+        });
+
+        let offer = receive_offer(&mut rchan, &scert).await.unwrap();
+        let res = tokio::time::timeout(
+            Duration::from_secs(5),
+            accept(
+                &receiver,
+                rchan,
+                offer,
+                &dest,
+                Arc::new(|_, _| {}),
+                &Stop::new(),
+            ),
+        )
+        .await
+        .unwrap();
+        peer.abort();
+
+        assert!(
+            matches!(res, Err(Error::Protocol("data after the final chunk"))),
+            "expected trailing-data protocol error, got {res:?}"
+        );
+        assert!(
+            names(&dest).is_empty(),
+            "leftover files: {:?}",
+            names(&dest)
+        );
+        let _ = std::fs::remove_dir_all(&dest);
+    }
+
+    /// A blocking write that outlives `accept`'s 500 ms shutdown wait must not
+    /// emit a `Progress` callback after `accept` has returned, and `accept`
+    /// must drop the `Progress` closure (releasing any bridge `StreamSink`)
+    /// immediately rather than waiting for hung storage (#341).
+    #[tokio::test]
+    async fn slow_writer_past_cleanup_wait_does_not_emit_late_progress() {
+        let base = temp_test_dir("late-progress");
+        let (src, dest) = (base.join("src"), base.join("dest"));
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::create_dir_all(&dest).unwrap();
+        // 5 MiB triggers a `BufWriter` flush (`PartSink::write`) mid-stream
+        // inside `write_all`, before that chunk's `progress` call.
+        let payload = vec![0x3c_u8; 5 * 1024 * 1024];
+        std::fs::write(src.join("slow.bin"), &payload).unwrap();
+        let (entries, _) = scan(&[src.join("slow.bin")]).unwrap();
+
+        let canonical_dest = std::fs::canonicalize(&dest).unwrap();
+        // 800 ms exceeds `accept`'s 500 ms writer wait so the write finishes
+        // after `accept` returns `Err(Error::Stopped)`.
+        let write_calls =
+            set_slow_write(&canonical_dest, Some(Duration::from_millis(800))).unwrap();
+        let writer_done = watch_writer_done(&canonical_dest);
+        let (sender, receiver) = crate::transport::testing::over_paced_link(50 * 1024 * 1024).await;
+        let (schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
+
+        let send = {
+            let sender = sender.clone();
+            tokio::spawn(async move {
+                send_files(
+                    &sender,
+                    schan,
+                    &skeys,
+                    entries,
+                    false,
+                    Arc::new(|_, _| {}),
+                    &Stop::new(),
+                )
+                .await
+            })
+        };
+
+        let offer = receive_offer(&mut rchan, &scert).await.unwrap();
+        let stop = Stop::new();
+        let returned = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let late_progress = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let max_progress = Arc::new(AtomicU64::new(0));
+        let sink_sentinel = Arc::new(());
+        let progress: Progress = {
+            let returned = Arc::clone(&returned);
+            let late_progress = Arc::clone(&late_progress);
+            let max_progress = Arc::clone(&max_progress);
+            let _sink_sentinel = Arc::clone(&sink_sentinel);
+            Arc::new(move |done, _| {
+                let _keep = &_sink_sentinel;
+                max_progress.fetch_max(done, Ordering::SeqCst);
+                if returned.load(Ordering::SeqCst) {
+                    late_progress.fetch_add(1, Ordering::SeqCst);
+                }
+            })
+        };
+
+        let recv_task = {
+            let receiver = receiver.clone();
+            let dest_clone = dest.clone();
+            let stop_clone = stop.clone();
+            let returned_clone = Arc::clone(&returned);
+            tokio::spawn(async move {
+                let r = accept(&receiver, rchan, offer, &dest_clone, progress, &stop_clone).await;
+                returned_clone.store(true, Ordering::SeqCst);
+                r
+            })
+        };
+
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while write_calls.load(Ordering::Relaxed) == 0 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
+
+        stop.stop();
+
+        let received = tokio::time::timeout(Duration::from_secs(10), recv_task)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            matches!(received, Err(Error::Stopped)),
+            "expected receiver Stopped, got {received:?}"
+        );
+        // The callback closure (and any stream sink it owns) must already be
+        // dropped before `accept` returns, even while the slow writer is still
+        // stuck in `PartSink::write`.
+        assert_eq!(
+            Arc::strong_count(&sink_sentinel),
+            1,
+            "Progress closure was retained after accept returned"
+        );
+
+        // Wait until the 800 ms `PartSink::write` finishes and the blocking
+        // writer exits, then verify no late progress callback ran and chunk 4
+        // was suppressed.
+        tokio::time::timeout(Duration::from_secs(5), writer_done.notified())
+            .await
+            .unwrap();
+        let _ = tokio::time::timeout(Duration::from_secs(5), send).await;
+        set_slow_write(&canonical_dest, None);
+
+        assert_eq!(
+            late_progress.load(Ordering::SeqCst),
+            0,
+            "progress callback fired after accept returned"
+        );
+        assert!(
+            max_progress.load(Ordering::SeqCst) < payload.len() as u64,
+            "chunk that stalled in PartSink::write still reported progress"
         );
         let _ = std::fs::remove_dir_all(&base);
     }
