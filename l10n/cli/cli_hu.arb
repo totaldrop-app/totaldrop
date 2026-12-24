@@ -77,5 +77,11 @@
   "cliHelpRelayDirectoryKey": "Megbízható, 32 bájtos Ed25519 nyilvános kulcs hexadecimális formában (64 karakter; kulcscseréhez ismételhető).",
   "cliHelpCommunityRelay": "Továbbító szerver azonosítójának kifejezett kiválasztása az ellenőrzött közösségi jegyzékből.",
   "cliHelpRelayDirectoryMinSequence": "A visszagörgetés ellen elfogadott legkisebb jegyzék-sorszám (alapértelmezett: 0).",
+  "cliHelpProxy": "SOCKS5 proxy (socks5h:// vagy socks5://) host:port formában, például Tor. A gépneveket a proxy oldja fel. Bekapcsolja a --relay-only módot. Üres érték kikapcsolja.",
+  "cliHelpPad": "Az ajánlat kitöltése 4 KiB többszörösére, és ha mindkét eszköz támogatja, minden fájl vagy szöveg utolsó blokkjának kitöltése 64 KiB–1 MiB-ra. Lassabb, de elrejti a pontos méreteket.",
+  "cliHelpFullPrivacy": "Teljes adatvédelmi mód: bekapcsolja a --relay-only és --pad kapcsolókat. A nyilvános IP-címének a szerverek előli elrejtéséhez kombinálja a --proxy opcióval Tor vagy egy eltérő nyilvános kimeneti IP-címmel rendelkező proxy használatával.",
+  "cliProxyNeedsRelay": "A --proxy használatához továbbítószerver szükséges",
+  "cliFullPrivacyNeedsRelay": "A --full-privacy használatához továbbítószerver szükséges",
+  "cliInvalidProxy": "A proxy címe érvénytelen. Használja a socks5h:// vagy socks5:// formát gépnévvel és porttal.",
   "cliErrRelayLimit": "Ez az átvitel meghaladja a hosztolt továbbító méretkorlátját. Engedélyezz közvetlen kapcsolatot (--relay-only nélkül), vagy használj saját --relay szervert."
 }

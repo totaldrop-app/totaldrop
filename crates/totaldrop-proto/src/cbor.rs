@@ -565,6 +565,18 @@ impl<'a> MapIndex<'a> {
         dec.read_bytes(key)
     }
 
+    pub(crate) fn opt_zero_bytes(&self, key: u64) -> Result<Vec<u8>, WireError> {
+        let Some(slice) = self.get(key) else {
+            return Ok(Vec::new());
+        };
+        let b = Decoder::new(slice).read_bytes(key)?;
+        if b.iter().all(|&x| x == 0) {
+            Ok(b.into_owned())
+        } else {
+            Err(WireError::Field(key))
+        }
+    }
+
     pub(crate) fn array<const N: usize>(&self, key: u64) -> Result<[u8; N], WireError> {
         let b = self.bytes(key)?;
         b.as_ref().try_into().map_err(|_| WireError::Field(key))
