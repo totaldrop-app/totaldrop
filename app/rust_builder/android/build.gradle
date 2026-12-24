@@ -13,8 +13,9 @@ buildscript {
     }
 
     dependencies {
-        // The Android Gradle Plugin knows how to build native code with the NDK.
-        classpath 'com.android.tools.build:gradle:7.3.0'
+        // Match the root app's AGP version (app/android/settings.gradle.kts)
+        // so the legacy 7.3.0 buildscript tree is not resolved (#963).
+        classpath 'com.android.tools.build:gradle:9.5.3'
     }
 }
 

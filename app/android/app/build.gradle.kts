@@ -113,4 +113,9 @@ dependencies {
     implementation("io.github.zxing-cpp:android:3.2.2")
     // JVM unit tests of the Kotlin code (#260); test only, not shipped.
     testImplementation("junit:junit:4.13.2")
+    constraints {
+        implementation("com.google.guava:guava:33.7.2-android") {
+            because("Fixes GHSA-xxph-c9ww-hj94 in transitive guava 33.3.1-android (#963)")
+        }
+    }
 }
