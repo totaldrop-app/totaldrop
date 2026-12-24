@@ -696,7 +696,7 @@ fi
 
 mkdir -p "$tmp/rpms-tampered" "$tmp/rpm-preserve/fedora/x86_64"
 cp "$tmp/rpms"/*.rpm "$tmp/rpms-tampered/"
-printf 'tampered' >> "$tmp/rpms-tampered/totaldrop-0.3.0~beta.7-1.x86_64.rpm"
+printf 'tampered' >> "$tmp/rpms-tampered/totaldrop-0.3.0~beta.7-1.fc44.x86_64.rpm"
 printf 'keep-rpm' > "$tmp/rpm-preserve/fedora/x86_64/sentinel.rpm"
 if SOURCE_DATE_EPOCH=1700000000 sh "$here/build-rpm-repo.sh" \
   --rpms "$tmp/rpms-tampered" --distro fedora --out "$tmp/rpm-preserve" --sha256sums "$sums_mixed" --unsigned --no-createrepo > "$tmp/out" 2>&1; then
@@ -710,7 +710,7 @@ fi
 
 mkdir -p "$tmp/rpms-unlisted"
 cp "$tmp/rpms"/*.rpm "$tmp/rpms-unlisted/"
-: > "$tmp/rpms-unlisted/totaldrop-extra-1.x86_64.rpm"
+: > "$tmp/rpms-unlisted/totaldrop-extra-1.fc44.x86_64.rpm"
 if SOURCE_DATE_EPOCH=1700000000 sh "$here/build-rpm-repo.sh" \
   --rpms "$tmp/rpms-unlisted" --distro fedora --out "$tmp/rpm-preserve" --sha256sums "$sums_mixed" --unsigned --no-createrepo > "$tmp/out" 2>&1; then
   fail_msg "build-rpm-repo rejects unlisted .rpm" "unexpectedly succeeded"
@@ -722,7 +722,7 @@ else
 fi
 
 mkdir -p "$tmp/rpms-sym"
-ln -s "$tmp/rpms/totaldrop-0.3.0~beta.7-1.x86_64.rpm" "$tmp/rpms-sym/totaldrop-0.3.0~beta.7-1.x86_64.rpm"
+ln -s "$tmp/rpms/totaldrop-0.3.0~beta.7-1.fc44.x86_64.rpm" "$tmp/rpms-sym/totaldrop-0.3.0~beta.7-1.fc44.x86_64.rpm"
 if SOURCE_DATE_EPOCH=1700000000 sh "$here/build-rpm-repo.sh" \
   --rpms "$tmp/rpms-sym" --distro fedora --out "$tmp/rpm-preserve" --sha256sums "$sums_mixed" --unsigned --no-createrepo > "$tmp/out" 2>&1; then
   fail_msg "build-rpm-repo rejects symlinked .rpm" "unexpectedly succeeded"
