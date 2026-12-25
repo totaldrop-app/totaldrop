@@ -714,10 +714,6 @@ async fn ping_within(ws: &mut crate::rendezvous::Ws, wait: Duration) -> Result<b
     }
 }
 
-/// One connection to the relay. It ends when datagrams went out and
-/// nothing came back for `silence`, and, once parked, when its connection
-/// is on its direct path again: at once when parked, and after
-/// [`PARKED_IDLE`] without sending later.
 fn optional_auth_header(
     own: &EndpointKey,
     pair: &str,
@@ -735,6 +731,10 @@ fn optional_auth_header(
     )))
 }
 
+/// One connection to the relay. It ends when datagrams went out and
+/// nothing came back for `silence`, and, once parked, when its connection
+/// is on its direct path again: at once when parked, and after
+/// [`PARKED_IDLE`] without sending later.
 async fn run(url: &str, own: &EndpointKey, peer: [u8; 32], c: Conn<'_>) -> Result<Ended> {
     let Conn {
         pipes,
