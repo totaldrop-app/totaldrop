@@ -97,7 +97,13 @@ test("privacy.mjs check passes and every language covers hello@, privacy@ and se
   assert.equal(TAGS.length, 35);
 
   const enHtml = readFileSync(join(privacySrc, "en.html"), "utf8");
-  assert.match(enHtml, /^<p class="eyebrow">Privacy policy · version 11 · 19 November 2026<\/p>\n/);
+  assert.match(enHtml, /^<p class="eyebrow">Privacy policy · version 12 · 19 December 2026<\/p>\n/);
+  assert.match(enHtml, /If a direct connection is chosen later while connecting, the device closes its relay connection at that moment\./);
+  assert.match(enHtml, /moves the transfer onto the relay, provided both devices use the same relay\. A transfer that moved from a direct connection onto the relay goes back to that direct connection if the other device is still sending over it \(closing the relay connection after 30 seconds without sending\); once both devices have moved onto the relay, that transfer stays on the relay until it ends\./);
+  assert.match(enHtml, /a transfer that started on the relay[\s\S]*keeps probing for a direct path in the background[\s\S]*closes its relay connection at that moment \(if that migrated direct connection later goes quiet for 8 seconds, it moves back onto the relay under the same rule above\)/);
+  assert.match(enHtml, /other device's live NAT-mapped UDP IP address and port from arriving packets even when that other device announced no direct address/);
+  assert.match(enHtml, /in releases that include direct-path migration, it disables direct-path probing completely and drops direct UDP packets silently without sending or answering them, whereas earlier 0\.2\.0-beta\.1 and later releases replied with a connection refusal/);
+  assert.doesNotMatch(enHtml, /relay link|\bpeer\b/i);
   assert.match(enHtml, /<h2>When you email us<\/h2>[\s\S]*<h2>Children<\/h2>/);
   const enShape = shape(enHtml);
   assert.equal(enShape.blocks[1], "h1");
