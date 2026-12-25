@@ -551,3 +551,20 @@ test("all 35 locales translate every /news/ hub and post summary key", () => {
   }
   assert.ok(existsSync(join(root, "site", "news", "posts")));
 });
+
+test("header, menu, and footer wire /news/ and feed across site pages", () => {
+  const indexHtml = read(PUBLIC_DIR, "index.html");
+  assert.equal((indexHtml.match(/href="\/news\/" data-i18n="(nav|foot)\.news"/g) || []).length, 3, "index.html header, menu, and footer link to /news/");
+  assert.match(indexHtml, /href="\/news\/feed\.xml" data-i18n="foot\.newsRss"/);
+  for (const sub of ["404.html", "brand/index.html", "donate/index.html", "download/index.html", "r/index.html", "roadmap/index.html", "team/index.html"]) {
+    const subHtml = read(PUBLIC_DIR, sub);
+    assert.equal(
+      (subHtml.match(/href="https:\/\/totaldrop\.app\/news\/" data-i18n="(nav|foot)\.news"/g) || []).length,
+      3,
+      `${sub} header, menu, and footer must link to /news/`
+    );
+    assert.match(subHtml, /href="https:\/\/totaldrop\.app\/news\/feed\.xml" data-i18n="foot\.newsRss"/);
+  }
+  const newsHtml = read(PUBLIC_DIR, "news", "index.html");
+  assert.match(newsHtml, /<div class="foot-grid">/, "/news/ hub uses shared foot-grid footer");
+});
