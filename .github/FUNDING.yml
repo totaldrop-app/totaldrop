@@ -1,1 +1,5 @@
+# SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Keep aligned with totaldrop-app/.github/.github/FUNDING.yml (ADR 0017).
 github: [ozdil]
+custom: ["https://totaldrop.app/donate/"]
