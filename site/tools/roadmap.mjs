@@ -689,21 +689,35 @@ ${[...new Set([...ALLOWED_ITEM_STATUSES, ...ALLOWED_PLATFORM_STATUSES])].map((st
   </main>
 
   <footer class="foot">
-    <p data-i18n="foot.line">${esc(txt(enDict, "foot.line"))}</p>
-    <p class="foot-links">
-      <a href="https://github.com/totaldrop-app">GitHub</a>
-      <a href="https://x.com/totaldropapp" rel="me" aria-label="X: @totaldropapp">X</a>
-      <a href="https://www.instagram.com/totaldropapp/" rel="me" aria-label="Instagram: @totaldropapp">Instagram</a>
-      <a href="https://www.threads.com/@totaldropapp" rel="me" aria-label="Threads: @totaldropapp">Threads</a>
-      <a href="https://www.bestpractices.dev/projects/16332">OpenSSF Best Practices</a>
-      <a href="https://github.com/totaldrop-app/totaldrop/releases.atom" data-i18n="foot.rss">${esc(txt(enDict, "foot.rss"))}</a>
-      <a href="https://totaldrop.app/roadmap/" data-i18n="foot.roadmap" aria-current="page">${esc(txt(enDict, "foot.roadmap"))}</a>
-      <a href="https://totaldrop.app/team/" data-i18n="foot.team">${esc(txt(enDict, "foot.team"))}</a>
-      <a href="https://totaldrop.app/donate/" data-i18n="foot.donate">${esc(txt(enDict, "foot.donate"))}</a>
-      <a href="https://totaldrop.app/brand/" data-i18n="foot.brand">${esc(txt(enDict, "foot.brand"))}</a>
-      <a href="https://totaldrop.app/privacy" data-i18n="foot.privacy">${esc(txt(enDict, "foot.privacy"))}</a>
-      <a href="mailto:hello@totaldrop.app">hello@totaldrop.app</a>
-    </p>
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="https://totaldrop.app/" aria-label="${esc(txt(enDict, "nav.home"))}" data-i18n-label="nav.home">
+          <svg class="mark" viewBox="0 0 112 112" aria-hidden="true"><path class="mk" d="M56.00 13.00L77.39 34.39L28.12 83.66A35.00 35.00 0 0 1 31.25 37.75ZM83.88 41.34A35.00 35.00 0 0 1 34.84 90.38Z"/></svg>
+          <span>TotalDrop</span>
+        </a>
+        <p data-i18n="foot.line">${esc(txt(enDict, "foot.line"))}</p>
+      </div>
+      <ul class="foot-col" role="list">
+        <li><a href="https://download.totaldrop.app/" data-i18n="nav.download">${esc(txt(enDict, "nav.download"))}</a></li>
+        <li><a href="https://totaldrop.app/#security" data-i18n="nav.security">${esc(txt(enDict, "nav.security"))}</a></li>
+        <li><a href="https://totaldrop.app/roadmap/" data-i18n="foot.roadmap" aria-current="page">${esc(txt(enDict, "foot.roadmap"))}</a></li>
+        <li><a href="https://github.com/totaldrop-app/totaldrop/releases.atom" data-i18n="foot.rss">${esc(txt(enDict, "foot.rss"))}</a></li>
+      </ul>
+      <ul class="foot-col" role="list">
+        <li><a href="https://totaldrop.app/team/" data-i18n="foot.team">${esc(txt(enDict, "foot.team"))}</a></li>
+        <li><a href="https://totaldrop.app/brand/" data-i18n="foot.brand">${esc(txt(enDict, "foot.brand"))}</a></li>
+        <li><a href="https://totaldrop.app/donate/" data-i18n="foot.donate">${esc(txt(enDict, "foot.donate"))}</a></li>
+        <li><a href="https://www.bestpractices.dev/projects/16332">OpenSSF Best Practices</a></li>
+      </ul>
+      <ul class="foot-col" role="list">
+        <li><a href="https://totaldrop.app/privacy" data-i18n="foot.privacy">${esc(txt(enDict, "foot.privacy"))}</a></li>
+        <li><a href="https://github.com/totaldrop-app">GitHub</a></li>
+        <li><a href="https://x.com/totaldropapp" rel="me" aria-label="X: @totaldropapp">X</a></li>
+        <li><a href="https://www.instagram.com/totaldropapp/" rel="me" aria-label="Instagram: @totaldropapp">Instagram</a></li>
+        <li><a href="https://www.threads.com/@totaldropapp" rel="me" aria-label="Threads: @totaldropapp">Threads</a></li>
+        <li><a href="mailto:hello@totaldrop.app">hello@totaldrop.app</a></li>
+      </ul>
+    </div>
   </footer>
 
   <script src="${esc(appHref)}" defer></script>

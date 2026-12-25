@@ -914,6 +914,7 @@ pre.cmd {
   border-top: 1px solid var(--rule);
 }
 .rm-refs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem var(--s8); }
+.rm-refs[hidden] { display: none; }
 .rm-ref {
   display: inline-flex; align-items: center; min-height: 44px; padding-inline: 0.25rem;
   font-family: var(--mono); font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums;

@@ -24,7 +24,7 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" fetchpriority="low" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=a480ed642b">
+  <link rel="stylesheet" href="/styles.css?v=5dbd82576c">
   <script src="/lang.js?v=f3b3dd05e7" data-redirect></script>
 </head>
 <body data-page="roadmap">
@@ -38,7 +38,7 @@
     <nav class="top-nav" aria-label="Main" data-i18n-label="nav.label">
       <div class="top-links">
         <a href="https://totaldrop.app/#security" data-i18n="nav.security">Security</a>
-        <a href="https://totaldrop.app/roadmap/" data-i18n="foot.roadmap" aria-current="page">Roadmap</a>
+        <a href="https://totaldrop.app/roadmap/" aria-current="page" data-i18n="foot.roadmap">Roadmap</a>
         <a href="https://totaldrop.app/team/" data-i18n="foot.team">Team</a>
         <a href="https://totaldrop.app/donate/" data-i18n="foot.donate">Donate</a>
         <a href="https://totaldrop.app/brand/" data-i18n="foot.brand">Brand</a>
@@ -51,7 +51,7 @@
         <summary class="nav-menu-btn" aria-label="Main" data-i18n-label="nav.label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
         <div class="nav-menu-panel">
           <a href="https://totaldrop.app/#security" data-i18n="nav.security">Security</a>
-          <a href="https://totaldrop.app/roadmap/" data-i18n="foot.roadmap" aria-current="page">Roadmap</a>
+          <a href="https://totaldrop.app/roadmap/" aria-current="page" data-i18n="foot.roadmap">Roadmap</a>
           <a href="https://totaldrop.app/team/" data-i18n="foot.team">Team</a>
           <a href="https://totaldrop.app/donate/" data-i18n="foot.donate">Donate</a>
           <a href="https://totaldrop.app/brand/" data-i18n="foot.brand">Brand</a>
@@ -62,10 +62,48 @@
   </header>
 
   <main id="main">
-    <section class="dl-hero" aria-labelledby="rm-title">
-      <p class="eyebrow" data-i18n="rm.eyebrow">Roadmap · updated December 2026</p>
+    <section class="dl-hero rm-hero" aria-labelledby="rm-title">
+      <p class="eyebrow rm-eyebrow">
+        <span data-i18n="rm.eyebrow">Roadmap</span>
+        <span class="rm-sep" aria-hidden="true">·</span>
+        <span data-i18n="rm.live.label">Synced from GitHub</span>
+        <span class="rm-sep" aria-hidden="true">·</span>
+        <time data-rm-live="updated" datetime="2026-12-18T13:29:16Z" dir="ltr">2026-12-18 UTC</time>
+      </p>
       <h1 id="rm-title" data-i18n="rm.title">What is coming to TotalDrop</h1>
       <p class="lede" data-i18n="rm.lede">Dates are aims, not promises: a feature ships only when it is safe. Every step can be followed in the open repository.</p>
+      <div class="rm-hero-links">
+        <a class="rm-link-pill" href="https://github.com/orgs/totaldrop-app/projects/1" data-i18n="rm.open.kanban">Kanban board</a>
+        <a class="rm-link-pill" href="https://github.com/totaldrop-app/totaldrop/milestones" data-i18n="rm.open.milestones">Milestones</a>
+        <a class="rm-link-pill" href="https://github.com/totaldrop-app/totaldrop/releases.atom" data-i18n="rm.open.rss">Releases RSS</a>
+      </div>
+    </section>
+
+    <section class="block rm-overview" aria-labelledby="rm-overview-title">
+      <h2 id="rm-overview-title" class="visually-hidden" data-i18n="rm.stat.heading">Project snapshot</h2>
+      <dl class="rm-stats">
+        <div class="rm-stat">
+          <dt data-i18n="rm.stat.shipped">Shipped betas</dt>
+          <dd class="rm-stat-main"><bdi dir="ltr">Linux <span data-rm-live="ver-linux">0.3.0-beta.7</span></bdi></dd>
+          <dd class="rm-stat-sub"><bdi dir="ltr">Android <span data-rm-live="ver-android">0.4.0-beta.1</span></bdi></dd>
+        </div>
+        <div class="rm-stat">
+          <dt data-i18n="rm.stat.kanban">Kanban #1</dt>
+          <dd class="rm-stat-main"><bdi dir="ltr" data-rm-live="kanban-ratio">246 / 377</bdi> <span class="rm-stat-pct" data-rm-live="kanban-pct"><bdi dir="ltr">65%</bdi></span></dd>
+          <dd class="rm-stat-meter"><progress class="rm-meter" data-rm-live="kanban-meter" value="246" max="377" aria-label="Kanban #1" data-i18n-label="rm.stat.kanban"></progress></dd>
+          <dd class="rm-stat-sub"><bdi dir="ltr" data-rm-live="kanban-review">50</bdi> <span data-i18n="rm.state.in_review">In review</span> · <bdi dir="ltr" data-rm-live="kanban-progress">21</bdi> <span data-i18n="rm.state.in_progress">In progress</span></dd>
+        </div>
+        <div class="rm-stat">
+          <dt data-i18n="rm.stat.prs">Open pull requests</dt>
+          <dd class="rm-stat-main"><bdi dir="ltr" data-rm-live="prs-ready">57</bdi> <span class="rm-stat-unit" data-i18n="rm.stat.ready">in review</span></dd>
+          <dd class="rm-stat-sub"><bdi dir="ltr" data-rm-live="prs-draft">22</bdi> <span data-i18n="rm.stat.draft">drafts</span></dd>
+        </div>
+        <div class="rm-stat">
+          <dt data-i18n="rm.stat.core">Core library</dt>
+          <dd class="rm-stat-main"><bdi dir="ltr" data-rm-live="ver-core">0.2.0-beta.6</bdi></dd>
+          <dd class="rm-stat-sub" data-i18n="rm.stat.stage">Pre-1.0 beta</dd>
+        </div>
+      </dl>
     </section>
 
     <section class="block" aria-labelledby="rm-order">
@@ -87,324 +125,836 @@
       <p class="note" data-i18n="rm.o.note">A new idea joins this order; it does not jump ahead of it.</p>
     </section>
 
-    <section class="block rm-phase is-done" aria-labelledby="rm-done">
-      <header class="rm-head">
-        <span class="road-state" data-i18n="rm.done.state">Done</span>
-        <h2 id="rm-done" data-i18n="rm.done.when">October and November 2026</h2>
-      </header>
-      <ul class="rm-items" role="list">
-        <li>
-          <h3 data-i18n="rm.d1.t">An open protocol</h3>
-          <p data-i18n="rm.d1.d">TotalDrop Protocol v0: transfer codes with CPace, Noise XXpsk3 with post-quantum ML-KEM-768, QUIC with single-use keys. Written down so anyone can build a compatible app.</p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.d2.t">Command-line client</h3>
-          <p data-i18n="rm.d2.d">Send and receive from a Linux terminal, or build from source with Cargo (prebuilt macOS and Windows binaries planned).</p>
-          <p class="rm-meta">
-            <span class="rm-plat">Linux</span>
-          </p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.d3.t">Android beta</h3>
-          <p data-i18n="rm.d3.d">Send and receive with a code, in your language, following the phone&#x27;s colours. On Google Play by invitation.</p>
-          <p class="rm-meta">
-            <span class="rm-plat">Android</span>
-          </p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.d4.t">Linux app</h3>
-          <p data-i18n="rm.d4.d">Qt 6 and native Wayland. Follows the theme of KDE Plasma, Hyprland and Omarchy live. Packages for Arch, Debian, Ubuntu and Fedora.</p>
-          <p class="rm-meta">
-            <span class="rm-plat">Linux</span>
-          </p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.d5.t">Through firewalls</h3>
-          <p data-i18n="rm.d5.d">Both devices listen and dial, so a firewall on one side no longer stops a transfer.</p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.n1.t">Across the internet</h3>
-          <p data-i18n="rm.n1.d">Devices find their public address with STUN and connect directly through most home routers. When that is impossible, the encrypted traffic goes through our relay on Cloudflare, which cannot read it.</p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.n2.t">Privacy mode in the command line</h3>
-          <p data-i18n="rm.n2.d">Relay only: the other side never learns your IP address.</p>
-          <p class="rm-meta">
-            <span class="rm-plat">Linux</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/68"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #68</a>
-          </p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.x7.t">Privacy mode in the apps</h3>
-          <p data-i18n="rm.x7.d">One switch in Settings: everything goes through the relay, so the other device never learns your IP address.</p>
-          <p class="rm-meta">
-            <span class="rm-plat">Android · Linux</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/124"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #124</a>
-          </p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.x8.t">Linux on ARM</h3>
-          <p data-i18n="rm.x8.d">.deb and .rpm packages for ARM64 computers such as Snapdragon X and NVIDIA RTX Spark.</p>
-          <p class="rm-meta">
-            <span class="rm-plat">Linux</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/86"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #86</a>
-          </p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.x9.t">In your language</h3>
-          <p data-i18n="rm.x9.d">The apps and this site in 35 languages, with your region&#x27;s number formats. Native speakers are checking the drafts.</p>
-          <p class="rm-meta">
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/52"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #52</a>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/127"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #127</a>
-          </p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.d6.t">Send text and the clipboard</h3>
-          <p data-i18n="rm.d6.d">Send a note, a link or what you copied. It arrives as text you can copy, not as a file.</p>
-          <p class="rm-meta">
-            <span class="rm-plat">Android · Linux</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/313"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #313</a>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/326"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #326</a>
-          </p>
-        </li>
-      </ul>
+    <section class="block rm-controls" aria-labelledby="rm-controls-title">
+      <h2 id="rm-controls-title" class="visually-hidden" data-i18n="rm.nav.label">Roadmap sections</h2>
+      <nav class="rm-jump" aria-label="Roadmap sections" data-i18n-label="rm.nav.label">
+        <a href="#phase-done" data-i18n="rm.done.state">Done</a>
+        <a class="is-now" href="#phase-now" data-i18n="rm.now.state">Now</a>
+        <a href="#phase-next" data-i18n="rm.next.state">Next</a>
+        <a href="#phase-later" data-i18n="rm.later.state">Later</a>
+        <a href="#phase-v1" data-i18n="rm.v1.state">Version 1.0</a>
+        <a href="#platforms" data-i18n="rm.matrix.nav">Platforms</a>
+        <a href="#phase-no" data-i18n="rm.no.state">Not planned</a>
+      </nav>
+      <div class="rm-filters" role="group" aria-label="Filter by platform" data-i18n-label="rm.filter.label" hidden>
+        <button type="button" class="rm-filter-btn" data-rm-filter="all" aria-pressed="true" data-i18n="rm.filter.all">All</button>
+        <button type="button" class="rm-filter-btn" data-rm-filter="core" aria-pressed="false" data-i18n="rm.filter.core">Core</button>
+        <button type="button" class="rm-filter-btn" data-rm-filter="linux" aria-pressed="false" data-i18n="rm.filter.linux">Linux</button>
+        <button type="button" class="rm-filter-btn" data-rm-filter="android" aria-pressed="false" data-i18n="rm.filter.android">Android</button>
+        <button type="button" class="rm-filter-btn" data-rm-filter="windows" aria-pressed="false" data-i18n="rm.filter.windows">Windows</button>
+        <button type="button" class="rm-filter-btn" data-rm-filter="apple" aria-pressed="false" data-i18n="rm.filter.apple">Apple</button>
+        <button type="button" class="rm-filter-btn" data-rm-filter="edge" aria-pressed="false" data-i18n="rm.filter.edge">Wearables &amp; TV</button>
+        <button type="button" class="rm-filter-btn" data-rm-filter="cli" aria-pressed="false" data-i18n="rm.filter.cli">CLI &amp; BSD</button>
+      </div>
+      <p class="visually-hidden" id="rm-filter-live" aria-live="polite"></p>
     </section>
-    <section class="block rm-phase is-now" aria-labelledby="rm-now">
-      <header class="rm-head">
-        <span class="road-state" data-i18n="rm.now.state">Now</span>
-        <h2 id="rm-now" data-i18n="rm.now.when">December 2026</h2>
-      </header>
-      <ul class="rm-items" role="list">
-        <li>
-          <h3 data-i18n="rm.s1.t">Steadier transfers</h3>
-          <p data-i18n="rm.s1.d">A transfer should keep going when the phone leaves the screen, the laptop wants to sleep or only the relay gets through.</p>
-          <p class="rm-status" data-i18n="rm.s1.s">Done: a short network drop no longer ends a transfer, and Linux keeps the computer awake during a transfer (0.3.0-beta.7). In the next Android release: asks once to run without battery restrictions. Next: background and sleep on the other platforms, and steadier, faster relay-only transfers.</p>
-          <p class="rm-meta">
-            <span class="rm-plat" data-i18n="rm.all">All platforms</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/340"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #340</a>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/185"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #185</a>
-          </p>
+
+    <section class="block rm-timeline-block" aria-labelledby="rm-timeline-title">
+      <h2 id="rm-timeline-title" class="visually-hidden" data-i18n="rm.timeline.heading">Development timeline</h2>
+      <ol class="rm-timeline" role="list">
+        <li class="rm-phase is-done" id="phase-done" data-rm-phase="done">
+          <span class="rm-node" aria-hidden="true"></span>
+          <div class="rm-phase-body">
+            <header class="rm-phase-head">
+              <div class="rm-phase-titles">
+                <div class="rm-phase-kicker">
+                  <span class="road-state" data-i18n="rm.done.state">Done</span>
+                </div>
+                <h2 id="rm-done" data-i18n="rm.done.when">October and November 2026</h2>
+              </div>
+              <div class="rm-phase-tally">
+                <bdi dir="ltr" class="rm-num">11</bdi> <span data-i18n="rm.done.shipped">shipped</span>
+              </div>
+            </header>
+            <ul class="rm-items" role="list">
+              <li class="rm-card" data-rm-item="rm.d1" data-rm-tags="core" data-rm-state="done">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.d1.t">An open protocol</h3>
+                  <span class="rm-badge" data-rm-badge="rm.d1" data-state="done" data-i18n="rm.state.done">Done</span>
+                </div>
+                <p data-i18n="rm.d1.d">TotalDrop Protocol v0: transfer codes with CPace, Noise XXpsk3 with post-quantum ML-KEM-768, QUIC with single-use keys. Written down so anyone can build a compatible app.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat" data-i18n="rm.all">All platforms</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-adr-ref" href="https://github.com/totaldrop-app/totaldrop-core/blob/main/docs/decisions/0002-protocol-v0.md"><bdi dir="ltr">ADR 0002</bdi></a>
+                  </span>
+                </div>
+              </li>
+              <li class="rm-card" data-rm-item="rm.n1" data-rm-tags="core servers" data-rm-state="done">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.n1.t">Across the internet</h3>
+                  <span class="rm-badge" data-rm-badge="rm.n1" data-state="done" data-i18n="rm.state.done">Done</span>
+                </div>
+                <p data-i18n="rm.n1.d">Devices find their public address with STUN and connect directly through most home routers. When that is impossible, the encrypted traffic goes through our relay on Cloudflare, which cannot read it.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat" data-i18n="rm.all">All platforms</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-adr-ref" href="https://github.com/totaldrop-app/totaldrop-core/blob/main/docs/decisions/0003-cloudflare-infrastructure.md"><bdi dir="ltr">ADR 0003</bdi></a>
+                  </span>
+                </div>
+              </li>
+              <li class="rm-card" data-rm-item="rm.d4" data-rm-tags="linux" data-rm-state="done">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.d4.t">Linux app</h3>
+                  <span class="rm-badge" data-rm-badge="rm.d4" data-state="done" data-i18n="rm.state.done">Done</span>
+                </div>
+                <p data-i18n="rm.d4.d">Qt 6 and native Wayland. Follows the theme of KDE Plasma, Hyprland and Omarchy live. Packages for Arch, Debian, Ubuntu and Fedora.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat">Linux</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-adr-ref" href="https://github.com/totaldrop-app/totaldrop-core/blob/main/docs/decisions/0006-linux-qt.md"><bdi dir="ltr">ADR 0006</bdi></a>
+                  </span>
+                </div>
+              </li>
+              <li class="rm-card" data-rm-item="rm.d3" data-rm-tags="android" data-rm-state="done">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.d3.t">Android beta</h3>
+                  <span class="rm-badge" data-rm-badge="rm.d3" data-state="done" data-i18n="rm.state.done">Done</span>
+                </div>
+                <p data-i18n="rm.d3.d">Send and receive with a code, in your language, following the phone's colours. On Google Play by invitation.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat">Android</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-adr-ref" href="https://github.com/totaldrop-app/totaldrop-core/blob/main/docs/decisions/0011-android-material-3-expressive.md"><bdi dir="ltr">ADR 0011</bdi></a>
+                  </span>
+                </div>
+              </li>
+            </ul>
+            <details class="rm-archive">
+              <summary><span data-i18n="rm.done.showAll">Show all completed milestones</span> <bdi dir="ltr" class="rm-num">(7)</bdi></summary>
+              <ul class="rm-items" role="list">
+                <li class="rm-card" data-rm-item="rm.d2" data-rm-tags="cli linux" data-rm-state="done">
+                  <div class="rm-card-head">
+                    <h3 data-i18n="rm.d2.t">Command-line client</h3>
+                    <span class="rm-badge" data-rm-badge="rm.d2" data-state="done" data-i18n="rm.state.done">Done</span>
+                  </div>
+                  <p data-i18n="rm.d2.d">Send and receive from a Linux terminal, or build from source with Cargo (prebuilt macOS and Windows binaries planned).</p>
+                  <div class="rm-meta">
+                    <span class="rm-plat">Linux</span>
+                    <span class="rm-refs" hidden>
+                    </span>
+                  </div>
+                </li>
+                <li class="rm-card" data-rm-item="rm.d5" data-rm-tags="core" data-rm-state="done">
+                  <div class="rm-card-head">
+                    <h3 data-i18n="rm.d5.t">Through firewalls</h3>
+                    <span class="rm-badge" data-rm-badge="rm.d5" data-state="done" data-i18n="rm.state.done">Done</span>
+                  </div>
+                  <p data-i18n="rm.d5.d">Both devices listen and dial, so a firewall on one side no longer stops a transfer.</p>
+                  <div class="rm-meta">
+                    <span class="rm-plat" data-i18n="rm.all">All platforms</span>
+                    <span class="rm-refs" hidden>
+                    </span>
+                  </div>
+                </li>
+                <li class="rm-card" data-rm-item="rm.n2" data-rm-tags="cli linux" data-rm-state="done">
+                  <div class="rm-card-head">
+                    <h3 data-i18n="rm.n2.t">Privacy mode in the command line</h3>
+                    <span class="rm-badge" data-rm-badge="rm.n2" data-state="done" data-i18n="rm.state.done">Done</span>
+                  </div>
+                  <p data-i18n="rm.n2.d">Relay only: the other side never learns your IP address.</p>
+                  <div class="rm-meta">
+                    <span class="rm-plat">Linux</span>
+                    <span class="rm-refs">
+                      <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#68" data-state="closed" href="https://github.com/totaldrop-app/totaldrop/issues/68"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#68 ✓</bdi></a>
+                    </span>
+                  </div>
+                </li>
+                <li class="rm-card" data-rm-item="rm.x7" data-rm-tags="android linux" data-rm-state="done">
+                  <div class="rm-card-head">
+                    <h3 data-i18n="rm.x7.t">Privacy mode in the apps</h3>
+                    <span class="rm-badge" data-rm-badge="rm.x7" data-state="done" data-i18n="rm.state.done">Done</span>
+                  </div>
+                  <p data-i18n="rm.x7.d">One switch in Settings: everything goes through the relay, so the other device never learns your IP address.</p>
+                  <div class="rm-meta">
+                    <span class="rm-plat">Android · Linux</span>
+                    <span class="rm-refs">
+                      <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#124" data-state="closed" href="https://github.com/totaldrop-app/totaldrop/issues/124"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#124 ✓</bdi></a>
+                    </span>
+                  </div>
+                </li>
+                <li class="rm-card" data-rm-item="rm.x8" data-rm-tags="linux" data-rm-state="done">
+                  <div class="rm-card-head">
+                    <h3 data-i18n="rm.x8.t">Linux on ARM</h3>
+                    <span class="rm-badge" data-rm-badge="rm.x8" data-state="done" data-i18n="rm.state.done">Done</span>
+                  </div>
+                  <p data-i18n="rm.x8.d">.deb and .rpm packages for ARM64 computers such as Snapdragon X and NVIDIA RTX Spark.</p>
+                  <div class="rm-meta">
+                    <span class="rm-plat">Linux</span>
+                    <span class="rm-refs">
+                      <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#86" data-state="open" href="https://github.com/totaldrop-app/totaldrop/issues/86"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#86</bdi></a>
+                    </span>
+                  </div>
+                </li>
+                <li class="rm-card" data-rm-item="rm.x9" data-rm-tags="core android linux" data-rm-state="done">
+                  <div class="rm-card-head">
+                    <h3 data-i18n="rm.x9.t">In your language</h3>
+                    <span class="rm-badge" data-rm-badge="rm.x9" data-state="done" data-i18n="rm.state.done">Done</span>
+                  </div>
+                  <p data-i18n="rm.x9.d">The apps and this site in 35 languages, with your region's number formats. Native speakers are checking the drafts.</p>
+                  <div class="rm-meta">
+                    <span class="rm-plat" data-i18n="rm.all">All platforms</span>
+                    <span class="rm-refs">
+                      <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#52" data-state="closed" href="https://github.com/totaldrop-app/totaldrop/issues/52"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#52 ✓</bdi></a>
+                      <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#127" data-state="closed" href="https://github.com/totaldrop-app/totaldrop/issues/127"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#127 ✓</bdi></a>
+                      <a class="rm-ref rm-adr-ref" href="https://github.com/totaldrop-app/totaldrop-core/blob/main/docs/decisions/0008-languages-and-regions.md"><bdi dir="ltr">ADR 0008</bdi></a>
+                    </span>
+                  </div>
+                </li>
+                <li class="rm-card" data-rm-item="rm.d6" data-rm-tags="android linux" data-rm-state="done">
+                  <div class="rm-card-head">
+                    <h3 data-i18n="rm.d6.t">Send text and the clipboard</h3>
+                    <span class="rm-badge" data-rm-badge="rm.d6" data-state="done" data-i18n="rm.state.done">Done</span>
+                  </div>
+                  <p data-i18n="rm.d6.d">Send a note, a link or what you copied. It arrives as text you can copy, not as a file.</p>
+                  <div class="rm-meta">
+                    <span class="rm-plat">Android · Linux</span>
+                    <span class="rm-refs">
+                      <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#313" data-state="closed" href="https://github.com/totaldrop-app/totaldrop/issues/313"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#313 ✓</bdi></a>
+                      <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#326" data-state="closed" href="https://github.com/totaldrop-app/totaldrop/issues/326"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#326 ✓</bdi></a>
+                    </span>
+                  </div>
+                </li>
+              </ul>
+            </details>
+          </div>
         </li>
-        <li>
-          <h3 data-i18n="rm.d8.t">Direct connections more often</h3>
-          <p data-i18n="rm.d8.d">IPv6 paths, and on Linux a port opened on your home router only for the transfer and closed after it, so fewer transfers need the relay.</p>
-          <p class="rm-status" data-i18n="rm.d8.s">Done on Linux (0.3.0-beta.7): direct IPv6 paths and temporary router port mapping. In the next Android release: IPv6 paths.</p>
-          <p class="rm-meta">
-            <span class="rm-plat" data-i18n="rm.all">All platforms</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/403"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #403</a>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/406"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #406</a>
-          </p>
+        <li class="rm-phase is-now" id="phase-now" data-rm-phase="now">
+          <span class="rm-node" aria-hidden="true"></span>
+          <div class="rm-phase-body">
+            <header class="rm-phase-head">
+              <div class="rm-phase-titles">
+                <div class="rm-phase-kicker">
+                  <span class="road-state" data-i18n="rm.now.state">Now</span>
+                  <span class="rm-here" data-i18n="rm.now.here">You are here</span>
+                </div>
+                <h2 id="rm-now" data-i18n="rm.now.when">December 2026</h2>
+              </div>
+              <div class="rm-phase-progress">
+                <div class="rm-phase-progress-meta">
+                  <a class="rm-ms-link" href="https://github.com/totaldrop-app/totaldrop/milestone/1"><span data-i18n="rm.milestone">Milestone</span> <bdi dir="ltr" data-rm-ms-ratio="1">11 / 14 · 79%</bdi></a>
+                </div>
+                <progress class="rm-meter" data-rm-ms-meter="1" value="11" max="14" aria-label="December 2026" data-i18n-label="rm.now.when"></progress>
+              </div>
+            </header>
+            <ul class="rm-items" role="list">
+              <li class="rm-card" data-rm-item="rm.s1" data-rm-tags="core android linux" data-rm-state="in_progress">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.s1.t">Steadier transfers</h3>
+                  <span class="rm-badge" data-rm-badge="rm.s1" data-state="in_progress" data-i18n="rm.state.in_progress">In progress</span>
+                </div>
+                <p data-i18n="rm.s1.d">A transfer should keep going when the phone leaves the screen, the laptop wants to sleep or only the relay gets through.</p>
+                <p class="rm-status" data-i18n="rm.s1.s">Done: a short network drop no longer ends a transfer, and Linux keeps the computer awake during a transfer (0.3.0-beta.7). In the next Android release: asks once to run without battery restrictions. Next: background and sleep on the other platforms, and steadier, faster relay-only transfers.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat" data-i18n="rm.all">All platforms</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#340" data-state="open" href="https://github.com/totaldrop-app/totaldrop/issues/340"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#340</bdi></a>
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#185" data-state="open" href="https://github.com/totaldrop-app/totaldrop/issues/185"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#185</bdi></a>
+                    <a class="rm-ref rm-pr-ref" data-rm-pr="totaldrop#543" data-state="draft" href="https://github.com/totaldrop-app/totaldrop/pull/543"><bdi dir="ltr">PR #543</bdi></a>
+                    <a class="rm-ref rm-adr-ref" href="https://github.com/totaldrop-app/totaldrop-core/blob/main/docs/decisions/0010-android-background-transfer.md"><bdi dir="ltr">ADR 0010</bdi></a>
+                  </span>
+                </div>
+              </li>
+              <li class="rm-card" data-rm-item="rm.d8" data-rm-tags="core android linux" data-rm-state="in_progress">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.d8.t">Direct connections more often</h3>
+                  <span class="rm-badge" data-rm-badge="rm.d8" data-state="in_progress" data-i18n="rm.state.in_progress">In progress</span>
+                </div>
+                <p data-i18n="rm.d8.d">IPv6 paths, and on Linux a port opened on your home router only for the transfer and closed after it, so fewer transfers need the relay.</p>
+                <p class="rm-status" data-i18n="rm.d8.s">Done on Linux (0.3.0-beta.7): direct IPv6 paths and temporary router port mapping. In the next Android release: IPv6 paths.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat" data-i18n="rm.all">All platforms</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#403" data-state="closed" href="https://github.com/totaldrop-app/totaldrop/issues/403"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#403 ✓</bdi></a>
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#406" data-state="open" href="https://github.com/totaldrop-app/totaldrop/issues/406"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#406</bdi></a>
+                    <a class="rm-ref rm-adr-ref" href="https://github.com/totaldrop-app/totaldrop-core/blob/main/docs/decisions/0018-connectivity-roadmap.md"><bdi dir="ltr">ADR 0018</bdi></a>
+                  </span>
+                </div>
+              </li>
+              <li class="rm-card" data-rm-item="rm.f1" data-rm-tags="android linux" data-rm-state="in_review">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.f1.t">Send from where you are</h3>
+                  <span class="rm-badge" data-rm-badge="rm.f1" data-state="in_review" data-i18n="rm.state.in_review">In review</span>
+                </div>
+                <p data-i18n="rm.f1.d">Send without opening TotalDrop first: from the share menu, a text selection or the file manager.</p>
+                <p class="rm-status" data-i18n="rm.f1.s">Done: share menu, text selection, clipboard and icon shortcuts on Android; receive links, clipboard launcher action, and right-click in Dolphin, Nautilus and Nemo on Linux. In the next releases: receive links that open the app on Android. Next: a Quick Settings tile on Android and KDE's Share menu on Linux.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat">Android · Linux</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#53" data-state="open" href="https://github.com/totaldrop-app/totaldrop/issues/53"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#53</bdi></a>
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#54" data-state="open" href="https://github.com/totaldrop-app/totaldrop/issues/54"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#54</bdi></a>
+                    <a class="rm-ref rm-pr-ref" data-rm-pr="totaldrop#611" data-state="ready" href="https://github.com/totaldrop-app/totaldrop/pull/611"><bdi dir="ltr">PR #611</bdi></a>
+                  </span>
+                </div>
+              </li>
+              <li class="rm-card" data-rm-item="rm.x1" data-rm-tags="android" data-rm-state="done">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.x1.t">Scan the QR code with the camera</h3>
+                  <span class="rm-badge" data-rm-badge="rm.x1" data-state="done" data-i18n="rm.state.done">Done</span>
+                </div>
+                <p data-i18n="rm.x1.d">Point the phone at the sender's screen instead of typing the code.</p>
+                <p class="rm-status" data-i18n="rm.x1.s">In the next Android release: showing and scanning QR codes with the camera.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat">Android</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#29" data-state="closed" href="https://github.com/totaldrop-app/totaldrop/issues/29"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#29 ✓</bdi></a>
+                  </span>
+                </div>
+              </li>
+            </ul>
+          </div>
         </li>
-        <li>
-          <h3 data-i18n="rm.f1.t">Send from where you are</h3>
-          <p data-i18n="rm.f1.d">Send without opening TotalDrop first: from the share menu, a text selection or the file manager.</p>
-          <p class="rm-status" data-i18n="rm.f1.s">Done: share menu, text selection, clipboard and icon shortcuts on Android; receive links, clipboard launcher action, and right-click in Dolphin, Nautilus and Nemo on Linux. In the next releases: receive links that open the app on Android. Next: a Quick Settings tile on Android and KDE&#x27;s Share menu on Linux.</p>
-          <p class="rm-meta">
-            <span class="rm-plat">Android · Linux</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/53"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #53</a>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/54"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #54</a>
-          </p>
+        <li class="rm-phase is-next" id="phase-next" data-rm-phase="next">
+          <span class="rm-node" aria-hidden="true"></span>
+          <div class="rm-phase-body">
+            <header class="rm-phase-head">
+              <div class="rm-phase-titles">
+                <div class="rm-phase-kicker">
+                  <span class="road-state" data-i18n="rm.next.state">Next</span>
+                </div>
+                <h2 id="rm-next" data-i18n="rm.next.when">Winter 2026–27</h2>
+              </div>
+              <div class="rm-phase-progress">
+                <div class="rm-phase-progress-meta">
+                  <a class="rm-ms-link" href="https://github.com/totaldrop-app/totaldrop/milestone/2"><span data-i18n="rm.milestone">Milestone</span> <bdi dir="ltr" data-rm-ms-ratio="2">1 / 4 · 25%</bdi></a>
+                </div>
+                <progress class="rm-meter" data-rm-ms-meter="2" value="1" max="4" aria-label="Winter 2026–27" data-i18n-label="rm.next.when"></progress>
+              </div>
+            </header>
+            <ul class="rm-items" role="list">
+              <li class="rm-card" data-rm-item="rm.x3" data-rm-tags="core" data-rm-state="in_progress">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.x3.t">Resume interrupted transfers</h3>
+                  <span class="rm-badge" data-rm-badge="rm.x3" data-state="in_progress" data-i18n="rm.state.in_progress">In progress</span>
+                </div>
+                <p data-i18n="rm.x3.d">A dropped connection picks up where it stopped, without sending what already arrived.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat" data-i18n="rm.all">All platforms</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#31" data-state="open" href="https://github.com/totaldrop-app/totaldrop/issues/31"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#31</bdi></a>
+                    <a class="rm-ref rm-pr-ref" data-rm-pr="totaldrop#499" data-state="draft" href="https://github.com/totaldrop-app/totaldrop/pull/499"><bdi dir="ltr">PR #499</bdi></a>
+                  </span>
+                </div>
+              </li>
+              <li class="rm-card" data-rm-item="rm.x4" data-rm-tags="core" data-rm-state="in_review">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.x4.t">Switch from relay to direct</h3>
+                  <span class="rm-badge" data-rm-badge="rm.x4" data-state="in_review" data-i18n="rm.state.in_review">In review</span>
+                </div>
+                <p data-i18n="rm.x4.d">A transfer that started through the relay moves to a direct path as soon as one opens, and reacts at once when the network changes instead of waiting for silence.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat" data-i18n="rm.all">All platforms</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#32" data-state="open" href="https://github.com/totaldrop-app/totaldrop/issues/32"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#32</bdi></a>
+                    <a class="rm-ref rm-pr-ref" data-rm-pr="totaldrop#815" data-state="ready" href="https://github.com/totaldrop-app/totaldrop/pull/815"><bdi dir="ltr">PR #815</bdi></a>
+                    <a class="rm-ref rm-pr-ref" data-rm-pr="totaldrop#816" data-state="draft" href="https://github.com/totaldrop-app/totaldrop/pull/816"><bdi dir="ltr">PR #816</bdi></a>
+                    <a class="rm-ref rm-pr-ref" data-rm-pr="totaldrop#817" data-state="draft" href="https://github.com/totaldrop-app/totaldrop/pull/817"><bdi dir="ltr">PR #817</bdi></a>
+                    <a class="rm-ref rm-adr-ref" href="https://github.com/totaldrop-app/totaldrop-core/blob/main/docs/decisions/0018-connectivity-roadmap.md"><bdi dir="ltr">ADR 0018</bdi></a>
+                  </span>
+                </div>
+              </li>
+              <li class="rm-card" data-rm-item="rm.c1" data-rm-tags="core" data-rm-state="done">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.c1.t">Huge folders, little memory</h3>
+                  <span class="rm-badge" data-rm-badge="rm.c1" data-state="done" data-i18n="rm.state.done">Done</span>
+                </div>
+                <p data-i18n="rm.c1.d">The list of files is read piece by piece, so even a folder with a very long list needs little memory on the receiving side.</p>
+                <p class="rm-status" data-i18n="rm.c1.s">In the next releases: streaming manifest and wire decoding in the core.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat" data-i18n="rm.all">All platforms</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#47" data-state="closed" href="https://github.com/totaldrop-app/totaldrop/issues/47"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#47 ✓</bdi></a>
+                  </span>
+                </div>
+              </li>
+              <li class="rm-card" data-rm-item="rm.f2" data-rm-tags="linux" data-rm-state="in_progress">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.f2.t">Flathub and Steam Deck</h3>
+                  <span class="rm-badge" data-rm-badge="rm.f2" data-state="in_progress" data-i18n="rm.state.in_progress">In progress</span>
+                </div>
+                <p data-i18n="rm.f2.d">TotalDrop on Flathub, and tested on Steam Deck in Desktop Mode and Game Mode. The same Linux app, not a separate one.</p>
+                <p class="rm-status" data-i18n="rm.f2.s">Done: the Flatpak is built in our CI. Next: the Flathub submission.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat">Linux · Steam Deck</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#295" data-state="closed" href="https://github.com/totaldrop-app/totaldrop/issues/295"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#295 ✓</bdi></a>
+                    <a class="rm-ref rm-adr-ref" href="https://github.com/totaldrop-app/totaldrop-core/blob/main/docs/decisions/0014-steam-deck.md"><bdi dir="ltr">ADR 0014</bdi></a>
+                  </span>
+                </div>
+              </li>
+              <li class="rm-card" data-rm-item="rm.x6" data-rm-tags="linux cli windows apple" data-rm-state="in_review">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.x6.t">Package managers</h3>
+                  <span class="rm-badge" data-rm-badge="rm.x6" data-state="in_review" data-i18n="rm.state.in_review">In review</span>
+                </div>
+                <p data-i18n="rm.x6.d">Ready-built command-line programs from our CI, then Homebrew, Scoop, the AUR and winget.</p>
+                <p class="rm-status" data-i18n="rm.x6.s">Designed (decision 0015); Arch PKGBUILD and AUR staging added. Next: prebuilt CLI binaries, Homebrew, Scoop and winget.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat">Linux · macOS · Windows</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#34" data-state="open" href="https://github.com/totaldrop-app/totaldrop/issues/34"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#34</bdi></a>
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#344" data-state="closed" href="https://github.com/totaldrop-app/totaldrop/issues/344"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#344 ✓</bdi></a>
+                    <a class="rm-ref rm-adr-ref" href="https://github.com/totaldrop-app/totaldrop-core/blob/main/docs/decisions/0015-package-managers.md"><bdi dir="ltr">ADR 0015</bdi></a>
+                  </span>
+                </div>
+              </li>
+            </ul>
+          </div>
         </li>
-        <li>
-          <h3 data-i18n="rm.x1.t">Scan the QR code with the camera</h3>
-          <p data-i18n="rm.x1.d">Point the phone at the sender&#x27;s screen instead of typing the code.</p>
-          <p class="rm-status" data-i18n="rm.x1.s">In the next Android release: showing and scanning QR codes with the camera.</p>
-          <p class="rm-meta">
-            <span class="rm-plat">Android</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/29"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #29</a>
-          </p>
+        <li class="rm-phase is-later" id="phase-later" data-rm-phase="later">
+          <span class="rm-node" aria-hidden="true"></span>
+          <div class="rm-phase-body">
+            <header class="rm-phase-head">
+              <div class="rm-phase-titles">
+                <div class="rm-phase-kicker">
+                  <span class="road-state" data-i18n="rm.later.state">Later</span>
+                </div>
+                <h2 id="rm-later" data-i18n="rm.later.when">2027</h2>
+              </div>
+              <div class="rm-phase-progress">
+                <div class="rm-phase-progress-meta">
+                  <a class="rm-ms-link" href="https://github.com/totaldrop-app/totaldrop/milestone/3"><span data-i18n="rm.milestone">Milestone</span> <bdi dir="ltr" data-rm-ms-ratio="3">1 / 7 · 14%</bdi></a>
+                </div>
+                <progress class="rm-meter" data-rm-ms-meter="3" value="1" max="7" aria-label="2027" data-i18n-label="rm.later.when"></progress>
+              </div>
+            </header>
+            <ul class="rm-items" role="list">
+              <li class="rm-card" data-rm-item="rm.l3" data-rm-tags="core" data-rm-state="planned">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.l3.t">An account the server never keeps</h3>
+                  <span class="rm-badge" data-rm-badge="rm.l3" data-state="planned" data-i18n="rm.state.planned">Planned</span>
+                </div>
+                <p data-i18n="rm.l3.d">Optional: no email, phone, password or number to type. Your devices hold the account; your own devices send to each other, and saved contacts send to you, without a code.</p>
+                <p class="rm-status" data-i18n="rm.l3.s">Designed (decision 0013), and six formal models of it are checked with the Tamarin prover. Next: the remaining models and an independent review by a cryptographer, then the server and the apps.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat" data-i18n="rm.all">All platforms</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#37" data-state="open" href="https://github.com/totaldrop-app/totaldrop/issues/37"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#37</bdi></a>
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#251" data-state="closed" href="https://github.com/totaldrop-app/totaldrop/issues/251"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#251 ✓</bdi></a>
+                    <a class="rm-ref rm-adr-ref" href="https://github.com/totaldrop-app/totaldrop-core/blob/main/docs/decisions/0013-ghost-ring-accounts.md"><bdi dir="ltr">ADR 0013</bdi></a>
+                  </span>
+                </div>
+              </li>
+              <li class="rm-card" data-rm-item="rm.l4" data-rm-tags="core" data-rm-state="in_progress">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.l4.t">Saved contacts</h3>
+                  <span class="rm-badge" data-rm-badge="rm.l4" data-state="in_progress" data-i18n="rm.state.in_progress">In progress</span>
+                </div>
+                <p data-i18n="rm.l4.d">Pair once, check four words, and send to that person again without a code.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat" data-i18n="rm.all">All platforms</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#38" data-state="open" href="https://github.com/totaldrop-app/totaldrop/issues/38"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#38</bdi></a>
+                    <a class="rm-ref rm-pr-ref" data-rm-pr="totaldrop#747" data-state="draft" href="https://github.com/totaldrop-app/totaldrop/pull/747"><bdi dir="ltr">PR #747</bdi></a>
+                  </span>
+                </div>
+              </li>
+              <li class="rm-card" data-rm-item="rm.x5" data-rm-tags="windows" data-rm-state="in_review">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.x5.t">Windows app</h3>
+                  <span class="rm-badge" data-rm-badge="rm.x5" data-state="in_review" data-i18n="rm.state.in_review">In review</span>
+                </div>
+                <p data-i18n="rm.x5.d">A native Windows 11 app from the Microsoft Store.</p>
+                <p class="rm-status" data-i18n="rm.x5.s">Designed (decision 0016).</p>
+                <div class="rm-meta">
+                  <span class="rm-plat">Windows</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#33" data-state="open" href="https://github.com/totaldrop-app/totaldrop/issues/33"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#33</bdi></a>
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop-windows#18" data-state="open" href="https://github.com/totaldrop-app/totaldrop-windows/issues/18"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">windows#18</bdi></a>
+                    <a class="rm-ref rm-pr-ref" data-rm-pr="totaldrop-windows#9" data-state="ready" href="https://github.com/totaldrop-app/totaldrop-windows/pull/9"><bdi dir="ltr">windows PR #9</bdi></a>
+                    <a class="rm-ref rm-pr-ref" data-rm-pr="totaldrop-windows#10" data-state="ready" href="https://github.com/totaldrop-app/totaldrop-windows/pull/10"><bdi dir="ltr">windows PR #10</bdi></a>
+                    <a class="rm-ref rm-pr-ref" data-rm-pr="totaldrop-windows#11" data-state="ready" href="https://github.com/totaldrop-app/totaldrop-windows/pull/11"><bdi dir="ltr">windows PR #11</bdi></a>
+                    <a class="rm-ref rm-pr-ref" data-state="ready" href="https://github.com/totaldrop-app/totaldrop-windows/pulls"><bdi dir="ltr">+4 PR</bdi></a>
+                    <a class="rm-ref rm-adr-ref" href="https://github.com/totaldrop-app/totaldrop-core/blob/main/docs/decisions/0016-windows-microsoft-store.md"><bdi dir="ltr">ADR 0016</bdi></a>
+                  </span>
+                </div>
+              </li>
+              <li class="rm-card" data-rm-item="rm.l1" data-rm-tags="apple" data-rm-state="in_review">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.l1.t">iPhone, iPad and Mac</h3>
+                  <span class="rm-badge" data-rm-badge="rm.l1" data-state="in_review" data-i18n="rm.state.in_review">In review</span>
+                </div>
+                <p data-i18n="rm.l1.d">Native apps, once donations cover Apple's developer account.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat">iOS · macOS</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#35" data-state="open" href="https://github.com/totaldrop-app/totaldrop/issues/35"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#35</bdi></a>
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop-macos#15" data-state="open" href="https://github.com/totaldrop-app/totaldrop-macos/issues/15"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">macos#15</bdi></a>
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop-ios-tvos#22" data-state="open" href="https://github.com/totaldrop-app/totaldrop-ios-tvos/issues/22"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">ios-tvos#22</bdi></a>
+                    <a class="rm-ref rm-pr-ref" data-rm-pr="totaldrop-macos#6" data-state="ready" href="https://github.com/totaldrop-app/totaldrop-macos/pull/6"><bdi dir="ltr">macos PR #6</bdi></a>
+                    <a class="rm-ref rm-pr-ref" data-rm-pr="totaldrop-macos#10" data-state="ready" href="https://github.com/totaldrop-app/totaldrop-macos/pull/10"><bdi dir="ltr">macos PR #10</bdi></a>
+                    <a class="rm-ref rm-pr-ref" data-rm-pr="totaldrop-macos#12" data-state="ready" href="https://github.com/totaldrop-app/totaldrop-macos/pull/12"><bdi dir="ltr">macos PR #12</bdi></a>
+                    <a class="rm-ref rm-pr-ref" data-state="ready" href="https://github.com/totaldrop-app/totaldrop-macos/pulls"><bdi dir="ltr">+2 PR</bdi></a>
+                    <a class="rm-ref rm-adr-ref" href="https://github.com/totaldrop-app/totaldrop-core/blob/main/docs/decisions/0009-ios-macos.md"><bdi dir="ltr">ADR 0009</bdi></a>
+                  </span>
+                </div>
+              </li>
+              <li class="rm-card" data-rm-item="rm.l2" data-rm-tags="core servers" data-rm-state="in_review">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.l2.t">Links and offline delivery</h3>
+                  <span class="rm-badge" data-rm-badge="rm.l2" data-state="in_review" data-i18n="rm.state.in_review">In review</span>
+                </div>
+                <p data-i18n="rm.l2.d">Send to someone who is not online: an encrypted copy waits up to 7 days, and only the link opens it.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat" data-i18n="rm.all">All platforms</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#36" data-state="open" href="https://github.com/totaldrop-app/totaldrop/issues/36"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#36</bdi></a>
+                    <a class="rm-ref rm-pr-ref" data-rm-pr="totaldrop#754" data-state="ready" href="https://github.com/totaldrop-app/totaldrop/pull/754"><bdi dir="ltr">PR #754</bdi></a>
+                    <a class="rm-ref rm-pr-ref" data-rm-pr="totaldrop#755" data-state="draft" href="https://github.com/totaldrop-app/totaldrop/pull/755"><bdi dir="ltr">PR #755</bdi></a>
+                    <a class="rm-ref rm-pr-ref" data-rm-pr="totaldrop#756" data-state="draft" href="https://github.com/totaldrop-app/totaldrop/pull/756"><bdi dir="ltr">PR #756</bdi></a>
+                  </span>
+                </div>
+              </li>
+              <li class="rm-card" data-rm-item="rm.c2" data-rm-tags="core" data-rm-state="planned">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.c2.t">Even more direct paths</h3>
+                  <span class="rm-badge" data-rm-badge="rm.c2" data-state="planned" data-i18n="rm.state.planned">Planned</span>
+                </div>
+                <p data-i18n="rm.c2.d">Find a device on the same network even without internet, get through strict routers more often, and measure a second relay that may be faster.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat" data-i18n="rm.all">All platforms</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#401" data-state="closed" href="https://github.com/totaldrop-app/totaldrop/issues/401"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#401 ✓</bdi></a>
+                    <a class="rm-ref rm-adr-ref" href="https://github.com/totaldrop-app/totaldrop-core/blob/main/docs/decisions/0018-connectivity-roadmap.md"><bdi dir="ltr">ADR 0018</bdi></a>
+                  </span>
+                </div>
+              </li>
+              <li class="rm-card" data-rm-item="rm.l5" data-rm-tags="core" data-rm-state="in_review">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.l5.t">Privacy mode over Tor</h3>
+                  <span class="rm-badge" data-rm-badge="rm.l5" data-state="in_review" data-i18n="rm.state.in_review">In review</span>
+                </div>
+                <p data-i18n="rm.l5.d">The relay reached over Tor, with padded sizes, so not even our servers see your IP address.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat" data-i18n="rm.all">All platforms</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#39" data-state="open" href="https://github.com/totaldrop-app/totaldrop/issues/39"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#39</bdi></a>
+                    <a class="rm-ref rm-pr-ref" data-rm-pr="totaldrop#744" data-state="ready" href="https://github.com/totaldrop-app/totaldrop/pull/744"><bdi dir="ltr">PR #744</bdi></a>
+                  </span>
+                </div>
+              </li>
+            </ul>
+          </div>
         </li>
-      </ul>
+        <li class="rm-phase is-v1" id="phase-v1" data-rm-phase="v1">
+          <span class="rm-node" aria-hidden="true"></span>
+          <div class="rm-phase-body">
+            <header class="rm-phase-head">
+              <div class="rm-phase-titles">
+                <div class="rm-phase-kicker">
+                  <span class="road-state" data-i18n="rm.v1.state">Version 1.0</span>
+                </div>
+                <h2 id="rm-v1" data-i18n="rm.v1.when">After the audit</h2>
+              </div>
+              <div class="rm-phase-progress">
+                <div class="rm-phase-progress-meta">
+                  <a class="rm-ms-link" href="https://github.com/totaldrop-app/totaldrop/milestone/4"><span data-i18n="rm.milestone">Milestone</span> <bdi dir="ltr" data-rm-ms-ratio="4">2 / 4 · 50%</bdi></a>
+                </div>
+                <progress class="rm-meter" data-rm-ms-meter="4" value="2" max="4" aria-label="After the audit" data-i18n-label="rm.v1.when"></progress>
+              </div>
+            </header>
+            <ul class="rm-items" role="list">
+              <li class="rm-card" data-rm-item="rm.v1" data-rm-tags="core" data-rm-state="planned">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.v1.t">Independent security audit</h3>
+                  <span class="rm-badge" data-rm-badge="rm.v1" data-state="planned" data-i18n="rm.state.planned">Planned</span>
+                </div>
+                <p data-i18n="rm.v1.d">An outside firm reviews the protocol, the cryptography and the code that handles untrusted input. The full report is published.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat" data-i18n="rm.all">All platforms</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#40" data-state="open" href="https://github.com/totaldrop-app/totaldrop/issues/40"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#40</bdi></a>
+                    <a class="rm-ref rm-adr-ref" href="https://github.com/totaldrop-app/totaldrop-core/blob/main/docs/decisions/0005-donations.md"><bdi dir="ltr">ADR 0005</bdi></a>
+                  </span>
+                </div>
+              </li>
+              <li class="rm-card" data-rm-item="rm.v2" data-rm-tags="core" data-rm-state="done">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.v2.t">A formal model of the handshake</h3>
+                  <span class="rm-badge" data-rm-badge="rm.v2" data-state="done" data-i18n="rm.state.done">Done</span>
+                </div>
+                <p data-i18n="rm.v2.d">A Tamarin proof that the hybrid handshake keeps its promises.</p>
+                <p class="rm-status" data-i18n="rm.v2.s">Done in the repository: Tamarin model of the v0 hybrid handshake.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat" data-i18n="rm.all">All platforms</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#41" data-state="closed" href="https://github.com/totaldrop-app/totaldrop/issues/41"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#41 ✓</bdi></a>
+                  </span>
+                </div>
+              </li>
+              <li class="rm-card" data-rm-item="rm.v3" data-rm-tags="core" data-rm-state="in_progress">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.v3.t">Post-quantum signatures</h3>
+                  <span class="rm-badge" data-rm-badge="rm.v3" data-state="in_progress" data-i18n="rm.state.in_progress">In progress</span>
+                </div>
+                <p data-i18n="rm.v3.d">Device keys add ML-DSA-65 next to Ed25519, so even a future quantum computer cannot impersonate you.</p>
+                <p class="rm-status" data-i18n="rm.v3.s">In progress: hybrid Ed25519 + ML-DSA-65 device certificates added in the core.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat" data-i18n="rm.all">All platforms</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#42" data-state="open" href="https://github.com/totaldrop-app/totaldrop/issues/42"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#42</bdi></a>
+                  </span>
+                </div>
+              </li>
+              <li class="rm-card" data-rm-item="rm.v4" data-rm-tags="core servers" data-rm-state="in_progress">
+                <div class="rm-card-head">
+                  <h3 data-i18n="rm.v4.t">Community relays</h3>
+                  <span class="rm-badge" data-rm-badge="rm.v4" data-state="in_progress" data-i18n="rm.state.in_progress">In progress</span>
+                </div>
+                <p data-i18n="rm.v4.d">People who opt in can use relays run by others, from a signed list.</p>
+                <p class="rm-status" data-i18n="rm.v4.s">In progress: signed community relay directory and explicit CLI opt-in merged.</p>
+                <div class="rm-meta">
+                  <span class="rm-plat" data-i18n="rm.all">All platforms</span>
+                  <span class="rm-refs">
+                    <a class="rm-ref rm-issue-ref" data-rm-issue="totaldrop#43" data-state="closed" href="https://github.com/totaldrop-app/totaldrop/issues/43"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#43 ✓</bdi></a>
+                  </span>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </li>
+      </ol>
     </section>
-    <section class="block rm-phase" aria-labelledby="rm-next">
-      <header class="rm-head">
-        <span class="road-state" data-i18n="rm.next.state">Next</span>
-        <h2 id="rm-next" data-i18n="rm.next.when">Winter 2026–27</h2>
-      </header>
-      <ul class="rm-items" role="list">
-        <li>
-          <h3 data-i18n="rm.x3.t">Resume interrupted transfers</h3>
-          <p data-i18n="rm.x3.d">A dropped connection picks up where it stopped, without sending what already arrived.</p>
-          <p class="rm-meta">
-            <span class="rm-plat" data-i18n="rm.all">All platforms</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/31"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #31</a>
-          </p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.x4.t">Switch from relay to direct</h3>
-          <p data-i18n="rm.x4.d">A transfer that started through the relay moves to a direct path as soon as one opens, and reacts at once when the network changes instead of waiting for silence.</p>
-          <p class="rm-meta">
-            <span class="rm-plat" data-i18n="rm.all">All platforms</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/32"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #32</a>
-          </p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.c1.t">Huge folders, little memory</h3>
-          <p data-i18n="rm.c1.d">The list of files is read piece by piece, so even a folder with a very long list needs little memory on the receiving side.</p>
-          <p class="rm-status" data-i18n="rm.c1.s">In the next releases: streaming manifest and wire decoding in the core.</p>
-          <p class="rm-meta">
-            <span class="rm-plat" data-i18n="rm.all">All platforms</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/47"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #47</a>
-          </p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.f2.t">Flathub and Steam Deck</h3>
-          <p data-i18n="rm.f2.d">TotalDrop on Flathub, and tested on Steam Deck in Desktop Mode and Game Mode. The same Linux app, not a separate one.</p>
-          <p class="rm-status" data-i18n="rm.f2.s">Done: the Flatpak is built in our CI. Next: the Flathub submission.</p>
-          <p class="rm-meta">
-            <span class="rm-plat">Linux · Steam Deck</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/295"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #295</a>
-          </p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.x6.t">Package managers</h3>
-          <p data-i18n="rm.x6.d">Ready-built command-line programs from our CI, then Homebrew, Scoop, the AUR and winget.</p>
-          <p class="rm-status" data-i18n="rm.x6.s">Designed (decision 0015); Arch PKGBUILD and AUR staging added. Next: prebuilt CLI binaries, Homebrew, Scoop and winget.</p>
-          <p class="rm-meta">
-            <span class="rm-plat">Linux · macOS · Windows</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/34"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #34</a>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/344"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #344</a>
-          </p>
-        </li>
-      </ul>
+
+    <section class="block rm-matrix-block" id="platforms" aria-labelledby="rm-matrix-title">
+      <div class="rm-section-head">
+        <h2 id="rm-matrix-title" data-i18n="rm.matrix.title">Platform &amp; repository status</h2>
+        <p class="lede" data-i18n="rm.matrix.lede">TotalDrop is organized as one repository per platform so every build, review queue, and release stays isolated and transparent.</p>
+      </div>
+      <div class="rm-matrix-groups">
+        <div class="rm-matrix-group" data-rm-group="core">
+          <h3 data-i18n="rm.matrix.g.core">Core, security &amp; infrastructure</h3>
+          <table class="req stack rm-matrix">
+            <thead>
+              <tr>
+                <th scope="col" data-i18n="rm.matrix.col.platform">Platform</th>
+                <th scope="col" data-i18n="rm.matrix.col.status">Status</th>
+                <th scope="col" data-i18n="rm.matrix.col.release">Release</th>
+                <th scope="col" data-i18n="rm.matrix.col.prs">Open PRs</th>
+                <th scope="col" data-i18n="rm.matrix.col.repo">Repository</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr data-rm-plat="core" data-rm-tags="core">
+                <th scope="row"><span class="rm-plat-name" data-i18n="rm.plat.core.name">Rust Core &amp; L10n</span><span class="rm-plat-stack" data-i18n="rm.plat.core.stack">Rust (unsafe forbidden) · 35 langs</span></th>
+                <td><span class="rm-badge" data-rm-plat-status="core" data-state="beta" data-i18n="rm.state.beta">Beta</span></td>
+                <td class="rm-cell-num"><bdi dir="ltr" data-rm-plat-release="core">0.2.0-beta.6</bdi></td>
+                <td class="rm-cell-num"><a href="https://github.com/totaldrop-app/totaldrop-core/pulls"><bdi dir="ltr" data-rm-plat-prs="core">5</bdi></a></td>
+                <td class="rm-cell-repo"><a href="https://github.com/totaldrop-app/totaldrop-core"><bdi dir="ltr">totaldrop-core</bdi></a></td>
+              </tr>
+              <tr data-rm-plat="servers" data-rm-tags="core">
+                <th scope="row"><span class="rm-plat-name" data-i18n="rm.plat.servers.name">Rendezvous &amp; Relay</span><span class="rm-plat-stack" data-i18n="rm.plat.servers.stack">Cloudflare Workers · Rust OCI</span></th>
+                <td><span class="rm-badge" data-rm-plat-status="servers" data-state="prod" data-i18n="rm.state.prod">Production</span></td>
+                <td class="rm-cell-num"><bdi dir="ltr" data-rm-plat-release="servers">0.1.0-beta.1</bdi></td>
+                <td class="rm-cell-num"><a href="https://github.com/totaldrop-app/totaldrop-servers/pulls"><bdi dir="ltr" data-rm-plat-prs="servers">1</bdi></a></td>
+                <td class="rm-cell-repo"><a href="https://github.com/totaldrop-app/totaldrop-servers"><bdi dir="ltr">totaldrop-servers</bdi></a></td>
+              </tr>
+              <tr data-rm-plat="formal" data-rm-tags="core">
+                <th scope="row"><span class="rm-plat-name" data-i18n="rm.plat.formal.name">Formal Proofs</span><span class="rm-plat-stack" data-i18n="rm.plat.formal.stack">Tamarin Prover</span></th>
+                <td><span class="rm-badge" data-rm-plat-status="formal" data-state="split" data-i18n="rm.state.split">Migrating</span></td>
+                <td class="rm-cell-num"><bdi dir="ltr" data-rm-plat-release="formal">—</bdi></td>
+                <td class="rm-cell-num"><a href="https://github.com/totaldrop-app/totaldrop-formal/pulls"><bdi dir="ltr" data-rm-plat-prs="formal">0</bdi></a></td>
+                <td class="rm-cell-repo"><a href="https://github.com/totaldrop-app/totaldrop-formal"><bdi dir="ltr">totaldrop-formal</bdi></a></td>
+              </tr>
+              <tr data-rm-plat="fuzz" data-rm-tags="core">
+                <th scope="row"><span class="rm-plat-name" data-i18n="rm.plat.fuzz.name">Continuous Fuzzing</span><span class="rm-plat-stack" data-i18n="rm.plat.fuzz.stack">cargo-fuzz · libFuzzer</span></th>
+                <td><span class="rm-badge" data-rm-plat-status="fuzz" data-state="split" data-i18n="rm.state.split">Migrating</span></td>
+                <td class="rm-cell-num"><bdi dir="ltr" data-rm-plat-release="fuzz">—</bdi></td>
+                <td class="rm-cell-num"><a href="https://github.com/totaldrop-app/totaldrop-fuzz/pulls"><bdi dir="ltr" data-rm-plat-prs="fuzz">0</bdi></a></td>
+                <td class="rm-cell-repo"><a href="https://github.com/totaldrop-app/totaldrop-fuzz"><bdi dir="ltr">totaldrop-fuzz</bdi></a></td>
+              </tr>
+              <tr data-rm-plat="site" data-rm-tags="core">
+                <th scope="row"><span class="rm-plat-name" data-i18n="rm.plat.site.name">Website (totaldrop.app)</span><span class="rm-plat-stack" data-i18n="rm.plat.site.stack">Cloudflare Pages · 35 langs</span></th>
+                <td><span class="rm-badge" data-rm-plat-status="site" data-state="prod" data-i18n="rm.state.prod">Production</span></td>
+                <td class="rm-cell-num"><bdi dir="ltr" data-rm-plat-release="site">—</bdi></td>
+                <td class="rm-cell-num"><a href="https://github.com/totaldrop-app/totaldrop-site/pulls"><bdi dir="ltr" data-rm-plat-prs="site">0</bdi></a></td>
+                <td class="rm-cell-repo"><a href="https://github.com/totaldrop-app/totaldrop-site"><bdi dir="ltr">totaldrop-site</bdi></a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="rm-matrix-group" data-rm-group="desktop">
+          <h3 data-i18n="rm.matrix.g.desktop">Desktop &amp; command line</h3>
+          <table class="req stack rm-matrix">
+            <thead>
+              <tr>
+                <th scope="col" data-i18n="rm.matrix.col.platform">Platform</th>
+                <th scope="col" data-i18n="rm.matrix.col.status">Status</th>
+                <th scope="col" data-i18n="rm.matrix.col.release">Release</th>
+                <th scope="col" data-i18n="rm.matrix.col.prs">Open PRs</th>
+                <th scope="col" data-i18n="rm.matrix.col.repo">Repository</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr data-rm-plat="linux" data-rm-tags="linux">
+                <th scope="row"><span class="rm-plat-name" data-i18n="rm.plat.linux.name">Linux &amp; SteamOS</span><span class="rm-plat-stack" data-i18n="rm.plat.linux.stack">Qt 6 · QML · Wayland</span></th>
+                <td><span class="rm-badge" data-rm-plat-status="linux" data-state="beta" data-i18n="rm.state.beta">Beta</span></td>
+                <td class="rm-cell-num"><bdi dir="ltr" data-rm-plat-release="linux">0.3.0-beta.7</bdi></td>
+                <td class="rm-cell-num"><a href="https://github.com/totaldrop-app/totaldrop-linux/pulls"><bdi dir="ltr" data-rm-plat-prs="linux">2</bdi></a></td>
+                <td class="rm-cell-repo"><a href="https://github.com/totaldrop-app/totaldrop-linux"><bdi dir="ltr">totaldrop-linux</bdi></a></td>
+              </tr>
+              <tr data-rm-plat="windows" data-rm-tags="windows">
+                <th scope="row"><span class="rm-plat-name" data-i18n="rm.plat.windows.name">Windows 11</span><span class="rm-plat-stack" data-i18n="rm.plat.windows.stack">WinUI 3 · .NET Native AOT</span></th>
+                <td><span class="rm-badge" data-rm-plat-status="windows" data-state="in_review" data-i18n="rm.state.in_review">In review</span></td>
+                <td class="rm-cell-num"><bdi dir="ltr" data-rm-plat-release="windows">—</bdi></td>
+                <td class="rm-cell-num"><a href="https://github.com/totaldrop-app/totaldrop-windows/pulls"><bdi dir="ltr" data-rm-plat-prs="windows">7</bdi></a></td>
+                <td class="rm-cell-repo"><a href="https://github.com/totaldrop-app/totaldrop-windows"><bdi dir="ltr">totaldrop-windows</bdi></a></td>
+              </tr>
+              <tr data-rm-plat="macos" data-rm-tags="apple">
+                <th scope="row"><span class="rm-plat-name" data-i18n="rm.plat.macos.name">macOS</span><span class="rm-plat-stack" data-i18n="rm.plat.macos.stack">Swift 6 · SwiftUI · AppKit</span></th>
+                <td><span class="rm-badge" data-rm-plat-status="macos" data-state="in_review" data-i18n="rm.state.in_review">In review</span></td>
+                <td class="rm-cell-num"><bdi dir="ltr" data-rm-plat-release="macos">—</bdi></td>
+                <td class="rm-cell-num"><a href="https://github.com/totaldrop-app/totaldrop-macos/pulls"><bdi dir="ltr" data-rm-plat-prs="macos">5</bdi></a></td>
+                <td class="rm-cell-repo"><a href="https://github.com/totaldrop-app/totaldrop-macos"><bdi dir="ltr">totaldrop-macos</bdi></a></td>
+              </tr>
+              <tr data-rm-plat="cli" data-rm-tags="cli">
+                <th scope="row"><span class="rm-plat-name" data-i18n="rm.plat.cli.name">Command-Line (CLI)</span><span class="rm-plat-stack" data-i18n="rm.plat.cli.stack">Rust · Linux / macOS / Windows</span></th>
+                <td><span class="rm-badge" data-rm-plat-status="cli" data-state="beta" data-i18n="rm.state.beta">Beta</span></td>
+                <td class="rm-cell-num"><bdi dir="ltr" data-rm-plat-release="cli">—</bdi></td>
+                <td class="rm-cell-num"><a href="https://github.com/totaldrop-app/totaldrop-cli/pulls"><bdi dir="ltr" data-rm-plat-prs="cli">0</bdi></a></td>
+                <td class="rm-cell-repo"><a href="https://github.com/totaldrop-app/totaldrop-cli"><bdi dir="ltr">totaldrop-cli</bdi></a></td>
+              </tr>
+              <tr data-rm-plat="freebsd" data-rm-tags="cli">
+                <th scope="row"><span class="rm-plat-name" data-i18n="rm.plat.freebsd.name">FreeBSD</span><span class="rm-plat-stack" data-i18n="rm.plat.freebsd.stack">Ports · pkg</span></th>
+                <td><span class="rm-badge" data-rm-plat-status="freebsd" data-state="split" data-i18n="rm.state.split">Migrating</span></td>
+                <td class="rm-cell-num"><bdi dir="ltr" data-rm-plat-release="freebsd">—</bdi></td>
+                <td class="rm-cell-num"><a href="https://github.com/totaldrop-app/totaldrop-freebsd/pulls"><bdi dir="ltr" data-rm-plat-prs="freebsd">0</bdi></a></td>
+                <td class="rm-cell-repo"><a href="https://github.com/totaldrop-app/totaldrop-freebsd"><bdi dir="ltr">totaldrop-freebsd</bdi></a></td>
+              </tr>
+              <tr data-rm-plat="openbsd" data-rm-tags="cli">
+                <th scope="row"><span class="rm-plat-name" data-i18n="rm.plat.openbsd.name">OpenBSD</span><span class="rm-plat-stack" data-i18n="rm.plat.openbsd.stack">Ports · pkg</span></th>
+                <td><span class="rm-badge" data-rm-plat-status="openbsd" data-state="split" data-i18n="rm.state.split">Migrating</span></td>
+                <td class="rm-cell-num"><bdi dir="ltr" data-rm-plat-release="openbsd">—</bdi></td>
+                <td class="rm-cell-num"><a href="https://github.com/totaldrop-app/totaldrop-openbsd/pulls"><bdi dir="ltr" data-rm-plat-prs="openbsd">0</bdi></a></td>
+                <td class="rm-cell-repo"><a href="https://github.com/totaldrop-app/totaldrop-openbsd"><bdi dir="ltr">totaldrop-openbsd</bdi></a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="rm-matrix-group" data-rm-group="mobile">
+          <h3 data-i18n="rm.matrix.g.mobile">Mobile &amp; tablet</h3>
+          <table class="req stack rm-matrix">
+            <thead>
+              <tr>
+                <th scope="col" data-i18n="rm.matrix.col.platform">Platform</th>
+                <th scope="col" data-i18n="rm.matrix.col.status">Status</th>
+                <th scope="col" data-i18n="rm.matrix.col.release">Release</th>
+                <th scope="col" data-i18n="rm.matrix.col.prs">Open PRs</th>
+                <th scope="col" data-i18n="rm.matrix.col.repo">Repository</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr data-rm-plat="android" data-rm-tags="android">
+                <th scope="row"><span class="rm-plat-name" data-i18n="rm.plat.android.name">Android</span><span class="rm-plat-stack" data-i18n="rm.plat.android.stack">Material 3 Expressive · Flutter</span></th>
+                <td><span class="rm-badge" data-rm-plat-status="android" data-state="closed_beta" data-i18n="rm.state.closed_beta">Closed beta</span></td>
+                <td class="rm-cell-num"><bdi dir="ltr" data-rm-plat-release="android">0.4.0-beta.1</bdi></td>
+                <td class="rm-cell-num"><a href="https://github.com/totaldrop-app/totaldrop-android/pulls"><bdi dir="ltr" data-rm-plat-prs="android">1</bdi></a></td>
+                <td class="rm-cell-repo"><a href="https://github.com/totaldrop-app/totaldrop-android"><bdi dir="ltr">totaldrop-android</bdi></a></td>
+              </tr>
+              <tr data-rm-plat="ios" data-rm-tags="apple">
+                <th scope="row"><span class="rm-plat-name" data-i18n="rm.plat.ios.name">iOS (iPhone)</span><span class="rm-plat-stack" data-i18n="rm.plat.ios.stack">Swift 6 · SwiftUI · XCFramework</span></th>
+                <td><span class="rm-badge" data-rm-plat-status="ios" data-state="in_review" data-i18n="rm.state.in_review">In review</span></td>
+                <td class="rm-cell-num"><bdi dir="ltr" data-rm-plat-release="ios">—</bdi></td>
+                <td class="rm-cell-num"><a href="https://github.com/totaldrop-app/totaldrop-ios/pulls"><bdi dir="ltr" data-rm-plat-prs="ios">1</bdi></a></td>
+                <td class="rm-cell-repo"><a href="https://github.com/totaldrop-app/totaldrop-ios"><bdi dir="ltr">totaldrop-ios</bdi></a></td>
+              </tr>
+              <tr data-rm-plat="ipados" data-rm-tags="apple">
+                <th scope="row"><span class="rm-plat-name" data-i18n="rm.plat.ipados.name">iPadOS</span><span class="rm-plat-stack" data-i18n="rm.plat.ipados.stack">Swift 6 · Stage Manager · Split View</span></th>
+                <td><span class="rm-badge" data-rm-plat-status="ipados" data-state="in_review" data-i18n="rm.state.in_review">In review</span></td>
+                <td class="rm-cell-num"><bdi dir="ltr" data-rm-plat-release="ipados">—</bdi></td>
+                <td class="rm-cell-num"><a href="https://github.com/totaldrop-app/totaldrop-ipados/pulls"><bdi dir="ltr" data-rm-plat-prs="ipados">1</bdi></a></td>
+                <td class="rm-cell-repo"><a href="https://github.com/totaldrop-app/totaldrop-ipados"><bdi dir="ltr">totaldrop-ipados</bdi></a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="rm-matrix-group" data-rm-group="edge">
+          <h3 data-i18n="rm.matrix.g.edge">Wearables, TV &amp; spatial</h3>
+          <table class="req stack rm-matrix">
+            <thead>
+              <tr>
+                <th scope="col" data-i18n="rm.matrix.col.platform">Platform</th>
+                <th scope="col" data-i18n="rm.matrix.col.status">Status</th>
+                <th scope="col" data-i18n="rm.matrix.col.release">Release</th>
+                <th scope="col" data-i18n="rm.matrix.col.prs">Open PRs</th>
+                <th scope="col" data-i18n="rm.matrix.col.repo">Repository</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr data-rm-plat="wearos" data-rm-tags="edge">
+                <th scope="row"><span class="rm-plat-name" data-i18n="rm.plat.wearos.name">Wear OS</span><span class="rm-plat-stack" data-i18n="rm.plat.wearos.stack">Jetpack Compose · Rust JNI</span></th>
+                <td><span class="rm-badge" data-rm-plat-status="wearos" data-state="in_progress" data-i18n="rm.state.in_progress">In progress</span></td>
+                <td class="rm-cell-num"><bdi dir="ltr" data-rm-plat-release="wearos">—</bdi></td>
+                <td class="rm-cell-num"><a href="https://github.com/totaldrop-app/totaldrop-wearos/pulls"><bdi dir="ltr" data-rm-plat-prs="wearos">0</bdi></a></td>
+                <td class="rm-cell-repo"><a href="https://github.com/totaldrop-app/totaldrop-wearos"><bdi dir="ltr">totaldrop-wearos</bdi></a></td>
+              </tr>
+              <tr data-rm-plat="tvos" data-rm-tags="edge">
+                <th scope="row"><span class="rm-plat-name" data-i18n="rm.plat.tvos.name">Apple tvOS</span><span class="rm-plat-stack" data-i18n="rm.plat.tvos.stack">Swift 6 · SwiftUI</span></th>
+                <td><span class="rm-badge" data-rm-plat-status="tvos" data-state="in_progress" data-i18n="rm.state.in_progress">In progress</span></td>
+                <td class="rm-cell-num"><bdi dir="ltr" data-rm-plat-release="tvos">—</bdi></td>
+                <td class="rm-cell-num"><a href="https://github.com/totaldrop-app/totaldrop-tvos/pulls"><bdi dir="ltr" data-rm-plat-prs="tvos">0</bdi></a></td>
+                <td class="rm-cell-repo"><a href="https://github.com/totaldrop-app/totaldrop-tvos"><bdi dir="ltr">totaldrop-tvos</bdi></a></td>
+              </tr>
+              <tr data-rm-plat="android-tv" data-rm-tags="edge">
+                <th scope="row"><span class="rm-plat-name" data-i18n="rm.plat.android-tv.name">Android TV</span><span class="rm-plat-stack" data-i18n="rm.plat.android-tv.stack">Jetpack Compose for TV</span></th>
+                <td><span class="rm-badge" data-rm-plat-status="android-tv" data-state="split" data-i18n="rm.state.split">Migrating</span></td>
+                <td class="rm-cell-num"><bdi dir="ltr" data-rm-plat-release="android-tv">—</bdi></td>
+                <td class="rm-cell-num"><a href="https://github.com/totaldrop-app/totaldrop-android-tv/pulls"><bdi dir="ltr" data-rm-plat-prs="android-tv">0</bdi></a></td>
+                <td class="rm-cell-repo"><a href="https://github.com/totaldrop-app/totaldrop-android-tv"><bdi dir="ltr">totaldrop-android-tv</bdi></a></td>
+              </tr>
+              <tr data-rm-plat="watchos" data-rm-tags="edge">
+                <th scope="row"><span class="rm-plat-name" data-i18n="rm.plat.watchos.name">Apple watchOS</span><span class="rm-plat-stack" data-i18n="rm.plat.watchos.stack">Swift 6 · SwiftUI</span></th>
+                <td><span class="rm-badge" data-rm-plat-status="watchos" data-state="planned" data-i18n="rm.state.planned">Planned</span></td>
+                <td class="rm-cell-num"><bdi dir="ltr" data-rm-plat-release="watchos">—</bdi></td>
+                <td class="rm-cell-num"><a href="https://github.com/totaldrop-app/totaldrop-watchos/pulls"><bdi dir="ltr" data-rm-plat-prs="watchos">0</bdi></a></td>
+                <td class="rm-cell-repo"><a href="https://github.com/totaldrop-app/totaldrop-watchos"><bdi dir="ltr">totaldrop-watchos</bdi></a></td>
+              </tr>
+              <tr data-rm-plat="visionos" data-rm-tags="edge">
+                <th scope="row"><span class="rm-plat-name" data-i18n="rm.plat.visionos.name">Apple visionOS</span><span class="rm-plat-stack" data-i18n="rm.plat.visionos.stack">Swift 6 · Spatial SwiftUI</span></th>
+                <td><span class="rm-badge" data-rm-plat-status="visionos" data-state="planned" data-i18n="rm.state.planned">Planned</span></td>
+                <td class="rm-cell-num"><bdi dir="ltr" data-rm-plat-release="visionos">—</bdi></td>
+                <td class="rm-cell-num"><a href="https://github.com/totaldrop-app/totaldrop-visionos/pulls"><bdi dir="ltr" data-rm-plat-prs="visionos">0</bdi></a></td>
+                <td class="rm-cell-repo"><a href="https://github.com/totaldrop-app/totaldrop-visionos"><bdi dir="ltr">totaldrop-visionos</bdi></a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </section>
-    <section class="block rm-phase" aria-labelledby="rm-later">
-      <header class="rm-head">
-        <span class="road-state" data-i18n="rm.later.state">Later</span>
-        <h2 id="rm-later" data-i18n="rm.later.when">2027</h2>
-      </header>
-      <ul class="rm-items" role="list">
-        <li>
-          <h3 data-i18n="rm.l3.t">An account the server never keeps</h3>
-          <p data-i18n="rm.l3.d">Optional: no email, phone, password or number to type. Your devices hold the account; your own devices send to each other, and saved contacts send to you, without a code.</p>
-          <p class="rm-status" data-i18n="rm.l3.s">Designed (decision 0013), and six formal models of it are checked with the Tamarin prover. Next: the remaining models and an independent review by a cryptographer, then the server and the apps.</p>
-          <p class="rm-meta">
-            <span class="rm-plat" data-i18n="rm.all">All platforms</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/37"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #37</a>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/251"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #251</a>
-          </p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.l4.t">Saved contacts</h3>
-          <p data-i18n="rm.l4.d">Pair once, check four words, and send to that person again without a code.</p>
-          <p class="rm-meta">
-            <span class="rm-plat" data-i18n="rm.all">All platforms</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/38"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #38</a>
-          </p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.x5.t">Windows app</h3>
-          <p data-i18n="rm.x5.d">A native Windows 11 app from the Microsoft Store.</p>
-          <p class="rm-status" data-i18n="rm.x5.s">Designed (decision 0016).</p>
-          <p class="rm-meta">
-            <span class="rm-plat">Windows</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/33"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #33</a>
-          </p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.l1.t">iPhone, iPad and Mac</h3>
-          <p data-i18n="rm.l1.d">Native apps, once donations cover Apple&#x27;s developer account.</p>
-          <p class="rm-meta">
-            <span class="rm-plat">iOS · macOS</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/35"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #35</a>
-          </p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.l2.t">Links and offline delivery</h3>
-          <p data-i18n="rm.l2.d">Send to someone who is not online: an encrypted copy waits up to 7 days, and only the link opens it.</p>
-          <p class="rm-meta">
-            <span class="rm-plat" data-i18n="rm.all">All platforms</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/36"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #36</a>
-          </p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.c2.t">Even more direct paths</h3>
-          <p data-i18n="rm.c2.d">Find a device on the same network even without internet, get through strict routers more often, and measure a second relay that may be faster.</p>
-          <p class="rm-meta">
-            <span class="rm-plat" data-i18n="rm.all">All platforms</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/401"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #401</a>
-          </p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.l5.t">Privacy mode over Tor</h3>
-          <p data-i18n="rm.l5.d">The relay reached over Tor, with padded sizes, so not even our servers see your IP address.</p>
-          <p class="rm-meta">
-            <span class="rm-plat" data-i18n="rm.all">All platforms</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/39"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #39</a>
-          </p>
-        </li>
-      </ul>
-    </section>
-    <section class="block rm-phase" aria-labelledby="rm-v1">
-      <header class="rm-head">
-        <span class="road-state" data-i18n="rm.v1.state">Version 1.0</span>
-        <h2 id="rm-v1" data-i18n="rm.v1.when">After the audit</h2>
-      </header>
-      <ul class="rm-items" role="list">
-        <li>
-          <h3 data-i18n="rm.v1.t">Independent security audit</h3>
-          <p data-i18n="rm.v1.d">An outside firm reviews the protocol, the cryptography and the code that handles untrusted input. The full report is published.</p>
-          <p class="rm-meta">
-            <span class="rm-plat" data-i18n="rm.all">All platforms</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/40"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #40</a>
-          </p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.v2.t">A formal model of the handshake</h3>
-          <p data-i18n="rm.v2.d">A Tamarin proof that the hybrid handshake keeps its promises.</p>
-          <p class="rm-status" data-i18n="rm.v2.s">Done in the repository: Tamarin model of the v0 hybrid handshake.</p>
-          <p class="rm-meta">
-            <span class="rm-plat" data-i18n="rm.all">All platforms</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/41"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #41</a>
-          </p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.v3.t">Post-quantum signatures</h3>
-          <p data-i18n="rm.v3.d">Device keys add ML-DSA-65 next to Ed25519, so even a future quantum computer cannot impersonate you.</p>
-          <p class="rm-status" data-i18n="rm.v3.s">In progress: hybrid Ed25519 + ML-DSA-65 device certificates added in the core.</p>
-          <p class="rm-meta">
-            <span class="rm-plat" data-i18n="rm.all">All platforms</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/42"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #42</a>
-          </p>
-        </li>
-        <li>
-          <h3 data-i18n="rm.v4.t">Community relays</h3>
-          <p data-i18n="rm.v4.d">People who opt in can use relays run by others, from a signed list.</p>
-          <p class="rm-status" data-i18n="rm.v4.s">In progress: signed community relay directory and explicit CLI opt-in merged.</p>
-          <p class="rm-meta">
-            <span class="rm-plat" data-i18n="rm.all">All platforms</span>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/43"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #43</a>
-          </p>
-        </li>
-      </ul>
-    </section>
-    <section class="block rm-phase is-no" aria-labelledby="rm-no">
+
+    <section class="block rm-phase is-no rm-scope" id="phase-no" aria-labelledby="rm-no">
       <header class="rm-head">
         <span class="road-state" data-i18n="rm.no.state">Not planned</span>
         <h2 id="rm-no" data-i18n="rm.no.when">What we decided not to do</h2>
       </header>
       <ul class="rm-items" role="list">
-        <li>
+        <li class="rm-card">
           <h3 data-i18n="rm.no1.t">Sending or receiving in a browser</h3>
-          <p data-i18n="rm.no1.d">Both always happen in a TotalDrop app. A web page&#x27;s code comes from our server every time it opens, so whoever controls the site could read the files. An app is signed and checked once.</p>
-          <p class="rm-meta">
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/221"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #221</a>
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/30"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #30</a>
-          </p>
+          <p data-i18n="rm.no1.d">Both always happen in a TotalDrop app. A web page's code comes from our server every time it opens, so whoever controls the site could read the files. An app is signed and checked once.</p>
+          <div class="rm-meta">
+            <span class="rm-refs">
+              <a class="rm-ref rm-issue-ref" data-state="closed" href="https://github.com/totaldrop-app/totaldrop/issues/221"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#221</bdi></a>
+              <a class="rm-ref rm-issue-ref" data-state="closed" href="https://github.com/totaldrop-app/totaldrop/issues/30"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#30</bdi></a>
+            </span>
+          </div>
         </li>
-        <li>
+        <li class="rm-card">
           <h3 data-i18n="rm.no2.t">Tapping phones (NFC)</h3>
           <p data-i18n="rm.no2.d">It would only help between two phones. Scanning the QR code will do the same on every device.</p>
-          <p class="rm-meta">
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/505"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #505</a>
-          </p>
+          <div class="rm-meta">
+            <span class="rm-refs">
+              <a class="rm-ref rm-issue-ref" data-state="closed" href="https://github.com/totaldrop-app/totaldrop/issues/505"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#505</bdi></a>
+            </span>
+          </div>
         </li>
-        <li>
+        <li class="rm-card">
           <h3 data-i18n="rm.no3.t">Swarms like BitTorrent</h3>
           <p data-i18n="rm.no3.d">They help many people share one file, not a private transfer between two devices, and they show strangers what is shared and from which IP address.</p>
-          <p class="rm-meta">
-            <a class="rm-issue" href="https://github.com/totaldrop-app/totaldrop/issues/506"><span class="visually-hidden" data-i18n="rm.issue">Issue</span> #506</a>
-          </p>
+          <div class="rm-meta">
+            <span class="rm-refs">
+              <a class="rm-ref rm-issue-ref" data-state="closed" href="https://github.com/totaldrop-app/totaldrop/issues/506"><span class="visually-hidden" data-i18n="rm.issue">Issue</span><bdi dir="ltr">#506</bdi></a>
+            </span>
+          </div>
         </li>
       </ul>
     </section>
@@ -414,6 +964,7 @@
       <div class="actions">
         <a class="btn btn-primary" href="https://totaldrop.app/donate/" data-i18n="rm.cta">What donations pay for</a>
         <a class="btn btn-quiet" href="https://github.com/totaldrop-app/totaldrop/issues/new/choose" data-i18n="rm.issues">Suggest an idea</a>
+        <a class="btn btn-quiet" href="https://github.com/orgs/totaldrop-app/projects/1" data-i18n="rm.open.kanban">Kanban board</a>
       </div>
     </section>
     <div class="rm-state-labels" hidden aria-hidden="true">
@@ -426,7 +977,7 @@
       <span data-i18n="rm.state.beta">Beta</span>
       <span data-i18n="rm.state.closed_beta">Closed beta</span>
       <span data-i18n="rm.state.split">Migrating</span>
-      <span data-i18n="rm.state.hold">Not planned</span>
+      <span data-i18n="rm.state.hold">On hold</span>
     </div>
   </main>
 
@@ -462,6 +1013,6 @@
     </div>
   </footer>
 
-  <script src="/app.js?v=411d968476" defer></script>
+  <script src="/app.js?v=54dd898e52" defer></script>
 </body>
 </html>
