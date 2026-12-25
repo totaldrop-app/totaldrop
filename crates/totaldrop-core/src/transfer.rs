@@ -357,8 +357,8 @@ impl Drop for PartFile {
 
 /// Gates `Progress` callbacks from blocking writer threads so `accept` can
 /// detach and drop the caller's callback (and any stream sink it owns) as soon
-/// as a transfer ends, fails, stops, or is aborted, eliminating any late
-/// callback window even if a blocking write outlives the shutdown wait (#341).
+/// as a transfer ends, fails, stops, or is aborted, preventing new callbacks
+/// even if a blocking write outlives the wait (in-flight ones may finish) (#341).
 ///
 /// Uses an atomic `closed` flag so `abandon()` never blocks on a slow callback
 /// (such as a stalled stderr pipe) before `tell_stopped` sends `Control::Cancel`.
