@@ -681,6 +681,8 @@
   "stores.cta.play": "Zur Android-Beta-Anleitung",
   "stores.eyebrow": "Alle Plattformen und Kanäle",
   "stores.format.oneClickRpm": "Ein-Klick-RPM",
+  "stores.icons.credits": "Nachweise für Drittanbieter-Symbole (einfarbige Silhouetten, angepasst aus Simple Icons 16.41.0; Fedora COPR nutzt ein eigenes TotalDrop-Symbol):",
+  "stores.icons.creditsLink": "Symbollizenzen und Nachweise",
   "stores.lede": "Erreichbare Kanäle werden in vollem Kontrast angezeigt und verlinken direkt zur Anleitung. Noch nicht veröffentlichte Kanäle sind abgeblendet und nicht anklickbar.",
   "stores.legend.live": "Heute verfügbar oder in geschlossener Beta",
   "stores.legend.soon": "In Vorbereitung oder geplant (noch nicht veröffentlicht)",

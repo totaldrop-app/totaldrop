@@ -681,6 +681,8 @@
   "stores.cta.play": "Android ベータの手順へ",
   "stores.eyebrow": "全プラットフォームと配布チャネル",
   "stores.format.oneClickRpm": "ワンクリック RPM",
+  "stores.icons.credits": "サードパーティ製アイコンのクレジット（Simple Icons 16.41.0 を単色シルエットに調整したもの。Fedora COPR には TotalDrop 独自アイコンを使用）:",
+  "stores.icons.creditsLink": "アイコンのライセンスとクレジット",
   "stores.lede": "利用可能なチャネルは通常のコントラストで表示され、手順へ移動できます。未公開チャネルは淡く表示され、クリックできません。",
   "stores.legend.live": "現在利用可能、またはクローズドベータ",
   "stores.legend.soon": "準備中または予定（未公開）",

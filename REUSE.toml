@@ -91,15 +91,59 @@ precedence = "override"
 SPDX-FileCopyrightText = "The person each picture shows"
 SPDX-License-Identifier = "LicenseRef-TotalDrop-Team-Avatars"
 
-# Monochrome store silhouettes extracted from simple-icons (CC0-1.0);
-# underlying store names and marks remain trademarks of their owners.
+# Monochrome store silhouettes from simple-icons 16.41.0 with no separate
+# upstream license override (CC0-1.0); underlying store names and marks remain
+# trademarks of their respective owners.
 [[annotations]]
-path = "site/stores/icons-simple.json"
+path = "site/stores/icons-simple-cc0.json"
 precedence = "override"
 SPDX-FileCopyrightText = "Simple Icons Contributors"
 SPDX-License-Identifier = "CC0-1.0"
 
-# TotalDrop-authored monochrome icons for channels absent from simple-icons.
+# F-Droid logo silhouette adapted from simple-icons 16.41.0 (upstream F-Droid
+# artwork: CC-BY-SA-3.0 or GPL-3.0-or-later; simple-icons lists CC-BY-SA-3.0).
+[[annotations]]
+path = "site/stores/icons-simple-fdroid.json"
+precedence = "override"
+SPDX-FileCopyrightText = [
+  "2012 William Theaker",
+  "2013 Robert Martinez",
+  "2015 Andrew Nayenko <relan@airpost.net>",
+]
+SPDX-License-Identifier = "CC-BY-SA-3.0"
+
+# Snapcraft logo silhouette adapted from simple-icons 16.41.0 (Canonical IP
+# policy: CC-BY-SA-3.0 UK; simple-icons lists CC-BY-SA-3.0).
+[[annotations]]
+path = "site/stores/icons-simple-snapcraft.json"
+precedence = "override"
+SPDX-FileCopyrightText = "Canonical Ltd."
+SPDX-License-Identifier = "CC-BY-SA-3.0"
+
+# Rust logo silhouette adapted from simple-icons 16.41.0 (simple-icons lists
+# CC-BY-SA-4.0; upstream Rust Foundation media guide currently lists CC-BY-4.0).
+[[annotations]]
+path = "site/stores/icons-simple-rust.json"
+precedence = "override"
+SPDX-FileCopyrightText = "The Rust Foundation"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+# NixOS snowflake silhouette adapted from simple-icons 16.41.0 (CC-BY-4.0).
+[[annotations]]
+path = "site/stores/icons-simple-nixos.json"
+precedence = "override"
+SPDX-FileCopyrightText = "NixOS Contributors"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+# Omarchy logo silhouette adapted from simple-icons 16.41.0 (MIT).
+[[annotations]]
+path = "site/stores/icons-simple-omarchy.json"
+precedence = "override"
+SPDX-FileCopyrightText = "David Heinemeier Hansson"
+SPDX-License-Identifier = "MIT"
+
+# TotalDrop-authored monochrome icons (including custom Fedora COPR build-stack
+# icon replacing Fedora's restricted trademark mark).
 [[annotations]]
 path = "site/stores/icons-custom.json"
 precedence = "override"

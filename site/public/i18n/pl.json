@@ -681,6 +681,8 @@
   "stores.cta.play": "Przejdź do instrukcji bety Androida",
   "stores.eyebrow": "Wszystkie platformy i kanały",
   "stores.format.oneClickRpm": "RPM jednym kliknięciem",
+  "stores.icons.credits": "Autorzy ikon firm trzecich (jednokolorowe sylwetki zaadaptowane z Simple Icons 16.41.0; Fedora COPR używa własnej ikony TotalDrop):",
+  "stores.icons.creditsLink": "Licencje i autorzy ikon",
   "stores.lede": "Dostępne kanały mają pełny kontrast i prowadzą bezpośrednio do instrukcji. Jeszcze nieopublikowane są przygaszone i nieklikalne.",
   "stores.legend.live": "Dostępne lub w zamkniętej becie dziś",
   "stores.legend.soon": "W przygotowaniu lub planowane (jeszcze nieopublikowane)",

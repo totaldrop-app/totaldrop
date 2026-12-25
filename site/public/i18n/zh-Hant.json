@@ -681,6 +681,8 @@
   "stores.cta.play": "前往 Android 測試說明",
   "stores.eyebrow": "所有平台與通道",
   "stores.format.oneClickRpm": "一鍵安裝 RPM",
+  "stores.icons.credits": "第三方圖示署名（依 Simple Icons 16.41.0 調整的單色剪影；Fedora COPR 使用 TotalDrop 自繪圖示）：",
+  "stores.icons.creditsLink": "圖示授權與署名",
   "stores.lede": "可存取的通道以完整對比顯示並直達說明；尚未發佈的通道以淡色呈現且不可點擊。",
   "stores.legend.live": "目前可用或處於封閉測試",
   "stores.legend.soon": "準備中或規劃中（尚未發佈）",

@@ -7,7 +7,7 @@
 //
 //   node site/tools/stores.mjs --write   # rewrite marker-delimited HTML blocks
 //   node site/tools/stores.mjs           # verify catalog, invariants, and sync
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -59,6 +59,9 @@ export const ENGLISH_COPY = {
   "stores.cta.play": "Go to Android beta instructions",
   "stores.eyebrow": "All platforms and channels",
   "stores.format.oneClickRpm": "One-click RPM",
+  "stores.icons.credits":
+    "Third-party icon credits (single-color silhouettes adapted from Simple Icons 16.41.0; Fedora COPR uses a custom TotalDrop icon):",
+  "stores.icons.creditsLink": "Icon licenses and credits",
   "stores.lede":
     "Reachable channels appear in full contrast and link directly to their instructions. Channels not yet published are dimmed and non-clickable until verified.",
   "stores.legend.live": "Available or in closed beta today",
@@ -242,21 +245,40 @@ export function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
+export const SIMPLE_ICON_FILES = [
+  "site/stores/icons-simple-cc0.json",
+  "site/stores/icons-simple-fdroid.json",
+  "site/stores/icons-simple-snapcraft.json",
+  "site/stores/icons-simple-rust.json",
+  "site/stores/icons-simple-nixos.json",
+  "site/stores/icons-simple-omarchy.json",
+];
+export const CUSTOM_ICON_FILE = "site/stores/icons-custom.json";
+export const EXPECTED_SIMPLE_LICENSES = {
+  fdroid: "CC-BY-SA-3.0",
+  snapcraft: "CC-BY-SA-3.0",
+  rust: "CC-BY-SA-4.0",
+  nixos: "CC-BY-4.0",
+  omarchy: "MIT",
+};
+
 export function loadStoreData() {
   const readJson = (rel) => JSON.parse(readFileSync(join(root, rel), "utf8"));
   return {
     catalog: readJson("site/stores/stores.json"),
-    simpleIcons: readJson("site/stores/icons-simple.json"),
-    customIcons: readJson("site/stores/icons-custom.json"),
+    simpleCatalogs: SIMPLE_ICON_FILES.map((path) => ({ path, data: readJson(path) })),
+    customIcons: readJson(CUSTOM_ICON_FILE),
   };
 }
 
-export function buildIconMap(simpleIcons, customIcons) {
+export function buildIconMap(simpleCatalogs, customIcons) {
   const map = new Map();
-  for (const [key, icon] of Object.entries(simpleIcons.icons || {})) {
-    map.set(`simple:${key}`, icon);
+  for (const { data } of simpleCatalogs || []) {
+    for (const [key, icon] of Object.entries(data?.icons || {})) {
+      map.set(`simple:${key}`, icon);
+    }
   }
-  for (const [key, icon] of Object.entries(customIcons.icons || {})) {
+  for (const [key, icon] of Object.entries(customIcons?.icons || {})) {
     map.set(`custom:${key}`, icon);
   }
   return map;
@@ -277,7 +299,11 @@ function collectIds(html) {
   return ids;
 }
 
-function validateIconCatalog(name, data, errors) {
+function validateIconCatalog(name, data, errors, { requireCopyright = false, requireSource = false } = {}) {
+  const fileLicense = typeof data?.license === "string" ? data.license.trim() : "";
+  if (!fileLicense) {
+    errors.push(`${name}: missing top-level license`);
+  }
   for (const [key, icon] of Object.entries(data?.icons || {})) {
     if (icon.viewBox !== "0 0 24 24") {
       errors.push(`${name}:${key}: viewBox must be "0 0 24 24"`);
@@ -287,18 +313,94 @@ function validateIconCatalog(name, data, errors) {
     } else if (!isValidSvgPath(icon.path)) {
       errors.push(`${name}:${key}: SVG path failed command syntax check`);
     }
+    if (typeof icon.license !== "string" || icon.license.trim() === "") {
+      errors.push(`${name}:${key}: missing icon license`);
+    } else if (fileLicense && icon.license !== fileLicense) {
+      errors.push(`${name}:${key}: icon license ${icon.license} does not match file license ${fileLicense}`);
+    }
+    if (requireCopyright && (typeof icon.copyright !== "string" || icon.copyright.trim() === "")) {
+      errors.push(`${name}:${key}: missing copyright holder`);
+    }
+    if (requireSource && (typeof icon.source !== "string" || !icon.source.startsWith("https://"))) {
+      errors.push(`${name}:${key}: missing safe https:// source URL`);
+    }
   }
 }
 
-export function validateCatalog(catalog, simpleIcons, customIcons, htmlTargets = {}) {
+export function validateIconReuse(simpleCatalogs, customIcons, repoRoot = root) {
+  const errors = [];
+  const reuseText = readFileSync(join(repoRoot, "REUSE.toml"), "utf8");
+  const blocks = [...reuseText.matchAll(/\[\[annotations\]\]\s*([\s\S]*?)(?=\n\[\[annotations\]\]|$)/g)].map((m) => m[1]);
+  const allFiles = [...(simpleCatalogs || []), { path: CUSTOM_ICON_FILE, data: customIcons }];
+
+  for (const { path, data } of allFiles) {
+    const fileLicense = typeof data?.license === "string" ? data.license.trim() : "";
+    if (!fileLicense) {
+      errors.push(`${path}: missing license for REUSE check`);
+      continue;
+    }
+    const licPath = join(repoRoot, "LICENSES", `${fileLicense}.txt`);
+    if (!existsSync(licPath)) {
+      errors.push(`${path}: missing LICENSES/${fileLicense}.txt`);
+    }
+    const block = blocks.find((b) => b.includes(`path = "${path}"`));
+    if (!block) {
+      errors.push(`${path}: missing [[annotations]] entry in REUSE.toml`);
+      continue;
+    }
+    if (!block.includes('precedence = "override"')) {
+      errors.push(`${path}: REUSE.toml entry must set precedence = "override"`);
+    }
+    const spdxMatch = block.match(/SPDX-License-Identifier\s*=\s*"([^"]+)"/);
+    if (!spdxMatch || spdxMatch[1] !== fileLicense) {
+      errors.push(`${path}: REUSE.toml SPDX-License-Identifier mismatch (expected ${fileLicense})`);
+    }
+    if (!/SPDX-FileCopyrightText\s*=\s*(?:"[^"]+"|\[[^\]]+\])/.test(block)) {
+      errors.push(`${path}: REUSE.toml entry missing SPDX-FileCopyrightText`);
+    }
+  }
+  return errors;
+}
+
+export function validateCatalog(catalog, simpleCatalogs, customIcons, htmlTargets = {}) {
   const errors = [];
   if (!catalog || !Array.isArray(catalog.categories) || !Array.isArray(catalog.stores)) {
     return ["catalog must have categories and stores arrays"];
   }
-  validateIconCatalog("icons-simple", simpleIcons, errors);
-  validateIconCatalog("icons-custom", customIcons, errors);
+  if (!Array.isArray(simpleCatalogs) || simpleCatalogs.length === 0) {
+    return ["simpleCatalogs must be a non-empty array"];
+  }
 
-  const iconMap = buildIconMap(simpleIcons, customIcons);
+  const seenSimpleKeys = new Set();
+  for (const { path, data } of simpleCatalogs) {
+    const isNonCc0 = data?.license !== "CC0-1.0";
+    validateIconCatalog(path, data, errors, { requireCopyright: isNonCc0, requireSource: true });
+    for (const [key, icon] of Object.entries(data?.icons || {})) {
+      if (seenSimpleKeys.has(key)) {
+        errors.push(`${path}:${key}: duplicate simple icon key across split files`);
+      }
+      seenSimpleKeys.add(key);
+      if (key === "fedora") {
+        errors.push(`${path}:${key}: Fedora mark must not be loaded from simple-icons; use custom:fedora-copr`);
+      }
+      if (key in EXPECTED_SIMPLE_LICENSES) {
+        const expected = EXPECTED_SIMPLE_LICENSES[key];
+        if (icon.license !== expected || data?.license !== expected) {
+          errors.push(`${path}:${key}: expected upstream license ${expected}, got ${icon.license}`);
+        }
+      } else if (icon.license !== "CC0-1.0" || data?.license !== "CC0-1.0") {
+        errors.push(`${path}:${key}: unexpected non-CC0 license ${icon.license}`);
+      }
+    }
+  }
+  for (const [key, expected] of Object.entries(EXPECTED_SIMPLE_LICENSES)) {
+    if (!seenSimpleKeys.has(key)) {
+      errors.push(`missing expected non-CC0 icon ${key} (${expected})`);
+    }
+  }
+  validateIconCatalog(CUSTOM_ICON_FILE, customIcons, errors, { requireCopyright: true, requireSource: false });
+
+  const iconMap = buildIconMap(simpleCatalogs, customIcons);
   const categoryIds = new Set();
   for (const cat of catalog.categories) {
     if (!SLUG_RE.test(cat.id || "") || categoryIds.has(cat.id)) {
@@ -313,6 +415,7 @@ export function validateCatalog(catalog, simpleIcons, customIcons, htmlTargets =
   const homeIds = collectIds(stripMarkerBlock(htmlTargets.homeHtml || "", "stores:featured"));
   const downloadIds = collectIds(stripMarkerBlock(htmlTargets.downloadHtml || "", "stores:directory"));
   downloadIds.add("stores");
+  downloadIds.add("stores-credits");
   for (const id of categoryIds) downloadIds.add(`stores-${id}`);
   const targets = { homeIds, downloadIds };
 
@@ -451,6 +554,7 @@ export function renderFeaturedBlock(catalog, iconMap) {
     `        <ul class="store-strip-grid" role="list">`,
     items,
     `        </ul>`,
+    `        <p class="store-strip-credits"><a href="https://download.totaldrop.app/#stores-credits" data-i18n="stores.icons.creditsLink">${escapeHtml(t("stores.icons.creditsLink"))}</a></p>`,
     `      </div>`,
   ].join("\n");
 }
@@ -554,6 +658,7 @@ export function renderDirectoryBlock(catalog, iconMap) {
     `      </nav>`,
     groups,
     `      <p class="note store-attribution" data-i18n="stores.attribution">${escapeHtml(t("stores.attribution"))}</p>`,
+    `      <p class="note store-attribution store-icon-credits" id="stores-credits"><span data-i18n="stores.icons.credits">${escapeHtml(t("stores.icons.credits"))}</span> <span lang="en"><a href="https://f-droid.org">F-Droid</a> (2012 William Theaker, 2013 Robert Martinez, 2015 Andrew Nayenko · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>), <a href="https://design.ubuntu.com/resources">Snapcraft</a> (Canonical Ltd. · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>), <a href="https://www.rust-lang.org/policies/media-guide">Rust</a> (The Rust Foundation · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>), <a href="https://brand.nixos.org/">NixOS</a> (NixOS Contributors · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), <a href="https://omarchy.org">Omarchy</a> (Copyright (c) David Heinemeier Hansson · <a href="https://opensource.org/license/mit">MIT</a>).</span></p>`,
     `    </section>`,
   ].join("\n");
 }
@@ -571,19 +676,22 @@ export function replaceMarkerBlock(html, markerName, content) {
 
 function main() {
   const write = process.argv.includes("--write");
-  const { catalog, simpleIcons, customIcons } = loadStoreData();
+  const { catalog, simpleCatalogs, customIcons } = loadStoreData();
   const homePath = join(root, "site", "public", "index.html");
   const downloadPath = join(root, "site", "public", "download", "index.html");
   const homeHtml = readFileSync(homePath, "utf8");
   const downloadHtml = readFileSync(downloadPath, "utf8");
 
-  const errors = validateCatalog(catalog, simpleIcons, customIcons, { homeHtml, downloadHtml });
+  const errors = [
+    ...validateCatalog(catalog, simpleCatalogs, customIcons, { homeHtml, downloadHtml }),
+    ...validateIconReuse(simpleCatalogs, customIcons),
+  ];
   if (errors.length) {
     for (const err of errors) console.error(err);
     process.exit(1);
   }
 
-  const iconMap = buildIconMap(simpleIcons, customIcons);
+  const iconMap = buildIconMap(simpleCatalogs, customIcons);
   const nextHome = replaceMarkerBlock(homeHtml, "stores:featured", renderFeaturedBlock(catalog, iconMap));
   const nextDownload = replaceMarkerBlock(downloadHtml, "stores:directory", renderDirectoryBlock(catalog, iconMap));
 
@@ -601,7 +709,7 @@ function main() {
     console.error(`stores.mjs: out of sync: ${drift.join(", ")}. Run: node site/tools/stores.mjs --write`);
     process.exit(1);
   }
-  console.log("stores.mjs ok: 24 channels, 8 featured, 24 unique icons");
+  console.log("stores.mjs ok: 24 channels, 8 featured, 24 unique icons, REUSE verified");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -4,32 +4,51 @@
     "microsoft-store": {
       "title": "Microsoft Store",
       "viewBox": "0 0 24 24",
-      "path": "M7 7V5.5A5 5 0 0 1 17 5.5V7H15V5.5A3 3 0 0 0 9 5.5V7ZM3 7H21A1 1 0 0 1 22 8V20.5A2 2 0 0 1 20 22.5H4A2 2 0 0 1 2 20.5V8A1 1 0 0 1 3 7ZM8.2 10.8V14H11.4V10.8ZM12.6 10.8V14H15.8V10.8ZM8.2 15.2V18.4H11.4V15.2ZM12.6 15.2V18.4H15.8V15.2Z"
+      "path": "M7 7V5.5A5 5 0 0 1 17 5.5V7H15V5.5A3 3 0 0 0 9 5.5V7ZM3 7H21A1 1 0 0 1 22 8V20.5A2 2 0 0 1 20 22.5H4A2 2 0 0 1 2 20.5V8A1 1 0 0 1 3 7ZM8.2 10.8V14H11.4V10.8ZM12.6 10.8V14H15.8V10.8ZM8.2 15.2V18.4H11.4V15.2ZM12.6 15.2V18.4H15.8V15.2Z",
+      "license": "GPL-3.0-or-later",
+      "copyright": "2026 The TotalDrop Contributors"
     },
     "winget": {
       "title": "winget",
       "viewBox": "0 0 24 24",
-      "path": "M4 2H20A2 2 0 0 1 22 4V20A2 2 0 0 1 20 22H4A2 2 0 0 1 2 20V4A2 2 0 0 1 4 2ZM10.75 5.5V11.8H8L12 16.1L16 11.8H13.25V5.5ZM7.25 17.4V19.2H16.75V17.4Z"
+      "path": "M4 2H20A2 2 0 0 1 22 4V20A2 2 0 0 1 20 22H4A2 2 0 0 1 2 20V4A2 2 0 0 1 4 2ZM10.75 5.5V11.8H8L12 16.1L16 11.8H13.25V5.5ZM7.25 17.4V19.2H16.75V17.4Z",
+      "license": "GPL-3.0-or-later",
+      "copyright": "2026 The TotalDrop Contributors"
     },
     "scoop": {
       "title": "Scoop",
       "viewBox": "0 0 24 24",
-      "path": "M6.5 8V6.2A5.5 5.5 0 0 1 17.5 6.2V8H15.5V6.2A3.5 3.5 0 0 0 8.5 6.2V8ZM3 8H21A1 1 0 0 1 22 9V10.5A1 1 0 0 1 21 11.5H3A1 1 0 0 1 2 10.5V9A1 1 0 0 1 3 8ZM4.5 12.5H19.5L18.1 20.6A2 2 0 0 1 16.1 22.2H7.9A2 2 0 0 1 5.9 20.6ZM8.5 15.8V17.6H15.5V15.8Z"
+      "path": "M6.5 8V6.2A5.5 5.5 0 0 1 17.5 6.2V8H15.5V6.2A3.5 3.5 0 0 0 8.5 6.2V8ZM3 8H21A1 1 0 0 1 22 9V10.5A1 1 0 0 1 21 11.5H3A1 1 0 0 1 2 10.5V9A1 1 0 0 1 3 8ZM4.5 12.5H19.5L18.1 20.6A2 2 0 0 1 16.1 22.2H7.9A2 2 0 0 1 5.9 20.6ZM8.5 15.8V17.6H15.5V15.8Z",
+      "license": "GPL-3.0-or-later",
+      "copyright": "2026 The TotalDrop Contributors"
     },
     "apt-repo": {
       "title": "TotalDrop APT repo",
       "viewBox": "0 0 24 24",
-      "path": "M4 3H20L22 7.2H2ZM2.5 8.8H21.5V20A2 2 0 0 1 19.5 22H4.5A2 2 0 0 1 2.5 20ZM12 11.4L8.2 15.2L12 19L15.8 15.2Z"
+      "path": "M4 3H20L22 7.2H2ZM2.5 8.8H21.5V20A2 2 0 0 1 19.5 22H4.5A2 2 0 0 1 2.5 20ZM12 11.4L8.2 15.2L12 19L15.8 15.2Z",
+      "license": "GPL-3.0-or-later",
+      "copyright": "2026 The TotalDrop Contributors"
     },
     "rpm-repo": {
       "title": "TotalDrop RPM repo",
       "viewBox": "0 0 24 24",
-      "path": "M12 1.8L21 7V17L12 22.2L3 17V7ZM12 7.2L7.8 9.6V14.4L12 16.8L16.2 14.4V9.6ZM12 9.7A2.3 2.3 0 1 1 11.99 9.7Z"
+      "path": "M12 1.8L21 7V17L12 22.2L3 17V7ZM12 7.2L7.8 9.6V14.4L12 16.8L16.2 14.4V9.6ZM12 9.7A2.3 2.3 0 1 1 11.99 9.7Z",
+      "license": "GPL-3.0-or-later",
+      "copyright": "2026 The TotalDrop Contributors"
     },
     "arch-repo": {
       "title": "TotalDrop Arch repo",
       "viewBox": "0 0 24 24",
-      "path": "M12 2L21 6.5V13C21 17.8 17.1 20.9 12 22.5C6.9 20.9 3 17.8 3 13V6.5ZM12 7.4L6.8 16.6H9.6L12 12.1L14.4 16.6H17.2Z"
+      "path": "M12 2L21 6.5V13C21 17.8 17.1 20.9 12 22.5C6.9 20.9 3 17.8 3 13V6.5ZM12 7.4L6.8 16.6H9.6L12 12.1L14.4 16.6H17.2Z",
+      "license": "GPL-3.0-or-later",
+      "copyright": "2026 The TotalDrop Contributors"
+    },
+    "fedora-copr": {
+      "title": "Fedora COPR (TotalDrop custom build-stack icon)",
+      "viewBox": "0 0 24 24",
+      "path": "M12 2L21 6.3L12 10.6L3 6.3ZM3 9.7L12 14L21 9.7L21 12.3L12 16.6L3 12.3ZM3 15.3L12 19.6L21 15.3L21 17.9L12 22.2L3 17.9Z",
+      "license": "GPL-3.0-or-later",
+      "copyright": "2026 The TotalDrop Contributors"
     }
   }
 }

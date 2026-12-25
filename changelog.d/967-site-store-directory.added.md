@@ -3,5 +3,7 @@
   `download.totaldrop.app` (`#stores` categorized directory) with
   full-contrast active channels (`GitHub Releases`, `Google Play` beta),
   dimmed non-interactive unreleased channels, 35-language translations,
-  `LICENSES/CC0-1.0.txt` and `REUSE.toml` icon annotations, and sticky-safe
-  `#android` / OS hash jumps including same-hash re-clicks (#967).
+  split-licensed icon catalogs with `LICENSES/` texts, `REUSE.toml`
+  annotations, visible attribution (`#stores-credits`), a custom Fedora COPR
+  build-stack icon, and sticky-safe `#android` / OS hash jumps including
+  same-hash re-clicks (#967).

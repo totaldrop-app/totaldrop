@@ -681,6 +681,8 @@
   "stores.cta.play": "Přejít na pokyny k betě pro Android",
   "stores.eyebrow": "Všechny platformy a kanály",
   "stores.format.oneClickRpm": "RPM na jedno kliknutí",
+  "stores.icons.credits": "Autoři ikon třetích stran (jednobarevné siluety upravené ze Simple Icons 16.41.0; Fedora COPR používá vlastní ikonu TotalDrop):",
+  "stores.icons.creditsLink": "Licence a zdroje ikon",
   "stores.lede": "Dostupné kanály jsou v plném kontrastu a odkazují na pokyny. Dosud nezveřejněné kanály jsou ztlumené a neklikací.",
   "stores.legend.live": "Dnes dostupné nebo v uzavřené betě",
   "stores.legend.soon": "Připravuje se nebo plánováno (zatím nezveřejněno)",

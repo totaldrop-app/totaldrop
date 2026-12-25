@@ -681,6 +681,8 @@
   "stores.cta.play": "Ir para as instruções da beta Android",
   "stores.eyebrow": "Todas as plataformas e canais",
   "stores.format.oneClickRpm": "RPM num clique",
+  "stores.icons.credits": "Créditos de ícones de terceiros (silhuetas monocromáticas adaptadas de Simple Icons 16.41.0; o Fedora COPR usa um ícone próprio do TotalDrop):",
+  "stores.icons.creditsLink": "Licenças e créditos de ícones",
   "stores.lede": "Os canais acessíveis surgem em contraste total e apontam para as suas instruções. Os ainda não publicados surgem esbatidos e sem ligação.",
   "stores.legend.live": "Disponível ou em beta fechada hoje",
   "stores.legend.soon": "Em preparação ou planeado (ainda não publicado)",

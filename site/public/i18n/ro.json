@@ -681,6 +681,8 @@
   "stores.cta.play": "Mergi la instrucțiunile beta pentru Android",
   "stores.eyebrow": "Toate platformele și canalele",
   "stores.format.oneClickRpm": "RPM dintr-un clic",
+  "stores.icons.credits": "Credite pentru pictograme terțe (siluete monocrome adaptate din Simple Icons 16.41.0; Fedora COPR folosește o pictogramă creată de TotalDrop):",
+  "stores.icons.creditsLink": "Licențe și credite pentru pictograme",
   "stores.lede": "Canalele accesibile apar la contrast complet și trimit direct la instrucțiuni. Cele nepublicate sunt estompate și nu pot fi accesate.",
   "stores.legend.live": "Disponibil sau în beta închisă astăzi",
   "stores.legend.soon": "În pregătire sau planificat (nepublicat încă)",
