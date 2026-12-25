@@ -11,6 +11,11 @@
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
+    <!-- Bounded partial wake lock and WifiLock while a transfer runs with the
+         screen locked (#340, capped at 60 min / 60 s offline; pending API 35
+         screen-locked measurement). WAKE_LOCK covers both locks on minSdk 35;
+         ACCESS_WIFI_STATE is not required. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <!-- Predictive Back is on by default on API 36+ (targetSdk 37); keeping
          enableOnBackInvokedCallback explicit opts API 33-35 devices into the
          same back dispatcher (#590). -->
