@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Security architecture — TotalDrop</title>
-  <meta name="description" content="TotalDrop's cryptographic stack, trust boundaries, eight Tamarin formal models, twelve cargo-fuzz targets, Rust memory safety, and verifiable release provenance.">
+  <meta name="description" content="TotalDrop's cryptographic stack, trust boundaries, eight Tamarin formal models, thirteen cargo-fuzz targets, Rust memory safety, and verifiable release provenance.">
   <meta name="color-scheme" content="light dark">
   <meta name="text-scale" content="scale">
   <meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0F1116" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://totaldrop.app/security/">
   <meta property="og:title" content="Security architecture — TotalDrop">
-  <meta property="og:description" content="TotalDrop's cryptographic stack, trust boundaries, eight Tamarin formal models, twelve cargo-fuzz targets, Rust memory safety, and verifiable release provenance.">
+  <meta property="og:description" content="TotalDrop's cryptographic stack, trust boundaries, eight Tamarin formal models, thirteen cargo-fuzz targets, Rust memory safety, and verifiable release provenance.">
   <meta property="og:url" content="https://totaldrop.app/security/">
   <meta property="og:type" content="website">
   <meta property="og:image" content="https://totaldrop.app/social-preview.png">
@@ -24,7 +24,7 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" fetchpriority="low" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=cf742b8dbb">
+  <link rel="stylesheet" href="/styles.css?v=67a8001cef">
   <script src="/lang.js?v=57a7ce214c" data-redirect></script>
 </head>
 <body data-page="security">
@@ -74,7 +74,7 @@
         </div>
         <div>
           <dt data-i18n="sec.spec.fuzz">Fuzz targets</dt>
-          <dd>12</dd>
+          <dd>13</dd>
           <dd class="spec-sub"><code>cargo-fuzz</code></dd>
         </div>
         <div>
@@ -214,7 +214,7 @@
               <th scope="row"><code>A1</code></th>
               <td><a href="https://github.com/totaldrop-app/totaldrop/blob/main/formal/hayalet-halka-zincir.spthy"><code>hayalet-halka-zincir.spthy</code></a></td>
               <td>7</td>
-              <td data-i18n="secp.f.a1">Ghost Ring membership chain integrity: create, add and remove under single-algorithm compromise, and key rotation signed by a member's IK.</td>
+              <td data-i18n="secp.f.a1">Ghost Ring membership chain integrity: add and remove under single-algorithm compromise, and key rotation signed by a member's IK.</td>
             </tr>
             <tr>
               <th scope="row"><code>A2</code></th>
@@ -262,7 +262,7 @@
       <div class="block-head">
         <p class="eyebrow" data-i18n="secp.fuzz.eyebrow">Rust core · Fuzzing · Input hardening</p>
         <h2 id="secp-fuzz-title" data-i18n="secp.fuzz.title">Memory safety and continuous parser fuzzing</h2>
-        <p data-i18n="secp.fuzz.lede">All cryptography, wire parsing, path confinement, and text sanitization live strictly in Rust crates compiled with workspace-wide unsafe_code = "forbid". Native UI layers never parse untrusted packets or implement crypto.</p>
+        <p data-i18n="secp.fuzz.lede">The endpoints' cryptography and wire parsing live in the shared Rust crates (crates/*), which compile with unsafe_code = "forbid". Native UI layers never implement cryptography; server Workers also parse wire frames in TypeScript.</p>
       </div>
       <ul class="fuzz-grid" role="list">
         <li><code>code.rs</code><span data-i18n="secp.fz.code">Transfer code &amp; Unicode normalization</span></li>
@@ -272,6 +272,7 @@
         <li><code>offline_link.rs</code><span data-i18n="secp.fz.offline_link">Offline link URL parser and base64url codecs</span></li>
         <li><code>path.rs</code><span data-i18n="secp.fz.path">Path confinement &amp; traversal rejection</span></li>
         <li><code>portmap.rs</code><span data-i18n="secp.fz.portmap">PCP / NAT-PMP responses</span></li>
+        <li><code>quic_short_header.rs</code><span data-i18n="secp.fz.quic_short_header">QUIC short-header DCID parser</span></li>
         <li><code>relay.rs</code><span data-i18n="secp.fz.relay">Relay control &amp; framing packets</span></li>
         <li><code>relay_directory.rs</code><span data-i18n="secp.fz.dir">Signed community relay directory</span></li>
         <li><code>store.rs</code><span data-i18n="secp.fz.store">Store server CBOR codecs and HTTP route parser</span></li>
@@ -288,7 +289,7 @@
       <dl class="facts">
         <div>
           <dt data-i18n="secp.p1.t">GitHub Actions only</dt>
-          <dd data-i18n="secp.p1.d">No release binary is built on a developer laptop. Every tagged release publishes SHA256SUMS, and Linux releases publish Sigstore build provenance bundles verifiable with gh attestation verify.</dd>
+          <dd data-i18n="secp.p1.d">No release binary is built on a developer laptop. Linux releases publish SHA256SUMS and Sigstore build provenance bundles verifiable with gh attestation verify.</dd>
         </div>
         <div>
           <dt data-i18n="secp.p2.t">Independent audit before 1.0</dt>
@@ -330,6 +331,6 @@
     </p>
   </footer>
 
-  <script src="/app.js?v=c93f736087" defer></script>
+  <script src="/app.js?v=411d968476" defer></script>
 </body>
 </html>

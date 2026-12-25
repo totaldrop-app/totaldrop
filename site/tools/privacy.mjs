@@ -227,7 +227,7 @@ ${others}
       </div>
       <ul class="foot-col" role="list">
         <li><a href="https://download.totaldrop.app/">${text("nav.download")}</a></li>
-        <li><a href="${SITE}/#security">${text("nav.security")}</a></li>
+        <li><a href="${SITE}/security/">${text("nav.security")}</a></li>
         <li><a href="${SITE}/roadmap/">${text("foot.roadmap")}</a></li>
         <li><a href="https://github.com/totaldrop-app/totaldrop/releases.atom">${text("foot.rss")}</a></li>
       </ul>
