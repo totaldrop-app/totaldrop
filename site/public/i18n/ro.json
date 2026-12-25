@@ -721,7 +721,7 @@
   "tm.open.win.d": "Construirea aplicației native Windows 11 în WinUI 3 peste nucleul Rust comun, cu integrare în File Explorer și pachete MSIX pentru x86-64 și ARM64.",
   "tm.open.win.t": "Windows",
   "tm.open.write": "Scrie-ne",
-  "tm.others": "Alții fără cont GitHub asociat",
+  "tm.others": "Alții nemenționați mai sus",
   "tm.people.title": "Cine lucrează la el",
   "tm.s.areas": "Discipline",
   "tm.s.langs": "Limbi",

@@ -721,7 +721,7 @@
   "tm.open.win.d": "Construire l'application native Windows 11 en WinUI 3 sur le cœur Rust partagé, avec intégration à l'Explorateur de fichiers et paquets MSIX x86-64 et ARM64.",
   "tm.open.win.t": "Windows",
   "tm.open.write": "Nous écrire",
-  "tm.others": "Autres, sans compte GitHub associé",
+  "tm.others": "Autres non mentionnés ci-dessus",
   "tm.people.title": "Qui y travaille",
   "tm.s.areas": "Disciplines",
   "tm.s.langs": "Langues",

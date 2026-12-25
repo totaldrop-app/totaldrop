@@ -517,7 +517,7 @@ export function series(c, s, login) {
 // How a GitHub login is named on the page.
 function who(c, s, login) {
   const h = (c.helpers || []).find((x) => x.login === login);
-  if (login === "") return `<span data-i18n="tm.others">Others without a linked GitHub account</span>`;
+  if (login === "") return `<span data-i18n="tm.others">Others not listed above</span>`;
   if (h) return esc(h.name || HELPERS[login].name);
   if (s.profiles && Object.hasOwn(s.profiles, login)) return `<bdi dir="ltr">@${esc(login)}</bdi>`;
   const bot = /^(.+)\[bot\]$/.exec(login);

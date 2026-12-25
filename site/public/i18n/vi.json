@@ -721,7 +721,7 @@
   "tm.open.win.d": "Xây dựng ứng dụng Windows 11 gốc bằng WinUI 3 trên lõi Rust dùng chung, tích hợp File Explorer và đóng gói MSIX cho x86-64 và ARM64.",
   "tm.open.win.t": "Windows",
   "tm.open.write": "Viết cho chúng tôi",
-  "tm.others": "Người khác không liên kết tài khoản GitHub",
+  "tm.others": "Khác không được liệt kê ở trên",
   "tm.people.title": "Ai đang làm",
   "tm.s.areas": "Lĩnh vực",
   "tm.s.langs": "Ngôn ngữ",

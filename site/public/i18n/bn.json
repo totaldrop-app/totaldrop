@@ -721,7 +721,7 @@
   "tm.open.win.d": "অভিন্ন Rust কোরের ওপর WinUI 3 দিয়ে নেটিভ Windows 11 অ্যাপ, File Explorer ইন্টিগ্রেশন এবং x86-64 ও ARM64 MSIX প্যাকেজিং তৈরি করুন।",
   "tm.open.win.t": "Windows",
   "tm.open.write": "আমাদের লিখুন",
-  "tm.others": "অন্যরা, যাদের GitHub অ্যাকাউন্ট যুক্ত নেই",
+  "tm.others": "উপরে তালিকাভুক্ত নয় এমন অন্যরা",
   "tm.people.title": "কারা এতে কাজ করেন",
   "tm.s.areas": "ক্ষেত্র",
   "tm.s.langs": "ভাষা",

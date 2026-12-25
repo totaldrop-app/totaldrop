@@ -721,7 +721,7 @@
   "tm.open.win.d": "Ortak Rust çekirdeği üzerinde WinUI 3 ile yerel Windows 11 uygulamasını, Dosya Gezgini tümleştirmesini ve x86-64 ile ARM64 MSIX paketlemesini geliştirin.",
   "tm.open.win.t": "Windows",
   "tm.open.write": "Bize yazın",
-  "tm.others": "GitHub hesabına bağlı olmayan diğerleri",
+  "tm.others": "Yukarıda listelenmeyen diğerleri",
   "tm.people.title": "Kimler çalışıyor",
   "tm.s.areas": "Disiplin",
   "tm.s.langs": "Dil",

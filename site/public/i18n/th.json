@@ -721,7 +721,7 @@
   "tm.open.win.d": "สร้างแอป Windows 11 เนทีฟด้วย WinUI 3 บนแกน Rust ร่วม พร้อมการเชื่อมต่อ File Explorer และแพ็กเกจ MSIX สำหรับ x86-64 และ ARM64",
   "tm.open.win.t": "Windows",
   "tm.open.write": "เขียนถึงเรา",
-  "tm.others": "ผู้อื่นที่ไม่ได้เชื่อมบัญชี GitHub",
+  "tm.others": "อื่น ๆ ที่ไม่ได้ระบุไว้ข้างต้น",
   "tm.people.title": "ใครทำงานกับมัน",
   "tm.s.areas": "สาขา",
   "tm.s.langs": "ภาษา",

@@ -721,7 +721,7 @@
   "tm.open.win.d": "공유 Rust 코어 위에 WinUI 3 네이티브 Windows 11 앱을 구축하고 파일 탐색기 통합과 x86-64 및 ARM64 MSIX 패키징을 담당합니다.",
   "tm.open.win.t": "Windows",
   "tm.open.write": "문의하기",
-  "tm.others": "GitHub 계정이 연결되지 않은 기타",
+  "tm.others": "위에 나열되지 않은 기타",
   "tm.people.title": "참여하는 사람",
   "tm.s.areas": "분야",
   "tm.s.langs": "언어",

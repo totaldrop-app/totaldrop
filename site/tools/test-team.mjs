@@ -270,6 +270,10 @@ test("team.json exclude list lets contributors opt out cleanly (#883)", async ()
     },
   );
   assert.deepEqual(ranked.map((p) => p.login), ["alice"]);
+  const en = JSON.parse(readFileSync(new URL("../public/i18n/en.json", import.meta.url), "utf8"));
+  assert.equal(en["tm.others"], "Others not listed above");
+  const page = readFileSync(new URL("../public/team/index.html", import.meta.url), "utf8");
+  assert.doesNotMatch(page, /without a linked GitHub account/);
 });
 
 test("team.json rejects a helper whose English text is missing from en.json (#598)", async (t) => {

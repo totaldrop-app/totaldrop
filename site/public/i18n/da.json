@@ -721,7 +721,7 @@
   "tm.open.win.d": "Byg den native Windows 11-app i WinUI 3 på den fælles Rust-kerne, med Stifinder-integration og MSIX-pakning til x86-64 og ARM64.",
   "tm.open.win.t": "Windows",
   "tm.open.write": "Skriv til os",
-  "tm.others": "Andre uden tilknyttet GitHub-konto",
+  "tm.others": "Andre, der ikke er angivet ovenfor",
   "tm.people.title": "Hvem der arbejder på det",
   "tm.s.areas": "Discipliner",
   "tm.s.langs": "Sprog",

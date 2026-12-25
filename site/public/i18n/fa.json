@@ -721,7 +721,7 @@
   "tm.open.win.d": "ساخت برنامهٔ بومی Windows 11 با WinUI 3 روی هستهٔ مشترک Rust، همراه با یکپارچه‌سازی File Explorer و بسته‌بندی MSIX برای x86-64 و ARM64.",
   "tm.open.win.t": "ویندوز",
   "tm.open.write": "برای ما بنویسید",
-  "tm.others": "دیگران بدون حساب GitHub پیوندخورده",
+  "tm.others": "دیگران که در بالا فهرست نشده‌اند",
   "tm.people.title": "چه کسانی روی آن کار می‌کنند",
   "tm.s.areas": "تخصص‌ها",
   "tm.s.langs": "زبان‌ها",

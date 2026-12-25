@@ -721,7 +721,7 @@
   "tm.open.win.d": "साझा Rust कोर पर WinUI 3 में नेटिव Windows 11 ऐप बनाएँ, जिसमें File Explorer एकीकरण और x86-64 व ARM64 MSIX पैकेजिंग शामिल हो।",
   "tm.open.win.t": "Windows",
   "tm.open.write": "हमें लिखें",
-  "tm.others": "अन्य, जिनका GitHub खाता जुड़ा नहीं है",
+  "tm.others": "अन्य जो ऊपर सूचीबद्ध नहीं हैं",
   "tm.people.title": "इस पर कौन काम करता है",
   "tm.s.areas": "क्षेत्र",
   "tm.s.langs": "भाषाएँ",

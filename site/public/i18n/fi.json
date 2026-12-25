@@ -721,7 +721,7 @@
   "tm.open.win.d": "Rakenna natiivi Windows 11 -sovellus WinUI 3:lla yhteisen Rust-ytimen päälle, mukana Resurssienhallinta-integraatio sekä x86-64- ja ARM64-MSIX-paketit.",
   "tm.open.win.t": "Windows",
   "tm.open.write": "Kirjoita meille",
-  "tm.others": "Muut ilman yhdistettyä GitHub-tiliä",
+  "tm.others": "Muut, joita ei ole mainittu yllä",
   "tm.people.title": "Ketkä sitä tekevät",
   "tm.s.areas": "Osa-alueet",
   "tm.s.langs": "Kielet",

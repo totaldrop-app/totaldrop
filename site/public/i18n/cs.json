@@ -721,7 +721,7 @@
   "tm.open.win.d": "Vývoj nativní aplikace pro Windows 11 ve WinUI 3 nad sdíleným jádrem v Rustu, integrace s Průzkumníkem souborů a balíčky MSIX pro x86-64 a ARM64.",
   "tm.open.win.t": "Windows",
   "tm.open.write": "Napište nám",
-  "tm.others": "Ostatní bez propojeného účtu GitHub",
+  "tm.others": "Ostatní neuvedení výše",
   "tm.people.title": "Kdo na něm pracuje",
   "tm.s.areas": "Obory",
   "tm.s.langs": "Jazyky",

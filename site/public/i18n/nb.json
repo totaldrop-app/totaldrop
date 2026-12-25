@@ -721,7 +721,7 @@
   "tm.open.win.d": "Bygg den native Windows 11-appen i WinUI 3 på den felles Rust-kjernen, med Filutforsker-integrasjon og MSIX-pakking for x86-64 og ARM64.",
   "tm.open.win.t": "Windows",
   "tm.open.write": "Skriv til oss",
-  "tm.others": "Andre uten tilknyttet GitHub-konto",
+  "tm.others": "Andre som ikke er oppført ovenfor",
   "tm.people.title": "Hvem som jobber med det",
   "tm.s.areas": "Disipliner",
   "tm.s.langs": "Språk",
