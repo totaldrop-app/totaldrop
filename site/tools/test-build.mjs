@@ -267,8 +267,8 @@ test("links between the pages follow the language; files and other sites do not"
   assert.ok(html.includes('href="/tr/roadmap/"'));
   assert.ok(html.includes('href="https://download.totaldrop.app/tr/"'));
   assert.ok(html.includes('href="/privacy/tr"'));
-  assert.ok(html.includes('href="#security"'));
-  assert.ok(!/href="(https:\/\/totaldrop\.app)?\/(roadmap|donate|team|brand)\/"/.test(html));
+  assert.ok(html.includes('href="/tr/security/"'));
+  assert.ok(!/href="(https:\/\/totaldrop\.app)?\/(security|roadmap|donate|team|brand)\/"/.test(html));
   assert.ok(html.includes('href="https://github.com/totaldrop-app/totaldrop'));
   assert.match(html, /href="\/styles\.css\?v=[0-9a-f]{10}"/);
   const brand = read(out, "ja", "brand", "index.html");
