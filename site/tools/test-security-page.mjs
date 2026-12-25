@@ -42,7 +42,7 @@ test("/security/ preserves Beam Drop mark, translates SVG <text>, and matches fo
   const mutantCount = (read("formal/mutants.py").match(/"name"\s*:/g) || []).length;
 
   const targets = readdirSync(join(root, "fuzz", "fuzz_targets")).filter((f) => f.endsWith(".rs")).sort();
-  assert.equal(targets.length, 12);
+  assert.equal(targets.length, 13);
   for (const target of targets) {
     assert.ok(html.includes(target), `/security/ must list fuzz/fuzz_targets/${target}`);
   }
@@ -52,12 +52,27 @@ test("/security/ preserves Beam Drop mark, translates SVG <text>, and matches fo
   assert.match(html, new RegExp(`<dt data-i18n="sec\\.spec\\.fuzz">Fuzz targets</dt>\\s*<dd>${targets.length}</dd>`));
   assert.ok(html.includes(expectedSummary), `/security/ must display "${expectedSummary}"`);
   assert.ok(html.includes(`${lemmaCount} lemmas, and ${mutantCount} mutation tests`), "/security/ heading must match formal counts");
-  assert.match(en["meta.security.desc"], /eight Tamarin formal models, twelve cargo-fuzz targets/);
-  assert.match(html, /<meta name="description" content="[^"]*eight Tamarin formal models, twelve cargo-fuzz targets/);
-  assert.match(html, /<meta property="og:description" content="[^"]*eight Tamarin formal models, twelve cargo-fuzz targets/);
+  const numberWords = { 12: "twelve", 13: "thirteen", 14: "fourteen", 15: "fifteen" };
+  const fuzzWord = numberWords[targets.length] || String(targets.length);
+  const descRe = new RegExp(`eight Tamarin formal models, ${fuzzWord} cargo-fuzz targets`);
+  assert.match(en["meta.security.desc"], descRe);
+  assert.match(html, new RegExp(`<meta name="description" content="[^"]*${descRe.source}`));
+  assert.match(html, new RegExp(`<meta property="og:description" content="[^"]*${descRe.source}`));
   assert.match(html, /\/\.well-known\/security\.txt/);
   assert.match(html, /SECURITY\.md/);
   assert.match(html, /unsafe_code = "forbid"/);
+
+  const indexHtml = read("site/public/index.html");
+  assert.equal((indexHtml.match(/href="\/security\/"/g) || []).length, 4, "index.html must link to /security/ in header, menu, note, and footer");
+  assert.match(indexHtml, /data-i18n="sec\.more"/, "index.html must render sec.more");
+  for (const sub of ["404.html", "brand/index.html", "donate/index.html", "download/index.html", "r/index.html", "roadmap/index.html", "team/index.html"]) {
+    const subHtml = read(`site/public/${sub}`);
+    assert.equal(
+      (subHtml.match(/href="https:\/\/totaldrop\.app\/security\/"/g) || []).length,
+      3,
+      `${sub} must link to /security/ in header, menu, and footer`
+    );
+  }
 });
 
 test("all 35 locales translate meta.security.*, sec.more, and every secp.* key (incl. SVG labels)", () => {
