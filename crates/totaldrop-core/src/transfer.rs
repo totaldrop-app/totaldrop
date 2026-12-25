@@ -359,30 +359,81 @@ impl Drop for PartFile {
 /// detach and drop the caller's callback (and any stream sink it owns) as soon
 /// as a transfer ends, fails, stops, or is aborted, eliminating any late
 /// callback window even if a blocking write outlives the shutdown wait (#341).
-struct ProgressGate(std::sync::Mutex<Option<Progress>>);
+///
+/// Uses an atomic `closed` flag so `abandon()` never blocks on a slow callback
+/// (such as a stalled stderr pipe) before `tell_stopped` sends `Control::Cancel`.
+struct ProgressGate {
+    closed: std::sync::atomic::AtomicBool,
+    inner: std::sync::Mutex<Option<Progress>>,
+}
 
 impl ProgressGate {
     fn new(progress: Progress) -> Self {
-        Self(std::sync::Mutex::new(Some(progress)))
-    }
-
-    fn emit(&self, done: u64, total: u64) {
-        let guard = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(cb) = guard.as_ref() {
-            cb(done, total);
+        Self {
+            closed: std::sync::atomic::AtomicBool::new(false),
+            inner: std::sync::Mutex::new(Some(progress)),
         }
     }
 
-    fn close(&self) {
-        let cb = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
+    /// Takes and drops the callback outside the mutex if the lock is currently
+    /// uncontended, recovering cleanly from a poisoned lock.
+    fn try_drop_cb(&self) {
+        let cb = match self.inner.try_lock() {
+            Ok(mut guard) => {
+                let cb = guard.take();
+                drop(guard);
+                cb
+            }
+            Err(std::sync::TryLockError::Poisoned(p)) => {
+                let mut guard = p.into_inner();
+                let cb = guard.take();
+                drop(guard);
+                cb
+            }
+            Err(std::sync::TryLockError::WouldBlock) => None,
+        };
         drop(cb);
+    }
+
+    /// Increments `done` and invokes the progress callback while holding the
+    /// gate lock so parallel streams always report strictly monotonic totals.
+    fn add_and_emit(&self, done: &AtomicU64, delta: u64, total: u64) {
+        if self.closed.load(Ordering::Acquire) {
+            return;
+        }
+        let mut guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if self.closed.load(Ordering::Acquire) {
+            let cb = guard.take();
+            drop(guard);
+            drop(cb);
+            return;
+        }
+        let now = done
+            .fetch_add(delta, Ordering::Relaxed)
+            .saturating_add(delta);
+        if let Some(cb) = guard.as_ref() {
+            cb(now, total);
+        }
+        drop(guard);
+        // Pair with `close_nonblocking`'s SeqCst fence (Dekker handshake) so at
+        // least one side observes the other's release and drops the callback
+        // even on weakly ordered architectures such as ARM64.
+        std::sync::atomic::fence(Ordering::SeqCst);
+        if self.closed.load(Ordering::Acquire) {
+            self.try_drop_cb();
+        }
+    }
+
+    /// Marks the gate closed without blocking on a running callback, and drops
+    /// the callback immediately if the lock is uncontended. If a callback is
+    /// currently running, it drops itself after releasing the lock.
+    fn close_nonblocking(&self) {
+        self.closed.store(true, Ordering::Release);
+        std::sync::atomic::fence(Ordering::SeqCst);
+        self.try_drop_cb();
     }
 }
 
@@ -390,12 +441,13 @@ impl ProgressGate {
 /// Unless the transfer finishes, dropping it halts placement, marks the
 /// receive abandoned, aborts in-flight stream tasks, removes every unplaced
 /// `.part` file first, removes empty created folders deepest first, and
-/// registers any remaining async prep/stream/gate shutdown on `stop` so
-/// [`Stop::wait_cleanup`] waits until teardown completes (#891).
+/// registers any remaining async prep/stream/writer/gate shutdown on `stop` so
+/// [`Stop::wait_cleanup`] waits until teardown completes (#891, #341).
 struct ReceiveCleanup {
     state: Arc<ReceiveShared>,
     gate: Option<Arc<PlacementGate>>,
     streams: Option<tokio::task::JoinSet<()>>,
+    permits: Option<Arc<Semaphore>>,
     prep_done: Option<tokio::sync::oneshot::Receiver<()>>,
     stop: Option<Stop>,
     progress: Option<Arc<ProgressGate>>,
@@ -408,6 +460,7 @@ impl ReceiveCleanup {
             state,
             gate: None,
             streams: None,
+            permits: None,
             prep_done: None,
             stop: None,
             progress: None,
@@ -425,6 +478,7 @@ impl ReceiveCleanup {
             state,
             gate: Some(gate),
             streams: None,
+            permits: None,
             prep_done: None,
             stop: Some(stop),
             progress: Some(progress),
@@ -438,7 +492,7 @@ impl ReceiveCleanup {
         }
         self.state.abandon();
         if let Some(progress) = &self.progress {
-            progress.close();
+            progress.close_nonblocking();
         }
     }
 
@@ -451,7 +505,7 @@ impl ReceiveCleanup {
             gate.signal_halt();
         }
         if let Some(progress) = &self.progress {
-            progress.close();
+            progress.close_nonblocking();
         }
         if let Some(streams) = self.streams.as_mut() {
             streams.shutdown().await;
@@ -473,13 +527,30 @@ impl ReceiveCleanup {
             })
             .await;
         }
-        if let Some(rx) = self.prep_done.take()
+        let prep_done = self.prep_done.take();
+        let pending_permits = self.permits.take();
+        let pending_gate = if pending_permits.is_some() {
+            self.gate.take()
+        } else {
+            None
+        };
+        if (prep_done.is_some() || pending_permits.is_some())
             && let Some(stop) = self.stop.take()
             && let Ok(rt) = tokio::runtime::Handle::try_current()
         {
             let state = Arc::clone(&self.state);
             let handle = rt.spawn(async move {
-                let _ = rx.await;
+                if let Some(rx) = prep_done {
+                    let _ = rx.await;
+                }
+                if let Some(permits) = pending_permits {
+                    let _ = permits
+                        .acquire_many(u32::try_from(PARALLEL_STREAMS).unwrap_or(4))
+                        .await;
+                }
+                if let Some(gate) = pending_gate {
+                    gate.shutdown().await;
+                }
                 if state.has_pending_cleanup() {
                     let _ = tokio::task::spawn_blocking(move || {
                         state.clean_now();
@@ -496,7 +567,7 @@ impl ReceiveCleanup {
 impl Drop for ReceiveCleanup {
     fn drop(&mut self) {
         if let Some(progress) = &self.progress {
-            progress.close();
+            progress.close_nonblocking();
         }
         if !self.keep {
             if let Some(gate) = &self.gate {
@@ -509,9 +580,10 @@ impl Drop for ReceiveCleanup {
             self.state.clean_now();
             let prep_done = self.prep_done.take();
             let streams = self.streams.take();
+            let permits = self.permits.take();
             let gate = self.gate.take();
             if let Some(stop) = self.stop.take()
-                && (prep_done.is_some() || streams.is_some() || gate.is_some())
+                && (prep_done.is_some() || streams.is_some() || permits.is_some() || gate.is_some())
                 && let Ok(rt) = tokio::runtime::Handle::try_current()
             {
                 let state = Arc::clone(&self.state);
@@ -521,6 +593,11 @@ impl Drop for ReceiveCleanup {
                     }
                     if let Some(mut s) = streams {
                         s.shutdown().await;
+                    }
+                    if let Some(p) = permits {
+                        let _ = p
+                            .acquire_many(u32::try_from(PARALLEL_STREAMS).unwrap_or(4))
+                            .await;
                     }
                     if let Some(g) = gate {
                         g.shutdown().await;
@@ -2223,8 +2300,7 @@ async fn receive_stream(
                     return Err(Error::Stopped);
                 }
                 remaining = remaining.saturating_sub(want);
-                let now = done.fetch_add(want, Ordering::Relaxed).saturating_add(want);
-                progress.emit(now, total);
+                progress.add_and_emit(&done, want, total);
             }
             if gate_write.is_halted()
                 || state_write.is_abandoned()
@@ -3055,6 +3131,7 @@ where
     let claimed = Arc::new(std::sync::Mutex::new(HashSet::new()));
     let done = Arc::new(AtomicU64::new(0));
     let permits = Arc::new(Semaphore::new(PARALLEL_STREAMS));
+    cleanup.permits = Some(Arc::clone(&permits));
     let (result_tx, mut result_rx) = mpsc::channel::<Result<(u64, Option<PathBuf>)>>(16);
 
     // Control messages from the sender (a cancel) arrive on their own task.
@@ -3234,18 +3311,24 @@ where
         let _ = cleanup.streams.take();
         // Bound the wait for blocking writers so a stop during `flush()` or
         // `sync_all()` on slow/hung storage stays inside the 1.5 s `STOPPING`
-        // budget; if timed out, `GuardedPart` unlinks the `.part` file once
-        // the writer finishes.
-        let _ = tokio::time::timeout(
+        // budget; if timed out, `cleanup.clean_blocking()` keeps `permits`
+        // registered on `stop` so `Stop::wait_cleanup()` waits until the
+        // writer finishes and `GuardedPart` unlinks the `.part` file (#341, #891).
+        if tokio::time::timeout(
             Duration::from_millis(500),
             permits.acquire_many(u32::try_from(PARALLEL_STREAMS).unwrap_or(4)),
         )
-        .await;
+        .await
+        .is_ok()
+        {
+            cleanup.permits = None;
+        }
         gate.shutdown().await;
         cleanup.clean_blocking().await;
         return Err(e);
     }
     let _ = cleanup.streams.take();
+    cleanup.permits = None;
     gate.shutdown().await;
     let created_top_dirs: HashSet<PathBuf> = state
         .lock()
@@ -8573,5 +8656,176 @@ mod tests {
             "chunk that stalled in PartSink::write still reported progress"
         );
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// #341: `ProgressGate::close_nonblocking` must never block on a slow
+    /// callback (e.g. a full stderr pipe) so `abandon()` cannot stall
+    /// `tell_stopped`; the closure is dropped as soon as the callback returns.
+    #[test]
+    fn progress_gate_close_nonblocking_does_not_block_on_stalled_callback() {
+        let entered = Arc::new(std::sync::Barrier::new(2));
+        let release = Arc::new(std::sync::Barrier::new(2));
+        let sentinel = Arc::new(());
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let gate = Arc::new(ProgressGate::new({
+            let entered = Arc::clone(&entered);
+            let release = Arc::clone(&release);
+            let calls = Arc::clone(&calls);
+            let _sentinel = Arc::clone(&sentinel);
+            Arc::new(move |_done, _total| {
+                let _keep = &_sentinel;
+                calls.fetch_add(1, Ordering::SeqCst);
+                entered.wait();
+                release.wait();
+            })
+        }));
+        let done = Arc::new(AtomicU64::new(0));
+        let writer = {
+            let gate = Arc::clone(&gate);
+            let done = Arc::clone(&done);
+            std::thread::spawn(move || {
+                gate.add_and_emit(&done, 10, 100);
+            })
+        };
+
+        entered.wait();
+        // Must return immediately even while the callback thread holds the mutex.
+        gate.close_nonblocking();
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        release.wait();
+        writer.join().unwrap();
+        assert_eq!(
+            Arc::strong_count(&sentinel),
+            1,
+            "callback closure must be dropped once the stalled call unwinds"
+        );
+
+        gate.add_and_emit(&done, 20, 100);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(done.load(Ordering::SeqCst), 10);
+    }
+
+    async fn run_blocked_writer_wait_cleanup_case(abort_instead_of_stop: bool) {
+        let label = if abort_instead_of_stop {
+            "wait-cleanup-abort"
+        } else {
+            "wait-cleanup-stop"
+        };
+        let base = temp_test_dir(label);
+        let (src, dest) = (base.join("src"), base.join("dest"));
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::create_dir_all(&dest).unwrap();
+        // 5 MiB triggers a `BufWriter` flush (`PartSink::write`) inside the
+        // detached blocking writer while `accept` handles stop/abort.
+        let payload = vec![0x4d_u8; 5 * 1024 * 1024];
+        std::fs::write(src.join("slow.bin"), &payload).unwrap();
+        let (entries, _) = scan(&[src.join("slow.bin")]).unwrap();
+
+        let canonical_dest = std::fs::canonicalize(&dest).unwrap();
+        let write_calls =
+            set_slow_write(&canonical_dest, Some(Duration::from_millis(1500))).unwrap();
+        let writer_done = watch_writer_done(&canonical_dest);
+        let (sender, receiver) = crate::transport::testing::over_paced_link(50 * 1024 * 1024).await;
+        let (schan, mut rchan, skeys, scert) = secure_pair(&sender, &receiver).await;
+
+        let send = {
+            let sender = sender.clone();
+            tokio::spawn(async move {
+                send_files(
+                    &sender,
+                    schan,
+                    &skeys,
+                    entries,
+                    false,
+                    Arc::new(|_, _| {}),
+                    &Stop::new(),
+                )
+                .await
+            })
+        };
+
+        let offer = receive_offer(&mut rchan, &scert).await.unwrap();
+        let stop = Stop::new();
+        let recv_task = {
+            let receiver = receiver.clone();
+            let dest_clone = dest.clone();
+            let stop_clone = stop.clone();
+            tokio::spawn(async move {
+                accept(
+                    &receiver,
+                    rchan,
+                    offer,
+                    &dest_clone,
+                    Arc::new(|_, _| {}),
+                    &stop_clone,
+                )
+                .await
+            })
+        };
+
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while write_calls.load(Ordering::Relaxed) == 0 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
+
+        if abort_instead_of_stop {
+            recv_task.abort();
+            let err = tokio::time::timeout(Duration::from_secs(5), recv_task)
+                .await
+                .unwrap()
+                .unwrap_err();
+            assert!(err.is_cancelled());
+        } else {
+            stop.stop();
+            let received = tokio::time::timeout(Duration::from_secs(5), recv_task)
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(
+                matches!(received, Err(Error::Stopped)),
+                "expected receiver Stopped, got {received:?}"
+            );
+        }
+
+        // `Stop::wait_cleanup` must NOT return immediately while the detached
+        // blocking writer is still executing its 1.5 s `PartSink::write`.
+        assert!(
+            tokio::time::timeout(Duration::from_millis(150), stop.wait_cleanup())
+                .await
+                .is_err(),
+            "Stop::wait_cleanup returned before the blocked writer exited ({label})"
+        );
+
+        tokio::time::timeout(Duration::from_secs(10), stop.wait_cleanup())
+            .await
+            .unwrap();
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), writer_done.notified())
+                .await
+                .is_ok(),
+            "writer had not signaled completion when Stop::wait_cleanup returned ({label})"
+        );
+        set_slow_write(&canonical_dest, None);
+        let _ = tokio::time::timeout(Duration::from_secs(5), send).await;
+        assert!(
+            names(&dest).is_empty(),
+            "leftover files after Stop::wait_cleanup ({label}): {:?}",
+            names(&dest)
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[tokio::test]
+    async fn stop_wait_cleanup_waits_for_blocked_writer_on_stop() {
+        run_blocked_writer_wait_cleanup_case(false).await;
+    }
+
+    #[tokio::test]
+    async fn stop_wait_cleanup_waits_for_blocked_writer_on_abort() {
+        run_blocked_writer_wait_cleanup_case(true).await;
     }
 }

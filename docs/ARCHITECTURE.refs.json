@@ -320,40 +320,40 @@
   "crates/totaldrop-core/src/secure.rs:16": [
     "const NOISE_XXPSK3: &str = \"Noise_XXpsk3_25519_ChaChaPoly_BLAKE2b\";"
   ],
-  "crates/totaldrop-core/src/transfer.rs:1078": [
+  "crates/totaldrop-core/src/transfer.rs:1204": [
     "pub fn scan(paths: &[PathBuf]) -> Result<(Vec<SourceEntry>, usize)> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:1377": [
+  "crates/totaldrop-core/src/transfer.rs:1503": [
     "pub async fn send_files("
   ],
-  "crates/totaldrop-core/src/transfer.rs:1755": [
+  "crates/totaldrop-core/src/transfer.rs:1881": [
     "pub async fn receive_offer(chan: &mut SecureChannel, peer: &Certificate) -> Result<VerifiedOffer> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:1825": [
+  "crates/totaldrop-core/src/transfer.rs:1951": [
     "pub async fn decline(chan: &mut SecureChannel, offer: &VerifiedOffer) -> Result<()> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:1903": [
+  "crates/totaldrop-core/src/transfer.rs:2029": [
     "fn place_no_clobber(tmp: &Path, dir: &Path, name: &str) -> Result<PathBuf> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:1935": [
+  "crates/totaldrop-core/src/transfer.rs:2061": [
     "fn check_beneath(dest: &Path, path: &Path) -> Result<()> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:1952": [
+  "crates/totaldrop-core/src/transfer.rs:2078": [
     "fn make_dir(path: &Path) -> Result<bool> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:2209": [
+  "crates/totaldrop-core/src/transfer.rs:2517": [
     "pub async fn accept_text("
   ],
-  "crates/totaldrop-core/src/transfer.rs:2353": [
+  "crates/totaldrop-core/src/transfer.rs:2661": [
     "pub async fn accept("
   ],
-  "crates/totaldrop-core/src/transfer.rs:755": [
+  "crates/totaldrop-core/src/transfer.rs:881": [
     "const PARALLEL_STREAMS: usize = 4;"
   ],
-  "crates/totaldrop-core/src/transfer.rs:815": [
+  "crates/totaldrop-core/src/transfer.rs:941": [
     "pub fn text_entry(text: &str, name: &str) -> Result<SourceEntry> {"
   ],
-  "crates/totaldrop-core/src/transport.rs:1137": [
+  "crates/totaldrop-core/src/transport.rs:1212": [
     "std::env::var_os(\"TOTALDROP_REQUIRE_IPV6\").is_none(),"
   ],
   "crates/totaldrop-core/src/transport.rs:309": [
