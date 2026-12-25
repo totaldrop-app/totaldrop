@@ -331,7 +331,7 @@ struct Closing {
 /// TLS 1.3 handshakes to mint new 1-RTT connections, and the worst-case number
 /// of setup connections stays strictly below 16 so losing `State::Closed`
 /// connections can never evict `main_conn`'s DCIDs.
-pub(crate) const MAX_RELAY_TX_DCIDS: usize = 16;
+pub(crate) const MAX_RELAY_TX_DCIDS: usize = totaldrop_proto::quic::MAX_MIGRATE_DCIDS;
 
 /// Bounded non-evicting inline set of up to [`MAX_RELAY_TX_DCIDS`] distinct
 /// 8-byte QUIC destination CIDs stamped by our own endpoint onto outgoing
@@ -1734,6 +1734,7 @@ impl PathSocket {
         Self::build(inner, None, false)
     }
 
+    #[cfg(test)]
     pub(crate) fn with_reset_tokens(
         inner: Arc<dyn AsyncUdpSocket>,
         reset_tokens: Arc<ResetTokens>,
