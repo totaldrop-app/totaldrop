@@ -62,6 +62,14 @@ team/github.json      Snapshot fetched from GitHub (profiles, contribution count
 tools/team.mjs        Builds the team page from the snapshot (--write), fetches a
                       fresh snapshot from GitHub's public API (--fetch) and checks it
                       in CI; a new person is added only with their permission
+roadmap/config.json   Curated roadmap timeline phases, ADR/issue provenance, and
+                      1-platform-1-repo matrix definitions
+public/roadmap/snapshot.json
+                      Sanitized static GitHub snapshot (counts, milestone progress,
+                      validated status enums and issue/PR refs; zero raw user text)
+tools/roadmap.mjs     Builds /roadmap/ and syncs the homepage #roadmap summary from
+                      snapshot.json (--write), refreshes snapshot.json from GitHub
+                      (--fetch), and checks parity offline in CI
 tools/asset-versions.mjs Appends file hashes to stylesheet and script URLs in pages
                       (`/styles.css?v=…`, --write) and checks them in CI
 tools/check-layout-320.mjs Checks in CI that none of the 9 pages scrolls horizontally at
@@ -70,7 +78,14 @@ tools/wordmark.py     Extracts the outlines of "TotalDrop" from the site's displ
 functions/
   _middleware.js      www -> root redirect; download subdomain -> /download/ and
                       /<tag>/download/; /en/, /privacy/en and non-canonical tags -> 301
-wrangler.toml         Cloudflare Pages project "totaldrop"
+  roadmap/live.json.js
+                      Same-origin GET /roadmap/live.json backed by optional Cloudflare
+                      KV binding ROADMAP_KV (key: live_v1), falling back transparently
+                      to static /roadmap/snapshot.json when unbound
+wrangler.toml         Cloudflare Pages project "totaldrop" with optional ROADMAP_KV
+                      reader binding (totaldrop-roadmap-kv); falls back to static
+                      /roadmap/snapshot.json until the companion writer workflow in
+                      totaldrop-app/.github (tools/sync_roadmap_kv.py) populates live_v1
 ```
 
 ## Deployment

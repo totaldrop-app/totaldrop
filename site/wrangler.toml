@@ -2,3 +2,7 @@ name = "totaldrop"
 # Written by tools/build.mjs from public/ (docs/kararlar/0021-site-language-addresses.md).
 pages_build_output_dir = "dist"
 compatibility_date = "2026-10-01"
+
+[[kv_namespaces]]
+binding = "ROADMAP_KV"
+id = "a30d4d938ca14d02931da35de6af532c"

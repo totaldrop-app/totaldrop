@@ -1124,4 +1124,232 @@
     });
   }
 
+
+  // Roadmap progressive enhancement (#884):
+  // 1) Platform filter toolbar (revealed only when JS runs; anchor nav works with 0 JS).
+  // 2) Same-origin live snapshot refresh from /roadmap/live.json (backed by Cloudflare KV,
+  //    falling back silently to the pre-rendered static HTML on any error or offline load).
+  //    Strict validation: only integers, whitelisted status enums, semver strings, and
+  //    ISO UTC timestamps are accepted — zero raw HTML or untrusted text injection.
+  if (PAGE === "roadmap" || PAGE === "home") {
+    const SAFE_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+    const SAFE_SEMVER = /^\d+\.\d+\.\d+(?:-[a-z0-9]+(?:\.[a-z0-9]+)*)?$/;
+    const SAFE_STATES = new Set([
+      "done", "prod", "beta", "closed_beta", "in_review", "in_progress", "split", "planned", "hold", "not_planned",
+    ]);
+    const isInt = (n) => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 1000000;
+    const setLive = (name, value) => {
+      document.querySelectorAll(`[data-rm-live="${name}"]`).forEach((el) => {
+        el.textContent = String(value);
+      });
+    };
+
+    // Collect already-translated state labels from the static DOM so live badge updates
+    // stay localized in all 35 languages without any extra network fetch.
+    const stateLabels = {};
+    document.querySelectorAll('[data-i18n^="rm.state."]').forEach((el) => {
+      const st = el.getAttribute("data-i18n").slice("rm.state.".length);
+      if (st && el.textContent.trim()) stateLabels[st] = el.textContent.trim();
+    });
+
+    const filterBar = document.querySelector(".rm-filters");
+    const filterLive = document.getElementById("rm-filter-live");
+    if (PAGE === "roadmap" && filterBar) {
+      filterBar.hidden = false;
+      const buttons = Array.from(filterBar.querySelectorAll(".rm-filter-btn[data-rm-filter]"));
+      const cards = Array.from(document.querySelectorAll(".rm-card[data-rm-tags]"));
+      const rows = Array.from(document.querySelectorAll(".rm-matrix tr[data-rm-tags]"));
+      const groups = Array.from(document.querySelectorAll(".rm-matrix-group"));
+      const phases = Array.from(document.querySelectorAll(".rm-phase[data-rm-phase]"));
+      const archive = document.querySelector(".rm-archive");
+
+      const applyFilter = (tag) => {
+        let activeLabel = "";
+        buttons.forEach((b) => {
+          const pressed = b.dataset.rmFilter === tag;
+          b.setAttribute("aria-pressed", String(pressed));
+          if (pressed) activeLabel = b.textContent.trim();
+        });
+        let shownCards = 0;
+        cards.forEach((card) => {
+          const tags = (card.dataset.rmTags || "").split(/\s+/).filter(Boolean);
+          const match = tag === "all" || tags.includes(tag);
+          card.hidden = !match;
+          if (match) shownCards++;
+        });
+        if (archive) {
+          const archivedShown = Array.from(archive.querySelectorAll(".rm-card[data-rm-tags]")).filter((c) => !c.hidden).length;
+          archive.hidden = archivedShown === 0;
+          archive.open = tag !== "all" && archivedShown > 0;
+        }
+        phases.forEach((ph) => {
+          const anyCard = Array.from(ph.querySelectorAll(".rm-card[data-rm-tags]")).some((c) => !c.hidden);
+          ph.hidden = !anyCard;
+          if (ph.id) {
+            document.querySelectorAll(`.rm-jump a[href="#${ph.id}"]`).forEach((link) => {
+              link.hidden = ph.hidden;
+            });
+          }
+        });
+        rows.forEach((row) => {
+          const tags = (row.dataset.rmTags || "").split(/\s+/).filter(Boolean);
+          row.hidden = tag !== "all" && !tags.includes(tag);
+        });
+        groups.forEach((g) => {
+          const anyVisible = Array.from(g.querySelectorAll("tbody tr")).some((r) => !r.hidden);
+          g.hidden = !anyVisible;
+        });
+        if (filterLive) {
+          filterLive.textContent = activeLabel ? `${activeLabel}: ${shownCards}` : String(shownCards);
+        }
+      };
+
+      buttons.forEach((btn) => {
+        btn.addEventListener("click", () => applyFilter(btn.dataset.rmFilter || "all"));
+      });
+    }
+
+    if (typeof fetch === "function" && typeof location === "object" && location && typeof location.protocol === "string" && location.protocol.startsWith("http")) {
+      const staticTimeEl = document.querySelector('time[data-rm-live="updated"]');
+      const homeSnapEl = document.querySelector("[data-rm-snapshot-at]");
+      const staticTsStr = staticTimeEl
+        ? (staticTimeEl.getAttribute("datetime") || "")
+        : (homeSnapEl ? (homeSnapEl.getAttribute("data-rm-snapshot-at") || "") : "");
+      const staticTs = staticTsStr ? Date.parse(staticTsStr) : NaN;
+      fetch("/roadmap/live.json")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((snap) => {
+          if (!snap || typeof snap !== "object" || snap.schema !== 1) return;
+          if (typeof snap.generated_at !== "string" || !SAFE_ISO.test(snap.generated_at)) return;
+          const liveTs = Date.parse(snap.generated_at);
+          if (!Number.isFinite(liveTs)) return;
+          if (Number.isFinite(staticTs) && liveTs < staticTs) return;
+          document.querySelectorAll('time[data-rm-live="updated"]').forEach((el) => {
+            el.setAttribute("datetime", snap.generated_at);
+            el.textContent = snap.generated_at.slice(0, 10) + " UTC";
+          });
+          document.querySelectorAll("[data-rm-snapshot-at]").forEach((el) => {
+            el.setAttribute("data-rm-snapshot-at", snap.generated_at);
+          });
+          if (snap.versions && typeof snap.versions === "object") {
+            if (typeof snap.versions.linux === "string" && SAFE_SEMVER.test(snap.versions.linux)) setLive("ver-linux", snap.versions.linux);
+            if (typeof snap.versions.android === "string" && SAFE_SEMVER.test(snap.versions.android)) setLive("ver-android", snap.versions.android);
+            if (typeof snap.versions.core === "string" && SAFE_SEMVER.test(snap.versions.core)) setLive("ver-core", snap.versions.core);
+          }
+          if (snap.kanban && isInt(snap.kanban.total) && isInt(snap.kanban.done) && snap.kanban.done <= snap.kanban.total) {
+            const pct = snap.kanban.total > 0 ? Math.round((snap.kanban.done / snap.kanban.total) * 100) : 0;
+            setLive("kanban-ratio", `${snap.kanban.done} / ${snap.kanban.total}`);
+            document.querySelectorAll('[data-rm-live="kanban-pct"] bdi').forEach((el) => { el.textContent = `${pct}%`; });
+            document.querySelectorAll('progress[data-rm-live="kanban-meter"]').forEach((el) => {
+              el.value = snap.kanban.done;
+              el.max = Math.max(snap.kanban.total, 1);
+            });
+            if (isInt(snap.kanban.in_review)) setLive("kanban-review", snap.kanban.in_review);
+            if (isInt(snap.kanban.in_progress)) setLive("kanban-progress", snap.kanban.in_progress);
+          }
+          if (snap.org_prs && isInt(snap.org_prs.ready) && isInt(snap.org_prs.draft)) {
+            setLive("prs-ready", snap.org_prs.ready);
+            setLive("prs-draft", snap.org_prs.draft);
+          }
+          if (snap.milestones && typeof snap.milestones === "object") {
+            Object.entries(snap.milestones).forEach(([num, m]) => {
+              if (!/^\d+$/.test(num) || !m || !isInt(m.open) || !isInt(m.closed) || !isInt(m.pct) || m.pct > 100) return;
+              const total = m.open + m.closed;
+              document.querySelectorAll(`progress[data-rm-ms-meter="${num}"]`).forEach((el) => {
+                el.value = m.closed;
+                el.max = Math.max(total, 1);
+              });
+              document.querySelectorAll(`[data-rm-ms-ratio="${num}"]`).forEach((el) => {
+                el.textContent = `${m.closed} / ${total} · ${m.pct}%`;
+              });
+            });
+          }
+          if (PAGE === "roadmap" && snap.items && typeof snap.items === "object") {
+            Object.entries(snap.items).forEach(([id, item]) => {
+              if (!/^[a-z0-9.]+$/.test(id) || !item || !SAFE_STATES.has(item.status)) return;
+              const card = document.querySelector(`.rm-card[data-rm-item="${id}"]`);
+              const badge = document.querySelector(`[data-rm-badge="${id}"]`);
+              if (card) card.dataset.rmState = item.status;
+              if (badge) {
+                badge.dataset.state = item.status;
+                if (stateLabels[item.status]) badge.textContent = stateLabels[item.status];
+              }
+              if (Array.isArray(item.issues)) {
+                item.issues.forEach((iss) => {
+                  if (!iss || !isInt(iss.n) || (iss.state !== "open" && iss.state !== "closed")) return;
+                  if (typeof iss.repo !== "string" || !/^[a-z0-9._-]+$/.test(iss.repo)) return;
+                  const link = document.querySelector(`a[data-rm-issue="${iss.repo}#${iss.n}"]`);
+                  if (!link) return;
+                  link.dataset.state = iss.state;
+                  const bdi = link.querySelector("bdi");
+                  if (bdi) {
+                    const base = bdi.textContent.replace(/\s*✓$/, "");
+                    bdi.textContent = iss.state === "closed" ? `${base} ✓` : base;
+                  }
+                });
+              }
+              if (card && Array.isArray(item.prs)) {
+                const refsEl = card.querySelector(".rm-refs");
+                if (refsEl) {
+                  refsEl.querySelectorAll("a.rm-pr-ref").forEach((el) => el.remove());
+                  const validPrs = item.prs.filter(
+                    (pr) => pr
+                      && typeof pr.repo === "string"
+                      && /^[a-zA-Z0-9._-]+$/.test(pr.repo)
+                      && isInt(pr.n) && pr.n > 0
+                      && (pr.state === "ready" || pr.state === "draft")
+                  );
+                  const anchor = refsEl.querySelector("a.rm-adr-ref");
+                  const insertRef = (node) => {
+                    if (anchor) refsEl.insertBefore(node, anchor);
+                    else refsEl.appendChild(node);
+                  };
+                  validPrs.slice(0, 3).forEach((pr) => {
+                    const a = document.createElement("a");
+                    a.className = "rm-ref rm-pr-ref";
+                    a.setAttribute("data-rm-pr", `${pr.repo}#${pr.n}`);
+                    a.setAttribute("data-state", pr.state);
+                    a.setAttribute("href", `https://github.com/totaldrop-app/${pr.repo}/pull/${pr.n}`);
+                    const bdi = document.createElement("bdi");
+                    bdi.setAttribute("dir", "ltr");
+                    bdi.textContent = pr.repo === "totaldrop" ? `PR #${pr.n}` : `${pr.repo.replace(/^totaldrop-/, "")} PR #${pr.n}`;
+                    a.appendChild(bdi);
+                    insertRef(a);
+                  });
+                  if (validPrs.length > 3) {
+                    const extra = document.createElement("a");
+                    extra.className = "rm-ref rm-pr-ref";
+                    extra.setAttribute("data-state", "ready");
+                    extra.setAttribute("href", `https://github.com/totaldrop-app/${validPrs[0].repo}/pulls`);
+                    const bdi = document.createElement("bdi");
+                    bdi.setAttribute("dir", "ltr");
+                    bdi.textContent = `+${validPrs.length - 3} PR`;
+                    extra.appendChild(bdi);
+                    insertRef(extra);
+                  }
+                  refsEl.hidden = refsEl.children.length === 0;
+                }
+              }
+            });
+          }
+          if (PAGE === "roadmap" && Array.isArray(snap.platforms)) {
+            snap.platforms.forEach((p) => {
+              if (!p || typeof p.id !== "string" || !/^[a-z0-9-]+$/.test(p.id)) return;
+              const stEl = document.querySelector(`[data-rm-plat-status="${p.id}"]`);
+              if (stEl && SAFE_STATES.has(p.status)) {
+                stEl.dataset.state = p.status;
+                if (stateLabels[p.status]) stEl.textContent = stateLabels[p.status];
+              }
+              const relEl = document.querySelector(`[data-rm-plat-release="${p.id}"]`);
+              if (relEl && (p.release === null || (typeof p.release === "string" && SAFE_SEMVER.test(p.release)))) {
+                relEl.textContent = p.release || "—";
+              }
+              const prEl = document.querySelector(`[data-rm-plat-prs="${p.id}"]`);
+              if (prEl && isInt(p.open_prs)) prEl.textContent = String(p.open_prs);
+            });
+          }
+        })
+        .catch(() => { /* Static HTML fallback stays intact. */ });
+    }
+  }
 })(typeof window !== "undefined" ? window : globalThis);
