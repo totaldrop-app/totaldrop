@@ -1617,7 +1617,7 @@ mod tests {
         assert_eq!(revisited.matches("#13579b").count(), 1);
         assert_eq!(revisited.matches("#2468ac").count(), 1);
 
-        // Repeated/diamond non-cyclic imports preserve import position within budget.
+        // Repeated/diamond imports are each emitted at most once (#770).
         std::fs::write(theme.join("leaf.css"), "@define-color c1 #abcdef;").unwrap();
         std::fs::write(
             theme.join("mid.css"),
@@ -1630,7 +1630,7 @@ mod tests {
         )
         .unwrap();
         let expanded = read_css(&theme.join("diamond.css"));
-        assert_eq!(expanded.matches("#abcdef").count(), 7);
+        assert_eq!(expanded.matches("#abcdef").count(), 1);
 
         // Single file exceeding THEME_FILE_MAX is rejected.
         let oversized = theme.join("huge.css");
@@ -1747,7 +1747,7 @@ mod tests {
     }
 
     #[test]
-    fn repeated_noncyclic_import_restores_overridden_color() {
+    fn repeated_noncyclic_import_emits_once_and_keeps_override() {
         let d = scratch("repeat-import");
         std::fs::write(d.join("base.css"), "@define-color window_bg_color #224466;").unwrap();
         std::fs::write(
@@ -1756,7 +1756,7 @@ mod tests {
         )
         .unwrap();
         let colors = define_colors(&read_css(&d.join("gtk.css")), false);
-        assert_eq!(colors["window_bg_color"].rgb.hex(), "#224466");
+        assert_eq!(colors["window_bg_color"].rgb.hex(), "#111111");
         let _ = std::fs::remove_dir_all(&d);
     }
 
