@@ -19,7 +19,15 @@ QtObject {
     readonly property color success: "#2e7d32"
     readonly property color error: "#c62828"
     readonly property int radius: 8
+    readonly property int controlRadius: 6
+    readonly property bool highContrast: false
     readonly property bool reducedMotion: true
     readonly property string iconSuffix: ""
     readonly property string controlStyle: ""
+    function hcBackground(w, b, wt, pt, r, a, ht) { return w }
+    function hcRaised(w, b, wt, pt, r, a, ht) { return b }
+    function hcInk(w, b, wt, pt, r, a, ht) { return wt }
+    function hcMuted(w, b, wt, pt, r, a, ht) { return pt }
+    function hcRule(w, b, wt, pt, r, a, ht) { return r }
+    function hcAccentText(w, b, wt, pt, r, a, ht) { return ht }
 }

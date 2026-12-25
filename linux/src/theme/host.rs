@@ -57,6 +57,10 @@ pub struct Env {
     pub is_snap: bool,
     /// `SNAP_REAL_HOME` when inside Snap.
     pub snap_real_home: Option<OsString>,
+    /// `NIRI_SOCKET`, when running under the Niri Wayland compositor.
+    pub niri_socket: Option<OsString>,
+    /// `XDG_DATA_DIRS`, used to locate GTK themes without racing env reads.
+    pub xdg_data_dirs: Option<OsString>,
 }
 
 static ENV: OnceLock<Env> = OnceLock::new();
@@ -84,6 +88,8 @@ impl Env {
             download_dir: dirs::download_dir(),
             is_snap,
             snap_real_home,
+            niri_socket: std::env::var_os("NIRI_SOCKET"),
+            xdg_data_dirs: std::env::var_os("XDG_DATA_DIRS"),
         }
     }
 }

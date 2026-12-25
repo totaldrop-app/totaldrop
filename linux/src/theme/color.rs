@@ -154,6 +154,57 @@ impl Palette {
         self.accent_text = best_text(accent, &[self.background, self.ink, Rgb::WHITE, Rgb::BLACK]);
         self
     }
+
+    /// Return a hardened high-contrast version of this palette meeting WCAG AAA (>= 7:1).
+    pub fn with_high_contrast(mut self) -> Self {
+        let ensure_contrast = |color: Rgb, against: Rgb, pole: Rgb, min: f64| -> Rgb {
+            if color.contrast(against) >= min {
+                return color;
+            }
+            for step in 1..=20 {
+                let candidate = color.mix(pole, f64::from(step) / 20.0);
+                if candidate.contrast(against) >= min {
+                    return candidate;
+                }
+            }
+            pole
+        };
+
+        let (fg_pole, bg_pole) = if self.dark {
+            (Rgb::WHITE, Rgb::BLACK)
+        } else {
+            (Rgb::BLACK, Rgb::WHITE)
+        };
+        let mut target = best_text(self.background, &[Rgb::WHITE, Rgb::BLACK]);
+        if target.contrast(self.background) < 7.0 {
+            target = fg_pole;
+            self.background = ensure_contrast(self.background, target, bg_pole, 7.0);
+        }
+
+        self.ink = ensure_contrast(self.ink, self.background, target, 7.0);
+        self.muted = ensure_contrast(self.muted, self.background, target, 7.0);
+        self.success = ensure_contrast(self.success, self.background, target, 7.0);
+        self.error = ensure_contrast(self.error, self.background, target, 7.0);
+
+        // Always verify raised surfaces against both the chosen ink and target pole,
+        // even when `self.background` already passed 7:1 (e.g. black bg + mid-grey raised).
+        let raised_bg_pole = if target == Rgb::WHITE {
+            Rgb::BLACK
+        } else {
+            Rgb::WHITE
+        };
+        self.raised = ensure_contrast(self.raised, target, raised_bg_pole, 7.0);
+        self.raised = ensure_contrast(self.raised, self.ink, raised_bg_pole, 7.0);
+
+        // Sharpen rules to create distinct component delimiters (>= 3:1).
+        self.rule = ensure_contrast(self.rule, self.background, target, 3.0);
+
+        if self.accent_text.contrast(self.accent) < 4.5 {
+            self.accent_text = best_text(self.accent, &[Rgb::WHITE, Rgb::BLACK]);
+        }
+
+        self
+    }
 }
 
 #[cfg(test)]
@@ -184,5 +235,104 @@ mod tests {
     fn accent_text_follows_accent() {
         let p = Palette::aurora(true).with_accent(Rgb(255, 159, 10));
         assert!(p.accent_text.contrast(p.accent) >= 4.5);
+
+        let high_lum = Palette::aurora(true).with_accent(Rgb(255, 255, 0));
+        assert!(high_lum.accent_text.contrast(high_lum.accent) >= 4.5);
+
+        let low_lum = Palette::aurora(false).with_accent(Rgb(0, 0, 128));
+        assert!(low_lum.accent_text.contrast(low_lum.accent) >= 4.5);
+    }
+
+    #[test]
+    fn high_contrast_hardens_raised_success_and_error_when_bg_already_passes() {
+        let mut dark = Palette::aurora(true);
+        dark.background = Rgb(0, 0, 0);
+        dark.raised = Rgb(128, 128, 128);
+        let hd = dark.with_high_contrast();
+        assert!(hd.ink.contrast(hd.raised) >= 7.0);
+        assert!(hd.success.contrast(hd.background) >= 7.0);
+        assert!(hd.error.contrast(hd.background) >= 7.0);
+
+        let mut light = Palette::aurora(false);
+        light.background = Rgb(255, 255, 255);
+        light.raised = Rgb(128, 128, 128);
+        light.success = Rgb(46, 194, 126); // Adwaita-like low-contrast green
+        light.error = Rgb(192, 28, 40); // ~5.9:1 on white
+        let hl = light.with_high_contrast();
+        assert!(hl.ink.contrast(hl.raised) >= 7.0);
+        assert!(hl.success.contrast(hl.background) >= 7.0);
+        assert!(hl.error.contrast(hl.background) >= 7.0);
+    }
+
+    #[test]
+    fn high_contrast_meets_wcag_aaa() {
+        for dark in [false, true] {
+            let p = Palette::aurora(dark).with_high_contrast();
+            assert!(p.ink.contrast(p.background) >= 7.0);
+            assert!(p.muted.contrast(p.background) >= 7.0);
+            assert!(p.rule.contrast(p.background) >= 3.0);
+        }
+
+        // Low contrast edge-case palette (gray-on-dark and gray-on-light)
+        let mut low_dark = Palette::aurora(true);
+        low_dark.ink = Rgb(60, 60, 60);
+        low_dark.muted = Rgb(40, 40, 40);
+        low_dark.rule = low_dark.background;
+        let hardened_dark = low_dark.with_high_contrast();
+        assert!(hardened_dark.ink.contrast(hardened_dark.background) >= 7.0);
+        assert!(hardened_dark.muted.contrast(hardened_dark.background) >= 7.0);
+        assert!(hardened_dark.rule.contrast(hardened_dark.background) >= 3.0);
+
+        let mut low_light = Palette::aurora(false);
+        low_light.ink = Rgb(200, 200, 200);
+        low_light.muted = Rgb(220, 220, 220);
+        low_light.rule = low_light.background;
+        let hardened_light = low_light.with_high_contrast();
+        assert!(hardened_light.ink.contrast(hardened_light.background) >= 7.0);
+        assert!(hardened_light.muted.contrast(hardened_light.background) >= 7.0);
+        assert!(hardened_light.rule.contrast(hardened_light.background) >= 3.0);
+
+        // Extreme dark and light backgrounds always reach WCAG AAA (>= 7:1) ink/muted and >= 3:1 rules.
+        for bg in [
+            Rgb(0, 0, 0),
+            Rgb(10, 10, 10),
+            Rgb(36, 34, 32),
+            Rgb(60, 60, 60),
+            Rgb(180, 180, 180),
+            Rgb(220, 220, 220),
+            Rgb(255, 255, 255),
+        ] {
+            let mut p = Palette::aurora(bg.is_dark());
+            p.background = bg;
+            p.ink = bg;
+            p.muted = bg;
+            p.rule = bg;
+            let hc = p.with_high_contrast();
+            assert!(hc.ink.contrast(bg) >= 7.0, "ink on {bg:?}");
+            assert!(hc.muted.contrast(bg) >= 7.0, "muted on {bg:?}");
+            assert!(hc.rule.contrast(bg) >= 3.0, "rule on {bg:?}");
+        }
+
+        // Mid-gray cannot reach 7:1 without adjusting the surface; verify both
+        // dark mid-gray and #777777 adjust background so ink and muted meet >= 7:1.
+        for (dark, bg) in [(true, Rgb(128, 128, 128)), (false, Rgb(0x77, 0x77, 0x77))] {
+            let mut mid = Palette::aurora(dark);
+            mid.background = bg;
+            mid.raised = bg;
+            mid.ink = bg;
+            mid.muted = bg;
+            mid.rule = bg;
+            let hc_mid = mid.with_high_contrast();
+            assert_ne!(hc_mid.background, bg);
+            assert!(hc_mid.ink.contrast(hc_mid.background) >= 7.0);
+            assert!(hc_mid.muted.contrast(hc_mid.background) >= 7.0);
+            assert!(hc_mid.rule.contrast(hc_mid.background) >= 3.0);
+        }
+
+        // Beam Drop brand mark light/dark pairs always meet WCAG AAA (>= 7:1).
+        let dark_shell = Rgb::parse("#14161D").unwrap();
+        let light_shell = Rgb::parse("#F2F4F8").unwrap();
+        assert!(Rgb::WHITE.contrast(dark_shell) >= 7.0);
+        assert!(dark_shell.contrast(light_shell) >= 7.0);
     }
 }

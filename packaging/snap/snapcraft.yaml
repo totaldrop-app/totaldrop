@@ -31,9 +31,9 @@ plugs:
     interface: personal-files
     write:
       - $HOME/Downloads/TotalDrop
-  # Read-only host desktop theme configuration so Plasma, Hyprland, Omarchy,
-  # and GTK light/dark/accent rules work inside strict confinement via
-  # $SNAP_REAL_HOME (matches packaging/flatpak/app.totaldrop.TotalDrop.yml).
+  # Read-only host desktop theme configuration so Plasma, Hyprland, Niri,
+  # Omarchy, COSMIC, and GTK light/dark/accent rules work inside strict
+  # confinement via $SNAP_REAL_HOME (matches packaging/flatpak/app.totaldrop.TotalDrop.yml).
   host-theme-config:
     interface: personal-files
     read:
@@ -41,6 +41,10 @@ plugs:
       - $HOME/.config/gtk-3.0
       - $HOME/.config/gtk-4.0
       - $HOME/.config/hypr
+      - $HOME/.config/niri
+      - $HOME/.config/omarchy
+      - $HOME/.config/cosmic
+      - $HOME/.local/share/omarchy
       - $HOME/.local/share/themes
       - $HOME/.local/state/omarchy
 
@@ -217,8 +221,16 @@ parts:
       rm -rf \
         "$CRAFT_PART_INSTALL/usr/share/kio" \
         "$CRAFT_PART_INSTALL/usr/share/nemo" \
-        "$CRAFT_PART_INSTALL/usr/share/nautilus-python"
+        "$CRAFT_PART_INSTALL/usr/share/nautilus-python" \
+        "$CRAFT_PART_INSTALL/usr/share/Thunar" \
+        "$CRAFT_PART_INSTALL/usr/share/file-manager" \
+        "$CRAFT_PART_INSTALL/usr/share/contractor" \
+        "$CRAFT_PART_INSTALL/usr/share/caja-python"
     prime:
       - -usr/share/kio
       - -usr/share/nemo
       - -usr/share/nautilus-python
+      - -usr/share/Thunar
+      - -usr/share/file-manager
+      - -usr/share/contractor
+      - -usr/share/caja-python
