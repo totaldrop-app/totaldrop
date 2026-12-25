@@ -35,6 +35,7 @@ In records written in English the statuses are "Proposed" (Önerilen),
 | [0025](0025-modular-repositories.md) | Split the monorepo into modular repositories pinned to versioned `totaldrop-core` releases | Proposed |
 | [0026](0026-automated-component-versioning.md) | Single-source component versioning and deterministic release automation | Proposed |
 | [0027](0027-transfer-size-and-hosted-limits.md) | Transfer size policy and hosted service limits: unlimited direct P2P, staged 2 GiB / 2 h hosted relay cap, configurable self-hosted relays | Accepted |
+| [0029](0029-pqc-tls-and-cnsa2-alignment.md) | TLS 1.3 post-quantum hybrid key exchange (RFC 10024), CNSA 2.0 alignment, and cryptographic inventory | Proposed |
 | [0030](0030-monochrome-beam-drop-mark.md) | Monochrome Ink Beam Drop mark and direct fluid-physics hero motion | Accepted |
 | [0031](0031-architecture-baseline.md) | Architecture baseline and AI agent governance (`AGENTS.md`, `.agents/rules/`) | Proposed |
 

@@ -166,7 +166,7 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           cp unsigned/app-release.aab "dist/TotalDrop-${TAG#android-v}.aab"
-          (cd dist && sha256sum -- *.aab > SHA256SUMS)
+          (cd dist && sha256sum -- *.aab > SHA256SUMS && sha512sum -- *.aab > SHA512SUMS)
       - name: Remove the key
         if: always()
         run: rm -f "$RUNNER_TEMP/upload.jks"

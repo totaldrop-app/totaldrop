@@ -47,10 +47,7 @@ fn spki(public: &[u8; 32]) -> Vec<u8> {
 }
 
 fn provider() -> Arc<CryptoProvider> {
-    // Outer QUIC TLS only; post-quantum confidentiality lives in Noise XXpsk3 + ML-KEM-768.
-    // Switching to aws-lc-rs requires a dedicated decision record for cross-platform C/CMake (#851).
-    #[allow(deprecated)]
-    Arc::new(rustls::crypto::ring::default_provider())
+    crate::tls::quic_provider(crate::tls::TlsPolicy::HybridPreferred)
 }
 
 /// A single-use Ed25519 key identifying this side's QUIC endpoint.
@@ -462,8 +459,14 @@ fn endpoint_on(
     crate::path::RelayPipes,
     crate::path::Fallback,
 )> {
-    let provider = provider();
+    endpoint_with_provider(inner, own, peer, provider())
+}
 
+pub(crate) fn quic_server_tls_config(
+    own: &EndpointKey,
+    peer: &[u8; 32],
+    provider: Arc<CryptoProvider>,
+) -> Result<rustls::ServerConfig> {
     let mut server_tls = rustls::ServerConfig::builder_with_provider(provider.clone())
         .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(|e| Error::Connect(e.to_string()))?
@@ -472,11 +475,19 @@ fn endpoint_on(
             rustls::server::AlwaysResolvesServerRawPublicKeys::new(own.certified(&provider)?),
         ));
     server_tls.alpn_protocols = vec![ALPN.to_vec()];
-    let server_crypto =
-        QuicServerConfig::try_from(server_tls).map_err(|e| Error::Connect(e.to_string()))?;
-    let mut server = quinn::ServerConfig::with_crypto(Arc::new(server_crypto));
-    server.transport_config(transport_config());
+    server_tls.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
+    server_tls.send_tls13_tickets = 0;
+    // Always select the server's preferred 256-bit TLS 1.3 cipher suite even if
+    // a peer advertises RFC 9001's AES-128-GCM initial suite first (#723).
+    server_tls.ignore_client_order = true;
+    Ok(server_tls)
+}
 
+pub(crate) fn quic_client_tls_config(
+    own: &EndpointKey,
+    peer: &[u8; 32],
+    provider: Arc<CryptoProvider>,
+) -> Result<rustls::ClientConfig> {
     let mut client_tls = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(|e| Error::Connect(e.to_string()))?
@@ -488,8 +499,29 @@ fn endpoint_on(
     client_tls.alpn_protocols = vec![ALPN.to_vec()];
     // No session tickets or 0-RTT: every connection is fresh and unlinkable.
     client_tls.resumption = rustls::client::Resumption::disabled();
-    let client_crypto =
-        QuicClientConfig::try_from(client_tls).map_err(|e| Error::Connect(e.to_string()))?;
+    Ok(client_tls)
+}
+
+fn endpoint_with_provider(
+    inner: Arc<dyn quinn::AsyncUdpSocket>,
+    own: &EndpointKey,
+    peer: &[u8; 32],
+    provider: Arc<CryptoProvider>,
+) -> Result<(
+    quinn::Endpoint,
+    crate::path::RelayPipes,
+    crate::path::Fallback,
+)> {
+    let server_tls = quic_server_tls_config(own, peer, provider.clone())?;
+    let initial = crate::tls::quic_initial_suite()?;
+    let server_crypto = QuicServerConfig::with_initial(Arc::new(server_tls), initial)
+        .map_err(|e| Error::Connect(e.to_string()))?;
+    let mut server = quinn::ServerConfig::with_crypto(Arc::new(server_crypto));
+    server.transport_config(transport_config());
+
+    let client_tls = quic_client_tls_config(own, peer, provider)?;
+    let client_crypto = QuicClientConfig::with_initial(Arc::new(client_tls), initial)
+        .map_err(|e| Error::Connect(e.to_string()))?;
     let mut client = quinn::ClientConfig::new(Arc::new(client_crypto));
     client.transport_config(transport_config());
 
@@ -2235,6 +2267,85 @@ mod tests {
         assert!(
             came_back,
             "the sender stayed on the relay despite direct keep-alives"
+        );
+    }
+
+    async fn quic_handshake_between(
+        provider_a: Arc<CryptoProvider>,
+        provider_b: Arc<CryptoProvider>,
+    ) -> (
+        std::result::Result<(), quinn::ConnectionError>,
+        Option<std::result::Result<(), quinn::ConnectionError>>,
+    ) {
+        let (ka, kb) = (
+            EndpointKey::generate().unwrap(),
+            EndpointKey::generate().unwrap(),
+        );
+        let sa = UdpSocket::bind(SocketAddr::from(([127, 0, 0, 1], 0))).unwrap();
+        let sb = UdpSocket::bind(SocketAddr::from(([127, 0, 0, 1], 0))).unwrap();
+        let addr_b = sb.local_addr().unwrap();
+        let rt = quinn::default_runtime().unwrap();
+        let (ea, _, _) = endpoint_with_provider(
+            rt.wrap_udp_socket(sa).unwrap(),
+            &ka,
+            &kb.public(),
+            provider_a,
+        )
+        .unwrap();
+        let (eb, _, _) = endpoint_with_provider(
+            rt.wrap_udp_socket(sb).unwrap(),
+            &kb,
+            &ka.public(),
+            provider_b,
+        )
+        .unwrap();
+        let dial = ea.connect(addr_b, SERVER_NAME).unwrap();
+        let accept = async {
+            match eb.accept().await {
+                Some(inc) => Some(inc.await.map(|_| ())),
+                None => None,
+            }
+        };
+        let (client_res, server_res) = tokio::join!(dial, accept);
+        (client_res.map(|_| ()), server_res)
+    }
+
+    #[tokio::test]
+    async fn quic_negotiates_pq_hybrid_with_updated_peer_and_interoperates_with_legacy() {
+        // Default HybridPreferred peer connects to a PostQuantumOnly peer,
+        // proving QUIC negotiates RFC 10024 PQ hybrid key exchange over UDP.
+        let (client_res, server_res) = quic_handshake_between(
+            crate::tls::quic_provider(crate::tls::TlsPolicy::HybridPreferred),
+            crate::tls::quic_provider(crate::tls::TlsPolicy::PostQuantumOnly),
+        )
+        .await;
+        client_res.expect("default QUIC client must negotiate PQ hybrid with PostQuantumOnly peer");
+        server_res
+            .expect("PostQuantumOnly QUIC server must accept incoming handshake")
+            .expect("PostQuantumOnly QUIC server must complete PQ hybrid handshake");
+
+        // Backwards compatibility: updated HybridPreferred peer still connects
+        // cleanly to a legacy TD0 peer running stock ring::default_provider().
+        let legacy = Arc::new(crate::tls::classical_ring_provider());
+        let (client_res, server_res) = quic_handshake_between(
+            crate::tls::quic_provider(crate::tls::TlsPolicy::HybridPreferred),
+            legacy.clone(),
+        )
+        .await;
+        client_res.expect("updated QUIC client must stay compatible with classical TD0 peers");
+        server_res
+            .expect("classical TD0 QUIC server must accept incoming handshake")
+            .expect("classical TD0 QUIC server must complete handshake with HybridPreferred peer");
+
+        // Strict mode: PostQuantumOnly refuses a legacy classical-only peer.
+        let (client_res, _server_res) = quic_handshake_between(
+            crate::tls::quic_provider(crate::tls::TlsPolicy::PostQuantumOnly),
+            legacy,
+        )
+        .await;
+        assert!(
+            client_res.is_err(),
+            "PostQuantumOnly QUIC endpoint must fail closed against classical-only peer"
         );
     }
 }
