@@ -27,7 +27,7 @@
   <link rel="alternate" type="application/atom+xml" title="TotalDrop News" href="https://totaldrop.app/news/feed.xml">
   <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" fetchpriority="low" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=cae8a3d181">
+  <link rel="stylesheet" href="/styles.css?v=9ebadaad30">
   <script src="/lang.js?v=c25832fbf6"></script>
 </head>
 <body data-page="news-post">
@@ -122,15 +122,37 @@
   </main>
 
   <footer class="foot">
-    <p>TotalDrop is open source and built in the open.</p>
-    <p class="foot-links">
-      <a href="https://totaldrop.app/">totaldrop.app</a>
-      <a href="/news/">News</a>
-      <a href="/news/feed.xml">News feed</a>
-      <a href="https://totaldrop.app/#security">Security</a>
-      <a href="/privacy">Privacy</a>
-      <a href="https://github.com/totaldrop-app/totaldrop">GitHub</a>
-    </p>
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="https://totaldrop.app/" aria-label="TotalDrop home" data-i18n-label="nav.home">
+          <svg class="mark" viewBox="0 0 112 112" aria-hidden="true"><path class="mk" d="M56.00 13.00L77.39 34.39L28.12 83.66A35.00 35.00 0 0 1 31.25 37.75ZM83.88 41.34A35.00 35.00 0 0 1 34.84 90.38Z"/></svg>
+          <span>TotalDrop</span>
+        </a>
+        <p data-i18n="foot.line">TotalDrop is open source and built in the open.</p>
+      </div>
+      <ul class="foot-col" role="list">
+        <li><a href="https://download.totaldrop.app/" data-i18n="nav.download">Download</a></li>
+        <li><a href="https://totaldrop.app/#security" data-i18n="nav.security">Security</a></li>
+        <li><a href="/news/" data-i18n="foot.news">News</a></li>
+        <li><a href="/news/feed.xml" data-i18n="foot.newsRss">News feed</a></li>
+        <li><a href="/roadmap/" data-i18n="foot.roadmap">Roadmap</a></li>
+        <li><a href="https://github.com/totaldrop-app/totaldrop/releases.atom" data-i18n="foot.rss">RSS</a></li>
+      </ul>
+      <ul class="foot-col" role="list">
+        <li><a href="/team/" data-i18n="foot.team">Team</a></li>
+        <li><a href="/brand/" data-i18n="foot.brand">Brand</a></li>
+        <li><a href="/donate/" data-i18n="foot.donate">Donate</a></li>
+        <li><a href="https://www.bestpractices.dev/projects/16332">OpenSSF Best Practices</a></li>
+      </ul>
+      <ul class="foot-col" role="list">
+        <li><a href="/privacy" data-i18n="foot.privacy">Privacy</a></li>
+        <li><a href="https://github.com/totaldrop-app">GitHub</a></li>
+        <li><a href="https://x.com/totaldropapp" rel="me" aria-label="X: @totaldropapp">X</a></li>
+        <li><a href="https://www.instagram.com/totaldropapp/" rel="me" aria-label="Instagram: @totaldropapp">Instagram</a></li>
+        <li><a href="https://www.threads.com/@totaldropapp" rel="me" aria-label="Threads: @totaldropapp">Threads</a></li>
+        <li><a href="mailto:hello@totaldrop.app">hello@totaldrop.app</a></li>
+      </ul>
+    </div>
   </footer>
 </body>
 </html>

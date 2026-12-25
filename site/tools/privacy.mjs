@@ -52,7 +52,7 @@ const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const en = JSON.parse(readFileSync(join(pub, "i18n", "en.json"), "utf8"));
 const KEYS = ["skip", "nav.home", "nav.label", "nav.why", "nav.security", "nav.news", "nav.download", "lang.label", "lang.draft",
   "theme.toDark", "theme.toLight",
-  "foot.line", "foot.news", "foot.roadmap", "foot.team", "foot.donate", "foot.brand", "foot.rss", "foot.privacy",
+  "foot.line", "foot.news", "foot.newsRss", "foot.roadmap", "foot.team", "foot.donate", "foot.brand", "foot.rss", "foot.privacy",
   "meta.privacy.title", "meta.privacy.desc", "privacy.langs", "privacy.official", "privacy.english"];
 
 // Version numbers ("0.3.0-beta.2") and code examples ("7-harbor-rocket"):
@@ -233,6 +233,7 @@ ${others}
         <li><a href="https://download.totaldrop.app/">${text("nav.download")}</a></li>
         <li><a href="${SITE}/#security">${text("nav.security")}</a></li>
         <li><a href="${newsHref}">${text("foot.news")}</a></li>
+        <li><a href="${SITE}/news/feed.xml">${text("foot.newsRss")}</a></li>
         <li><a href="${SITE}/roadmap/">${text("foot.roadmap")}</a></li>
         <li><a href="https://github.com/totaldrop-app/totaldrop/releases.atom">${text("foot.rss")}</a></li>
       </ul>
