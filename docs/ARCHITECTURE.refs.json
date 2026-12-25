@@ -271,11 +271,11 @@
     ".add(\"hints\", cipher.seal(\"hints\", &own_hints.encode())?)",
     ".open(\"hints\", &sealed)"
   ],
-  "crates/totaldrop-core/src/path.rs:120": [
-    "})"
+  "crates/totaldrop-core/src/path.rs:157": [
+    "pub const FALLBACK_SILENCE: Duration = Duration::from_secs(8);"
   ],
-  "crates/totaldrop-core/src/path.rs:91": [
-    "}"
+  "crates/totaldrop-core/src/path.rs:186": [
+    "pub struct Fallback(Arc<FallbackState>);"
   ],
   "crates/totaldrop-core/src/portmap.rs:331": [
     "/// answer (#425, #463)."
