@@ -9,10 +9,15 @@ import { give, restore } from "./count.ts";
 import { validDatagramFrame } from "./frame.ts";
 import { PairTotals, type Side, type TotalsKv } from "./totals.ts";
 
-export const MAGIC = new TextEncoder().encode("TDR0");
-export const AUTH_CONTEXT = new TextEncoder().encode("totaldrop relay v0 auth");
-export const OK = new Uint8Array([...MAGIC, ...new TextEncoder().encode("ok")]);
-export const PROBE = new Uint8Array([...MAGIC, ...new TextEncoder().encode("probe")]);
+const TEXT_ENCODER = new TextEncoder();
+
+export const MAGIC = TEXT_ENCODER.encode("TDR0");
+export const AUTH_CONTEXT = TEXT_ENCODER.encode("totaldrop relay v0 auth");
+export const CONNECT_CONTEXT = TEXT_ENCODER.encode("totaldrop relay v0 connect");
+export const AUTH_HEADER = "X-TotalDrop-Auth";
+export const RELAY_PREFIX = "/v0/relay/";
+export const OK = new Uint8Array([...MAGIC, ...TEXT_ENCODER.encode("ok")]);
+export const PROBE = new Uint8Array([...MAGIC, ...TEXT_ENCODER.encode("probe")]);
 /** A probe: TDR0 || "probe" || 16 random bytes (protocol note 20). */
 export const PROBE_LENGTH = PROBE.length + 16;
 
@@ -47,11 +52,22 @@ export const KEY_UNANSWERED = 2 * UNANSWERED;
 
 /** WebSocket readyState OPEN. */
 export const OPEN = 1;
+/** Maximum accepted clock skew (seconds, either direction) for the Unix
+ * timestamp embedded in `X-TotalDrop-Auth` (#78). */
+export const CONNECT_AUTH_SKEW_SECS = 60;
 /** Sockets an object holds at most, lingering closed ones included: a
  * client that ignores close frames cannot pile them up. Each replaced
  * socket of a long transfer may linger too (its client is gone and never
  * answers the close frame), so this leaves room for many reconnects. */
 export const MAX_SOCKETS = 32;
+/** Authenticated sockets (live or lingering) one key of a pair may hold
+ * at once, so one peer (or a replayed header) can never exhaust the other
+ * peer's slots (#78). */
+export const MAX_SOCKETS_PER_KEY = MAX_SOCKETS / 2;
+/** Hard ceiling on total sockets (unsigned + both peers' authenticated
+ * sockets) in a Pair Durable Object, even when unsigned sockets linger as
+ * CLOSING (#78). */
+export const MAX_TOTAL_SOCKETS = MAX_SOCKETS * 2;
 /** Open sockets that have not signed in yet. Not a cap on all open sockets:
  * a side whose old socket died unnoticed must still get in to replace it. */
 export const MAX_WAITING = 2;
@@ -76,6 +92,8 @@ export interface Attachment {
   given?: number;
   /** Bytes given to it when its last answered probe went out. */
   answered?: number;
+  /** Endpoint key hex verified via `X-TotalDrop-Auth` on Upgrade (#78). */
+  preauth?: string;
   /** Probes not answered yet, oldest first: nonce hex and bytes given when
    * it went out. At most UNANSWERED / PROBE_STEP + 1 (one goes out at the
    * first bytes), a few hundred bytes. */
@@ -129,11 +147,30 @@ function unhex(s: string): Uint8Array {
   return out;
 }
 
+export interface ConnectAuth {
+  header: string | null;
+}
+
+export interface PairNamespace {
+  getByName(name: string): { fetch(request: Request): Promise<Response> };
+}
+
 /** The two keys of `<key A>-<key B>`: lowercase hex, A strictly lower. */
 export function parsePairName(name: string): [string, string] | null {
   const m = /^([0-9a-f]{64})-([0-9a-f]{64})$/.exec(name);
   if (!m || !m[1] || !m[2] || !(m[1] < m[2])) return null;
   return [m[1], m[2]];
+}
+
+/** Strict `<64-hex-key>.<unix_secs>.<128-hex-sig>` with lowercase ASCII hex
+ * and a canonical non-zero-padded Unix timestamp within JS safe integers (#78). */
+export function parseAuthHeader(value: string): [string, number, string] | null {
+  if (value.length < 195 || value.length > 210) return null;
+  const m = /^([0-9a-f]{64})\.(0|[1-9][0-9]{0,15})\.([0-9a-f]{128})$/.exec(value);
+  if (!m || !m[1] || !m[2] || !m[3]) return null;
+  const ts = Number(m[2]);
+  if (!Number.isSafeInteger(ts) || ts < 0) return null;
+  return [m[1], ts, m[3]];
 }
 
 function startsWith(m: Uint8Array, prefix: Uint8Array): boolean {
@@ -174,6 +211,60 @@ export function parsePositiveInt(raw: string | undefined, fallback: number, max?
   return n;
 }
 
+/** Verify `X-TotalDrop-Auth` against `name` and current time `nowMs`; returns
+ * the authenticated endpoint key hex or `null` (#78). Does not bind to
+ * `Sec-WebSocket-Key` because HTTP/WebSocket proxies (including Cloudflare edge
+ * and `workerd`) regenerate that hop-by-hop header; the embedded timestamp
+ * bounds replay and `TDR0` still proves challenge freshness. */
+export async function verifyConnectAuth(
+  name: string,
+  header: string,
+  nowMs: number = Date.now(),
+): Promise<string | null> {
+  const pair = parsePairName(name);
+  if (!pair) return null;
+  const parsed = parseAuthHeader(header);
+  if (!parsed) return null;
+  const [keyHex, ts, sigHex] = parsed;
+  if (keyHex !== pair[0] && keyHex !== pair[1]) return null;
+  const nowSecs = Math.floor(nowMs / 1000);
+  if (Math.abs(nowSecs - ts) > CONNECT_AUTH_SKEW_SECS) return null;
+  const payloadBytes = TEXT_ENCODER.encode(`${name}.${ts}`);
+  const signed = new Uint8Array(CONNECT_CONTEXT.length + payloadBytes.length);
+  signed.set(CONNECT_CONTEXT, 0);
+  signed.set(payloadBytes, CONNECT_CONTEXT.length);
+  const ok = await verifySignature(unhex(keyHex), unhex(sigHex), signed);
+  return ok ? keyHex : null;
+}
+
+/** Validate an incoming edge HTTP request before waking or forwarding to a
+ * `Pair` Durable Object (#78, #450). */
+export async function handleRelayRequest(
+  request: Request,
+  pair: PairNamespace,
+  nowMs: number = Date.now(),
+): Promise<Response> {
+  const url = new URL(request.url);
+  const upgrade = request.headers.get("Upgrade")?.toLowerCase() === "websocket";
+  if (request.method !== "GET") return new Response(null, { status: 405 });
+  // A web page's WebSocket always carries Origin; the apps and the
+  // command line never send it (#450).
+  if (upgrade && request.headers.has("Origin")) {
+    return new Response("browsers are not served\n", { status: 403 });
+  }
+  if (!url.pathname.startsWith(RELAY_PREFIX)) {
+    return new Response("TotalDrop relay", { status: upgrade ? 404 : 200 });
+  }
+  const name = url.pathname.slice(RELAY_PREFIX.length);
+  if (!upgrade) return new Response(null, { status: 400 });
+  if (!parsePairName(name)) return new Response("not found\n", { status: 404 });
+  if (request.headers.has(AUTH_HEADER)) {
+    const ok = await verifyConnectAuth(name, request.headers.get(AUTH_HEADER) ?? "", nowMs);
+    if (!ok) return new Response(null, { status: 403 });
+  }
+  return pair.getByName(name).fetch(request);
+}
+
 export class PairCore<S extends RelaySocket = RelaySocket> {
   private readonly host: PairHost<S>;
   /** Per-pair deadline and per-key sent byte counts across reconnects and
@@ -199,6 +290,10 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
   /** Sockets currently awaiting Ed25519 signature verification: rejects
    * pipelined frames before sign-in completes (#768). */
   private signingIn = new WeakSet<S>();
+  /** In-flight `expireSession()` promise, serializing async KV/alarm teardown
+   * against concurrent `accept()`, `onMessage()`, `end()`, `schedule()`, and
+   * `alarm()` continuations (#78). */
+  private expiring: Promise<void> | null = null;
 
   constructor(host: PairHost<S>) {
     this.host = host;
@@ -209,6 +304,18 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
       SESSION_TIME,
       MAX_SESSION_TIME_MS,
     );
+  }
+
+  private async waitExpiring(): Promise<void> {
+    while (this.expiring !== null) {
+      const pending = this.expiring;
+      try {
+        await pending;
+      } catch {
+        // The initiating expireSession() caller observes the rejection.
+      }
+      if (this.expiring === pending) this.expiring = null;
+    }
   }
 
   sessionBytes(): number {
@@ -261,22 +368,95 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
   }
 
   /** Accept a newly paired server socket for `name`; returns HTTP status
-   * (`101` on success, `400` on a bad pair name, `409` when slots are full). */
-  async accept(name: string, makeServer: () => S, now: number = Date.now()): Promise<101 | 400 | 409> {
+   * (`101` on success, `400` on a bad pair name, `403` on invalid
+   * `X-TotalDrop-Auth` or an already-over-limit pair, `409` when slots are
+   * full, #78). */
+  async accept(
+    name: string,
+    makeServer: () => S,
+    now?: number,
+    auth?: ConnectAuth,
+  ): Promise<101 | 400 | 403 | 409> {
     if (!parsePairName(name)) return 400;
-    this.seedPreDeployTotals(now);
-    if (this.totals.isExpired(now, this.sessionTime())) {
-      await this.expireSession();
+    let preauthKey: string | null = null;
+    if (auth?.header !== null && auth?.header !== undefined) {
+      preauthKey = await verifyConnectAuth(name, auth.header, now ?? Date.now());
+      if (preauthKey === null) return 403;
     }
-    const waiting = this.live().filter((o) => attachment(o)?.key === null).length;
-    if (waiting >= MAX_WAITING || this.host.getWebSockets().length >= MAX_SOCKETS) return 409;
+    if (this.expiring !== null) await this.waitExpiring();
+    // Re-evaluate time and live state strictly after any await.
+    let effectiveNow = now ?? Date.now();
+    this.seedPreDeployTotals(effectiveNow);
+    if (this.totals.isExpired(effectiveNow, this.sessionTime())) {
+      await this.expireSession();
+      if (this.expiring !== null) await this.waitExpiring();
+      effectiveNow = now ?? Date.now();
+      this.seedPreDeployTotals(effectiveNow);
+    }
+    if (preauthKey !== null) {
+      if (this.totals.isOver(this.sessionBytes())) return 403;
+      const sockets = this.host.getWebSockets();
+      let authenticatedSockets = 0;
+      let ownAuthSockets = 0;
+      for (const o of sockets) {
+        const att = attachment(o);
+        if (att !== null && (att.key !== null || att.preauth !== undefined)) {
+          authenticatedSockets += 1;
+          if (att.key === preauthKey || att.preauth === preauthKey) {
+            ownAuthSockets += 1;
+          }
+        }
+      }
+      // Enforce per-key fairness and hard object ceilings before closing any
+      // live waiting socket, so a 409 never disrupts an active waiter and one
+      // peer can never exhaust the other peer's slots (#78).
+      if (
+        ownAuthSockets >= MAX_SOCKETS_PER_KEY ||
+        authenticatedSockets >= MAX_SOCKETS ||
+        sockets.length >= MAX_TOTAL_SOCKETS
+      ) {
+        return 409;
+      }
+      // Deduplicate any prior waiting socket pre-authenticated by the same key.
+      for (const o of this.live()) {
+        const att = attachment(o);
+        if (att?.key === null && att.preauth === preauthKey) {
+          this.shut(o, 1000, "replaced");
+        }
+      }
+      const liveUnsigned = this.live().filter(
+        (o) => attachment(o)?.key === null && attachment(o)?.preauth === undefined,
+      ).length;
+      if (liveUnsigned >= MAX_WAITING || this.host.getWebSockets().length >= MAX_SOCKETS) {
+        let oldest: { ws: S; since: number } | null = null;
+        for (const o of this.live()) {
+          const att = attachment(o);
+          if (att?.key === null && att.preauth === undefined) {
+            if (oldest === null || att.since < oldest.since) {
+              oldest = { ws: o, since: att.since };
+            }
+          }
+        }
+        if (oldest !== null) {
+          this.shut(oldest.ws, 1008, "evicted");
+        }
+      }
+    } else {
+      const waiting = this.live().filter(
+        (o) => attachment(o)?.key === null && attachment(o)?.preauth === undefined,
+      ).length;
+      if (waiting >= MAX_WAITING || this.host.getWebSockets().length >= MAX_SOCKETS) return 409;
+    }
     const server = makeServer();
     const challenge = crypto.getRandomValues(new Uint8Array(32));
     this.host.acceptWebSocket(server, [name]);
-    const att: Attachment = { challenge: hex(challenge), key: null, since: now };
+    const att: Attachment =
+      preauthKey !== null
+        ? { challenge: hex(challenge), key: null, since: effectiveNow, preauth: preauthKey }
+        : { challenge: hex(challenge), key: null, since: effectiveNow };
     server.serializeAttachment(att);
     server.send(new Uint8Array([...MAGIC, ...challenge]));
-    await this.schedule(now);
+    await this.schedule(effectiveNow);
     return 101;
   }
 
@@ -312,6 +492,7 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
   }
 
   async onMessage(ws: S, data: string | ArrayBuffer, now?: number): Promise<void> {
+    if (this.expiring !== null) await this.waitExpiring();
     const entryNow = now ?? Date.now();
     const att0 = attachment(ws);
     // A socket this object closed or replaced may still send before tearing
@@ -338,6 +519,9 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
     const key = m.slice(4, 36);
     const keyHex = hex(key);
     if (keyHex !== pair[0] && keyHex !== pair[1]) return this.shut(ws, 1008, "not this pair");
+    if (att.preauth !== undefined && keyHex !== att.preauth) {
+      return this.shut(ws, 1008, "not this pair");
+    }
     const signed = new Uint8Array([...AUTH_CONTEXT, ...unhex(att.challenge)]);
     this.signingIn.add(ws);
     let verified = false;
@@ -346,15 +530,40 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
     } finally {
       this.signingIn.delete(ws);
     }
-    if (!verified) return this.shut(ws, 1008, "bad signature");
-    // Re-read attachment after verifySignature() so a stale object is never serialized (#768).
+    if (this.expiring !== null) await this.waitExpiring();
+    // Other events can run during verifySignature() or expireSession(); re-read
+    // attachment so a stale object is never serialized (#768, #78).
     const freshAtt = attachment(ws);
     if (ws.readyState !== OPEN || !freshAtt || this.isClosed(ws, freshAtt) || freshAtt.key !== null) return;
+    if (!verified) return this.shut(ws, 1008, "bad signature");
     const effectiveNow = now ?? Date.now();
     this.seedPreDeployTotals(effectiveNow);
     if (this.totals.isExpired(effectiveNow, this.sessionTime())) {
       await this.expireSession();
       return;
+    }
+    if (freshAtt.preauth === undefined) {
+      const sockets = this.host.getWebSockets();
+      let authenticatedSockets = 0;
+      let ownAuthSockets = 0;
+      for (const o of sockets) {
+        const att = attachment(o);
+        if (att !== null && (att.key !== null || att.preauth !== undefined)) {
+          authenticatedSockets += 1;
+          if (att.key === keyHex || att.preauth === keyHex) {
+            ownAuthSockets += 1;
+          }
+        }
+      }
+      if (
+        ownAuthSockets >= MAX_SOCKETS_PER_KEY ||
+        authenticatedSockets >= MAX_SOCKETS ||
+        sockets.length > MAX_TOTAL_SOCKETS
+      ) {
+        this.shut(ws, 1008, "limit reached");
+        await this.schedule(effectiveNow);
+        return;
+      }
     }
     if (!this.totals.admitSignIn(effectiveNow, this.sessionTime(), this.sessionBytes())) {
       this.shut(ws, 1008, "limit reached");
@@ -519,6 +728,12 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
    * socket for the same key, #768) takes nobody with it and never touches
    * the replacement's totals. */
   async end(ws: S): Promise<void> {
+    if (this.expiring !== null) {
+      if (!this.isClosed(ws)) this.shut(ws, 1000, "closed");
+      await this.waitExpiring();
+      await this.schedule();
+      return;
+    }
     const att = attachment(ws);
     const ownKey = att?.key ?? null;
     const alreadyClosed = this.isClosed(ws, att);
@@ -554,19 +769,37 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
 
   /** End the pair's session window and erase all stored state (#190). */
   async expireSession(): Promise<void> {
-    for (const ws of this.live()) this.shut(ws, 1008, "session over");
-    this.byKey.clear();
-    this.stale.clear();
-    this.totals.clear();
-    await this.host.storage.deleteAll();
-    await this.host.storage.deleteAlarm();
+    if (this.expiring !== null) return this.expiring;
+    let settled = false;
+    const run = (async () => {
+      try {
+        for (const ws of this.host.getWebSockets()) {
+          if (!this.isClosed(ws)) this.shut(ws, 1008, "session over");
+        }
+        for (const ws of this.byKey.values()) {
+          if (!this.isClosed(ws)) this.shut(ws, 1008, "session over");
+        }
+        this.byKey.clear();
+        this.stale.clear();
+        this.totals.clear();
+        await this.host.storage.deleteAll();
+        await this.host.storage.deleteAlarm();
+      } finally {
+        settled = true;
+        this.expiring = null;
+      }
+    })();
+    if (!settled) this.expiring = run;
+    return run;
   }
 
   /** Set the one alarm to the earliest sign-in timeout or the pair's session
    * deadline, so a sign-in does not push back another socket's sign-in
    * timeout and stored pair totals are always deleted when the window ends. */
-  async schedule(now: number = Date.now()): Promise<void> {
-    this.seedPreDeployTotals(now);
+  async schedule(now?: number): Promise<void> {
+    if (this.expiring !== null) await this.waitExpiring();
+    const effectiveNow = now ?? Date.now();
+    this.seedPreDeployTotals(effectiveNow);
     let next = this.totals.deadline(this.sessionTime()) ?? Infinity;
     for (const ws of this.live()) {
       const att = attachment(ws);
@@ -578,18 +811,20 @@ export class PairCore<S extends RelaySocket = RelaySocket> {
 
   /** Close sockets that did not sign in in time, or end the pair's session
    * window and delete its stored totals. */
-  async alarm(now: number = Date.now()): Promise<void> {
-    this.seedPreDeployTotals(now);
-    if (this.totals.isExpired(now, this.sessionTime())) {
+  async alarm(now?: number): Promise<void> {
+    if (this.expiring !== null) await this.waitExpiring();
+    const effectiveNow = now ?? Date.now();
+    this.seedPreDeployTotals(effectiveNow);
+    if (this.totals.isExpired(effectiveNow, this.sessionTime())) {
       await this.expireSession();
       return;
     }
     for (const ws of this.live()) {
       const att = attachment(ws);
-      if (att && att.key === null && now >= att.since + SIGN_IN_TIMEOUT) {
+      if (att && att.key === null && effectiveNow >= att.since + SIGN_IN_TIMEOUT) {
         this.shut(ws, 1008, "sign-in timeout");
       }
     }
-    await this.schedule(now);
+    await this.schedule(effectiveNow);
   }
 }

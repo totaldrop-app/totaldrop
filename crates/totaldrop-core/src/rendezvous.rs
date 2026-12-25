@@ -121,22 +121,68 @@ async fn open(url: &str) -> Result<Ws> {
 /// Open a WebSocket to `url`, which must pass [`check_url`], accepting
 /// messages up to `max` bytes.
 pub(crate) async fn open_ws(url: &str, max: usize) -> Result<Ws> {
-    check_url(url)?;
+    open_ws_with_headers(url, max, &[]).await
+}
+
+/// Open a WebSocket to `url`, attaching `extra` HTTP request headers to the
+/// Upgrade handshake (such as `X-TotalDrop-Auth`, #78).
+pub(crate) async fn open_ws_with_headers(
+    url: &str,
+    max: usize,
+    extra: &[(&str, &str)],
+) -> Result<Ws> {
+    open_ws_with_headers_status(url, max, extra)
+        .await
+        .map_err(|(_, err)| err)
+}
+
+/// Like [`open_ws_with_headers`], preserving an HTTP rejection status code
+/// when the Upgrade handshake fails with an HTTP response (#78).
+pub(crate) async fn open_ws_with_headers_status(
+    url: &str,
+    max: usize,
+    extra: &[(&str, &str)],
+) -> std::result::Result<Ws, (Option<u16>, Error)> {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
+    use tokio_tungstenite::tungstenite::http::header::{HeaderName, HeaderValue};
+
+    check_url(url).map_err(|e| (None, e))?;
+    let mut request = url
+        .into_client_request()
+        .map_err(|e| (None, Error::Rendezvous(e.to_string())))?;
+    for &(name, value) in extra {
+        let name = HeaderName::from_bytes(name.as_bytes())
+            .map_err(|e| (None, Error::Rendezvous(e.to_string())))?;
+        let value =
+            HeaderValue::from_str(value).map_err(|e| (None, Error::Rendezvous(e.to_string())))?;
+        request.headers_mut().insert(name, value);
+    }
     let mut config = WebSocketConfig::default();
     config.max_message_size = Some(max);
     config.max_frame_size = Some(max);
     let connector = if url.starts_with("wss://") {
-        Connector::Rustls(tls_config()?)
+        Connector::Rustls(tls_config().map_err(|e| (None, e))?)
     } else {
         Connector::Plain
     };
     let (ws, _) = tokio::time::timeout(
         CONNECT_WAIT,
-        tokio_tungstenite::connect_async_tls_with_config(url, Some(config), true, Some(connector)),
+        tokio_tungstenite::connect_async_tls_with_config(
+            request,
+            Some(config),
+            true,
+            Some(connector),
+        ),
     )
     .await
-    .map_err(|_| Error::Rendezvous("connection timed out".into()))?
-    .map_err(|e| Error::Rendezvous(e.to_string()))?;
+    .map_err(|_| (None, Error::Rendezvous("connection timed out".into())))?
+    .map_err(|e| {
+        let status = match &e {
+            tokio_tungstenite::tungstenite::Error::Http(resp) => Some(resp.status().as_u16()),
+            _ => None,
+        };
+        (status, Error::Rendezvous(e.to_string()))
+    })?;
     Ok(ws)
 }
 
@@ -654,5 +700,55 @@ mod tests {
             );
             assert!(matches!(err, Error::Rendezvous(ref m) if m == "connection timed out"));
         }
+    }
+
+    #[tokio::test]
+    #[allow(clippy::result_large_err)] // fixed by tungstenite's handshake callback
+    async fn open_ws_with_headers_sends_extra_headers_and_rejects_bad_inputs() {
+        use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}/v0/test", listener.local_addr().unwrap());
+
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut seen = None;
+            let callback = |req: &Request, resp: Response| {
+                seen = req
+                    .headers()
+                    .get("X-Test-Header")
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_owned);
+                Ok(resp)
+            };
+            let _ws = tokio_tungstenite::accept_hdr_async(stream, callback)
+                .await
+                .unwrap();
+            seen
+        });
+
+        let mut ws = open_ws_with_headers(&url, 1024, &[("X-Test-Header", "hello-upgrade")])
+            .await
+            .unwrap();
+        let _ = ws.close(None).await;
+
+        assert_eq!(server.await.unwrap().as_deref(), Some("hello-upgrade"));
+
+        // Error paths: invalid header name, invalid header value, bad URL.
+        assert!(
+            open_ws_with_headers(&url, 1024, &[("bad\nname", "ok")])
+                .await
+                .is_err()
+        );
+        assert!(
+            open_ws_with_headers(&url, 1024, &[("X-Test", "bad\r\nval")])
+                .await
+                .is_err()
+        );
+        assert!(
+            open_ws_with_headers("ws://example.com/v0", 1024, &[])
+                .await
+                .is_err()
+        );
     }
 }

@@ -91,6 +91,15 @@ pub struct RelayPipes {
 }
 
 impl RelayPipes {
+    /// Creates a [`RelayPipes`] pair without generation tracking attached.
+    pub fn new(outgoing: mpsc::Receiver<Vec<u8>>, incoming: mpsc::Sender<Vec<u8>>) -> Self {
+        Self {
+            outgoing,
+            incoming,
+            outgoing_gens: None,
+        }
+    }
+
     pub(crate) fn enable_gen_tracking(&mut self) {
         if let Some(gens) = &self.outgoing_gens
             && let Ok(mut slot) = gens.lock()
