@@ -56,7 +56,7 @@ test("login rule matches GitHub's", () => {
 test("rankedPeople orders by commits descending, keeps listed overrides, and drops unlisted zero-commit profiles", async () => {
   const { rankedPeople } = await import("./team.mjs");
   const c = {
-    overrides: { bob: { name: "Bob Display" }, carol: {} },
+    overrides: { bob: {}, carol: {} },
     helpers: [{ login: "claude", kind: "ai" }, { login: "dependabot[bot]", kind: "bot" }],
   };
   const s = {
@@ -79,7 +79,7 @@ test("rankedPeople orders by commits descending, keeps listed overrides, and dro
   };
   const ranked = rankedPeople(c, s);
   assert.deepEqual(ranked.map((p) => p.login), ["bob", "alice", "tieA", "tieB", "carol"]);
-  assert.equal(ranked[0].name, "Bob Display");
+  assert.equal(ranked[0].name, undefined);
   assert.equal(ranked[0].contributions, 320);
   assert.equal(ranked[4].contributions, 0);
   assert.ok(!ranked.some((p) => p.login === "zero"));
@@ -237,7 +237,9 @@ test("team.json rejects roles, bad bios, unknown helpers, and preserves governan
   assert.equal(errs(() => {}), "");
   assert.equal(Object.hasOwn(orig.overrides || {}, "zaforcan"), false, "zaforcan must not remain in team.json overrides");
   assert.equal((orig.exclude || []).includes("zaforcan"), false, "zaforcan must not be excluded if they later contribute");
+  assert.equal((orig.exclude || []).includes("web-flow"), true, "web-flow must be excluded from dynamic contributor discovery");
   assert.match(errs((c) => { c.overrides.ozdil.role = "maintainer"; }), /ozdil: roles are not used/);
+  assert.match(errs((c) => { c.overrides.ozdil.name = "Ozan"; }), /ozdil: display names are not used/);
   assert.match(errs((c) => { c.overrides.ozdil.bio = " padded"; }), /ozdil: bad bio/);
   assert.match(errs((c) => { c.overrides.sadikkuzu.bio = "Untranslated."; }), /sadikkuzu: tm\.bio\.sadikkuzu is not translated in [a-z]{2,3}(-[A-Za-z0-9]+)*\.json/);
   assert.match(errs((c) => { c.helpers[0].bio = "x"; }), /claude: only people have a bio/);

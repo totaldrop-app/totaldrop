@@ -83,8 +83,8 @@ precedence = "override"
 SPDX-FileCopyrightText = "2017 IBM Corp."
 SPDX-License-Identifier = "OFL-1.1"
 
-# The team page's pictures: each person's own GitHub profile picture,
-# shown with their permission (LICENSES/LicenseRef-TotalDrop-Team-Avatars.txt).
+# The team page's pictures: public GitHub profile pictures of contributors,
+# removable on request via exclude (LICENSES/LicenseRef-TotalDrop-Team-Avatars.txt).
 [[annotations]]
 path = "site/public/team/avatars/**"
 precedence = "override"
