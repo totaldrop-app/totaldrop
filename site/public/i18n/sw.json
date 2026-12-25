@@ -681,7 +681,7 @@
   "tm.a.servers.d": "Seva za kukutana na za kupeleka kwenye Cloudflare, pamoja na ujenzi, ukaguzi na usambazaji wa kiotomatiki.",
   "tm.a.site": "Tovuti",
   "tm.a.site.d": "totaldrop.app kwa lugha 35, bila vifuatiliaji wala maombi kwa wahusika wengine.",
-  "tm.ai.antigravity.d": "Antigravity ya Google DeepMind (ikiendeshwa na Gemini) hushirikiana na kiongozi wa mradi kwenye msimbo, nyaraka, tafsiri na masasisho ya pull request. Commit zake huonekana chini ya akaunti yake ya GitHub, na hana jukumu lolote katika mradi: kila uunganishaji hufanywa au huidhinishwa na mtunzaji, na kiongozi wa mradi anaidhinisha kila toleo na usambazaji.",
+  "tm.ai.antigravity.d": "Antigravity ya Google DeepMind (inayoendeshwa na Gemini) inashirikiana na kiongozi wa mradi kwenye msimbo, nyaraka, tafsiri na masasisho ya pull requests. Mabadiliko yake (commits) yanaonekana chini ya akaunti yake ya GitHub au katika \"Wengine ambao hawajaorodheshwa hapo juu\", na haina jukumu lolote katika mradi: msimamizi hufanya au kuidhinisha kila muunganisho, na kiongozi wa mradi kuidhinisha kila toleo na usambazaji.",
   "tm.ai.d": "Anaandika sehemu kubwa ya msimbo na kufanya ukaguzi huru wa kila pull request. Hana jukumu lolote katika mradi: kila uunganishaji hufanywa au huidhinishwa na mtunzaji, na kiongozi wa mradi anaidhinisha kila toleo na usambazaji.",
   "tm.areas.lede": "Kila fani ni sehemu ya hazina. Nambari zinahesabu mabadiliko (commits) yaliyoigusa.",
   "tm.areas.title": "Kazi, kwa fani",
