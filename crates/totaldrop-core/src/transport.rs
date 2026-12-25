@@ -813,7 +813,6 @@ async fn keep_dialling(endpoint: &quinn::Endpoint, addr: SocketAddr) -> Result<q
     }
 }
 
-#[allow(dead_code)] // Wired by lib.rs in #32 part 3/3.
 mod migration {
     use super::SERVER_NAME;
     use std::net::SocketAddr;
@@ -971,6 +970,7 @@ mod migration {
         pub(crate) role: MigrateRole,
         pub(crate) schedule: MigrateSchedule,
         pub(crate) silence: Duration,
+        pub(crate) network_change: Option<crate::path::NetworkChange>,
     }
 
     /// Probe for a direct path on a relayed connection and, once migrated, watch
@@ -1002,6 +1002,7 @@ mod migration {
                 role,
                 schedule,
                 silence,
+                network_change,
             } = m;
             let ctx = MigrateContext {
                 endpoint: &endpoint,
@@ -1014,7 +1015,11 @@ mod migration {
             let migrated = migrate_to_direct(&ctx, role).await;
             endpoint.set_server_config(None);
             if migrated.is_some() && conn.close_reason().is_none() {
-                fallback.watch(conn, gate, silence).await;
+                // Subscribe only after migration commits so an earlier network
+                // change signal cannot move the newly established path.
+                fallback
+                    .watch_with(conn, gate, silence, network_change)
+                    .await;
             }
         })
     }
@@ -1491,13 +1496,32 @@ mod migration {
 #[cfg(test)]
 use migration::{
     MIGRATE_ACK, MIGRATE_BINDING_LEN, MIGRATE_GO, MIGRATE_HEADER_LEN, MIGRATE_OK, MIGRATE_REQ,
-    decode_migrate_dcids_body, decode_migrate_dcids_header, encode_migrate_dcids, migrate_binding,
-    read_migrate_dcids, spawn_direct_sources,
+    MigrateSchedule, decode_migrate_dcids_body, decode_migrate_dcids_header, encode_migrate_dcids,
+    migrate_binding, read_migrate_dcids, spawn_direct_sources,
 };
-#[allow(unused_imports, reason = "Wired by lib.rs in #32 part 3/3")]
-pub(crate) use migration::{
-    MIGRATE_SCHEDULE, MigrateRole, MigrateSchedule, Migration, spawn_migration,
-};
+pub(crate) use migration::{MIGRATE_SCHEDULE, MigrateRole, Migration, spawn_migration};
+
+/// Internal hook for fuzzing constant-time exporter binding verification on
+/// `#32` Part 2/3 migration headers (`fuzz/fuzz_targets/path_migration.rs`,
+/// #844); wire framing itself lives in `totaldrop-proto::quic`.
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+#[allow(
+    missing_docs,
+    reason = "Feature-gated fuzz hooks, not public API (#844)."
+)]
+pub mod fuzzing {
+    use super::migration;
+    use totaldrop_proto::quic::{MIGRATE_BINDING_LEN, MIGRATE_HEADER_LEN};
+
+    pub fn verify_migrate_dcids_header(
+        hdr: &[u8; MIGRATE_HEADER_LEN],
+        expected_tag: [u8; 4],
+        expected_binding: &[u8; MIGRATE_BINDING_LEN],
+    ) -> Option<usize> {
+        migration::decode_migrate_dcids_header(hdr, expected_tag, expected_binding)
+    }
+}
 
 /// Connections for tests in other modules.
 #[cfg(test)]
@@ -3311,6 +3335,7 @@ mod tests {
                 role: MigrateRole::Responder,
                 schedule: FAST_MIGRATE,
                 silence,
+                network_change: None,
             }));
             let receiver_watch = crate::path::Watch::from_handle(spawn_migration(Migration {
                 endpoint: self.receiver_ep.clone(),
@@ -3323,6 +3348,7 @@ mod tests {
                 role: MigrateRole::Initiator,
                 schedule: FAST_MIGRATE,
                 silence,
+                network_change: None,
             }));
             (sender_watch, receiver_watch)
         }
@@ -3499,6 +3525,7 @@ mod tests {
             role: MigrateRole::Responder,
             schedule: FAST_MIGRATE,
             silence: crate::path::FALLBACK_SILENCE,
+            network_change: None,
         }));
         let _receiver_watch = crate::path::Watch::from_handle(spawn_migration(Migration {
             endpoint: receiver_ep.clone(),
@@ -3511,6 +3538,7 @@ mod tests {
             role: MigrateRole::Initiator,
             schedule: FAST_MIGRATE,
             silence: crate::path::FALLBACK_SILENCE,
+            network_change: None,
         }));
 
         let first: Vec<u8> = (0..1024 * 1024u32).map(|i| (i % 251) as u8).collect();
@@ -3649,6 +3677,7 @@ mod tests {
             role: MigrateRole::Responder,
             schedule: FAST_MIGRATE,
             silence: Duration::from_secs(1),
+            network_change: None,
         }));
         let _receiver_watch = crate::path::Watch::from_handle(spawn_migration(Migration {
             endpoint: receiver_ep.clone(),
@@ -3661,6 +3690,7 @@ mod tests {
             role: MigrateRole::Initiator,
             schedule: FAST_MIGRATE,
             silence: Duration::from_secs(30),
+            network_change: None,
         }));
 
         // 1. Relay phase.
@@ -3746,12 +3776,13 @@ mod tests {
         let _out = writer.await.unwrap();
         assert_eq!(got3, part3);
         assert!(
-            wait_until(Duration::from_secs(5), || !sender_fallback.moved()).await,
-            "sender did not return to UpgradedDirect"
-        );
-        assert!(
-            sender_fallback.replayed() > 0,
-            "expected #435 replay after returning from UpgradedOnRelay"
+            wait_until(Duration::from_secs(5), || {
+                !sender_fallback.moved() && sender_fallback.replayed() > 0
+            })
+            .await,
+            "sender did not return to UpgradedDirect with #435 replay (moved={}, replayed={})",
+            sender_fallback.moved(),
+            sender_fallback.replayed()
         );
     }
 
@@ -4008,6 +4039,7 @@ mod tests {
                 role: MigrateRole::Responder,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
             let _receiver_watch = crate::path::Watch::from_handle(spawn_migration(Migration {
                 endpoint: r.receiver_ep.clone(),
@@ -4020,6 +4052,7 @@ mod tests {
                 role: MigrateRole::Initiator,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
 
             let (privacy_cut, peer_cut) = if receiver_private {
@@ -4100,6 +4133,7 @@ mod tests {
                     role: MigrateRole::Initiator,
                     schedule: short_sync,
                     silence: crate::path::FALLBACK_SILENCE,
+                    network_change: None,
                 }))
             } else {
                 crate::path::Watch::from_handle(spawn_migration(Migration {
@@ -4113,6 +4147,7 @@ mod tests {
                     role: MigrateRole::Responder,
                     schedule: short_sync,
                     silence: crate::path::FALLBACK_SILENCE,
+                    network_change: None,
                 }))
             };
 
@@ -4262,6 +4297,7 @@ mod tests {
                 ..FAST_MIGRATE
             },
             silence: crate::path::FALLBACK_SILENCE,
+            network_change: None,
         }));
 
         r.sender_cut.set(false, false);
@@ -4381,6 +4417,7 @@ mod tests {
             role: MigrateRole::Initiator,
             schedule: FAST_MIGRATE,
             silence: crate::path::FALLBACK_SILENCE,
+            network_change: None,
         }));
         assert!(
             wait_until(Duration::from_secs(10), || {
@@ -4476,6 +4513,7 @@ mod tests {
             role: MigrateRole::Initiator,
             schedule: FAST_MIGRATE,
             silence: crate::path::FALLBACK_SILENCE,
+            network_change: None,
         }));
 
         sender_cut.set(false, false);
@@ -4617,6 +4655,7 @@ mod tests {
             role: MigrateRole::Responder,
             schedule: FAST_MIGRATE,
             silence: crate::path::FALLBACK_SILENCE,
+            network_change: None,
         }));
         assert!(
             wait_until(Duration::from_secs(10), || {
@@ -4719,6 +4758,7 @@ mod tests {
                 role: MigrateRole::Initiator,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
 
             sender_cut.set(false, false);
@@ -4866,6 +4906,7 @@ mod tests {
                 role: MigrateRole::Responder,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
 
             sender_cut.set(false, false);
@@ -5020,6 +5061,7 @@ mod tests {
             role: MigrateRole::Responder,
             schedule,
             silence,
+            network_change: None,
         }));
 
         sender_cut.set(false, false);
@@ -5575,6 +5617,7 @@ mod tests {
                 role: MigrateRole::Responder,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
 
             r.sender_cut.set(false, false);
@@ -5651,6 +5694,7 @@ mod tests {
                 role: MigrateRole::Initiator,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
             assert!(
                 wait_until(Duration::from_secs(5), || {
@@ -5732,6 +5776,7 @@ mod tests {
                 role: MigrateRole::Initiator,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
 
             sender_cut.set(false, false);
@@ -5780,6 +5825,129 @@ mod tests {
                 assert!(receiver_fallback.moved());
                 assert_eq!(ws_relay.active.load(std::sync::atomic::Ordering::SeqCst), 2);
             }
+        }
+    }
+
+    /// #32: a probe exporter binding derived from a *different* relayed
+    /// transfer's `main_conn` (even when paired with the live `probe`) must be
+    /// rejected with `ApplicationClosed("unexpected")` in both responder
+    /// (`TDM0`) and initiator (`TDA0`) directions without committing migration.
+    #[tokio::test]
+    async fn migration_rejects_cross_transfer_exporter_binding() {
+        let other = relayed_on(Kind::V4, Duration::ZERO).await;
+
+        // Part A: Responder rejects a `TDM0` binding derived from `other.receiver`
+        // (a separate transfer's `main_conn`) paired with the live `probe`.
+        {
+            let r = relayed_on(Kind::V4, Duration::ZERO).await;
+            let _sender_watch = crate::path::Watch::from_handle(spawn_migration(Migration {
+                endpoint: r.sender_ep.clone(),
+                conn: r.sender.clone(),
+                direct: Vec::new(),
+                relay_only: false,
+                fallback: r.sender_fallback.clone(),
+                parker: None,
+                gate: r.send_gate.clone(),
+                role: MigrateRole::Responder,
+                schedule: FAST_MIGRATE,
+                silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
+            }));
+
+            r.sender_cut.set(false, false);
+            r.receiver_cut.set(false, false);
+
+            let receiver_dcids = r
+                .receiver_fallback
+                .relay_tx_dcids()
+                .expect("receiver has outgoing relay 1-RTT DCIDs");
+
+            let bad_probe = r
+                .receiver_ep
+                .connect(r.sender_addr, SERVER_NAME)
+                .unwrap()
+                .await
+                .unwrap();
+            let cross_transfer_binding = migrate_binding(
+                &other.receiver,
+                &bad_probe,
+                totaldrop_crypto::Purpose::MigrateReq,
+            )
+            .unwrap();
+            let (mut send, _recv) = bad_probe.open_bi().await.unwrap();
+            let req = encode_migrate_dcids(MIGRATE_REQ, &cross_transfer_binding, &receiver_dcids)
+                .unwrap();
+            send.write_all(&req).await.unwrap();
+            let _ = send.finish();
+            let closed = tokio::time::timeout(Duration::from_secs(5), bad_probe.closed())
+                .await
+                .expect("responder did not close probe with cross-transfer binding");
+            assert!(
+                matches!(
+                    closed,
+                    quinn::ConnectionError::ApplicationClosed(ref close)
+                        if close.reason.as_ref() == b"unexpected"
+                ),
+                "responder: expected ApplicationClosed(\"unexpected\"), got {closed:?}"
+            );
+            assert!(r.sender_fallback.upgraded_peer().is_none());
+        }
+
+        // Part B: Initiator rejects a `TDA0` binding derived from `other.sender`
+        // (a separate transfer's `main_conn`) paired with the live `probe`.
+        {
+            let r = relayed_on(Kind::V4, Duration::ZERO).await;
+            let _receiver_watch = crate::path::Watch::from_handle(spawn_migration(Migration {
+                endpoint: r.receiver_ep.clone(),
+                conn: r.receiver.clone(),
+                direct: vec![r.sender_addr],
+                relay_only: false,
+                fallback: r.receiver_fallback.clone(),
+                parker: None,
+                gate: r.recv_gate.clone(),
+                role: MigrateRole::Initiator,
+                schedule: FAST_MIGRATE,
+                silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
+            }));
+
+            r.sender_cut.set(false, false);
+            r.receiver_cut.set(false, false);
+
+            let sender_dcids = r
+                .sender_fallback
+                .relay_tx_dcids()
+                .expect("sender has outgoing relay 1-RTT DCIDs");
+
+            let p = tokio::time::timeout(Duration::from_secs(5), r.sender_ep.accept())
+                .await
+                .expect("initiator did not dial probe")
+                .unwrap()
+                .await
+                .unwrap();
+            let (mut p_send, mut p_recv) = p.accept_bi().await.unwrap();
+            let req_binding =
+                migrate_binding(&r.sender, &p, totaldrop_crypto::Purpose::MigrateReq).unwrap();
+            read_migrate_dcids(&mut p_recv, MIGRATE_REQ, &req_binding, b"failed")
+                .await
+                .unwrap();
+            let cross_transfer_ack =
+                migrate_binding(&other.sender, &p, totaldrop_crypto::Purpose::MigrateAck).unwrap();
+            let bad_ack =
+                encode_migrate_dcids(MIGRATE_ACK, &cross_transfer_ack, &sender_dcids).unwrap();
+            p_send.write_all(&bad_ack).await.unwrap();
+            let closed = tokio::time::timeout(Duration::from_secs(5), p.closed())
+                .await
+                .expect("initiator did not close probe after cross-transfer TDA0 binding");
+            assert!(
+                matches!(
+                    closed,
+                    quinn::ConnectionError::ApplicationClosed(ref close)
+                        if close.reason.as_ref() == b"unexpected"
+                ),
+                "initiator: expected ApplicationClosed(\"unexpected\"), got {closed:?}"
+            );
+            assert!(r.receiver_fallback.upgraded_peer().is_none());
         }
     }
 }
