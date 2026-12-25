@@ -520,12 +520,12 @@
   "linux/src/instance.rs:956": [
     "std::env::var_os(\"CI\").is_none(),"
   ],
-  "linux/src/main.rs:56-59": [
-    "let has_display =",
-    "// SAFETY: no other thread exists yet."
+  "linux/src/main.rs:121-167": [
+    "fn choose_style(desktop: &str) -> &'static str {",
+    "}"
   ],
-  "linux/src/main.rs:84": [
-    "let style = choose_style(is_kde);"
+  "linux/src/main.rs:186": [
+    "if std::env::var_os(\"QT_QUICK_CONTROLS_STYLE\").is_none() {"
   ],
   "linux/src/settings.rs:17-22": [
     "pub struct Settings {",
@@ -537,30 +537,16 @@
   "linux/src/sleep.rs:203": [
     "assert!(std::env::var_os(\"CI\").is_none(), \"{why}\");"
   ],
-  "linux/src/theme/host.rs:66": [
-    "let is_snap = std::env::var_os(\"SNAP\").is_some();"
+  "linux/src/theme/host.rs:70-92": [
+    "let is_snap = std::env::var_os(\"SNAP\").is_some();",
+    "xdg_data_dirs: std::env::var_os(\"XDG_DATA_DIRS\"),"
   ],
-  "linux/src/theme/host.rs:68": [
-    ".then(|| std::env::var_os(\"SNAP_REAL_HOME\"))"
-  ],
-  "linux/src/theme/host.rs:71": [
-    "host_xdg_config_home: std::env::var_os(\"HOST_XDG_CONFIG_HOME\"),"
-  ],
-  "linux/src/theme/host.rs:72": [
-    "host_xdg_data_home: std::env::var_os(\"HOST_XDG_DATA_HOME\"),"
-  ],
-  "linux/src/theme/host.rs:73": [
+  "linux/src/theme/host.rs:77": [
     "xdg_runtime_dir: std::env::var_os(\"XDG_RUNTIME_DIR\"),"
   ],
-  "linux/src/theme/host.rs:74": [
-    "hyprland_instance_signature: std::env::var_os(\"HYPRLAND_INSTANCE_SIGNATURE\"),"
-  ],
-  "linux/src/theme/mod.rs:116": [
-    "forced: e.totaldrop_theme.clone(),"
-  ],
-  "linux/src/theme/mod.rs:117-119": [
-    "desktop: e.xdg_current_desktop.clone(),",
-    "omarchy: omarchy::theme_dir().is_some(),"
+  "linux/src/theme/host.rs:79-81": [
+    "totaldrop_theme: std::env::var(\"TOTALDROP_THEME\")",
+    ".filter(|s| !s.is_empty()),"
   ],
   "server/mail-worker/wrangler.jsonc:6-9": [
     "// Mail is personal data. Workers Logs keep only what the Worker writes",
