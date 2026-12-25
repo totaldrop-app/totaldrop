@@ -22,7 +22,7 @@
   ".github/workflows/deploy.yml:155": [
     "CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}"
   ],
-  ".github/workflows/linux.yml:40-45": [
+  ".github/workflows/linux.yml:52-57": [
     "- run: cargo fmt -p totaldrop-linux -- --check",
     "run: linux/tests/qml/run.sh"
   ],

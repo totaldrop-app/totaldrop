@@ -28,6 +28,7 @@ jobs:
       core: ${{ steps.areas.outputs.core }}
       android: ${{ steps.areas.outputs.android }}
       linux: ${{ steps.areas.outputs.linux }}
+      linux_full: ${{ steps.areas.outputs.linux_full }}
       server: ${{ steps.areas.outputs.server }}
       site: ${{ steps.areas.outputs.site }}
       formal: ${{ steps.areas.outputs.formal }}
@@ -48,6 +49,7 @@ jobs:
             [core]="^(crates/|l10n/|server/totaldrop-(rendezvous|relay)/|server/fuzz/|fuzz/|deny\.toml$|$shared|\.github/workflows/core\.yml$)"
             [android]="^(app/|tools/(test-)?(check-state-machines|play-upload)\.mjs$|l10n/|crates/totaldrop-(core|crypto|proto|l10n)/|$shared|\.github/workflows/android(-release)?\.yml$)"
             [linux]="^(linux/|packaging/|flake\.(nix|lock)$|tools/(test-)?(flatpak-cargo-sources|desktop-entries)\.mjs$|l10n/|crates/totaldrop-(core|crypto|proto|cli|l10n)/|$shared|\.github/workflows/linux(-release)?\.yml$)"
+            [linux_full]="^(packaging/(alpine|appimage|cli|containers|flatpak|snap)/|packaging/rpm/totaldrop-opensuse\.spec$|packaging/(build|check-cli-version|check-package-contents|check-versions|compare-packages|render-icons|smoke-loopback|smoke-package)\.sh$|flake\.(nix|lock)$|tools/(test-)?flatpak-cargo-sources\.mjs$|\.github/workflows/linux(-release)?\.yml$)"
             [server]="^(server/(rendezvous|relay|mail)-worker/|server/tools/|server/totaldrop-(rendezvous|relay)/|crates/totaldrop-(core|crypto|proto|cli|l10n)/|l10n/|$shared|\.github/workflows/(server|deploy)\.yml$)"
             [formal]="^(formal/|\.github/workflows/formal\.yml$)"
             [site]="^(site/|tools/(test-)?linux-release-links\.mjs$|app/assets/logo\.svg$|app/android/app/src/main/AndroidManifest\.xml$|app/android/app/src/main/kotlin/app/totaldrop/totaldrop/Launches\.kt$|app/android/app/build\.gradle\.kts$|l10n/(tests/|status\.json$)|formal/([^/]+\.spthy$|mutants\.py$)|fuzz/fuzz_targets/|[^/]+\.md$|docs/|packaging/linux/app\.totaldrop\.TotalDrop\.svg$|\.github/workflows/(site|deploy)\.yml$)"
@@ -91,6 +93,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.linux == 'true'
     uses: ./.github/workflows/linux.yml
+    with:
+      full_matrix: ${{ github.event_name != 'pull_request' || needs.changes.outputs.linux_full == 'true' }}
   server:
     name: Server
     needs: changes

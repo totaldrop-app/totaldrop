@@ -193,3 +193,68 @@ test("zizmor and Trivy scanners are digest-pinned and least-privilege (#940)", (
   assert.ok(gateJob, "ci.yml must define gate job");
   assert.match(stripComments(gateJob), /needs:\s*\[[^\]]*\bsecurity\b[^\]]*\]/);
 });
+
+test("linux.yml gates deferred packaging jobs behind full_matrix defaulting to true (#976)", () => {
+  const linux = read(".github/workflows/linux.yml");
+  const linuxJobs = parseJobs(linux);
+
+  // Fail-safe defaults on both workflow_call and workflow_dispatch.
+  const onBlock = linux.slice(linux.search(/^on:\s*$/m), linux.search(/^permissions:\s*$/m));
+  for (const trigger of ["workflow_call", "workflow_dispatch"]) {
+    const m = new RegExp(`^  ${trigger}:\\n([\\s\\S]*?)(?=^  [a-z_]+:|(?![\\s\\S]))`, "m").exec(onBlock);
+    assert.ok(m, `linux.yml must declare ${trigger}`);
+    assert.match(m[1], /full_matrix:[\s\S]*?default:\s*true/);
+  }
+
+  // Matrix selection uses env (no direct ${{ }} inside run:) and fails safe on unset.
+  const scriptsJob = linuxJobs.get("scripts");
+  assert.ok(scriptsJob, "linux.yml must define scripts job");
+  assert.match(scriptsJob, /outputs:\s*\n\s+package:\s*\$\{\{\s*steps\.matrices\.outputs\.package\s*\}\}/);
+  assert.match(scriptsJob, /FULL_MATRIX:\s*\$\{\{\s*inputs\.full_matrix\s*\}\}/);
+  assert.match(scriptsJob, /process\.env\.FULL_MATRIX\s*!==\s*"false"/);
+
+  // Full matrix counts remain intact (31 package builds, 8 CLI targets, 2 Flatpak arches).
+  const pkgEntries = scriptsJob.match(/\{\s*format:\s*"(arch|deb|rpm|alpine|opensuse|appimage)"/g) || [];
+  assert.equal(pkgEntries.length, 31, "full Linux package matrix must retain all 31 targets");
+  const allCliMatch = /const allCli = \[([\s\S]*?)\];/.exec(scriptsJob);
+  assert.ok(allCliMatch, "linux.yml must declare allCli array");
+  const cliTargets = allCliMatch[1].match(/"[a-z0-9_]+-unknown-linux-(musl[a-z]*|gnu)"/g) || [];
+  assert.equal(cliTargets.length, 8, "allCli must retain all 8 Linux CLI targets");
+  assert.equal(new Set(cliTargets).size, 8, "allCli targets must be unique");
+  assert.match(allCliMatch[1], /x86_64-unknown-linux-musl/);
+  assert.match(allCliMatch[1], /loongarch64-unknown-linux-musl/);
+
+  for (const name of ["package", "cli", "flatpak"]) {
+    const body = stripComments(linuxJobs.get(name) || "");
+    assert.ok(body, `linux.yml must define ${name} job`);
+    assert.match(body, /^\s*needs:\s*\[check,\s*scripts\]/m);
+    assert.match(body, /fail-fast:\s*false/);
+    assert.match(body, /fromJSON\(needs\.scripts\.outputs\./);
+  }
+  for (const name of ["nix", "snap"]) {
+    const body = stripComments(linuxJobs.get(name) || "");
+    assert.ok(body, `linux.yml must define ${name} job`);
+    assert.match(body, /^\s*needs:\s*\[check,\s*scripts\]/m);
+    assert.match(body, /^\s*if:\s*\$\{\{\s*format\('\{0\}',\s*inputs\.full_matrix\)\s*!=\s*'false'\s*\}\}/m);
+  }
+
+  // Release tags explicitly opt into full_matrix: true.
+  const release = stripComments(read(".github/workflows/linux-release.yml"));
+  const verifyJob = parseJobs(release).get("verify");
+  assert.ok(verifyJob, "linux-release.yml must define verify job");
+  assert.match(verifyJob, /full_matrix:\s*true/);
+
+  // ci.yml enables full_matrix outside PRs or when deferred recipes / shared scripts change.
+  const ci = stripComments(read(".github/workflows/ci.yml"));
+  assert.match(ci, /linux_full:\s*\$\{\{\s*steps\.areas\.outputs\.linux_full\s*\}\}/);
+  assert.match(ci, /\[linux_full\]=.*alpine\|appimage\|cli\|containers\|flatpak\|snap/);
+  assert.match(ci, /\[linux_full\]=.*totaldrop-opensuse\\\.spec/);
+  assert.match(ci, /\[linux_full\]=.*smoke-package/);
+  const ciLinux = parseJobs(ci).get("linux");
+  assert.ok(ciLinux, "ci.yml must define linux job");
+  assert.match(
+    ciLinux,
+    /full_matrix:\s*\$\{\{\s*github\.event_name\s*!=\s*'pull_request'\s*\|\|\s*needs\.changes\.outputs\.linux_full\s*==\s*'true'\s*\}\}/,
+  );
+});
+

@@ -37,6 +37,8 @@ jobs:
     name: Checks and packages
     needs: tag
     uses: ./.github/workflows/linux.yml
+    with:
+      full_matrix: true
 
   release:
     name: Release

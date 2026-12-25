@@ -569,7 +569,7 @@ CI is the binding check; the local mirror is `.pre-commit-config-extra.yaml`
 | --- | --- | --- |
 | Rust (excluding Linux and bridge) | `cargo fmt --check -p` (7 crates, on Linux only); `cargo clippy --workspace --exclude totaldrop-linux --exclude rust_lib_totaldrop --all-targets -- -D warnings`; `cargo test` with the same exclusions | `.github/workflows/core.yml:39-50` |
 | Rust coverage | `cargo llvm-cov --fail-under-lines 90 -p …` (7 crates) | `.github/workflows/core.yml:84` |
-| Linux | `cargo test -p totaldrop-linux`; QML: `linux/tests/qml/run.sh` (qmltestrunner) | `.github/workflows/linux.yml:40-45` |
+| Linux | `cargo test -p totaldrop-linux`; QML: `linux/tests/qml/run.sh` (qmltestrunner) | `.github/workflows/linux.yml:52-57` |
 | Android | `flutter analyze`, `flutter test` (`app/test/`, 30 files) | `.github/workflows/android.yml:38`, `.github/workflows/android.yml:48` |
 | Workers | `npm run check` (`tsc`), `npm run --if-present test` | `.github/workflows/server.yml:40-42` |
 | Both server implementations, same tests | `cargo test -p totaldrop-cli --test end_to_end` first against the Rust servers, then against the Workers under `wrangler dev` | `.github/workflows/server.yml:55-130` |

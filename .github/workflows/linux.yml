@@ -8,7 +8,19 @@ name: Linux
 # the release workflow on a tag, or by hand.
 on:
   workflow_call:
+    inputs:
+      full_matrix:
+        description: "Build all package formats, architectures, CLI targets, Flatpak arches, Nix, and Snap."
+        type: boolean
+        required: false
+        default: true
   workflow_dispatch:
+    inputs:
+      full_matrix:
+        description: "Build all package formats, architectures, CLI targets, Flatpak arches, Nix, and Snap."
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   contents: read
@@ -49,6 +61,10 @@ jobs:
   scripts:
     name: Release scripts under dash
     runs-on: ubuntu-latest
+    outputs:
+      package: ${{ steps.matrices.outputs.package }}
+      cli: ${{ steps.matrices.outputs.cli }}
+      flatpak: ${{ steps.matrices.outputs.flatpak }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -85,6 +101,90 @@ jobs:
         run: python3 -I packaging/appimage/test_bundle_runtime.py
       - name: Portable desktop user installer
         run: dash packaging/appimage/test_install_user.sh
+      # Narrow to core smoke targets only when a caller explicitly passes
+      # full_matrix: false (normal PRs); pushes to main, deferred-recipe PRs,
+      # manual runs, and release tags always build every matrix target (#976).
+      - id: matrices
+        name: Select package, CLI, and Flatpak build matrices
+        env:
+          FULL_MATRIX: ${{ inputs.full_matrix }}
+        run: |
+          node <<'EOF'
+          const fs = require("node:fs");
+          const full = process.env.FULL_MATRIX !== "false";
+
+          const allPackages = [
+            { format: "arch", arch: "x86_64", target_arch: "x86_64", runner: "ubuntu-latest" },
+            { format: "arch", arch: "aarch64", target_arch: "aarch64", runner: "ubuntu-latest" },
+            { format: "arch", arch: "armv7h", target_arch: "armv7h", runner: "ubuntu-latest" },
+            { format: "arch", arch: "riscv64", target_arch: "riscv64", runner: "ubuntu-latest" },
+            { format: "deb", arch: "x86_64", deb_arch: "amd64", runner: "ubuntu-latest" },
+            { format: "rpm", arch: "x86_64", target_arch: "x86_64", runner: "ubuntu-latest" },
+            { format: "alpine", arch: "x86_64", runner: "ubuntu-latest" },
+            { format: "deb", arch: "aarch64", deb_arch: "arm64", runner: "ubuntu-24.04-arm" },
+            { format: "rpm", arch: "aarch64", target_arch: "aarch64", runner: "ubuntu-24.04-arm" },
+            { format: "alpine", arch: "aarch64", runner: "ubuntu-24.04-arm" },
+            { format: "deb", arch: "armhf", deb_arch: "armhf", runner: "ubuntu-latest" },
+            { format: "deb", arch: "riscv64", deb_arch: "riscv64", runner: "ubuntu-latest" },
+            { format: "deb", arch: "ppc64el", deb_arch: "ppc64el", runner: "ubuntu-latest" },
+            { format: "deb", arch: "s390x", deb_arch: "s390x", runner: "ubuntu-latest" },
+            { format: "rpm", arch: "ppc64le", target_arch: "ppc64le", runner: "ubuntu-latest" },
+            { format: "rpm", arch: "s390x", target_arch: "s390x", runner: "ubuntu-latest" },
+            { format: "opensuse", arch: "x86_64", target_arch: "x86_64", runner: "ubuntu-latest" },
+            { format: "opensuse", arch: "aarch64", target_arch: "aarch64", runner: "ubuntu-24.04-arm" },
+            { format: "opensuse", arch: "ppc64le", target_arch: "ppc64le", runner: "ubuntu-latest" },
+            { format: "opensuse", arch: "riscv64", target_arch: "riscv64", runner: "ubuntu-latest" },
+            { format: "opensuse", arch: "s390x", target_arch: "s390x", runner: "ubuntu-latest" },
+            { format: "alpine", arch: "armv7", runner: "ubuntu-latest" },
+            { format: "alpine", arch: "ppc64le", runner: "ubuntu-latest" },
+            { format: "alpine", arch: "riscv64", runner: "ubuntu-latest" },
+            { format: "alpine", arch: "loongarch64", runner: "ubuntu-latest" },
+            { format: "appimage", arch: "x86_64", target_arch: "x86_64", runner: "ubuntu-latest" },
+            { format: "appimage", arch: "aarch64", target_arch: "aarch64", runner: "ubuntu-24.04-arm" },
+            { format: "appimage", arch: "armhf", target_arch: "armhf", runner: "ubuntu-latest" },
+            { format: "appimage", arch: "ppc64le", target_arch: "ppc64le", runner: "ubuntu-latest" },
+            { format: "appimage", arch: "riscv64", target_arch: "riscv64", runner: "ubuntu-latest" },
+            { format: "appimage", arch: "s390x", target_arch: "s390x", runner: "ubuntu-latest" },
+          ];
+          const prPackages = allPackages.filter(
+            (e) =>
+              (e.format === "arch" && e.arch === "x86_64") ||
+              (e.format === "deb" && (e.arch === "x86_64" || e.arch === "aarch64")) ||
+              (e.format === "rpm" && e.arch === "x86_64"),
+          );
+
+          const allCli = [
+            "x86_64-unknown-linux-musl",
+            "aarch64-unknown-linux-musl",
+            "i686-unknown-linux-musl",
+            "armv7-unknown-linux-musleabihf",
+            "riscv64gc-unknown-linux-musl",
+            "powerpc64le-unknown-linux-musl",
+            "loongarch64-unknown-linux-musl",
+            "s390x-unknown-linux-gnu",
+          ];
+          const prCli = [
+            "x86_64-unknown-linux-musl",
+            "aarch64-unknown-linux-musl",
+          ];
+
+          const allFlatpak = [
+            { arch: "x86_64", runner: "ubuntu-latest" },
+            { arch: "aarch64", runner: "ubuntu-24.04-arm" },
+          ];
+          const prFlatpak = [
+            { arch: "x86_64", runner: "ubuntu-latest" },
+          ];
+
+          const out = process.env.GITHUB_OUTPUT;
+          const pkgs = full ? allPackages : prPackages;
+          const cli = full ? allCli : prCli;
+          const fp = full ? allFlatpak : prFlatpak;
+          fs.appendFileSync(out, `package=${JSON.stringify(pkgs)}\n`);
+          fs.appendFileSync(out, `cli=${JSON.stringify(cli)}\n`);
+          fs.appendFileSync(out, `flatpak=${JSON.stringify(fp)}\n`);
+          console.log(`full_matrix=${full} (packages=${pkgs.length}, cli=${cli.length}, flatpak=${fp.length})`);
+          EOF
 
   # Native x86_64 and ARM64 packages plus Debian 13 multiarch cross-builds
   # (armhf, riscv64, ppc64el, s390x; #86, #727), zero-QEMU Arch Linux
@@ -102,43 +202,12 @@ jobs:
   # Linux users are served by the i686-unknown-linux-musl CLI job below.
   package:
     name: Package (${{ matrix.format }}, ${{ matrix.arch }})
-    needs: check
+    needs: [check, scripts]
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { format: arch, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
-          - { format: arch, arch: aarch64, target_arch: aarch64, runner: ubuntu-latest }
-          - { format: arch, arch: armv7h, target_arch: armv7h, runner: ubuntu-latest }
-          - { format: arch, arch: riscv64, target_arch: riscv64, runner: ubuntu-latest }
-          - { format: deb, arch: x86_64, deb_arch: amd64, runner: ubuntu-latest }
-          - { format: rpm, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
-          - { format: alpine, arch: x86_64, runner: ubuntu-latest }
-          - { format: deb, arch: aarch64, deb_arch: arm64, runner: ubuntu-24.04-arm }
-          - { format: rpm, arch: aarch64, target_arch: aarch64, runner: ubuntu-24.04-arm }
-          - { format: alpine, arch: aarch64, runner: ubuntu-24.04-arm }
-          - { format: deb, arch: armhf, deb_arch: armhf, runner: ubuntu-latest }
-          - { format: deb, arch: riscv64, deb_arch: riscv64, runner: ubuntu-latest }
-          - { format: deb, arch: ppc64el, deb_arch: ppc64el, runner: ubuntu-latest }
-          - { format: deb, arch: s390x, deb_arch: s390x, runner: ubuntu-latest }
-          - { format: rpm, arch: ppc64le, target_arch: ppc64le, runner: ubuntu-latest }
-          - { format: rpm, arch: s390x, target_arch: s390x, runner: ubuntu-latest }
-          - { format: opensuse, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
-          - { format: opensuse, arch: aarch64, target_arch: aarch64, runner: ubuntu-24.04-arm }
-          - { format: opensuse, arch: ppc64le, target_arch: ppc64le, runner: ubuntu-latest }
-          - { format: opensuse, arch: riscv64, target_arch: riscv64, runner: ubuntu-latest }
-          - { format: opensuse, arch: s390x, target_arch: s390x, runner: ubuntu-latest }
-          - { format: alpine, arch: armv7, runner: ubuntu-latest }
-          - { format: alpine, arch: ppc64le, runner: ubuntu-latest }
-          - { format: alpine, arch: riscv64, runner: ubuntu-latest }
-          - { format: alpine, arch: loongarch64, runner: ubuntu-latest }
-          - { format: appimage, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
-          - { format: appimage, arch: aarch64, target_arch: aarch64, runner: ubuntu-24.04-arm }
-          - { format: appimage, arch: armhf, target_arch: armhf, runner: ubuntu-latest }
-          - { format: appimage, arch: ppc64le, target_arch: ppc64le, runner: ubuntu-latest }
-          - { format: appimage, arch: riscv64, target_arch: riscv64, runner: ubuntu-latest }
-          - { format: appimage, arch: s390x, target_arch: s390x, runner: ubuntu-latest }
+        include: ${{ fromJSON(needs.scripts.outputs.package) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -377,20 +446,12 @@ jobs:
   # smoke test (natively on x86_64, under qemu-user on the 7 other targets).
   cli:
     name: CLI (${{ matrix.target }})
-    needs: check
+    needs: [check, scripts]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        target:
-          - x86_64-unknown-linux-musl
-          - aarch64-unknown-linux-musl
-          - i686-unknown-linux-musl
-          - armv7-unknown-linux-musleabihf
-          - riscv64gc-unknown-linux-musl
-          - powerpc64le-unknown-linux-musl
-          - loongarch64-unknown-linux-musl
-          - s390x-unknown-linux-gnu
+        target: ${{ fromJSON(needs.scripts.outputs.cli) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -422,14 +483,12 @@ jobs:
   # other packages; Flathub builds its own copy from the same recipe.
   flatpak:
     name: Flatpak (${{ matrix.arch }})
-    needs: check
+    needs: [check, scripts]
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { arch: x86_64, runner: ubuntu-latest }
-          - { arch: aarch64, runner: ubuntu-24.04-arm }
+        include: ${{ fromJSON(needs.scripts.outputs.flatpak) }}
     # Flathub's own build image, with the KDE 6.11 runtime and SDK. bwrap
     # needs the privileges inside the container.
     container:
@@ -494,7 +553,8 @@ jobs:
   # linux-release.yml never publishes non-release files.
   nix:
     name: Nix (${{ matrix.target_arch }})
-    needs: check
+    needs: [check, scripts]
+    if: ${{ format('{0}', inputs.full_matrix) != 'false' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -522,7 +582,8 @@ jobs:
   # SHA256SUMS and Sigstore build provenance (#762).
   snap:
     name: Snap (x86_64)
-    needs: check
+    needs: [check, scripts]
+    if: ${{ format('{0}', inputs.full_matrix) != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
