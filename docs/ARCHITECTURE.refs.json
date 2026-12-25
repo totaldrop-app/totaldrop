@@ -1,12 +1,12 @@
 {
-  ".github/workflows/android-release.yml:106-153": [
+  ".github/workflows/android-release.yml:107-154": [
     "sign:",
     "unsigned/app-release.aab"
   ],
-  ".github/workflows/android.yml:38": [
+  ".github/workflows/android.yml:39": [
     "- run: flutter analyze"
   ],
-  ".github/workflows/android.yml:48": [
+  ".github/workflows/android.yml:49": [
     "run: flutter test"
   ],
   ".github/workflows/core.yml:20": [

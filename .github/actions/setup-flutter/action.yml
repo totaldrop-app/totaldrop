@@ -1,0 +1,82 @@
+# SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Installs the pinned Linux Flutter SDK directly from Google's official release
+# archive and verifies its SHA-256 digest without invoking any third-party
+# composite action (avoids transitive unpinned actions such as actions/cache@v5
+# blocked by org sha_pinning_required policy).
+
+name: Setup Flutter (SHA-256 pinned)
+description: Download and verify the official Linux Flutter SDK tarball by SHA-256.
+
+inputs:
+  channel:
+    description: Flutter release channel (stable or beta)
+    required: false
+    default: stable
+  flutter-version:
+    description: Exact Flutter SDK version (X.Y.Z)
+    required: true
+  flutter-sha256:
+    description: Expected lowercase SHA-256 hex digest of flutter_linux_<version>-<channel>.tar.xz
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Download, verify, and install Flutter SDK
+      shell: bash
+      env:
+        FLUTTER_CHANNEL: ${{ inputs.channel }}
+        FLUTTER_VERSION: ${{ inputs.flutter-version }}
+        FLUTTER_SHA256: ${{ inputs.flutter-sha256 }}
+      run: |
+        set -euo pipefail
+
+        if [[ ! "$FLUTTER_CHANNEL" =~ ^(stable|beta)$ ]]; then
+          echo "::error::Invalid Flutter channel: $FLUTTER_CHANNEL" >&2
+          exit 1
+        fi
+        if [[ ! "$FLUTTER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::Invalid Flutter version: $FLUTTER_VERSION" >&2
+          exit 1
+        fi
+        if [[ ! "$FLUTTER_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+          echo "::error::Invalid Flutter SHA-256 digest: $FLUTTER_SHA256" >&2
+          exit 1
+        fi
+
+        archive="flutter_linux_${FLUTTER_VERSION}-${FLUTTER_CHANNEL}.tar.xz"
+        url="https://storage.googleapis.com/flutter_infra_release/releases/${FLUTTER_CHANNEL}/linux/${archive}"
+        install_dir="${RUNNER_TEMP}/flutter-${FLUTTER_VERSION}"
+        pub_cache="${HOME}/.pub-cache"
+
+        tmp=$(mktemp -d "${RUNNER_TEMP}/flutter-download.XXXXXX")
+        trap 'rm -rf "$tmp"' EXIT
+
+        curl --fail --show-error --silent --location \
+          --retry 3 --retry-all-errors --connect-timeout 30 --max-time 300 \
+          -o "${tmp}/${archive}" "$url"
+
+        printf '%s  %s\n' "$FLUTTER_SHA256" "${tmp}/${archive}" | sha256sum -c -
+
+        mkdir -p "${tmp}/unpacked"
+        tar -xJf "${tmp}/${archive}" -C "${tmp}/unpacked"
+        test -x "${tmp}/unpacked/flutter/bin/flutter"
+
+        rm -rf "$install_dir"
+        mv "${tmp}/unpacked/flutter" "$install_dir"
+
+        mkdir -p "$pub_cache/bin"
+        {
+          echo "FLUTTER_ROOT=${install_dir}"
+          echo "PUB_CACHE=${pub_cache}"
+        } >>"$GITHUB_ENV"
+        {
+          echo "${install_dir}/bin"
+          echo "${pub_cache}/bin"
+        } >>"$GITHUB_PATH"
+
+        "${install_dir}/bin/flutter" --disable-analytics
+        "${install_dir}/bin/dart" --disable-analytics
+        "${install_dir}/bin/flutter" --version
