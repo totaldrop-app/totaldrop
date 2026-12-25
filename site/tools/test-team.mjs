@@ -256,24 +256,33 @@ test("team.json exclude list lets contributors opt out cleanly (#883)", async ()
   assert.match(errs((c) => { c.exclude = "opted-out"; }), /exclude must be an array/);
   assert.match(errs((c) => { c.exclude = ["bad login"]; }), /exclude: bad login/);
   assert.match(errs((c) => { c.exclude = ["dup-user", "dup-user"]; }), /dup-user listed twice/);
+  assert.match(errs((c) => { c.exclude = ["dup-user", "Dup-User"]; }), /Dup-User listed twice/);
   assert.match(errs((c) => { c.exclude = ["claude"]; }), /claude cannot be both excluded and a helper/);
+  assert.match(errs((c) => { c.exclude = ["Claude"]; }), /Claude cannot be both excluded and a helper/);
   assert.match(errs((c) => { c.exclude = ["ozdil"]; }), /ozdil cannot be both excluded and an override/);
+  assert.match(errs((c) => { c.exclude = ["Ozdil"]; }), /Ozdil cannot be both excluded and an override/);
 
   const ranked = rankedPeople(
     { overrides: {}, helpers: [], exclude: ["opted-out"] },
     {
       profiles: {
         alice: { name: "Alice", bio: "", website: null, avatar: "alice.jpg" },
-        "opted-out": { name: "Opted Out", bio: "", website: null, avatar: "opted-out.jpg" },
+        "Opted-Out": { name: "Opted Out", bio: "", website: null, avatar: "Opted-Out.jpg" },
       },
-      totals: { alice: 12, "opted-out": 99 },
+      totals: { alice: 12, "Opted-Out": 99 },
     },
   );
   assert.deepEqual(ranked.map((p) => p.login), ["alice"]);
   const en = JSON.parse(readFileSync(new URL("../public/i18n/en.json", import.meta.url), "utf8"));
+  const vi = JSON.parse(readFileSync(new URL("../public/i18n/vi.json", import.meta.url), "utf8"));
   assert.equal(en["tm.others"], "Others not listed above");
+  assert.equal(vi["tm.others"], "Những người khác không được liệt kê ở trên");
+  assert.match(en["tm.ai.antigravity.d"], /Others not listed above/);
   const page = readFileSync(new URL("../public/team/index.html", import.meta.url), "utf8");
   assert.doesNotMatch(page, /without a linked GitHub account/);
+  const coreSection = page.slice(page.indexOf('id="core"'), page.indexOf("</table>", page.indexOf('id="core"')));
+  assert.ok(coreSection.indexOf("@sadikkuzu") !== -1 && coreSection.indexOf("tm.others") !== -1);
+  assert.ok(coreSection.indexOf("@sadikkuzu") < coreSection.indexOf("tm.others"), "Others not listed above must sort last in area tables");
 });
 
 test("team.json rejects a helper whose English text is missing from en.json (#598)", async (t) => {

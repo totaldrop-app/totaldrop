@@ -194,20 +194,23 @@ function validateConfig(c, i18n = I18N) {
   }
 
   const excludeLogins = new Set();
+  const helperLoginsLower = new Set([...helperLogins].map((l) => l.toLowerCase()));
+  const overrideLoginsLower = new Set(overrideEntries.map(([l]) => l.toLowerCase()));
   if (c.exclude !== undefined && !Array.isArray(c.exclude)) {
     fail("team.json: exclude must be an array");
   } else {
     for (const login of c.exclude || []) {
+      const key = typeof login === "string" ? login.toLowerCase() : "";
       if (typeof login !== "string" || !LOGIN.test(login)) {
         fail(`team.json: exclude: bad login ${JSON.stringify(login)}`);
-      } else if (excludeLogins.has(login)) {
+      } else if (excludeLogins.has(key)) {
         fail(`team.json: exclude: ${login} listed twice`);
-      } else if (helperLogins.has(login)) {
+      } else if (helperLoginsLower.has(key)) {
         fail(`team.json: ${login} cannot be both excluded and a helper`);
-      } else if (Object.hasOwn(overrides, login)) {
+      } else if (overrideLoginsLower.has(key)) {
         fail(`team.json: ${login} cannot be both excluded and an override`);
       }
-      if (typeof login === "string") excludeLogins.add(login);
+      if (typeof login === "string") excludeLogins.add(key);
     }
   }
 
@@ -298,7 +301,7 @@ async function fetchSnapshot(c) {
   const areas = Object.create(null);
   const snap = { fetched: new Date().toISOString().slice(0, 10), profiles, totals, areas };
   const helperLogins = new Set((c.helpers || []).map((h) => h.login));
-  const excludeLogins = new Set(Array.isArray(c.exclude) ? c.exclude : []);
+  const excludeLogins = new Set(Array.isArray(c.exclude) ? c.exclude.map((l) => l.toLowerCase()) : []);
   const repos = c.org ? await listOrgRepos(c.org) : [c.repo];
   if (!repos.includes(c.repo)) repos.unshift(c.repo);
 
@@ -322,8 +325,8 @@ async function fetchSnapshot(c) {
     }
   }
 
-  for (const login of excludeLogins) {
-    if (Object.hasOwn(totals, login)) {
+  for (const login of Object.keys(totals)) {
+    if (login !== "" && excludeLogins.has(login.toLowerCase())) {
       totals[""] = (totals[""] || 0) + totals[login];
       delete totals[login];
     }
@@ -333,12 +336,12 @@ async function fetchSnapshot(c) {
   // listed governance members in team.json overrides, excluding bots/helpers
   // and anyone listed in team.json exclude.
   const activeLogins = Object.entries(totals)
-    .filter(([login, n]) => login !== "" && n > 0 && !login.endsWith("[bot]") && !helperLogins.has(login) && !excludeLogins.has(login))
+    .filter(([login, n]) => login !== "" && n > 0 && !login.endsWith("[bot]") && !helperLogins.has(login) && !excludeLogins.has(login.toLowerCase()))
     .sort(([, a], [, b]) => b - a)
     .map(([login]) => login);
   const candidateSet = new Set(activeLogins);
   for (const login of Object.keys(c.overrides || {})) {
-    if (!helperLogins.has(login) && !excludeLogins.has(login) && !login.endsWith("[bot]")) candidateSet.add(login);
+    if (!helperLogins.has(login) && !excludeLogins.has(login.toLowerCase()) && !login.endsWith("[bot]")) candidateSet.add(login);
   }
 
   for (const login of candidateSet) {
@@ -378,7 +381,7 @@ async function fetchSnapshot(c) {
         if (!Array.isArray(list) || list.length === 0) break;
         for (const x of list) {
           const raw = x.author && LOGIN.test(x.author.login) ? x.author.login : "";
-          commits.set(x.sha, excludeLogins.has(raw) ? "" : raw);
+          commits.set(x.sha, excludeLogins.has(raw.toLowerCase()) ? "" : raw);
         }
         if (list.length < 100) break;
         if (page === PAGES_MAX) throw new Error(`${path}: more than ${PAGES_MAX * 100} commits, raise PAGES_MAX`);
@@ -408,11 +411,11 @@ const sortKeys = (o) => {
 // members in team.json overrides who have 0 commits so far.
 export function rankedPeople(c, s) {
   const helperLogins = new Set((c.helpers || []).map((h) => h.login));
-  const excludeLogins = new Set(Array.isArray(c.exclude) ? c.exclude : []);
+  const excludeLogins = new Set(Array.isArray(c.exclude) ? c.exclude.map((l) => l.toLowerCase()) : []);
   const overrides = c.overrides || {};
   return Object.entries(s.profiles || {})
     .filter(([login]) => {
-      if (helperLogins.has(login) || excludeLogins.has(login) || login.endsWith("[bot]")) return false;
+      if (helperLogins.has(login) || excludeLogins.has(login.toLowerCase()) || login.endsWith("[bot]")) return false;
       return ownCount(s.totals, login) > 0 || Object.hasOwn(overrides, login);
     })
     .map(([login, pr]) => ({
@@ -591,7 +594,9 @@ export function helperCard(c, s, p, en = loadEn()) {
 }
 
 function areaCard(c, s, d) {
-  const counts = Object.entries(s.areas[d.key] || {}).sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1));
+  const counts = Object.entries(s.areas[d.key] || {}).sort(
+    ([a, x], [b, y]) => (a === "") - (b === "") || y - x || (a < b ? -1 : a > b ? 1 : 0),
+  );
   const total = counts.reduce((t, [, n]) => t + n, 0);
   const lines = [
     `        <li class="area" id="${d.key}">`,
