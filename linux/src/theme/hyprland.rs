@@ -358,6 +358,7 @@ const MAX_MISSING: usize = MAX_FILES * 5;
 /// following `source = …` lines (for `.conf`) or `require` / `dofile` calls
 /// (for `.lua`) in order; the last value set wins, as in Hyprland. Also
 /// returns every file read. `None` when no file sets it.
+#[cfg(test)]
 fn config_rounding(file: &Path, home: Option<&Path>) -> (Option<i32>, Vec<PathBuf>) {
     config_rounding_with_state(file, home, None)
 }
