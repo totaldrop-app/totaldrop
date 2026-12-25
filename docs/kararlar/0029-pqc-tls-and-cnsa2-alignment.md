@@ -120,7 +120,8 @@ primitives onto a Q1–Q4 2027 schedule) identified four concrete gaps:
   `relay.totaldrop.app`) and every peer-to-peer QUIC transfer between updated
   TotalDrop clients gains RFC 10024 post-quantum hybrid TLS 1.3 confidentiality
   immediately, without breaking compatibility with deployed `TD0` beta clients.
-- Regressions to TLS 1.2, `AES-128-GCM`, `SECP256R1`, raw
+- Regressions to TLS 1.2, `AES-128-GCM` on `wss://` (or outside QUIC's
+  `rustls 0.23.47+` `quic_initial()` tail entry), `SECP256R1`, raw
   `ring::default_provider()`, or dropped `zeroize` features fail CI
   automatically.
 - Non-upgradable third-party dependencies (public WebPKI CA roots, Cloudflare
