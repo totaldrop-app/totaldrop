@@ -721,7 +721,7 @@
   "tm.open.win.d": "Bina aplikasi asli Windows 11 menggunakan WinUI 3 di atas teras Rust bersama, dengan integrasi File Explorer serta pembungkusan MSIX x86-64 dan ARM64.",
   "tm.open.win.t": "Windows",
   "tm.open.write": "Hubungi kami",
-  "tm.others": "Lain-lain tanpa akaun GitHub yang dipautkan",
+  "tm.others": "Lain-lain yang tidak disenaraikan di atas",
   "tm.people.title": "Siapa yang mengusahakannya",
   "tm.s.areas": "Bidang",
   "tm.s.langs": "Bahasa",

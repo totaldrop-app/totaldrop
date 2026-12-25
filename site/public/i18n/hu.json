@@ -721,7 +721,7 @@
   "tm.open.win.d": "A natív Windows 11 alkalmazás felépítése WinUI 3-mal a közös Rust-magra, Fájlkezelő-integrációval és x86-64, illetve ARM64 MSIX csomagokkal.",
   "tm.open.win.t": "Windows",
   "tm.open.write": "Írj nekünk",
-  "tm.others": "Mások, összekapcsolt GitHub-fiók nélkül",
+  "tm.others": "A fentiekben nem szereplő mások",
   "tm.people.title": "Kik dolgoznak rajta",
   "tm.s.areas": "Szakterületek",
   "tm.s.langs": "Nyelvek",

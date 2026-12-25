@@ -721,7 +721,7 @@
   "tm.open.win.d": "共通Rustコア上でWinUI 3のネイティブWindows 11アプリを構築し、エクスプローラー連携やx86-64・ARM64向けMSIXパッケージを整えます。",
   "tm.open.win.t": "Windows",
   "tm.open.write": "連絡する",
-  "tm.others": "GitHub アカウントに紐づいていないその他の人",
+  "tm.others": "上記に記載のないその他",
   "tm.people.title": "携わっている人",
   "tm.s.areas": "分野",
   "tm.s.langs": "言語",

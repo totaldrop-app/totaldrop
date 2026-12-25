@@ -721,7 +721,7 @@
   "tm.open.win.d": "Bygg den inbyggda Windows 11-appen i WinUI 3 på den gemensamma Rust-kärnan, med Utforskaren-integration och MSIX-paketering för x86-64 och ARM64.",
   "tm.open.win.t": "Windows",
   "tm.open.write": "Skriv till oss",
-  "tm.others": "Andra utan kopplat GitHub-konto",
+  "tm.others": "Andra som inte anges ovan",
   "tm.people.title": "Vem som arbetar med det",
   "tm.s.areas": "Discipliner",
   "tm.s.langs": "Språk",

@@ -721,7 +721,7 @@
   "tm.open.win.d": "בניית יישום Windows 11 מקומי ב-WinUI 3 מעל ליבת ה-Rust המשותפת, כולל שילוב בסייר הקבצים ואריזת MSIX ל-x86-64 ו-ARM64.",
   "tm.open.win.t": "Windows",
   "tm.open.write": "כתבו לנו",
-  "tm.others": "אחרים ללא חשבון GitHub מקושר",
+  "tm.others": "אחרים שאינם מפורטים למעלה",
   "tm.people.title": "מי עובד עליו",
   "tm.s.areas": "תחומים",
   "tm.s.langs": "שפות",

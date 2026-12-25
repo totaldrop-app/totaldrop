@@ -721,7 +721,7 @@
   "tm.open.win.d": "在共享 Rust 核心之上使用 WinUI 3 构建原生 Windows 11 应用，包含文件资源管理器集成以及 x86-64 和 ARM64 的 MSIX 打包。",
   "tm.open.win.t": "Windows",
   "tm.open.write": "联系我们",
-  "tm.others": "未关联 GitHub 账号的其他人",
+  "tm.others": "未在上文列出的其他来源",
   "tm.people.title": "参与的人",
   "tm.s.areas": "领域",
   "tm.s.langs": "语言",

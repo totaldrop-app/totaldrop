@@ -721,7 +721,7 @@
   "tm.open.win.d": "بناء تطبيق Windows 11 الأصلي بواجهة WinUI 3 فوق نواة Rust المشتركة، مع تكامل مستكشف الملفات وحزم MSIX لمعماريتي x86-64 وARM64.",
   "tm.open.win.t": "Windows",
   "tm.open.write": "راسلنا",
-  "tm.others": "آخرون بلا حساب GitHub مرتبط",
+  "tm.others": "آخرون غير مدرجين أعلاه",
   "tm.people.title": "من يعمل عليه",
   "tm.s.areas": "التخصصات",
   "tm.s.langs": "اللغات",
