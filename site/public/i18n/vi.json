@@ -681,6 +681,8 @@
   "stores.cta.play": "Đến hướng dẫn beta Android",
   "stores.eyebrow": "Mọi nền tảng và kênh",
   "stores.format.oneClickRpm": "RPM một lần nhấp",
+  "stores.icons.credits": "Ghi công biểu tượng bên thứ ba (bóng đơn sắc được điều chỉnh từ Simple Icons 16.41.0; Fedora COPR dùng biểu tượng riêng do TotalDrop thiết kế):",
+  "stores.icons.creditsLink": "Giấy phép và ghi công biểu tượng",
   "stores.lede": "Kênh khả dụng hiển thị độ tương phản đầy đủ và dẫn thẳng tới hướng dẫn. Kênh chưa phát hành bị làm mờ và không bấm được.",
   "stores.legend.live": "Có sẵn hoặc đang beta kín hôm nay",
   "stores.legend.soon": "Đang chuẩn bị hoặc dự kiến (chưa phát hành)",

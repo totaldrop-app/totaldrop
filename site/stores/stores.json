@@ -306,8 +306,8 @@
       "name": "Fedora COPR",
       "status": "in-preparation",
       "featured": false,
-      "iconSource": "simple",
-      "iconKey": "fedora",
+      "iconSource": "custom",
+      "iconKey": "fedora-copr",
       "channelType": "distribution-repo",
       "meta": {
         "platforms": "Fedora, RHEL / CentOS Stream",

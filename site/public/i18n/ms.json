@@ -681,6 +681,8 @@
   "stores.cta.play": "Pergi ke panduan beta Android",
   "stores.eyebrow": "Semua platform dan saluran",
   "stores.format.oneClickRpm": "RPM sekali klik",
+  "stores.icons.credits": "Kredit ikon pihak ketiga (siluet satu warna yang disesuaikan daripada Simple Icons 16.41.0; Fedora COPR menggunakan ikon khas TotalDrop):",
+  "stores.icons.creditsLink": "Lesen dan kredit ikon",
   "stores.lede": "Saluran yang boleh dicapai dipaparkan dengan kontras penuh dan dipautkan ke panduannya. Saluran yang belum diterbitkan malap dan tidak boleh diklik.",
   "stores.legend.live": "Tersedia atau dalam beta tertutup hari ini",
   "stores.legend.soon": "Dalam persediaan atau dirancang (belum diterbitkan)",

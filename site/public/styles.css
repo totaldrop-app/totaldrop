@@ -1746,6 +1746,22 @@ pre.cmd {
 }
 .store-card footer .btn { width: 100%; justify-content: center; text-align: center; }
 .store-attribution { max-width: 48rem; }
+.store-icon-credits { margin-block-start: var(--s8); }
+.store-icon-credits a, .store-strip-credits a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.store-strip-credits {
+  margin-block-start: var(--s8);
+  font-size: 0.875rem;
+  color: var(--text-2);
+}
+.store-strip-credits a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
 
 @media (forced-colors: active) {
   select.lang { appearance: auto; padding-inline: 0.75rem; background-image: none; }
