@@ -1036,7 +1036,6 @@ fn read_css_at(
             out.push(';');
         }
     }
-    ancestors.remove(&canon);
     out
 }
 
