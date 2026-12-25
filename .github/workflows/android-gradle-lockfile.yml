@@ -59,9 +59,11 @@ jobs:
                           for (name in listOf("releaseRuntimeClasspath", "debugUnitTestRuntimeClasspath")) {
                               val cfg = configurations.getByName(name)
                               cfg.resolvedConfiguration.rethrowFailure()
-                              val count = cfg.resolvedConfiguration.resolvedArtifacts.size
-                              if (count == 0) error("$name resolved zero artifacts")
-                              logger.lifecycle("Verified {} resolved {} locked artifacts.", name, count)
+                              val count = cfg.incoming.artifactView {
+                                  componentFilter { it is org.gradle.api.artifacts.component.ModuleComponentIdentifier }
+                              }.artifacts.artifacts.size
+                              if (count == 0) error("$name resolved zero external artifacts")
+                              logger.lifecycle("Verified {} resolved {} locked external artifacts.", name, count)
                           }
                       }
                   }
@@ -86,6 +88,7 @@ jobs:
             echo "### Android Gradle lockfile generated"
             echo "- SHA-256: \`$(sha256sum "$out_dir/gradle.lockfile" | awk '{print $1}')\`"
             echo "- Lines: \`$(wc -l < "$out_dir/gradle.lockfile")\`"
+            echo "- Note: \`lockAllConfigurations()\` also locks build-tool configurations (e.g. \`androidLintTool\`); check the configuration names after \`=\` on each line to tell whether a dependency ships in \`releaseRuntimeClasspath\`."
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Preview Trivy 0.77.0 scan on generated gradle.lockfile
         run: |
@@ -102,7 +105,7 @@ jobs:
           mv "$report" "$out_dir/trivy-gradle-report.txt"
           {
             echo ""
-            echo "### Trivy 0.77.0 preview (HIGH, CRITICAL)"
+            echo "### Trivy 0.77.0 preview (HIGH, CRITICAL — informational, does not fail on findings)"
             echo ""
             sed 's/^/    /' "$out_dir/trivy-gradle-report.txt"
           } >> "$GITHUB_STEP_SUMMARY"
