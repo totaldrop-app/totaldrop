@@ -1912,20 +1912,14 @@ async fn unsigned_slot_holders_cannot_block_preauthenticated_peers() {
         relay.clone(),
         Arc::clone(&a),
         b.public(),
-        RelayPipes {
-            outgoing: a_out_rx,
-            incoming: a_in_tx,
-        },
+        RelayPipes::new(a_out_rx, a_in_tx),
         gate_a,
     );
     let _link_b = spawn_relay_link(
         relay,
         Arc::clone(&b),
         a.public(),
-        RelayPipes {
-            outgoing: b_out_rx,
-            incoming: b_in_tx,
-        },
+        RelayPipes::new(b_out_rx, b_in_tx),
         gate_b,
     );
 
