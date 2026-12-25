@@ -23,7 +23,7 @@ struct Inner {
     active_cleanups: AtomicUsize,
 }
 
-struct CleanupDec(Arc<Inner>);
+pub(crate) struct CleanupDec(Arc<Inner>);
 
 impl Drop for CleanupDec {
     fn drop(&mut self) {
@@ -63,6 +63,14 @@ impl Stop {
         notified.await;
     }
 
+    /// Marks an in-process cleanup or teardown operation active until the
+    /// returned guard is dropped (used by blocking scan workers that cannot
+    /// depend on an ambient Tokio runtime handle).
+    pub(crate) fn begin_cleanup(&self) -> CleanupDec {
+        self.0.active_cleanups.fetch_add(1, Ordering::SeqCst);
+        CleanupDec(Arc::clone(&self.0))
+    }
+
     /// Records a background cleanup task (such as aborted receive stream or
     /// placement shutdown) that must finish before teardown reports complete.
     pub(crate) fn register_cleanup(&self, handle: tokio::task::JoinHandle<()>) {
@@ -75,8 +83,7 @@ impl Stop {
         // Increment before spawning so a concurrent `wait_cleanup` sees the task
         // immediately, and keep the counter elevated until `handle` completes
         // even if a `wait_cleanup` caller times out or is dropped.
-        self.0.active_cleanups.fetch_add(1, Ordering::SeqCst);
-        let guard = CleanupDec(Arc::clone(&self.0));
+        let guard = self.begin_cleanup();
         rt.spawn(async move {
             let _guard = guard;
             let _ = handle.await;
@@ -212,5 +219,25 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(done.load(Ordering::SeqCst));
+    }
+
+    #[tokio::test]
+    async fn wait_cleanup_blocks_until_begin_cleanup_guard_drops() {
+        let stop = Stop::new();
+        let guard = stop.begin_cleanup();
+        let mut waiter = tokio::spawn({
+            let s = stop.clone();
+            async move { s.wait_cleanup().await }
+        });
+        assert!(
+            tokio::time::timeout(Duration::from_millis(30), &mut waiter)
+                .await
+                .is_err()
+        );
+        drop(guard);
+        tokio::time::timeout(Duration::from_secs(1), waiter)
+            .await
+            .unwrap()
+            .unwrap();
     }
 }
