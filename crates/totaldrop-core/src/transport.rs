@@ -3130,8 +3130,9 @@ mod tests {
                     else {
                         return;
                     };
+                    let challenge = EndpointKey::generate().unwrap().public();
                     if ws
-                        .send(Message::Binary(wire::challenge(&[9; 32]).into()))
+                        .send(Message::Binary(wire::challenge(&challenge).into()))
                         .await
                         .is_err()
                     {
