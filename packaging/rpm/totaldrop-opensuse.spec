@@ -57,7 +57,7 @@ encrypted. Pick the files, share a short code or a QR code, and the other
 device receives them. No account, no email, no phone number.
 
 This package contains the desktop app, which follows the desktop's theme
-(Plasma, Hyprland, Omarchy, GNOME), and the totaldrop command.
+(Plasma, Hyprland, Niri, COSMIC, Omarchy, GNOME), and the totaldrop command.
 
 %prep
 %autosetup -n %{srcname}
@@ -166,6 +166,17 @@ cargo test --release --locked -p totaldrop-linux -p totaldrop-proto
 %dir %{_datadir}/nautilus-python
 %dir %{_datadir}/nautilus-python/extensions
 %{_datadir}/nautilus-python/extensions/totaldrop_nautilus.py
+%dir %{_datadir}/Thunar
+%dir %{_datadir}/Thunar/sendto
+%{_datadir}/Thunar/sendto/app.totaldrop.TotalDrop.thunar-sendto.desktop
+%dir %{_datadir}/file-manager
+%dir %{_datadir}/file-manager/actions
+%{_datadir}/file-manager/actions/app.totaldrop.TotalDrop.pcmanfm-action.desktop
+%dir %{_datadir}/contractor
+%{_datadir}/contractor/app.totaldrop.TotalDrop.contract
+%dir %{_datadir}/caja-python
+%dir %{_datadir}/caja-python/extensions
+%{_datadir}/caja-python/extensions/totaldrop_caja.py
 
 %changelog
 * Fri Dec 04 2026 TotalDrop <hello@totaldrop.app> - 0.3.0~beta.7-1.opensuse
