@@ -81,13 +81,17 @@ fn config_dir() -> Option<PathBuf> {
 /// 0.55+ loads Lua instead of `.conf` whenever `hyprland.lua` exists), else
 /// from `hyprland.conf`. Also returns `hyprland.lua` even when missing so the
 /// watcher notices if it is created later.
-fn active_config_rounding(dir: &Path, home: Option<&Path>) -> (Option<i32>, Vec<PathBuf>) {
+fn active_config_rounding(
+    dir: &Path,
+    home: Option<&Path>,
+    state: Option<&Path>,
+) -> (Option<i32>, Vec<PathBuf>) {
     let lua = dir.join("hyprland.lua");
     if std::fs::metadata(&lua).is_ok_and(|m| m.is_file()) {
-        return config_rounding(&lua, home);
+        return config_rounding_with_state(&lua, home, state);
     }
     let conf = dir.join("hyprland.conf");
-    let (value, mut files) = config_rounding(&conf, home);
+    let (value, mut files) = config_rounding_with_state(&conf, home, state);
     if !files.iter().any(|f| f == &lua) {
         files.push(lua);
     }
@@ -131,8 +135,9 @@ pub async fn rounding() -> Option<i32> {
     if host::sandboxed() {
         let dir = config_dir()?;
         let home = host::host_home_dir();
+        let state = host::state_dir();
         return tokio::task::spawn_blocking(move || {
-            active_config_rounding(&dir, home.as_deref()).0
+            active_config_rounding(&dir, home.as_deref(), state.as_deref()).0
         })
         .await
         .ok()
@@ -223,6 +228,7 @@ async fn watch_config(mut on_reload: impl FnMut() + Send + 'static) {
 
     let Some(dir) = config_dir() else { return };
     let home = host::host_home_dir();
+    let state = host::state_dir();
     let read: Arc<Mutex<HashSet<PathBuf>>> = Arc::default();
     let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
     let seen = Arc::clone(&read);
@@ -238,9 +244,9 @@ async fn watch_config(mut on_reload: impl FnMut() + Send + 'static) {
     let mut watched: HashSet<PathBuf> = HashSet::new();
     loop {
         // Read off the async threads: up to MAX_FILES files.
-        let (d, h) = (dir.clone(), home.clone());
+        let (d, h, s) = (dir.clone(), home.clone(), state.clone());
         let Ok((files, folders)) = tokio::task::spawn_blocking(move || {
-            let (_, files) = active_config_rounding(&d, h.as_deref());
+            let (_, files) = active_config_rounding(&d, h.as_deref(), s.as_deref());
             let folders = folders_to_watch(&files, h.as_deref());
             (read_paths(&files), folders)
         })
@@ -346,14 +352,24 @@ const MAX_VAR_BYTES: usize = 64 * 1024;
 const MAX_EXPAND_BYTES: usize = 4096;
 
 const MAX_LUA_DEPTH: usize = 64;
+const MAX_MISSING: usize = MAX_FILES * 5;
 
 /// `decoration:rounding` from Hyprland's configuration starting at `file`,
 /// following `source = …` lines (for `.conf`) or `require` / `dofile` calls
 /// (for `.lua`) in order; the last value set wins, as in Hyprland. Also
 /// returns every file read. `None` when no file sets it.
 fn config_rounding(file: &Path, home: Option<&Path>) -> (Option<i32>, Vec<PathBuf>) {
+    config_rounding_with_state(file, home, None)
+}
+
+fn config_rounding_with_state(
+    file: &Path,
+    home: Option<&Path>,
+    state_dir: Option<&Path>,
+) -> (Option<i32>, Vec<PathBuf>) {
     let mut state = Parse {
         home,
+        state_dir,
         config_dir: file.parent().map(Path::to_path_buf).unwrap_or_default(),
         vars: HashMap::new(),
         var_bytes: 0,
@@ -364,16 +380,27 @@ fn config_rounding(file: &Path, home: Option<&Path>) -> (Option<i32>, Vec<PathBu
         required: HashSet::new(),
         files: Vec::new(),
         globs: Vec::new(),
+        missing: Vec::new(),
+        omarchy_defaults_applied: false,
+        omarchy_toggles_deferred: false,
+        omarchy_toggles_loaded: false,
     };
     state.file(file);
+    if state.omarchy_toggles_deferred {
+        state.omarchy_toggles_deferred = false;
+        state.load_omarchy_toggles();
+    }
     let value = state.value.and_then(clamp);
     let mut files = state.files;
     files.extend(state.globs);
+    files.extend(state.missing);
     (value, files)
 }
 
 struct Parse<'a> {
     home: Option<&'a Path>,
+    /// Host state folder (usually `~/.local/state`) for Omarchy 4 Lua modules and toggles.
+    state_dir: Option<&'a Path>,
     /// Root folder of the entry config file (used to resolve Lua `require`).
     config_dir: PathBuf,
     vars: HashMap<String, String>,
@@ -393,6 +420,12 @@ struct Parse<'a> {
     /// `source = …/*` patterns, kept apart so they take no room from the
     /// files, and so their folder is watched even while empty or missing.
     globs: Vec<PathBuf>,
+    /// Missing Lua module candidates kept apart from `files` so missing
+    /// optional modules never displace real files from the watch budget.
+    missing: Vec<PathBuf>,
+    omarchy_defaults_applied: bool,
+    omarchy_toggles_deferred: bool,
+    omarchy_toggles_loaded: bool,
 }
 
 impl Parse<'_> {
@@ -573,6 +606,12 @@ impl Parse<'_> {
         if self.globs.len() < MAX_FILES && !self.globs.contains(&path) {
             self.globs.push(path.clone());
         }
+        self.list_dir_matching(dir, prefix, suffix)
+    }
+
+    /// List entries in `dir` matching `prefix*suffix` in sorted order, sharing
+    /// `MAX_LISTED` and capping the result at remaining `MAX_FILES` reads.
+    fn list_dir_matching(&mut self, dir: &Path, prefix: &str, suffix: &str) -> Vec<PathBuf> {
         let remaining_listed = MAX_LISTED.saturating_sub(self.listed);
         if remaining_listed == 0 {
             return Vec::new();
@@ -638,11 +677,19 @@ impl Parse<'_> {
     /// Read `decoration:rounding` from a Hyprland 0.55+ Lua configuration
     /// file (`hl.config({ decoration = { rounding = … } })`), following
     /// literal `require`, `pcall(require, …)`, and `dofile` calls within the
-    /// same `MAX_FILES` and cycle budgets as `.conf`.
+    /// same `MAX_FILES` and cycle budgets as `.conf`. All `function` bodies are
+    /// skipped statically, including functions that are called later (such as
+    /// `local function f() hl.config(…) end f()`). When a config loads
+    /// `default.hypr.omarchy` or `default.hypr.toggles` without a local module
+    /// file, the stock Omarchy 4 state layout under `state_dir` is applied.
     fn read_lua(&mut self, text: &str, base: &Path) {
         enum BlockKind {
             Fn,
-            Scope(LuaShadowList),
+            Scope {
+                shadows: LuaShadowList,
+                awaiting_do: bool,
+                is_repeat: bool,
+            },
         }
 
         let mut cur = LuaCursor::new(text);
@@ -650,62 +697,18 @@ impl Parse<'_> {
         let mut int_bytes: usize = 0;
         let mut blocks: Vec<BlockKind> = Vec::new();
         let mut skip_fn_depth: usize = 0;
-        let mut overflow_block_depth: usize = 0;
-        let mut overflow_fn_depth: usize = 0;
-        let mut pending_loop_do = false;
         let mut prev_member = false;
         let mut prev_cmp_prefix = false;
         let mut brace_depth: usize = 0;
 
-        let push_block = |blocks: &mut Vec<BlockKind>,
-                          is_fn: bool,
-                          skip_fn_depth: &mut usize,
-                          overflow_block_depth: &mut usize,
-                          overflow_fn_depth: &mut usize| {
-            if is_fn {
-                *skip_fn_depth = skip_fn_depth.saturating_add(1);
-            }
-            if blocks.len() >= MAX_LUA_DEPTH {
-                *overflow_block_depth = overflow_block_depth.saturating_add(1);
-                if is_fn {
-                    *overflow_fn_depth = overflow_fn_depth.saturating_add(1);
+        let restore_shadows = |shadows: LuaShadowList,
+                               ints: &mut HashMap<String, Option<i64>>,
+                               int_bytes: &mut usize| {
+            for (name, prev) in shadows.into_iter().rev() {
+                match prev {
+                    Some(v) => set_lua_int(ints, int_bytes, name, v),
+                    None => remove_lua_int(ints, int_bytes, &name),
                 }
-            } else {
-                blocks.push(if is_fn {
-                    BlockKind::Fn
-                } else {
-                    BlockKind::Scope(Vec::new())
-                });
-            }
-        };
-
-        let pop_block = |blocks: &mut Vec<BlockKind>,
-                         ints: &mut HashMap<String, Option<i64>>,
-                         int_bytes: &mut usize,
-                         skip_fn_depth: &mut usize,
-                         overflow_block_depth: &mut usize,
-                         overflow_fn_depth: &mut usize| {
-            if *overflow_block_depth > 0 {
-                *overflow_block_depth -= 1;
-                if *overflow_fn_depth > 0 {
-                    *overflow_fn_depth -= 1;
-                    *skip_fn_depth = skip_fn_depth.saturating_sub(1);
-                }
-                return;
-            }
-            match blocks.pop() {
-                Some(BlockKind::Fn) => {
-                    *skip_fn_depth = skip_fn_depth.saturating_sub(1);
-                }
-                Some(BlockKind::Scope(shadows)) => {
-                    for (name, prev) in shadows.into_iter().rev() {
-                        match prev {
-                            Some(v) => set_lua_int(ints, int_bytes, name, v),
-                            None => remove_lua_int(ints, int_bytes, &name),
-                        }
-                    }
-                }
-                None => {}
             }
         };
 
@@ -733,57 +736,81 @@ impl Parse<'_> {
                 LuaTok::Ident(name) if !prev_member && name == "function" => {
                     prev_member = false;
                     prev_cmp_prefix = false;
-                    push_block(
-                        &mut blocks,
-                        true,
-                        &mut skip_fn_depth,
-                        &mut overflow_block_depth,
-                        &mut overflow_fn_depth,
-                    );
+                    // Stop reading on block-depth overflow so an unclosed or
+                    // mis-matched function body past MAX_LUA_DEPTH cannot apply.
+                    if blocks.len() >= MAX_LUA_DEPTH {
+                        return;
+                    }
+                    skip_fn_depth = skip_fn_depth.saturating_add(1);
+                    blocks.push(BlockKind::Fn);
                 }
                 LuaTok::Ident(name)
-                    if !prev_member && matches!(name.as_str(), "if" | "for" | "while") =>
+                    if !prev_member
+                        && matches!(name.as_str(), "if" | "for" | "while" | "repeat") =>
                 {
                     prev_member = false;
                     prev_cmp_prefix = false;
-                    if name == "for" || name == "while" {
-                        pending_loop_do = true;
+                    if blocks.len() >= MAX_LUA_DEPTH {
+                        return;
                     }
-                    push_block(
-                        &mut blocks,
-                        false,
-                        &mut skip_fn_depth,
-                        &mut overflow_block_depth,
-                        &mut overflow_fn_depth,
-                    );
+                    blocks.push(BlockKind::Scope {
+                        shadows: Vec::new(),
+                        awaiting_do: matches!(name.as_str(), "for" | "while"),
+                        is_repeat: name == "repeat",
+                    });
                 }
                 LuaTok::Ident(name) if !prev_member && name == "do" => {
                     prev_member = false;
                     prev_cmp_prefix = false;
-                    if pending_loop_do {
-                        pending_loop_do = false;
+                    if let Some(BlockKind::Scope { awaiting_do, .. }) = blocks.last_mut()
+                        && *awaiting_do
+                    {
+                        *awaiting_do = false;
                     } else {
-                        push_block(
-                            &mut blocks,
-                            false,
-                            &mut skip_fn_depth,
-                            &mut overflow_block_depth,
-                            &mut overflow_fn_depth,
-                        );
+                        if blocks.len() >= MAX_LUA_DEPTH {
+                            return;
+                        }
+                        blocks.push(BlockKind::Scope {
+                            shadows: Vec::new(),
+                            awaiting_do: false,
+                            is_repeat: false,
+                        });
                     }
                 }
                 LuaTok::Ident(name) if !prev_member && name == "end" => {
                     prev_member = false;
                     prev_cmp_prefix = false;
-                    pending_loop_do = false;
-                    pop_block(
-                        &mut blocks,
-                        &mut ints,
-                        &mut int_bytes,
-                        &mut skip_fn_depth,
-                        &mut overflow_block_depth,
-                        &mut overflow_fn_depth,
-                    );
+                    match blocks.last() {
+                        Some(BlockKind::Fn) => {
+                            blocks.pop();
+                            skip_fn_depth = skip_fn_depth.saturating_sub(1);
+                        }
+                        Some(BlockKind::Scope {
+                            is_repeat: false, ..
+                        }) => {
+                            if let Some(BlockKind::Scope { shadows, .. }) = blocks.pop() {
+                                restore_shadows(shadows, &mut ints, &mut int_bytes);
+                            }
+                        }
+                        Some(BlockKind::Scope {
+                            is_repeat: true, ..
+                        })
+                        | None => {}
+                    }
+                }
+                LuaTok::Ident(name) if !prev_member && name == "until" => {
+                    prev_member = false;
+                    prev_cmp_prefix = false;
+                    if matches!(
+                        blocks.last(),
+                        Some(BlockKind::Scope {
+                            is_repeat: true,
+                            ..
+                        })
+                    ) && let Some(BlockKind::Scope { shadows, .. }) = blocks.pop()
+                    {
+                        restore_shadows(shadows, &mut ints, &mut int_bytes);
+                    }
                 }
                 _ if skip_fn_depth > 0 => {
                     prev_member = false;
@@ -793,7 +820,7 @@ impl Parse<'_> {
                     prev_member = false;
                     prev_cmp_prefix = false;
                     let shadows = blocks.last_mut().and_then(|b| match b {
-                        BlockKind::Scope(s) => Some(s),
+                        BlockKind::Scope { shadows, .. } => Some(shadows),
                         BlockKind::Fn => None,
                     });
                     self.read_lua_local_ints(&mut cur, &mut ints, &mut int_bytes, shadows);
@@ -1023,12 +1050,14 @@ impl Parse<'_> {
                 ([], Some("decoration:rounding" | "decoration.rounding")) => true,
                 _ => false,
             };
-        if is_rounding
-            && let Some(n) = read_lua_int(cur, ints)
-            && matches!(cur.peek(), LuaTok::Sym(',' | ';' | '}') | LuaTok::Eof)
-        {
-            self.value = Some(n);
-            return;
+        if is_rounding {
+            if let Some(n) = read_lua_int(cur, ints)
+                && matches!(cur.peek(), LuaTok::Sym(',' | ';' | '}') | LuaTok::Eof)
+            {
+                self.value = Some(n);
+                return;
+            }
+            self.value = None;
         }
         skip_lua_value(cur);
     }
@@ -1037,31 +1066,93 @@ impl Parse<'_> {
         if self.reads >= MAX_FILES {
             return;
         }
-        let Some(target) = self.lua_module_path(module, base) else {
+        let Some(rel) = lua_module_rel(module) else {
             return;
         };
-        if !self.required.insert(target.clone()) {
+        let all = self.lua_module_candidates(&rel, base);
+        if let Some(target) = all
+            .iter()
+            .find(|c| std::fs::metadata(c).is_ok_and(|m| m.is_file()))
+            .cloned()
+        {
+            if !self.required.insert(target.clone()) {
+                return;
+            }
+            self.file(&target);
             return;
         }
-        self.file(&target);
+        if self.load_omarchy_module(module) {
+            return;
+        }
+        // Keep missing module candidates separate from `files` so optional
+        // missing modules never displace real files from the watch budget.
+        for candidate in all {
+            self.remember_missing(candidate);
+        }
     }
 
-    fn lua_module_path(&mut self, module: &str, base: &Path) -> Option<PathBuf> {
-        if module.is_empty()
-            || module.len() > MAX_EXPAND_BYTES
-            || module.contains('/')
-            || module.contains('\\')
-            || module.contains('\0')
-        {
-            return None;
-        }
-        let mut rel = PathBuf::new();
-        for seg in module.split('.') {
-            if seg.is_empty() || seg == "." || seg == ".." {
-                return None;
+    fn load_omarchy_module(&mut self, module: &str) -> bool {
+        match module {
+            "default.hypr.omarchy" => {
+                if !self.omarchy_defaults_applied {
+                    self.omarchy_defaults_applied = true;
+                    // Omarchy 4 defaults to rounding = 0 in default/hypr/looknfeel.lua.
+                    self.value = Some(0);
+                    if let Some(state) = self.state_dir {
+                        let theme = state.join("omarchy/current/theme/hyprland.lua");
+                        if std::fs::metadata(&theme).is_ok_and(|m| m.is_file()) {
+                            if self.required.insert(theme.clone()) {
+                                self.file(&theme);
+                            }
+                        } else {
+                            self.remember_missing(theme);
+                        }
+                    }
+                    if !self.omarchy_toggles_loaded {
+                        self.omarchy_toggles_deferred = true;
+                    }
+                }
+                true
             }
-            rel.push(seg);
+            "default.hypr.toggles" => {
+                self.omarchy_toggles_deferred = false;
+                self.load_omarchy_toggles();
+                true
+            }
+            _ => false,
         }
+    }
+
+    fn load_omarchy_toggles(&mut self) {
+        if self.omarchy_toggles_loaded {
+            return;
+        }
+        self.omarchy_toggles_loaded = true;
+        let Some(state) = self.state_dir else {
+            return;
+        };
+        let toggles_dir = state.join("omarchy/toggles/hypr");
+        let pattern = toggles_dir.join("*.lua");
+        if self.globs.len() < MAX_FILES && !self.globs.contains(&pattern) {
+            self.globs.push(pattern);
+        }
+        for path in self.list_dir_matching(&toggles_dir, "", ".lua") {
+            self.file(&path);
+        }
+    }
+
+    fn remember_missing(&mut self, candidate: PathBuf) {
+        if self.missing.len() >= MAX_MISSING {
+            return;
+        }
+        if !self.files.iter().any(|f| f == &candidate)
+            && !self.missing.iter().any(|f| f == &candidate)
+        {
+            self.missing.push(candidate);
+        }
+    }
+
+    fn lua_module_candidates(&self, rel: &Path, base: &Path) -> Vec<PathBuf> {
         let lua_rel = rel.with_extension("lua");
         let init_rel = rel.join("init.lua");
         let mut candidates = vec![
@@ -1073,22 +1164,11 @@ impl Parse<'_> {
             candidates.push(parent.join(&lua_rel));
             candidates.push(parent.join(&init_rel));
         }
-        for c in &candidates {
-            if std::fs::metadata(c).is_ok_and(|m| m.is_file()) {
-                return Some(c.clone());
-            }
+        if let Some(state) = self.state_dir {
+            candidates.push(state.join(&lua_rel));
+            candidates.push(state.join(&init_rel));
         }
-        // Remember alternative candidates (including `mod/init.lua`) within the
-        // watch budget so creating any matching file wakes the watcher.
-        for candidate in candidates {
-            if self.files.len() >= MAX_FILES {
-                break;
-            }
-            if !self.files.iter().any(|f| f == &candidate) {
-                self.files.push(candidate);
-            }
-        }
-        None
+        candidates
     }
 
     fn lua_dofile_path(&self, target: &str, base: &Path) -> Option<PathBuf> {
@@ -1105,6 +1185,25 @@ impl Parse<'_> {
         };
         Some(path)
     }
+}
+
+fn lua_module_rel(module: &str) -> Option<PathBuf> {
+    if module.is_empty()
+        || module.len() > MAX_EXPAND_BYTES
+        || module.contains('/')
+        || module.contains('\\')
+        || module.contains('\0')
+    {
+        return None;
+    }
+    let mut rel = PathBuf::new();
+    for seg in module.split('.') {
+        if seg.is_empty() || seg == "." || seg == ".." {
+            return None;
+        }
+        rel.push(seg);
+    }
+    Some(rel)
 }
 
 fn read_lua_call_str(cur: &mut LuaCursor<'_>) -> Option<String> {
@@ -1927,6 +2026,7 @@ mod tests {
         let d = tree("t15", &[("hypr/hyprland.conf", &conf)]);
         let mut state = Parse {
             home: None,
+            state_dir: None,
             config_dir: PathBuf::new(),
             vars: HashMap::new(),
             var_bytes: 0,
@@ -1937,6 +2037,10 @@ mod tests {
             required: HashSet::new(),
             files: Vec::new(),
             globs: Vec::new(),
+            missing: Vec::new(),
+            omarchy_defaults_applied: false,
+            omarchy_toggles_deferred: false,
+            omarchy_toggles_loaded: false,
         };
         state.file(&d.join("hypr/hyprland.conf"));
         assert!(!state.vars.contains_key("b"));
@@ -1956,6 +2060,7 @@ mod tests {
         let base = d.join("hypr");
         let mut state = Parse {
             home: None,
+            state_dir: None,
             config_dir: PathBuf::new(),
             vars: HashMap::new(),
             var_bytes: 0,
@@ -1966,6 +2071,10 @@ mod tests {
             required: HashSet::new(),
             files: Vec::new(),
             globs: Vec::new(),
+            missing: Vec::new(),
+            omarchy_defaults_applied: false,
+            omarchy_toggles_deferred: false,
+            omarchy_toggles_loaded: false,
         };
         let first = state.sources("conf.d/*.conf", &base);
         assert!(first.len() <= 1);
@@ -2171,7 +2280,7 @@ mod tests {
     }
 
     #[test]
-    fn lua_handles_local_ints_and_ignores_non_integer_expressions() {
+    fn lua_handles_local_ints_and_clears_unresolved_rounding() {
         let d = tree(
             "t18",
             &[(
@@ -2182,11 +2291,9 @@ mod tests {
                     decoration = {
                         rounding = r,
                         shadow = { enabled = true },
+                        extra = bar({ rounding = 55 }),
                     },
                 })
-                hl.config({ decoration = { rounding = 3.5 } })
-                hl.config({ decoration = { rounding = 4 + 2 } })
-                hl.config({ decoration = { extra = bar({ rounding = 55 }) } })
                 "#,
             )],
         );
@@ -2194,6 +2301,28 @@ mod tests {
             config_rounding(&d.join("hypr/hyprland.lua"), None).0,
             Some(9)
         );
+
+        for (label, snippet) in [
+            (
+                "t18_float",
+                "hl.config({ decoration = { rounding = 9 } })\nhl.config({ decoration = { rounding = 3.5 } })\n",
+            ),
+            (
+                "t18_expr",
+                "hl.config({ decoration = { rounding = 9 } })\nhl.config({ decoration = { rounding = 4 + 2 } })\n",
+            ),
+            (
+                "t18_field",
+                "hl.config({ decoration = { rounding = 6 } })\nhl.config({ decoration = { rounding = theme.r } })\n",
+            ),
+        ] {
+            let d_clear = tree(label, &[("hypr/hyprland.lua", snippet)]);
+            assert_eq!(
+                config_rounding(&d_clear.join("hypr/hyprland.lua"), None).0,
+                None,
+                "{label}"
+            );
+        }
 
         let neg = tree(
             "t18b",
@@ -2299,14 +2428,14 @@ mod tests {
                 ),
             ],
         );
-        let (v, _) = active_config_rounding(&d_both.join("hypr"), None);
+        let (v, _) = active_config_rounding(&d_both.join("hypr"), None, None);
         assert_eq!(v, Some(16));
 
         let d_conf = tree(
             "t21b",
             &[("hypr/hyprland.conf", "decoration:rounding = 5\n")],
         );
-        let (v, files) = active_config_rounding(&d_conf.join("hypr"), None);
+        let (v, files) = active_config_rounding(&d_conf.join("hypr"), None, None);
         assert_eq!(v, Some(5));
         assert!(files.iter().any(|p| p.ends_with("hyprland.lua")));
     }
@@ -2597,6 +2726,159 @@ mod tests {
         assert_eq!(
             config_rounding(&d_scope.join("hypr/hyprland.lua"), None).0,
             Some(5)
+        );
+    }
+
+    #[test]
+    fn omarchy_4_lua_layout_orders_default_theme_user_and_toggles() {
+        let d = tree(
+            "t25_omarchy4",
+            &[
+                (
+                    "home/.config/hypr/hyprland.lua",
+                    "require(\"default.hypr.omarchy\")\nrequire(\"looknfeel\")\n",
+                ),
+                (
+                    "home/.local/state/omarchy/current/theme/hyprland.lua",
+                    "hl.config({ decoration = { rounding = 6 } })\n",
+                ),
+            ],
+        );
+        let home = d.join("home");
+        let state = home.join(".local/state");
+        let hypr = home.join(".config/hypr");
+
+        // Theme (6) overrides default (0).
+        let (v, files) = active_config_rounding(&hypr, Some(&home), Some(&state));
+        assert_eq!(v, Some(6));
+        assert!(
+            files
+                .iter()
+                .any(|p| p.ends_with("omarchy/current/theme/hyprland.lua")),
+            "{files:?}"
+        );
+        assert!(
+            files
+                .iter()
+                .any(|p| p.ends_with("omarchy/toggles/hypr/*.lua")),
+            "{files:?}"
+        );
+
+        // User module (8) overrides theme (6).
+        std::fs::write(
+            hypr.join("looknfeel.lua"),
+            "hl.config({ decoration = { rounding = 8 } })\n",
+        )
+        .unwrap();
+        let (v, _) = active_config_rounding(&hypr, Some(&home), Some(&state));
+        assert_eq!(v, Some(8));
+
+        // Toggles override user modules in sorted order (even when default.hypr.toggles is implicit).
+        let toggles = state.join("omarchy/toggles/hypr");
+        std::fs::create_dir_all(&toggles).unwrap();
+        std::fs::write(
+            toggles.join("10-corners-sharp.lua"),
+            "hl.config({ decoration = { rounding = 0 } })\n",
+        )
+        .unwrap();
+        std::fs::write(
+            toggles.join("20-corners-rounded.lua"),
+            "hl.config({ decoration = { rounding = 6 } })\n",
+        )
+        .unwrap();
+        let (v, files) = active_config_rounding(&hypr, Some(&home), Some(&state));
+        assert_eq!(v, Some(6));
+        assert!(files.iter().any(|p| p.ends_with("10-corners-sharp.lua")));
+        assert!(files.iter().any(|p| p.ends_with("20-corners-rounded.lua")));
+
+        // Explicit require("default.hypr.toggles") applies toggles where placed.
+        std::fs::write(
+            hypr.join("hyprland.lua"),
+            "require(\"default.hypr.omarchy\")\nrequire(\"looknfeel\")\nrequire(\"default.hypr.toggles\")\n",
+        )
+        .unwrap();
+        std::fs::remove_file(toggles.join("20-corners-rounded.lua")).unwrap();
+        assert_eq!(
+            active_config_rounding(&hypr, Some(&home), Some(&state)).0,
+            Some(0)
+        );
+
+        // Without theme or toggles, Omarchy 4 default is 0.
+        std::fs::remove_file(toggles.join("10-corners-sharp.lua")).unwrap();
+        std::fs::remove_file(hypr.join("looknfeel.lua")).unwrap();
+        std::fs::remove_file(state.join("omarchy/current/theme/hyprland.lua")).unwrap();
+        let (v, files) = active_config_rounding(&hypr, Some(&home), Some(&state));
+        assert_eq!(v, Some(0));
+        assert!(
+            files
+                .iter()
+                .any(|p| p.ends_with("omarchy/current/theme/hyprland.lua")),
+            "{files:?}"
+        );
+    }
+
+    #[test]
+    fn lua_block_overflow_repeat_scope_missing_watch_and_loop_header_closure() {
+        // 1. Function opened past MAX_LUA_DEPTH cannot leak hl.config.
+        let mut overflow = String::from("hl.config({ decoration = { rounding = 5 } })\n");
+        overflow.push_str(&"do ".repeat(MAX_LUA_DEPTH));
+        overflow.push_str(
+            "local function unused() if true then end hl.config({ decoration = { rounding = 27 } }) end ",
+        );
+        overflow.push_str(&"end ".repeat(MAX_LUA_DEPTH));
+        let d_overflow = tree("t26_overflow", &[("hypr/hyprland.lua", &overflow)]);
+        assert_eq!(
+            config_rounding(&d_overflow.join("hypr/hyprland.lua"), None).0,
+            Some(5)
+        );
+
+        // 2. repeat..until forms a scope so inner locals do not leak.
+        let d_repeat = tree(
+            "t26_repeat",
+            &[(
+                "hypr/hyprland.lua",
+                "local r = 5 repeat local r = 27 until true hl.config({ decoration = { rounding = r } })\n",
+            )],
+        );
+        assert_eq!(
+            config_rounding(&d_repeat.join("hypr/hyprland.lua"), None).0,
+            Some(5)
+        );
+
+        // 3. Many missing optional modules do not displace real files from watch list.
+        let mut many_missing: String = (0..16)
+            .map(|i| format!("pcall(require, \"missing_{i}\")\n"))
+            .collect();
+        many_missing.push_str("require(\"look\")\n");
+        let d_missing = tree(
+            "t26_missing",
+            &[
+                ("home/.config/hypr/hyprland.lua", &many_missing),
+                (
+                    "home/.config/hypr/look.lua",
+                    "hl.config({ decoration = { rounding = 4 } })\n",
+                ),
+            ],
+        );
+        let (v, files) = config_rounding(&d_missing.join("home/.config/hypr/hyprland.lua"), None);
+        assert_eq!(v, Some(4));
+        assert!(
+            files.iter().any(|p| p.ends_with("look.lua")),
+            "real module displaced by missing candidates: {files:?}"
+        );
+
+        // 4. Function literal inside a for/while header does not consume the loop's `do`.
+        let d_loop_fn = tree(
+            "t26_loop_fn",
+            &[(
+                "hypr/hyprland.lua",
+                "local function f() for _, x in ipairs(map(t, function(v) return v end)) do g(x) end end\n\
+                 hl.config({ decoration = { rounding = 6 } })\n",
+            )],
+        );
+        assert_eq!(
+            config_rounding(&d_loop_fn.join("hypr/hyprland.lua"), None).0,
+            Some(6)
         );
     }
 }
