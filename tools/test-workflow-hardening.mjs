@@ -193,3 +193,23 @@ test("zizmor and Trivy scanners are digest-pinned and least-privilege (#940)", (
   assert.ok(gateJob, "ci.yml must define gate job");
   assert.match(stripComments(gateJob), /needs:\s*\[[^\]]*\bsecurity\b[^\]]*\]/);
 });
+
+test("Android workflows use local SHA-256-pinned setup-flutter action instead of subosito/flutter-action (#978)", () => {
+  const action = stripComments(read(".github/actions/setup-flutter/action.yml"));
+  assert.doesNotMatch(action, /^\s*uses:/m);
+  assert.match(action, /sha256sum -c -/);
+  const runIdx = action.indexOf("run: |");
+  assert.ok(runIdx >= 0, "setup-flutter action must define run: | block");
+  assert.doesNotMatch(action.slice(runIdx), /\$\{\{\s*inputs\./);
+
+  for (const rel of [
+    ".github/workflows/android.yml",
+    ".github/workflows/android-release.yml",
+  ]) {
+    const wf = stripComments(read(rel));
+    assert.doesNotMatch(wf, /subosito\/flutter-action/);
+    assert.match(wf, /uses:\s*\.\/\.github\/actions\/setup-flutter/);
+    assert.match(wf, /flutter-version:\s*3\.47\.8/);
+    assert.match(wf, /flutter-sha256:\s*[0-9a-f]{64}/);
+  }
+});
