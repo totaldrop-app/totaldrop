@@ -555,6 +555,47 @@ export function checkAll(inputs) {
       "crates/totaldrop-core/src/tls.rs: build_provider must explicitly overwrite both provider.cipher_suites and provider.kx_groups",
     );
   }
+  // Allow TLS13_AES_128_GCM_SHA256 ONLY in quic_provider's trailing push
+  // (required by rustls 0.23.47+ quic_initial), quic_initial_suite, and
+  // NegotiatedTls::from_connection's diagnostic label match arm.
+  const quicProviderBody = extractBracedBlock(prodTls, /\bpub\s+fn\s+quic_provider\b[^{]*\{/);
+  const quicInitialBody = extractBracedBlock(prodTls, /\bpub\s+fn\s+quic_initial_suite\b[^{]*\{/);
+  let tlsWithoutAllowedAes128 = prodTls;
+  if (quicProviderBody !== null && quicProviderBody.includes("TLS13_AES_128_GCM_SHA256")) {
+    const aes128PushRe = /\bprovider\s*\.\s*cipher_suites\s*\.\s*push\s*\(\s*rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256\s*\)\s*;/;
+    if (!aes128PushRe.test(quicProviderBody)) {
+      errors.push(
+        "crates/totaldrop-core/src/tls.rs: quic_provider may only append TLS13_AES_128_GCM_SHA256 via provider.cipher_suites.push(...)",
+      );
+    } else {
+      tlsWithoutAllowedAes128 = tlsWithoutAllowedAes128.replace(
+        quicProviderBody,
+        () => quicProviderBody.replace(aes128PushRe, ""),
+      );
+    }
+  }
+  if (quicInitialBody !== null) {
+    tlsWithoutAllowedAes128 = tlsWithoutAllowedAes128.replace(
+      quicInitialBody,
+      () => quicInitialBody.replace("TLS13_AES_128_GCM_SHA256", ""),
+    );
+  }
+  const fromConnBody = extractBracedBlock(prodTls, /\bpub\s+fn\s+from_connection\b[^{]*\{/);
+  if (fromConnBody !== null) {
+    tlsWithoutAllowedAes128 = tlsWithoutAllowedAes128.replace(
+      fromConnBody,
+      () =>
+        fromConnBody.replace(
+          /\bSome\s*\(\s*CipherSuite::TLS13_AES_128_GCM_SHA256\s*\)\s*=>/,
+          "",
+        ),
+    );
+  }
+  if (tlsWithoutAllowedAes128.includes("TLS13_AES_128_GCM_SHA256")) {
+    errors.push(
+      "crates/totaldrop-core/src/tls.rs: TLS13_AES_128_GCM_SHA256 is permitted only in quic_provider (trailing push), quic_initial_suite, and NegotiatedTls::from_connection",
+    );
+  }
 
   // Scan ALL other Rust files in crates/totaldrop-core/src/ for TLS provider bypasses.
   if (!Array.isArray(inputs.coreSources) || inputs.coreSources.length === 0) {
@@ -570,6 +611,9 @@ export function checkAll(inputs) {
       }
       if (/ServerConfig::builder\s*\(/.test(prod)) {
         errors.push(`${path}: must use ServerConfig::builder_with_provider(crate::tls::...) instead of ServerConfig::builder()`);
+      }
+      if (prod.includes("TLS13_AES_128_GCM_SHA256")) {
+        errors.push(`${path}: TLS13_AES_128_GCM_SHA256 must not be referenced outside crates/totaldrop-core/src/tls.rs`);
       }
     }
   }

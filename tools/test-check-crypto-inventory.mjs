@@ -129,6 +129,28 @@ test("catches tls.rs regressions, comment-injected #[cfg(test)] tricks, and buil
   const otherSiteErrors = checkAll(otherSiteCaddy);
   assert.ok(otherSiteErrors.some((e) => e.includes("protocols tls1.3")));
   assert.ok(otherSiteErrors.some((e) => e.includes("key_type p384")));
+
+  // 9. TLS13_AES_128_GCM_SHA256 outside quic_provider push / quic_initial_suite / from_connection must fail
+  const wsAes128 = realInputs();
+  wsAes128.tlsRs = wsAes128.tlsRs.replace(
+    "pub fn websocket_provider(policy: TlsPolicy) -> Arc<CryptoProvider> {",
+    "pub fn websocket_provider(policy: TlsPolicy) -> Arc<CryptoProvider> {\n    let _ = rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256;",
+  );
+  assert.ok(checkAll(wsAes128).some((e) => e.includes("TLS13_AES_128_GCM_SHA256 is permitted only")));
+
+  const insertAes128 = realInputs();
+  insertAes128.tlsRs = insertAes128.tlsRs.replace(
+    ".push(rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256);",
+    ".insert(0, rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256);",
+  );
+  assert.ok(checkAll(insertAes128).some((e) => e.includes("may only append TLS13_AES_128_GCM_SHA256")));
+
+  const otherCoreAes128 = realInputs();
+  otherCoreAes128.coreSources.push({
+    path: "crates/totaldrop-core/src/other_tls.rs",
+    src: "fn bad() { let _ = rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256; }\n",
+  });
+  assert.ok(checkAll(otherCoreAes128).some((e) => e.includes("other_tls.rs") && e.includes("TLS13_AES_128_GCM_SHA256")));
 });
 
 test("loadCoreSources walks nested modules while excluding only top-level tls.rs", () => {

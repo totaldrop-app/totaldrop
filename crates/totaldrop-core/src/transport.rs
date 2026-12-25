@@ -462,16 +462,11 @@ fn endpoint_on(
     endpoint_with_provider(inner, own, peer, provider())
 }
 
-fn endpoint_with_provider(
-    inner: Arc<dyn quinn::AsyncUdpSocket>,
+pub(crate) fn quic_server_tls_config(
     own: &EndpointKey,
     peer: &[u8; 32],
     provider: Arc<CryptoProvider>,
-) -> Result<(
-    quinn::Endpoint,
-    crate::path::RelayPipes,
-    crate::path::Fallback,
-)> {
+) -> Result<rustls::ServerConfig> {
     let mut server_tls = rustls::ServerConfig::builder_with_provider(provider.clone())
         .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(|e| Error::Connect(e.to_string()))?
@@ -485,12 +480,14 @@ fn endpoint_with_provider(
     // Always select the server's preferred 256-bit TLS 1.3 cipher suite even if
     // a peer advertises RFC 9001's AES-128-GCM initial suite first (#723).
     server_tls.ignore_client_order = true;
-    let initial = crate::tls::quic_initial_suite()?;
-    let server_crypto = QuicServerConfig::with_initial(Arc::new(server_tls), initial)
-        .map_err(|e| Error::Connect(e.to_string()))?;
-    let mut server = quinn::ServerConfig::with_crypto(Arc::new(server_crypto));
-    server.transport_config(transport_config());
+    Ok(server_tls)
+}
 
+pub(crate) fn quic_client_tls_config(
+    own: &EndpointKey,
+    peer: &[u8; 32],
+    provider: Arc<CryptoProvider>,
+) -> Result<rustls::ClientConfig> {
     let mut client_tls = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(|e| Error::Connect(e.to_string()))?
@@ -502,6 +499,27 @@ fn endpoint_with_provider(
     client_tls.alpn_protocols = vec![ALPN.to_vec()];
     // No session tickets or 0-RTT: every connection is fresh and unlinkable.
     client_tls.resumption = rustls::client::Resumption::disabled();
+    Ok(client_tls)
+}
+
+fn endpoint_with_provider(
+    inner: Arc<dyn quinn::AsyncUdpSocket>,
+    own: &EndpointKey,
+    peer: &[u8; 32],
+    provider: Arc<CryptoProvider>,
+) -> Result<(
+    quinn::Endpoint,
+    crate::path::RelayPipes,
+    crate::path::Fallback,
+)> {
+    let server_tls = quic_server_tls_config(own, peer, provider.clone())?;
+    let initial = crate::tls::quic_initial_suite()?;
+    let server_crypto = QuicServerConfig::with_initial(Arc::new(server_tls), initial)
+        .map_err(|e| Error::Connect(e.to_string()))?;
+    let mut server = quinn::ServerConfig::with_crypto(Arc::new(server_crypto));
+    server.transport_config(transport_config());
+
+    let client_tls = quic_client_tls_config(own, peer, provider)?;
     let client_crypto = QuicClientConfig::with_initial(Arc::new(client_tls), initial)
         .map_err(|e| Error::Connect(e.to_string()))?;
     let mut client = quinn::ClientConfig::new(Arc::new(client_crypto));

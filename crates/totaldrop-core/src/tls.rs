@@ -79,10 +79,10 @@ pub const APPROVED_TLS13_CIPHER_SUITES: &[SupportedCipherSuite] = &[
 pub enum TlsPolicy {
     /// Prefer RFC 10024 PQ hybrid key exchange, allowing fallback to strong
     /// classical groups (`SECP384R1`, `X25519`) for interoperability with
-    /// older TotalDrop clients and non-PQC relays. `SECP256R1` and
-    /// `AES_128_GCM_SHA256` is never offered on WebSocket TLS (on QUIC it is
-    /// placed last only because `rustls 0.23.47+` requires it in
-    /// `provider.cipher_suites` for RFC 9001 Initial packets).
+    /// older TotalDrop clients and non-PQC relays. `SECP256R1` is never offered
+    /// on WebSocket TLS or QUIC. `AES_128_GCM_SHA256` is never offered on
+    /// WebSocket TLS; on QUIC it is placed last only because `rustls 0.23.47+`
+    /// requires it in `provider.cipher_suites` for RFC 9001 Initial packets.
     #[default]
     HybridPreferred,
     /// Exclusively permit RFC 10024 PQ hybrid key exchange (`X25519MLKEM768`
@@ -604,15 +604,6 @@ mod tests {
         server_provider: Arc<CryptoProvider>,
         server_versions: &[&'static rustls::SupportedProtocolVersion],
     ) -> core::result::Result<(ClientConnection, ServerConnection), rustls::Error> {
-        run_raw_tls_handshake_with_order(client_provider, server_provider, server_versions, false)
-    }
-
-    fn run_raw_tls_handshake_with_order(
-        client_provider: Arc<CryptoProvider>,
-        server_provider: Arc<CryptoProvider>,
-        server_versions: &[&'static rustls::SupportedProtocolVersion],
-        ignore_client_order: bool,
-    ) -> core::result::Result<(ClientConnection, ServerConnection), rustls::Error> {
         let cert_key = {
             let rng = ring::rand::SystemRandom::new();
             let doc = ring::signature::Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
@@ -697,14 +688,14 @@ mod tests {
             }
         }
 
-        let mut server_cfg_inner = ServerConfig::builder_with_provider(server_provider)
-            .with_protocol_versions(server_versions)?
-            .with_no_client_auth()
-            .with_cert_resolver(Arc::new(
-                rustls::server::AlwaysResolvesServerRawPublicKeys::new(cert_key.1),
-            ));
-        server_cfg_inner.ignore_client_order = ignore_client_order;
-        let server_cfg = Arc::new(server_cfg_inner);
+        let server_cfg = Arc::new(
+            ServerConfig::builder_with_provider(server_provider)
+                .with_protocol_versions(server_versions)?
+                .with_no_client_auth()
+                .with_cert_resolver(Arc::new(
+                    rustls::server::AlwaysResolvesServerRawPublicKeys::new(cert_key.1),
+                )),
+        );
         let client_algs = client_provider.signature_verification_algorithms;
         let client_cfg = Arc::new(
             ClientConfig::builder_with_provider(client_provider)
@@ -717,10 +708,15 @@ mod tests {
                 .with_no_client_auth(),
         );
 
-        let mut client =
-            ClientConnection::new(client_cfg, ServerName::try_from("totaldrop").unwrap())?;
-        let mut server = ServerConnection::new(server_cfg)?;
+        let client = ClientConnection::new(client_cfg, ServerName::try_from("totaldrop").unwrap())?;
+        let server = ServerConnection::new(server_cfg)?;
+        pump_raw_tls_handshake(client, server)
+    }
 
+    fn pump_raw_tls_handshake(
+        mut client: ClientConnection,
+        mut server: ServerConnection,
+    ) -> core::result::Result<(ClientConnection, ServerConnection), rustls::Error> {
         let mut c2s = Vec::new();
         let mut s2c = Vec::new();
         for _ in 0..16 {
@@ -1006,18 +1002,33 @@ mod tests {
 
     #[test]
     fn quic_server_ignores_client_aes128_preference() {
-        let mut client = classical_ring_provider();
-        client.cipher_suites = vec![
+        let mut client_provider = classical_ring_provider();
+        client_provider.cipher_suites = vec![
             rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256,
             rustls::crypto::ring::cipher_suite::TLS13_AES_256_GCM_SHA384,
         ];
-        let (c, s) = run_raw_tls_handshake_with_order(
-            Arc::new(client),
-            quic_provider(TlsPolicy::HybridPreferred),
-            &[&rustls::version::TLS13],
-            true,
-        )
-        .unwrap();
+        let server_key = crate::transport::EndpointKey::generate().unwrap();
+        let client_key = crate::transport::EndpointKey::generate().unwrap();
+        let server_cfg = Arc::new(
+            crate::transport::quic_server_tls_config(
+                &server_key,
+                &client_key.public(),
+                quic_provider(TlsPolicy::HybridPreferred),
+            )
+            .unwrap(),
+        );
+        let client_cfg = Arc::new(
+            crate::transport::quic_client_tls_config(
+                &client_key,
+                &server_key.public(),
+                Arc::new(client_provider),
+            )
+            .unwrap(),
+        );
+        let client =
+            ClientConnection::new(client_cfg, ServerName::try_from("totaldrop").unwrap()).unwrap();
+        let server = ServerConnection::new(server_cfg).unwrap();
+        let (c, s) = pump_raw_tls_handshake(client, server).unwrap();
         assert_eq!(
             NegotiatedTls::from_connection(&c).cipher_suite,
             "TLS13_AES_256_GCM_SHA384"
