@@ -84,6 +84,7 @@ test("page isolates mailto links with dir=ltr on RTL pages while leaving prose l
   const rtlOut = page("fa", sample, {});
   assert.ok(rtlOut.includes('<a dir="ltr" href="mailto:hello@totaldrop.app">hello@totaldrop.app</a>، <a dir="ltr" href="mailto:privacy@totaldrop.app">privacy@totaldrop.app</a>'));
   assert.ok(rtlOut.includes('<a href="https://www.cloudflare.com/privacypolicy/">سیاست حریم خصوصی</a>'));
+  assert.ok(rtlOut.includes('<li><a href="https://totaldrop.app/fa/news/"><span lang="en" dir="ltr">News</span></a></li>'));
   assert.ok(rtlOut.includes('<a href="https://totaldrop.app/">totaldrop.app</a> <a dir="ltr" href="mailto:privacy@totaldrop.app">privacy@totaldrop.app</a>'));
   assert.ok(!rtlOut.includes('<a href="mailto:'));
 
