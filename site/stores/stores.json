@@ -73,8 +73,8 @@
       "status": "planned",
       "year": "2027",
       "featured": true,
-      "iconSource": "simple",
-      "iconKey": "appstore",
+      "iconSource": "custom",
+      "iconKey": "app-store",
       "channelType": "official-store",
       "meta": {
         "platforms": "iPhone, iPad",
@@ -91,8 +91,8 @@
       "status": "planned",
       "year": "2027",
       "featured": true,
-      "iconSource": "simple",
-      "iconKey": "apple",
+      "iconSource": "custom",
+      "iconKey": "mac-app-store",
       "channelType": "official-store",
       "meta": {
         "platforms": "macOS",

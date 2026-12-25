@@ -49,6 +49,20 @@
       "path": "M12 2L21 6.3L12 10.6L3 6.3ZM3 9.7L12 14L21 9.7L21 12.3L12 16.6L3 12.3ZM3 15.3L12 19.6L21 15.3L21 17.9L12 22.2L3 17.9Z",
       "license": "GPL-3.0-or-later",
       "copyright": "2026 The TotalDrop Contributors"
+    },
+    "app-store": {
+      "title": "App Store (TotalDrop custom mobile storefront icon)",
+      "viewBox": "0 0 24 24",
+      "path": "M7 2H17A2 2 0 0 1 19 4V20A2 2 0 0 1 17 22H7A2 2 0 0 1 5 20V4A2 2 0 0 1 7 2ZM7 4.8V17.6H17V4.8ZM10 19.2V20.5H14V19.2ZM9 8.2H11.4V10.6H9ZM12.6 8.2H15V10.6H12.6ZM9 11.8H11.4V14.2H9ZM12.6 11.8H15V14.2H12.6Z",
+      "license": "GPL-3.0-or-later",
+      "copyright": "2026 The TotalDrop Contributors"
+    },
+    "mac-app-store": {
+      "title": "Mac App Store (TotalDrop custom desktop storefront icon)",
+      "viewBox": "0 0 24 24",
+      "path": "M4.5 4H19.5A1.5 1.5 0 0 1 21 5.5V16H3V5.5A1.5 1.5 0 0 1 4.5 4ZM5 6V14H19V6ZM9 8.2H15V9.6H9ZM9 10.6H11.6V12.4H9ZM12.4 10.6H15V12.4H12.4ZM1.5 17.5H22.5V18.8A1.5 1.5 0 0 1 21 20.3H3A1.5 1.5 0 0 1 1.5 18.8Z",
+      "license": "GPL-3.0-or-later",
+      "copyright": "2026 The TotalDrop Contributors"
     }
   }
 }

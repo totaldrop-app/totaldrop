@@ -48,7 +48,7 @@ test("split icon catalogs match REUSE.toml, LICENSES/, and exact upstream licens
   const cc0 = simpleCatalogs.find((c) => c.path === "site/stores/icons-simple-cc0.json");
   assert.ok(cc0, "CC0 icon file exists");
   assert.equal(cc0.data.license, "CC0-1.0");
-  for (const key of [...Object.keys(EXPECTED_SIMPLE_LICENSES), "fedora"]) {
+  for (const key of [...Object.keys(EXPECTED_SIMPLE_LICENSES), "fedora", "apple", "appstore"]) {
     assert.equal(key in cc0.data.icons, false, `${key} must not be declared CC0-1.0`);
   }
   for (const [key, expected] of Object.entries(EXPECTED_SIMPLE_LICENSES)) {
@@ -59,16 +59,24 @@ test("split icon catalogs match REUSE.toml, LICENSES/, and exact upstream licens
     assert.ok(entry.data.icons[key].copyright, `${key} records copyright`);
     assert.match(entry.data.icons[key].source, /^https:\/\//);
   }
-  assert.equal(findSimple(simpleCatalogs, "fedora"), undefined);
-  const copr = catalog.stores.find((s) => s.id === "copr");
-  assert.equal(copr.iconSource, "custom");
-  assert.equal(copr.iconKey, "fedora-copr");
+  for (const forbidden of ["fedora", "apple", "appstore"]) {
+    assert.equal(findSimple(simpleCatalogs, forbidden), undefined);
+  }
+  for (const [storeId, iconKey] of [
+    ["copr", "fedora-copr"],
+    ["app-store", "app-store"],
+    ["mac-app-store", "mac-app-store"],
+  ]) {
+    const store = catalog.stores.find((s) => s.id === storeId);
+    assert.equal(store.iconSource, "custom");
+    assert.equal(store.iconKey, iconKey);
+    assert.equal(customIcons.icons[iconKey].license, "GPL-3.0-or-later");
+  }
   assert.equal(customIcons.license, "GPL-3.0-or-later");
-  assert.equal(customIcons.icons["fedora-copr"].license, "GPL-3.0-or-later");
   assert.ok(CUSTOM_ICON_FILE.endsWith("icons-custom.json"));
 });
 
-test("rejects wrong per-icon licenses, missing copyright/source, duplicate keys, and simple fedora", () => {
+test("rejects wrong per-icon licenses, missing copyright/source, duplicate keys, and restricted marks", () => {
   const { catalog, simpleCatalogs, customIcons } = loadStoreData();
   const bad = clone(simpleCatalogs);
   const rustFile = findSimple(bad, "rust");
@@ -85,6 +93,20 @@ test("rejects wrong per-icon licenses, missing copyright/source, duplicate keys,
     license: "CC0-1.0",
     source: "https://docs.fedoraproject.org/en-US/project/brand/",
   };
+  cc0File.data.icons.apple = {
+    title: "Apple",
+    viewBox: "0 0 24 24",
+    path: "M0 0 L1 1",
+    license: "CC0-1.0",
+    source: "https://www.apple.com",
+  };
+  cc0File.data.icons.appstore = {
+    title: "App Store",
+    viewBox: "0 0 24 24",
+    path: "M0 0 L1 1",
+    license: "CC0-1.0",
+    source: "https://developer.apple.com/app-store",
+  };
   const errors = validateCatalog(catalog, bad, customIcons, {
     homeHtml: "",
     downloadHtml: '<div id="android"></div><div id="cli"></div>',
@@ -94,6 +116,8 @@ test("rejects wrong per-icon licenses, missing copyright/source, duplicate keys,
   assert.ok(errors.some((e) => e.includes("github") && e.includes("source")));
   assert.ok(errors.some((e) => e.includes("omarchy") && e.includes("duplicate")));
   assert.ok(errors.some((e) => e.includes("fedora") && e.includes("custom:fedora-copr")));
+  assert.ok(errors.some((e) => e.includes("apple") && e.includes("custom:app-store")));
+  assert.ok(errors.some((e) => e.includes("appstore") && e.includes("custom:mac-app-store")));
 });
 
 test("rejects unreleased store defining homeHref, downloadHref, or ctaKey", () => {
@@ -242,7 +266,8 @@ test("rendered output includes unique active CTAs, visible icon credits, and hom
   assert.match(dir, /https:\/\/creativecommons\.org\/licenses\/by-sa\/3\.0\//);
   assert.match(dir, /https:\/\/creativecommons\.org\/licenses\/by-sa\/4\.0\//);
   assert.match(dir, /https:\/\/creativecommons\.org\/licenses\/by\/4\.0\//);
-  assert.match(dir, /https:\/\/opensource\.org\/license\/mit/);
+  assert.match(dir, /https:\/\/github\.com\/omacom\/omarchy\/blob\/HEAD\/LICENSE/);
+  assert.doesNotMatch(dir, /https:\/\/opensource\.org\/license\/mit/);
   assert.match(featured, /href="https:\/\/download\.totaldrop\.app\/#stores-credits" data-i18n="stores\.icons\.creditsLink"/);
   assert.match(dir, /id="stores-bsd-cli"/);
   assert.match(dir, /href="#cli"/);

@@ -681,7 +681,7 @@
   "stores.cta.play": "Android 베타 안내로 이동",
   "stores.eyebrow": "모든 플랫폼과 채널",
   "stores.format.oneClickRpm": "원클릭 RPM",
-  "stores.icons.credits": "타사 아이콘 출처(Simple Icons 16.41.0에서 단색 실루엣으로 조정함, Fedora COPR은 TotalDrop 자체 아이콘 사용):",
+  "stores.icons.credits": "타사 아이콘 출처(Simple Icons 16.41.0에서 단색 실루엣으로 조정함, App Store, Mac App Store 및 Fedora COPR은 TotalDrop 자체 아이콘 사용):",
   "stores.icons.creditsLink": "아이콘 라이선스 및 출처",
   "stores.lede": "사용 가능한 채널은 선명하게 표시되며 안내로 바로 이동합니다. 아직 게시되지 않은 채널은 흐리게 표시되며 클릭할 수 없습니다.",
   "stores.legend.live": "현재 이용 가능 또는 비공개 베타",

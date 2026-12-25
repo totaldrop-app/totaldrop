@@ -4,6 +4,6 @@
   full-contrast active channels (`GitHub Releases`, `Google Play` beta),
   dimmed non-interactive unreleased channels, 35-language translations,
   split-licensed icon catalogs with `LICENSES/` texts, `REUSE.toml`
-  annotations, visible attribution (`#stores-credits`), a custom Fedora COPR
-  build-stack icon, and sticky-safe `#android` / OS hash jumps including
-  same-hash re-clicks (#967).
+  annotations, visible attribution (`#stores-credits`), custom App Store,
+  Mac App Store, and Fedora COPR icons, and sticky-safe `#android` / OS hash
+  jumps including same-hash re-clicks (#967).

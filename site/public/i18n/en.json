@@ -681,7 +681,7 @@
   "stores.cta.play": "Go to Android beta instructions",
   "stores.eyebrow": "All platforms and channels",
   "stores.format.oneClickRpm": "One-click RPM",
-  "stores.icons.credits": "Third-party icon credits (single-color silhouettes adapted from Simple Icons 16.41.0; Fedora COPR uses a custom TotalDrop icon):",
+  "stores.icons.credits": "Third-party icon credits (single-color silhouettes adapted from Simple Icons 16.41.0; App Store, Mac App Store and Fedora COPR use custom TotalDrop icons):",
   "stores.icons.creditsLink": "Icon licenses and credits",
   "stores.lede": "Reachable channels appear in full contrast and link directly to their instructions. Channels not yet published are dimmed and non-clickable until verified.",
   "stores.legend.live": "Available or in closed beta today",

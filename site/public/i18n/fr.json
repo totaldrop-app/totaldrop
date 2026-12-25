@@ -681,7 +681,7 @@
   "stores.cta.play": "Voir les instructions de la bêta Android",
   "stores.eyebrow": "Toutes les plateformes et tous les canaux",
   "stores.format.oneClickRpm": "RPM en un clic",
-  "stores.icons.credits": "Crédits des icônes tierces (silhouettes monochromes adaptées de Simple Icons 16.41.0 ; Fedora COPR utilise une icône créée par TotalDrop) :",
+  "stores.icons.credits": "Crédits des icônes tierces (silhouettes monochromes adaptées de Simple Icons 16.41.0 ; App Store, Mac App Store et Fedora COPR utilisent des icônes créées par TotalDrop) :",
   "stores.icons.creditsLink": "Licences et crédits des icônes",
   "stores.lede": "Les canaux accessibles s'affichent avec un contraste complet et pointent vers leurs instructions. Les canaux non publiés sont estompés et non cliquables.",
   "stores.legend.live": "Disponible ou en bêta fermée aujourd'hui",

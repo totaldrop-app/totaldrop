@@ -142,8 +142,8 @@ precedence = "override"
 SPDX-FileCopyrightText = "David Heinemeier Hansson"
 SPDX-License-Identifier = "MIT"
 
-# TotalDrop-authored monochrome icons (including custom Fedora COPR build-stack
-# icon replacing Fedora's restricted trademark mark).
+# TotalDrop-authored monochrome icons (including custom App Store, Mac App Store,
+# and Fedora COPR icons replacing restricted trademark marks).
 [[annotations]]
 path = "site/stores/icons-custom.json"
 precedence = "override"
