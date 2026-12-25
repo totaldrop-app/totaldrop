@@ -681,7 +681,7 @@
   "stores.cta.play": "Siirry Android-betan ohjeisiin",
   "stores.eyebrow": "Kaikki alustat ja kanavat",
   "stores.format.oneClickRpm": "Yhden napsautuksen RPM",
-  "stores.icons.credits": "Kolmannen osapuolen kuvakkeiden tekijätiedot (yksiväriset siluetit mukautettu Simple Icons 16.41.0 -paketista; Fedora COPR käyttää TotalDropin omaa kuvaketta):",
+  "stores.icons.credits": "Kolmannen osapuolen kuvakkeiden tekijätiedot (yksiväriset siluetit mukautettu Simple Icons 16.41.0 -paketista; App Store, Mac App Store ja Fedora COPR käyttävät TotalDropin omia kuvakkeita):",
   "stores.icons.creditsLink": "Kuvakkeiden lisenssit ja tekijätiedot",
   "stores.lede": "Saatavilla olevat kanavat näkyvät täydessä kontrastissa ja linkittävät ohjeisiinsa. Julkaisemattomat kanavat ovat himmennettyjä eivätkä klikattavia.",
   "stores.legend.live": "Saatavilla tai suljetussa betassa tänään",

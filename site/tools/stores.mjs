@@ -60,7 +60,7 @@ export const ENGLISH_COPY = {
   "stores.eyebrow": "All platforms and channels",
   "stores.format.oneClickRpm": "One-click RPM",
   "stores.icons.credits":
-    "Third-party icon credits (single-color silhouettes adapted from Simple Icons 16.41.0; Fedora COPR uses a custom TotalDrop icon):",
+    "Third-party icon credits (single-color silhouettes adapted from Simple Icons 16.41.0; App Store, Mac App Store and Fedora COPR use custom TotalDrop icons):",
   "stores.icons.creditsLink": "Icon licenses and credits",
   "stores.lede":
     "Reachable channels appear in full contrast and link directly to their instructions. Channels not yet published are dimmed and non-clickable until verified.",
@@ -382,6 +382,8 @@ export function validateCatalog(catalog, simpleCatalogs, customIcons, htmlTarget
       seenSimpleKeys.add(key);
       if (key === "fedora") {
         errors.push(`${path}:${key}: Fedora mark must not be loaded from simple-icons; use custom:fedora-copr`);
+      } else if (key === "apple" || key === "appstore") {
+        errors.push(`${path}:${key}: Apple mark must not be loaded from simple-icons; use custom:app-store or custom:mac-app-store`);
       }
       if (key in EXPECTED_SIMPLE_LICENSES) {
         const expected = EXPECTED_SIMPLE_LICENSES[key];
@@ -658,7 +660,7 @@ export function renderDirectoryBlock(catalog, iconMap) {
     `      </nav>`,
     groups,
     `      <p class="note store-attribution" data-i18n="stores.attribution">${escapeHtml(t("stores.attribution"))}</p>`,
-    `      <p class="note store-attribution store-icon-credits" id="stores-credits"><span data-i18n="stores.icons.credits">${escapeHtml(t("stores.icons.credits"))}</span> <span lang="en"><a href="https://f-droid.org">F-Droid</a> (2012 William Theaker, 2013 Robert Martinez, 2015 Andrew Nayenko · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>), <a href="https://design.ubuntu.com/resources">Snapcraft</a> (Canonical Ltd. · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>), <a href="https://www.rust-lang.org/policies/media-guide">Rust</a> (The Rust Foundation · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>), <a href="https://brand.nixos.org/">NixOS</a> (NixOS Contributors · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), <a href="https://omarchy.org">Omarchy</a> (Copyright (c) David Heinemeier Hansson · <a href="https://opensource.org/license/mit">MIT</a>).</span></p>`,
+    `      <p class="note store-attribution store-icon-credits" id="stores-credits"><span data-i18n="stores.icons.credits">${escapeHtml(t("stores.icons.credits"))}</span> <span lang="en"><a href="https://f-droid.org">F-Droid</a> (2012 William Theaker, 2013 Robert Martinez, 2015 Andrew Nayenko · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>), <a href="https://design.ubuntu.com/resources">Snapcraft</a> (Canonical Ltd. · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>), <a href="https://www.rust-lang.org/policies/media-guide">Rust</a> (The Rust Foundation · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>), <a href="https://brand.nixos.org/">NixOS</a> (NixOS Contributors · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), <a href="https://omarchy.org">Omarchy</a> (Copyright (c) David Heinemeier Hansson · <a href="https://github.com/omacom/omarchy/blob/HEAD/LICENSE">MIT</a>).</span></p>`,
     `    </section>`,
   ].join("\n");
 }

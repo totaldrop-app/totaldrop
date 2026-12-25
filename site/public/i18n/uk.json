@@ -681,7 +681,7 @@
   "stores.cta.play": "Перейти до інструкцій бети Android",
   "stores.eyebrow": "Усі платформи та канали",
   "stores.format.oneClickRpm": "RPM в один клік",
-  "stores.icons.credits": "Відомості про сторонні значки (одноколірні силуети, адаптовані з Simple Icons 16.41.0; для Fedora COPR використовується власний значок TotalDrop):",
+  "stores.icons.credits": "Відомості про сторонні значки (одноколірні силуети, адаптовані з Simple Icons 16.41.0; для App Store, Mac App Store і Fedora COPR використовуються власні значки TotalDrop):",
   "stores.icons.creditsLink": "Ліцензії та автори значків",
   "stores.lede": "Доступні канали показані з повним контрастом і ведуть до інструкцій. Неопубліковані канали приглушені й не натискаються.",
   "stores.legend.live": "Доступно або в закритій беті сьогодні",

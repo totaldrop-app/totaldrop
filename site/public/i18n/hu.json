@@ -681,7 +681,7 @@
   "stores.cta.play": "Android béta útmutató",
   "stores.eyebrow": "Minden platform és csatorna",
   "stores.format.oneClickRpm": "Egykattintásos RPM",
-  "stores.icons.credits": "Külső ikonok forrásai (egyszínű sziluettek a Simple Icons 16.41.0 alapján módosítva; a Fedora COPR saját TotalDrop-ikont használ):",
+  "stores.icons.credits": "Külső ikonok forrásai (egyszínű sziluettek a Simple Icons 16.41.0 alapján módosítva; az App Store, a Mac App Store és a Fedora COPR saját TotalDrop-ikonokat használ):",
   "stores.icons.creditsLink": "Ikonlicencek és források",
   "stores.lede": "Az elérhető csatornák teljes kontraszttal jelennek meg és útmutatóra mutatnak. A még kiadatlan csatornák halványak és nem kattinthatók.",
   "stores.legend.live": "Ma elérhető vagy zárt bétában",

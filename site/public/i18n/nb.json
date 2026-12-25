@@ -681,7 +681,7 @@
   "stores.cta.play": "Gå til Android-betaveiledningen",
   "stores.eyebrow": "Alle plattformer og kanaler",
   "stores.format.oneClickRpm": "Ett-klikks RPM",
-  "stores.icons.credits": "Kreditering av tredjepartsikoner (ensfargede silhuetter tilpasset fra Simple Icons 16.41.0; Fedora COPR bruker et eget TotalDrop-ikon):",
+  "stores.icons.credits": "Kreditering av tredjepartsikoner (ensfargede silhuetter tilpasset fra Simple Icons 16.41.0; App Store, Mac App Store og Fedora COPR bruker egne TotalDrop-ikoner):",
   "stores.icons.creditsLink": "Ikonlisenser og kreditering",
   "stores.lede": "Tilgjengelige kanaler vises med full kontrast og lenker direkte til veiledningen. Upubliserte kanaler er dempet og ikke klikkbare.",
   "stores.legend.live": "Tilgjengelig eller i lukket beta i dag",
