@@ -1,7 +1,9 @@
-The pictures in site/public/team/avatars/ are the GitHub profile pictures
-of the people shown on the TotalDrop team page. Each belongs to the person
-it shows (or to whoever holds its rights) and is used on totaldrop.app with
-that person's permission. They are not covered by the project's licenses
-and may not be reused outside this repository and its web site without the
-permission of the person concerned. A person who no longer wants to be
-shown can ask the maintainer, and the picture is removed.
+The pictures in site/public/team/avatars/ are the public GitHub profile
+pictures of the contributors shown on the TotalDrop team page. Each belongs
+to the person it shows (or to whoever holds its rights) and is mirrored from
+GitHub solely to identify public contributors without third-party browser
+requests. They are not covered by the project's licenses and may not be
+reused outside this repository and its web site without the permission of
+the person concerned. Anyone who does not want to be shown can ask a
+maintainer (or open an issue) to be added to site/team/team.json `exclude`,
+and their entry and picture will be removed.

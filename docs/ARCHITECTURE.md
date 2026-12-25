@@ -497,7 +497,7 @@ not counted.
 | `XDG_RUNTIME_DIR` | Linux Hyprland detection (`linux/src/theme/hyprland.rs:34`) | Locates the Hyprland socket |
 | `TOTALDROP_VERSION` | Dart compile-time define (`app/lib/main.dart:31-32`) | Version shown in Settings |
 | `TOTALDROP_TRUSTED_PROXIES` | Rust rendezvous server (`server/totaldrop-rendezvous/src/main.rs:25`) | Comma-separated reverse-proxy peer IPs trusted for `X-Forwarded-For` rate limiting (off by default; merged with `--trusted-proxy`; `X-Real-IP` and RFC 7239 `Forwarded` ignored) |
-| `GITHUB_TOKEN` | Site tool (`site/tools/team.mjs:241`) | Higher API rate limit for `--fetch`; never printed |
+| `GITHUB_TOKEN` | Site tool (`site/tools/team.mjs:242`) | Higher API rate limit for `--fetch`; never printed |
 
 ### 4.2 Settings and configuration files
 

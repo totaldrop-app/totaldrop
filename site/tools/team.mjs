@@ -5,8 +5,9 @@
 // from GitHub across the organization, sorted descending by public GitHub
 // commit count with no hierarchy titles, while keeping any explicitly listed
 // governance members in site/team/team.json (`overrides`). Optional display
-// preferences (preferred name spelling, translated one-line bio, discipline
-// tags, Buy Me a Coffee page) also live under `overrides`:
+// preferences (translated one-line bio, discipline tags, Buy Me a Coffee page)
+// live under `overrides`; contributors (and accounts such as web-flow) can be
+// omitted via `exclude`:
 //   node site/tools/team.mjs           check the page and the avatars match
 //                                      the snapshot (CI, offline)
 //   node site/tools/team.mjs --write   rewrite the page from the snapshot
@@ -217,7 +218,7 @@ function validateConfig(c, i18n = I18N) {
     // Titles are intentionally omitted from the contributor list.
     if (o.role !== undefined) fail(`team.json: ${login}: roles are not used`);
     for (const a of o.areas || []) if (!(a in AREAS)) fail(`team.json: ${login}: unknown area ${a}`);
-    if (o.name !== undefined && (typeof o.name !== "string" || o.name !== clean(o.name, 80) || o.name === "")) fail(`team.json: ${login}: bad name`);
+    if (o.name !== undefined) fail(`team.json: ${login}: display names are not used`);
     if (badBio(o.bio)) fail(`team.json: ${login}: bad bio`);
     else if (o.bio !== undefined) for (const tag of missingBio(langs, login)) fail(`team.json: ${login}: tm.bio.${login} is not translated in ${tag}.json`);
     if (o.coffee !== undefined && (typeof o.coffee !== "string" || !COFFEE.test(o.coffee))) fail(`team.json: ${login}: bad coffee page`);
