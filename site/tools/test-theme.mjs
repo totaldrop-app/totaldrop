@@ -198,7 +198,8 @@ function createBrowserEnv({
 
 test('every HTML page declares <meta name="color-scheme" content="light dark"> before lang.js', () => {
   const pages = allBuiltPages();
-  assert.equal(pages.length, 6 + 34 * 6 + 2 + 35, "expected all 247 built HTML documents");
+  const expected = TAGS.length * PAGES.length + 2 + TAGS.length;
+  assert.equal(pages.length, expected, `expected all ${expected} built HTML documents`);
   for (const [label, html] of pages) {
     const { head } = splitParts(html, label);
     const metaMatch = /<meta name="color-scheme" content="light dark">/.exec(head);

@@ -40,7 +40,7 @@ for (const bad of vectors.invalid) {
 }
 
 // English from the pages: textContent of every data-i18n element.
-const pages = ["index.html", "download/index.html", "donate/index.html", "roadmap/index.html", "brand/index.html", "team/index.html", "r/index.html", "404.html"];
+const pages = ["index.html", "download/index.html", "security/index.html", "donate/index.html", "roadmap/index.html", "brand/index.html", "team/index.html", "r/index.html", "404.html"];
 const fromHtml = {};
 for (const page of pages) {
   const html = stripComments(read("site/public/" + page), (bad) => errors.push(`${page}: ${bad}`));
@@ -53,6 +53,10 @@ for (const page of pages) {
     if (/<[a-z]/i.test(m[3])) errors.push(`${page} \`${m[2]}\`: a translated element has child elements`);
     const text = decodeEntities(m[3], (bad) => errors.push(`${page}: unknown or unusual entity ${bad}`)).replace(/\s+/g, " ").trim();
     if (!(m[2] in fromHtml)) fromHtml[m[2]] = text;
+  }
+  // SVG <text> elements must carry data-i18n so diagrams translate across all locales.
+  for (const tm of html.matchAll(/<text\b([^>]*)>/g)) {
+    if (!/\bdata-i18n="[^"]+"/.test(tm[1])) errors.push(`${page}: SVG <text> missing data-i18n: ${tm[0]}`);
   }
   // Accessible names: a tag with data-i18n-label="key" and an aria-label.
   for (const tagm of html.matchAll(/<[a-z0-9]+\b[^>]*\bdata-i18n-label="([^"]+)"[^>]*>/g)) {
