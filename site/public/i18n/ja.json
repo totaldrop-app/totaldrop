@@ -759,6 +759,8 @@
   "tm.areas.title": "分野ごとの仕事",
   "tm.bio.ozdil": "プロダクト、デザイン、リリースを統括しています。",
   "tm.bot.d": "依存関係に新しいバージョンが出るとプルリクエストを作成します。どれもほかの変更と同じようにレビューされます。",
+  "tm.card.areas": "分野",
+  "tm.card.share": "割合",
   "tm.col.changes": "変更数",
   "tm.col.who": "担当",
   "tm.data": "数字は GitHub から。最終更新:",

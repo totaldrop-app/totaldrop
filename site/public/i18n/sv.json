@@ -759,6 +759,8 @@
   "tm.areas.title": "Arbetet, per område",
   "tm.bio.ozdil": "Leder produkt, design och versioner.",
   "tm.bot.d": "Öppnar en pull request när ett beroende får en ny version. Var och en granskas som vilken annan ändring som helst.",
+  "tm.card.areas": "Områden",
+  "tm.card.share": "Andel",
   "tm.col.changes": "Ändringar",
   "tm.col.who": "Vem",
   "tm.data": "Siffror från GitHub. Senast uppdaterad:",

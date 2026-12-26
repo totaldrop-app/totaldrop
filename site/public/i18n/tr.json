@@ -759,6 +759,8 @@
   "tm.areas.title": "Disipline göre iş",
   "tm.bio.ozdil": "Ürünü, tasarımı ve sürümleri yönetir.",
   "tm.bot.d": "Bir bağımlılığın yeni sürümü çıktığında çekme isteği açar. Her biri diğer değişiklikler gibi incelenir.",
+  "tm.card.areas": "Alan",
+  "tm.card.share": "Pay",
   "tm.col.changes": "Değişiklik",
   "tm.col.who": "Kim",
   "tm.data": "Sayılar GitHub'dan. Son güncelleme:",

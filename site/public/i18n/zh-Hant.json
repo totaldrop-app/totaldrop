@@ -759,6 +759,8 @@
   "tm.areas.title": "依領域劃分的工作",
   "tm.bio.ozdil": "負責產品、設計與版本發行。",
   "tm.bot.d": "相依套件有新版本時會開啟拉取請求。每一個都像其他變更一樣接受審查。",
+  "tm.card.areas": "領域",
+  "tm.card.share": "占比",
   "tm.col.changes": "變更",
   "tm.col.who": "誰",
   "tm.data": "數字來自 GitHub。最後更新：",

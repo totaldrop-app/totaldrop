@@ -759,6 +759,8 @@
   "tm.areas.title": "Het werk, per vakgebied",
   "tm.bio.ozdil": "Leidt product, ontwerp en releases.",
   "tm.bot.d": "Opent een pull request als er een nieuwe versie van een afhankelijkheid is. Elk wordt beoordeeld zoals elke andere wijziging.",
+  "tm.card.areas": "Gebieden",
+  "tm.card.share": "Aandeel",
   "tm.col.changes": "Wijzigingen",
   "tm.col.who": "Wie",
   "tm.data": "Getallen van GitHub. Laatst bijgewerkt:",

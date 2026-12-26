@@ -759,6 +759,8 @@
   "tm.areas.title": "Práce podle oborů",
   "tm.bio.ozdil": "Vede produkt, design a vydávání verzí.",
   "tm.bot.d": "Otevře pull request, když vyjde nová verze závislosti. Každý se kontroluje jako jakákoli jiná změna.",
+  "tm.card.areas": "Oblasti",
+  "tm.card.share": "Podíl",
   "tm.col.changes": "Změny",
   "tm.col.who": "Kdo",
   "tm.data": "Čísla z GitHubu. Naposledy aktualizováno:",

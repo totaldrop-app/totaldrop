@@ -759,6 +759,8 @@
   "tm.areas.title": "The work, by discipline",
   "tm.bio.ozdil": "Leads product, design and releases.",
   "tm.bot.d": "Opens a pull request when a dependency has a new version. Each one is reviewed like any other change.",
+  "tm.card.areas": "Areas",
+  "tm.card.share": "Share",
   "tm.col.changes": "Changes",
   "tm.col.who": "Who",
   "tm.data": "Figures from GitHub. Last updated:",

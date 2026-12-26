@@ -759,6 +759,8 @@
   "tm.areas.title": "A munka szakterületenként",
   "tm.bio.ozdil": "A terméket, a tervezést és a kiadásokat vezeti.",
   "tm.bot.d": "Pull requestet nyit, ha egy függőségnek új verziója jelenik meg. Mindegyiket úgy ellenőrzik, mint bármely más változtatást.",
+  "tm.card.areas": "Területek",
+  "tm.card.share": "Arány",
   "tm.col.changes": "Változtatások",
   "tm.col.who": "Ki",
   "tm.data": "Számok a GitHubról. Utolsó frissítés:",

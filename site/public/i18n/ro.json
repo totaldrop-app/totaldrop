@@ -759,6 +759,8 @@
   "tm.areas.title": "Munca, pe discipline",
   "tm.bio.ozdil": "Coordonează produsul, designul și versiunile.",
   "tm.bot.d": "Deschide un pull request când o dependență are o versiune nouă. Fiecare este revizuit ca orice altă modificare.",
+  "tm.card.areas": "Domenii",
+  "tm.card.share": "Cotă",
   "tm.col.changes": "Modificări",
   "tm.col.who": "Cine",
   "tm.data": "Cifre de pe GitHub. Ultima actualizare:",

@@ -759,6 +759,8 @@
   "tm.areas.title": "Kerja, mengikut bidang",
   "tm.bio.ozdil": "Mengetuai produk, reka bentuk dan keluaran.",
   "tm.bot.d": "Membuka pull request apabila sesuatu kebergantungan mempunyai versi baharu. Setiap satu disemak seperti perubahan lain.",
+  "tm.card.areas": "Bidang",
+  "tm.card.share": "Bahagian",
   "tm.col.changes": "Perubahan",
   "tm.col.who": "Siapa",
   "tm.data": "Angka daripada GitHub. Kemas kini terakhir:",

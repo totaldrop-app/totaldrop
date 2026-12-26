@@ -759,6 +759,8 @@
   "tm.areas.title": "按领域划分的工作",
   "tm.bio.ozdil": "负责产品、设计与版本发布。",
   "tm.bot.d": "依赖项有新版本时会打开拉取请求。每一个都像其他改动一样接受审查。",
+  "tm.card.areas": "领域",
+  "tm.card.share": "占比",
   "tm.col.changes": "改动",
   "tm.col.who": "谁",
   "tm.data": "数字来自 GitHub。最后更新：",
