@@ -17,7 +17,9 @@ static file server.
 ```
 public/
   index.html          Home page (English text; other languages come from i18n/,
-                      and tools/build.mjs writes /<tag>/ for each language)
+                      and tools/build.mjs writes /<tag>/ for each language);
+                      its once-per-session opening splash keeps its platform
+                      row in sync with stores.json via tools/stores.mjs
   download/index.html Download page; the card matching the visitor's device is marked in place
   r/index.html        QR and share links: reads the code after #, opens the app
                       with totaldrop://r/code; the code never reaches the server

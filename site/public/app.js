@@ -27,9 +27,47 @@
       ? "intent://r/" + encoded + "#Intent;scheme=totaldrop;package=" + ANDROID_PACKAGE + ";end"
       : "totaldrop://r/" + encoded;
   }
-  // Exposed solely for site/tools/test-receive-link.mjs; unused by page scripts.
-  root.TDApp = { ANDROID_PACKAGE, isAndroid, receiveHref };
+  // Opening splash (#987). lang.js sets html[data-splash="on"] in <head>
+  // (homepage only, once per session). The overlay is decorative and
+  // aria-hidden; it goes away at the end of its reveal animation, on any
+  // pointer, wheel or key, after a 3 s failsafe, or at once when the page
+  // comes back from the back/forward cache. dismiss() is idempotent.
+  const SPLASH_FAILSAFE_MS = 3000;
+  const SPLASH_INPUTS = ["pointerdown", "keydown", "wheel", "touchstart"];
+  function startSplash(doc, win) {
+    const html = doc && doc.documentElement;
+    if (!html || typeof html.getAttribute !== "function" || html.getAttribute("data-splash") !== "on") return null;
+    const overlay = typeof doc.querySelector === "function" ? doc.querySelector("[data-splash-root]") : null;
+    const opts = { capture: true, passive: true };
+    let timer = null;
+    let done = false;
+    const onEnd = (e) => {
+      if (e && e.target === overlay && e.animationName === "splash-fade-out") dismiss();
+    };
+    const onShow = (e) => {
+      if (e && e.persisted) dismiss();
+    };
+    function dismiss() {
+      if (done) return false;
+      done = true;
+      html.removeAttribute("data-splash");
+      if (timer !== null) win.clearTimeout(timer);
+      for (const type of SPLASH_INPUTS) win.removeEventListener(type, dismiss, opts);
+      if (overlay) overlay.removeEventListener("animationend", onEnd);
+      win.removeEventListener("pageshow", onShow);
+      return true;
+    }
+    for (const type of SPLASH_INPUTS) win.addEventListener(type, dismiss, opts);
+    if (overlay) overlay.addEventListener("animationend", onEnd);
+    win.addEventListener("pageshow", onShow);
+    timer = win.setTimeout(dismiss, SPLASH_FAILSAFE_MS);
+    return { dismiss, isDone: () => done };
+  }
+  // Exposed solely for site/tools/test-receive-link.mjs and
+  // site/tools/test-splash.mjs; unused by page scripts.
+  root.TDApp = { ANDROID_PACKAGE, isAndroid, receiveHref, startSplash, SPLASH_FAILSAFE_MS };
   if (typeof document === "undefined") return;
+  startSplash(document, root);
 
   // Interface language (ADR 0008, ADR 0021). The choice follows the
   // browser's languages and can be changed with the picker; it is

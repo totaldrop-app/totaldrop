@@ -87,28 +87,32 @@ function mediaDeclarations(query, selector) {
   return found;
 }
 
-test("buildChecks produces exact 35 x 9 = 315 checks covering all tags and pages (#481)", () => {
+test("buildChecks produces exact 35 x 10 = 350 checks covering all tags, pages, and the opening splash (#481, #987)", () => {
   assert.equal(TAGS.length, 35, "expected 35 languages in site/public/lang.js");
   const checks = buildChecks(TAGS);
-  assert.equal(checks.length, 315, "expected 35 languages x 9 pages = 315 checks");
+  assert.equal(checks.length, 350, "expected 35 languages x (9 pages + splash) = 350 checks");
 
-  const expectedPages = ["home", "download", "roadmap", "donate", "team", "brand", "privacy", "receive", "notfound"];
+  const expectedPages = ["home", "splash", "download", "roadmap", "donate", "team", "brand", "privacy", "receive", "notfound"];
   for (const tag of TAGS) {
     const forTag = checks.filter((c) => c.tag === tag);
     assert.deepEqual(
       forTag.map((c) => c.page),
       expectedPages,
-      `${tag}: expected all 9 pages in order`,
+      `${tag}: expected all 9 pages and the splash in order`,
     );
     for (const c of forTag) {
       assert.equal(c.expectedLang, tag);
       assert.equal(c.dynamic, c.page === "receive" || c.page === "notfound");
+      assert.equal(Boolean(c.splash), c.page === "splash");
     }
+    const home = forTag.find((c) => c.page === "home");
+    assert.equal(forTag.find((c) => c.page === "splash").path, home.path, `${tag}: splash runs on the homepage`);
   }
 
   const en = Object.fromEntries(checks.filter((c) => c.tag === "en").map((c) => [c.page, c.path]));
   assert.deepEqual(en, {
     home: "/",
+    splash: "/",
     download: "/download/",
     roadmap: "/roadmap/",
     donate: "/donate/",
@@ -124,6 +128,15 @@ test("buildChecks produces exact 35 x 9 = 315 checks covering all tags and pages
   assert.equal(ptBr.privacy, "/privacy/pt-BR");
   assert.equal(ptBr.receive, "/r#7-harbor-rocket");
   assert.equal(ptBr.notfound, "/404.html");
+});
+
+test("evaluateOverflow fails on reported splash issues and passes an empty list (#987)", () => {
+  const base = { docScrollWidth: 320, docClientWidth: 320, bodyScrollWidth: 320, expectedLang: "ar", actualLang: "ar" };
+  assert.deepEqual(evaluateOverflow({ ...base, splashIssues: [] }), { ok: true, reasons: [], overflowPx: 0 });
+  const bad = evaluateOverflow({ ...base, splashIssues: ["1750ms li.is-soon outside x [-12..40]", "overlay did not render"] });
+  assert.equal(bad.ok, false);
+  assert.deepEqual(bad.reasons, ["splash: 1750ms li.is-soon outside x [-12..40]", "splash: overlay did not render"]);
+  assert.equal(bad.overflowPx, 0);
 });
 
 test("evaluateOverflow catches scrollWidth, bodyScrollWidth, clientWidth, and lang mismatches", () => {

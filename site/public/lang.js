@@ -254,6 +254,40 @@
     return setThemeMeta(next, win);
   }
 
+  // Opening splash (#987): homepage only (head script carries data-splash),
+  // once per browser session, never with reduced motion and never while a
+  // language redirect is pending. The session flag is written BEFORE the
+  // splash shows, so a reload or Back never plays it twice; if
+  // sessionStorage is missing or throws, the splash is skipped so
+  // strict-privacy browsers never see it on every load.
+  const SPLASH_KEY = "td_splash_seen";
+  const SPLASH_ATTR = "data-splash";
+
+  function splashGate(env) {
+    const win = env || root;
+    const doc = win && win.document;
+    if (!doc || !doc.documentElement || typeof doc.documentElement.setAttribute !== "function") return false;
+    if (root.TDLang && root.TDLang.redirecting) return false;
+    const script = doc.currentScript;
+    if (!script || typeof script.hasAttribute !== "function" || !script.hasAttribute(SPLASH_ATTR)) return false;
+    try {
+      if (typeof win.matchMedia === "function" && win.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        return false;
+      }
+      const store = win.sessionStorage;
+      if (!store || typeof store.getItem !== "function" || typeof store.setItem !== "function") return false;
+      if (store.getItem(SPLASH_KEY) === "1") return false;
+      store.setItem(SPLASH_KEY, "1");
+      if (store.getItem(SPLASH_KEY) !== "1") return false;
+    } catch (e) {
+      return false;
+    }
+    doc.documentElement.setAttribute(SPLASH_ATTR, "on");
+    return true;
+  }
+
+  root.TDSplash = { KEY: SPLASH_KEY, ATTR: SPLASH_ATTR, gate: splashGate };
+
   root.TDTheme = {
     KEY: THEME_KEY,
     read: readStoredTheme,
@@ -294,6 +328,7 @@
     ) {
       earlyRedirect(root);
     }
+    splashGate(root);
   }
 
   if (typeof root.addEventListener === "function") {

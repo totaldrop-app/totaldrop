@@ -676,6 +676,64 @@ export function replaceMarkerBlock(html, markerName, content) {
   return `${html.slice(0, s + start.length)}\n${content}\n${html.slice(e)}`;
 }
 
+// Opening splash platform row (#987). Each platform lists the store channels
+// that ship it; a platform reads as live only while one of them is
+// available or beta, so the row turns full contrast by itself when a store
+// goes live. `homebrew` ships the CLI, so macOS turns live only through the
+// Mac App Store. Linux covers every channel in the linux category.
+export const SPLASH_PLATFORMS = [
+  { name: "Android", channels: ["google-play", "fdroid"] },
+  { name: "Linux", category: "linux" },
+  { name: "CLI", channels: ["github-releases", "crates-io", "homebrew"] },
+  { name: "Windows", channels: ["microsoft-store", "winget", "scoop"] },
+  { name: "macOS", channels: ["mac-app-store"] },
+  { name: "iOS", channels: ["app-store"] },
+  { name: "BSD", channels: ["freebsd", "openbsd"] },
+];
+
+function splashChannels(platform, catalog) {
+  if (platform.category) return catalog.stores.filter((s) => s.category === platform.category).map((s) => s.id);
+  return platform.channels;
+}
+
+export function validateSplashPlatforms(catalog, platforms = SPLASH_PLATFORMS) {
+  const errors = [];
+  const known = new Set(catalog.stores.map((s) => s.id));
+  const knownCategories = new Set(catalog.categories.map((c) => c.id));
+  const names = new Set();
+  for (const platform of platforms) {
+    if (names.has(platform.name)) errors.push(`splash platform ${platform.name}: duplicate name`);
+    names.add(platform.name);
+    if (platform.category && !knownCategories.has(platform.category)) {
+      errors.push(`splash platform ${platform.name}: unknown category ${platform.category}`);
+    }
+    const channels = splashChannels(platform, catalog);
+    if (!Array.isArray(channels) || channels.length === 0) {
+      errors.push(`splash platform ${platform.name}: no store channels`);
+      continue;
+    }
+    for (const id of channels) {
+      if (!known.has(id)) errors.push(`splash platform ${platform.name}: unknown store channel ${id}`);
+    }
+  }
+  return errors;
+}
+
+export function splashPlatformStatus(catalog, platforms = SPLASH_PLATFORMS) {
+  const byId = new Map(catalog.stores.map((s) => [s.id, s]));
+  return platforms.map((platform) => ({
+    name: platform.name,
+    live: splashChannels(platform, catalog).some((id) => byId.has(id) && ACTIVE_STATUSES.has(byId.get(id).status)),
+  }));
+}
+
+export function renderSplashPlatformsBlock(catalog, platforms = SPLASH_PLATFORMS) {
+  const items = splashPlatformStatus(catalog, platforms)
+    .map((p) => `            <li class="${p.live ? "is-live" : "is-soon"}" lang="en">${escapeHtml(p.name)}</li>`)
+    .join("\n");
+  return [`          <ul class="splash-plats" role="list">`, items, `          </ul>`].join("\n");
+}
+
 function main() {
   const write = process.argv.includes("--write");
   const { catalog, simpleCatalogs, customIcons } = loadStoreData();
@@ -687,6 +745,7 @@ function main() {
   const errors = [
     ...validateCatalog(catalog, simpleCatalogs, customIcons, { homeHtml, downloadHtml }),
     ...validateIconReuse(simpleCatalogs, customIcons),
+    ...validateSplashPlatforms(catalog),
   ];
   if (errors.length) {
     for (const err of errors) console.error(err);
@@ -694,7 +753,11 @@ function main() {
   }
 
   const iconMap = buildIconMap(simpleCatalogs, customIcons);
-  const nextHome = replaceMarkerBlock(homeHtml, "stores:featured", renderFeaturedBlock(catalog, iconMap));
+  const nextHome = replaceMarkerBlock(
+    replaceMarkerBlock(homeHtml, "stores:featured", renderFeaturedBlock(catalog, iconMap)),
+    "splash:platforms",
+    renderSplashPlatformsBlock(catalog),
+  );
   const nextDownload = replaceMarkerBlock(downloadHtml, "stores:directory", renderDirectoryBlock(catalog, iconMap));
 
   if (write) {
@@ -711,7 +774,8 @@ function main() {
     console.error(`stores.mjs: out of sync: ${drift.join(", ")}. Run: node site/tools/stores.mjs --write`);
     process.exit(1);
   }
-  console.log("stores.mjs ok: 24 channels, 8 featured, 24 unique icons, REUSE verified");
+  const live = splashPlatformStatus(catalog).filter((p) => p.live).length;
+  console.log(`stores.mjs ok: 24 channels, 8 featured, 24 unique icons, REUSE verified, splash platforms ${live}/${SPLASH_PLATFORMS.length} live`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

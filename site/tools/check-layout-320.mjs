@@ -59,13 +59,15 @@ const CHROME_PATH_NAMES = [
   "chromium-browser",
 ];
 
-/** Builds the exact matrix of 9 pages x N languages (315 checks for 35 tags). */
+/** Builds the exact matrix of 10 checks x N languages (350 checks for 35 tags):
+ * 9 pages plus the homepage opening splash (#987), forced on and sought to each beat. */
 export function buildChecks(tags = TAGS) {
   const checks = [];
   for (const tag of tags) {
     const prefix = tag === "en" ? "" : `/${tag}`;
     checks.push(
       { tag, page: "home", path: `${prefix}/`, dynamic: false, expectedLang: tag },
+      { tag, page: "splash", path: `${prefix}/`, dynamic: false, expectedLang: tag, splash: true },
       { tag, page: "download", path: `${prefix}/download/`, dynamic: false, expectedLang: tag },
       { tag, page: "roadmap", path: `${prefix}/roadmap/`, dynamic: false, expectedLang: tag },
       { tag, page: "donate", path: `${prefix}/donate/`, dynamic: false, expectedLang: tag },
@@ -99,6 +101,9 @@ export function evaluateOverflow(measurement, viewportWidth = VIEWPORT_WIDTH) {
   }
   if (expectedLang != null && actualLang !== expectedLang) {
     reasons.push(`html[lang] "${actualLang}" !== "${expectedLang}"`);
+  }
+  if (Array.isArray(measurement.splashIssues)) {
+    for (const issue of measurement.splashIssues) reasons.push(`splash: ${issue}`);
   }
   const overflowPx = Math.max(0, docScrollWidth - viewportWidth, bodyScrollWidth - viewportWidth);
   return { ok: reasons.length === 0, reasons, overflowPx };
@@ -627,9 +632,14 @@ async function launchChrome(chromeBin) {
   return { cdp, proc, userDataDir, close };
 }
 
-function buildMeasureExpression({ expectedLang, page, dynamic, viewportWidth }) {
-  const args = [expectedLang ?? null, page ?? "", Boolean(dynamic), viewportWidth].map((v) => JSON.stringify(v)).join(", ");
-  return `((expectedLang, pageName, isDynamic, viewportWidth) => (async () => {
+/** Splash beat midpoints in ms (#987): secure, anonymous, every platform. */
+export const SPLASH_SEEK_MS = [350, 1050, 1750];
+
+function buildMeasureExpression({ expectedLang, page, dynamic, viewportWidth, splash = false }) {
+  const args = [expectedLang ?? null, page ?? "", Boolean(dynamic), viewportWidth, splash ? SPLASH_SEEK_MS : null]
+    .map((v) => JSON.stringify(v))
+    .join(", ");
+  return `((expectedLang, pageName, isDynamic, viewportWidth, splashSeekMs) => (async () => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const deadline = Date.now() + 10000;
     while (document.readyState !== "complete" && Date.now() < deadline) {
@@ -703,6 +713,47 @@ function buildMeasureExpression({ expectedLang, page, dynamic, viewportWidth }) 
         }
       }
     }
+    // Opening splash (#987): the session flag is preset so normal passes never
+    // see it; here it is forced on after load (app.js has already decided not
+    // to start its controller, so nothing dismisses it), every animation is
+    // paused and sought to each beat, and each piece must stay inside the
+    // viewport with no clipped text.
+    let splashIssues;
+    if (Array.isArray(splashSeekMs)) {
+      splashIssues = [];
+      docEl.setAttribute("data-splash", "on");
+      const overlay = document.querySelector(".splash");
+      if (!overlay || getComputedStyle(overlay).display === "none") {
+        splashIssues.push("overlay did not render");
+      } else {
+        const viewportHeight = window.innerHeight;
+        for (const t of splashSeekMs) {
+          for (const a of document.getAnimations()) {
+            a.pause();
+            a.currentTime = t;
+          }
+          void overlay.offsetWidth;
+          for (const el of overlay.querySelectorAll("*")) {
+            if (el.closest("svg") && el.tagName.toLowerCase() !== "svg") continue;
+            const cs = getComputedStyle(el);
+            if (cs.display === "none") continue;
+            const r = el.getBoundingClientRect();
+            if (r.width === 0 && r.height === 0) continue;
+            const name = el.tagName.toLowerCase() + (typeof el.className === "string" && el.className ? "." + el.className.trim().split(/\\s+/).join(".") : "");
+            if (r.left < -0.5 || r.right > viewportWidth + 0.5) {
+              splashIssues.push(t + "ms " + name + " outside x [" + Math.round(r.left) + ".." + Math.round(r.right) + "]");
+            }
+            if (r.top < -0.5 || r.bottom > viewportHeight + 0.5) {
+              splashIssues.push(t + "ms " + name + " outside y [" + Math.round(r.top) + ".." + Math.round(r.bottom) + "]");
+            }
+            if (cs.display !== "inline" && el.scrollWidth > el.clientWidth + 1) {
+              splashIssues.push(t + "ms " + name + " clips text (sw=" + el.scrollWidth + " cw=" + el.clientWidth + ")");
+            }
+          }
+        }
+      }
+      splashIssues = [...new Set(splashIssues)].slice(0, 8);
+    }
     return {
       docScrollWidth,
       docClientWidth,
@@ -711,6 +762,7 @@ function buildMeasureExpression({ expectedLang, page, dynamic, viewportWidth }) 
       actualDir: docEl.dir || getComputedStyle(docEl).direction,
       url: location.href,
       widest,
+      ...(splashIssues ? { splashIssues } : {}),
     };
   })())(${args})`;
 }
@@ -740,6 +792,7 @@ async function measureOnePage(cdp, sessionId, origin, check, viewportWidth) {
         page: check.page,
         dynamic: check.dynamic,
         viewportWidth,
+        splash: Boolean(check.splash),
       }),
       awaitPromise: true,
       returnByValue: true,
@@ -793,6 +846,14 @@ async function runLocaleChecks(chrome, baseUa, origin, tag, pendingChecks, viewp
         );
         await chrome.cdp.send("Emulation.setLocaleOverride", { locale: tag }, sessionId);
       }
+
+      // Mark the opening splash (#987) as already seen in this context so
+      // ordinary page checks measure the page itself; splash checks force it.
+      await chrome.cdp.send(
+        "Page.addScriptToEvaluateOnNewDocument",
+        { source: `try { sessionStorage.setItem("td_splash_seen", "1"); } catch {}` },
+        sessionId,
+      );
 
       let dynamicScriptInstalled = false;
       for (const check of pendingChecks) {

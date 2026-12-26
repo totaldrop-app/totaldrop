@@ -843,9 +843,10 @@ test("Every page runs blocking lang.js in <head> after styles.css for zero-FOUC 
       assertNoInlineScripts(html, label);
       const { head, body } = splitParts(html, label);
       const cssMatch = /<link rel="stylesheet" href="\/styles\.css\?v=[0-9a-f]{10}">/.exec(head);
-      const langMatch = /<script src="(\/lang\.js\?v=[0-9a-f]{10})" data-redirect><\/script>/.exec(head);
+      const langMatch = /<script src="(\/lang\.js\?v=[0-9a-f]{10})" data-redirect( data-splash)?><\/script>/.exec(head);
       assert.ok(cssMatch, `${label}: stylesheet in <head>`);
       assert.ok(langMatch, `${label}: non-deferred lang.js with data-redirect in <head>`);
+      assert.equal(Boolean(langMatch[2]), page === "index.html", `${label}: data-splash only on the homepage (#987)`);
       assert.ok(langMatch.index > cssMatch.index, `${label}: lang.js comes after styles.css in <head>`);
       assert.equal((head.match(/<script\b/gi) || []).length, 1, `${label}: only lang.js script in <head>`);
       assert.ok(!/\bdefer\b/.test(langMatch[0]), `${label}: head lang.js is not deferred`);
@@ -867,9 +868,10 @@ test("Every page runs blocking lang.js in <head> after styles.css for zero-FOUC 
       assertNoInlineScripts(html, label);
       const { head, body } = splitParts(html, label);
       const cssMatch = /<link rel="stylesheet" href="\/styles\.css\?v=[0-9a-f]{10}">/.exec(head);
-      const langMatch = /<script src="(\/lang\.js\?v=[0-9a-f]{10})"><\/script>/.exec(head);
+      const langMatch = /<script src="(\/lang\.js\?v=[0-9a-f]{10})"( data-splash)?><\/script>/.exec(head);
       assert.ok(cssMatch, `${label}: stylesheet in <head>`);
       assert.ok(langMatch, `${label}: blocking lang.js without data-redirect in <head>`);
+      assert.equal(Boolean(langMatch[2]), page === "index.html", `${label}: data-splash only on the homepage (#987)`);
       assert.ok(langMatch.index > cssMatch.index, `${label}: lang.js comes after styles.css in <head>`);
       assert.equal((head.match(/<script\b/gi) || []).length, 1, `${label}: only lang.js script in <head>`);
       assert.equal(langMatch[1], expectedLangSrc, `${label}: consistent lang.js version`);

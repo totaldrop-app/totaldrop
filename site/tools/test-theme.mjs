@@ -202,7 +202,7 @@ test('every HTML page declares <meta name="color-scheme" content="light dark"> b
   for (const [label, html] of pages) {
     const { head } = splitParts(html, label);
     const metaMatch = /<meta name="color-scheme" content="light dark">/.exec(head);
-    const langMatch = /<script src="\/lang\.js\?v=[0-9a-f]{10}"(?: data-redirect)?><\/script>/.exec(head);
+    const langMatch = /<script src="\/lang\.js\?v=[0-9a-f]{10}"(?: data-redirect)?(?: data-splash)?><\/script>/.exec(head);
     assert.ok(metaMatch, `${label}: color-scheme meta in <head>`);
     assert.ok(langMatch, `${label}: blocking lang.js in <head>`);
     assert.ok(metaMatch.index < langMatch.index, `${label}: color-scheme meta precedes lang.js`);
@@ -214,7 +214,7 @@ test("blocking lang.js runs in <head> across all pages with data-redirect only o
     const html = read(out, page);
     const { head, body } = splitParts(html, `dist/${page}`);
     const cssMatch = /<link rel="stylesheet" href="\/styles\.css\?v=[0-9a-f]{10}">/.exec(head);
-    const langMatch = /<script src="\/lang\.js\?v=[0-9a-f]{10}" data-redirect><\/script>/.exec(head);
+    const langMatch = /<script src="\/lang\.js\?v=[0-9a-f]{10}" data-redirect(?: data-splash)?><\/script>/.exec(head);
     assert.ok(cssMatch && langMatch && langMatch.index > cssMatch.index, `dist/${page}: head blocking lang.js with data-redirect after styles.css`);
     assert.equal((head.match(/<script\b/gi) || []).length, 1, `dist/${page}: single head script`);
     assert.ok(!body.includes("lang.js"), `dist/${page}: no body lang.js`);
@@ -226,7 +226,7 @@ test("blocking lang.js runs in <head> across all pages with data-redirect only o
       const html = read(out, tag, page);
       const { head, body } = splitParts(html, label);
       const cssMatch = /<link rel="stylesheet" href="\/styles\.css\?v=[0-9a-f]{10}">/.exec(head);
-      const langMatch = /<script src="\/lang\.js\?v=[0-9a-f]{10}"><\/script>/.exec(head);
+      const langMatch = /<script src="\/lang\.js\?v=[0-9a-f]{10}"(?: data-splash)?><\/script>/.exec(head);
       assert.ok(cssMatch && langMatch && langMatch.index > cssMatch.index, `${label}: head blocking lang.js after styles.css`);
       assert.ok(!html.includes("data-redirect"), `${label}: no data-redirect`);
       assert.ok(!body.includes("lang.js"), `${label}: no body lang.js`);

@@ -1708,7 +1708,156 @@ pre.cmd {
   min-height: 44px;
 }
 
+/* Opening splash (#987): decorative, once per session, homepage only.
+   lang.js sets html[data-splash="on"] before first paint; app.js removes it
+   on the reveal's animationend, any pointer, wheel or key, or a 3 s
+   failsafe. The reveal ends with visibility: hidden on its own, so the page
+   is never blocked even if app.js fails to load. Beats share one grid cell
+   so nothing shifts: secure 0-0.70 s, anonymous 0.70-1.40 s, platforms
+   1.40-2.10 s, reveal 2.10-2.45 s. */
+.splash { display: none; }
+html[data-splash="on"] .splash {
+  display: grid; place-items: center;
+  position: fixed; inset: 0; z-index: 100;
+  padding: var(--s24) var(--gutter);
+  background: var(--bg); color: var(--text);
+  overflow: hidden;
+  animation: splash-fade-out 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) 2.10s forwards;
+}
+.splash-panel {
+  inline-size: min(100%, 40rem);
+  display: grid; justify-items: center; gap: var(--s24);
+  text-align: center;
+}
+html[data-splash="on"] .splash-panel { animation: splash-lift 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) 2.10s forwards; }
+.splash-brand {
+  margin: 0; display: inline-flex; align-items: center; gap: 0.6rem;
+  font-family: var(--display); font-size-adjust: from-font; font-weight: 800; font-size: 1.75rem; letter-spacing: -0.035em;
+}
+.splash-brand .mark { width: 2.25rem; height: 2.25rem; }
+.splash-beats { display: grid; inline-size: 100%; }
+.splash-beat {
+  grid-area: 1 / 1; min-inline-size: 0;
+  display: grid; justify-items: center; align-content: start; gap: var(--s16);
+  opacity: 0;
+}
+.splash-eyebrow {
+  margin: 0; color: var(--accent);
+  font-family: var(--mono); font-size-adjust: from-font;
+  font-size: 0.78125rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase;
+}
+.splash-line {
+  margin: 0; max-inline-size: 26ch;
+  font-family: var(--display); font-size-adjust: from-font; font-weight: 700;
+  font-size: clamp(1.25rem, 1rem + 1.4vw, 1.75rem); line-height: 1.2; letter-spacing: -0.02em;
+  text-wrap: balance; overflow-wrap: anywhere;
+}
+.splash-cipher {
+  margin: 0; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.5rem;
+  font-family: var(--mono); font-size-adjust: from-font; font-size: 0.875rem; color: var(--text-2);
+}
+.splash-file {
+  padding: 0.3rem 0.6rem; border: 1px solid var(--rule); border-radius: var(--r-box);
+  background: var(--surface); color: var(--text);
+}
+.splash-file.is-received { border-color: var(--success); color: var(--success); }
+.splash-blocks { display: inline-flex; gap: 2px; }
+.splash-blocks i { inline-size: 0.5rem; block-size: 1rem; border-radius: 2px; background: var(--accent); }
+.splash-blocks i:nth-child(3n + 2) { opacity: 0.55; }
+.splash-blocks i:nth-child(4n) { opacity: 0.8; }
+.splash-fields, .splash-plats {
+  margin: 0; padding: 0; list-style: none;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem;
+}
+.splash-fields li, .splash-plats li {
+  position: relative; display: inline-flex; align-items: center; gap: 0.4rem;
+  padding: 0.35rem 0.8rem; border: 1px solid var(--rule); border-radius: var(--r-pill);
+  font-size: 0.9375rem; overflow-wrap: anywhere;
+}
+.splash-fields li { color: var(--text-2); }
+.splash-fields li::after {
+  content: ""; position: absolute; inset-inline: 0.55rem; inset-block-start: 50%;
+  border-block-start: 1.5px solid var(--text);
+  transform: scaleX(0); transform-origin: left center;
+}
+[dir="rtl"] .splash-fields li::after { transform-origin: right center; }
+.splash-plats li { font-weight: 700; }
+.splash-plats li.is-live { color: var(--text); border-color: var(--outline); }
+.splash-plats li.is-live::before {
+  content: ""; inline-size: 0.45rem; block-size: 0.45rem; border-radius: 50%; background: var(--success);
+}
+.splash-plats li.is-soon { color: var(--text-2); border-style: dashed; }
+.splash-soon, .splash-skip { margin: 0; font-size: 0.8125rem; color: var(--text-2); }
+.splash-progress {
+  inline-size: min(100%, 16rem); block-size: 2px; border-radius: 2px;
+  background: var(--rule); overflow: hidden;
+}
+.splash-progress span {
+  display: block; block-size: 100%; background: var(--accent);
+  transform: scaleX(0); transform-origin: left center;
+}
+[dir="rtl"] .splash-progress span { transform-origin: right center; }
+:is(:lang(ar), :lang(fa), :lang(ur), :lang(ps)) :is(.splash-eyebrow, .splash-line) { letter-spacing: 0; text-transform: none; }
+
+html[data-splash="on"] .splash-brand { animation: splash-in 0.3s ease-out both; }
+html[data-splash="on"] .splash-beat { animation: splash-beat 0.70s ease both; }
+html[data-splash="on"] .splash-beat[data-beat="anon"] { animation-delay: 0.70s; }
+html[data-splash="on"] .splash-beat[data-beat="platforms"] { animation-name: splash-beat-last; animation-delay: 1.40s; }
+html[data-splash="on"] .splash-blocks i { animation: splash-pop 0.16s ease-out both; }
+html[data-splash="on"] .splash-blocks i:nth-child(1) { animation-delay: 0.12s; }
+html[data-splash="on"] .splash-blocks i:nth-child(2) { animation-delay: 0.15s; }
+html[data-splash="on"] .splash-blocks i:nth-child(3) { animation-delay: 0.18s; }
+html[data-splash="on"] .splash-blocks i:nth-child(4) { animation-delay: 0.21s; }
+html[data-splash="on"] .splash-blocks i:nth-child(5) { animation-delay: 0.24s; }
+html[data-splash="on"] .splash-blocks i:nth-child(6) { animation-delay: 0.27s; }
+html[data-splash="on"] .splash-blocks i:nth-child(7) { animation-delay: 0.30s; }
+html[data-splash="on"] .splash-blocks i:nth-child(8) { animation-delay: 0.33s; }
+html[data-splash="on"] .splash-blocks + .splash-arrow,
+html[data-splash="on"] .splash-file.is-received { animation: splash-in 0.2s ease-out 0.40s both; }
+html[data-splash="on"] .splash-fields li::after { animation: splash-strike 0.18s ease-out both; }
+html[data-splash="on"] .splash-fields li:nth-child(1)::after { animation-delay: 0.84s; }
+html[data-splash="on"] .splash-fields li:nth-child(2)::after { animation-delay: 0.94s; }
+html[data-splash="on"] .splash-fields li:nth-child(3)::after { animation-delay: 1.04s; }
+html[data-splash="on"] .splash-plats li { animation: splash-in 0.2s ease-out both; }
+html[data-splash="on"] .splash-plats li:nth-child(1) { animation-delay: 1.44s; }
+html[data-splash="on"] .splash-plats li:nth-child(2) { animation-delay: 1.475s; }
+html[data-splash="on"] .splash-plats li:nth-child(3) { animation-delay: 1.51s; }
+html[data-splash="on"] .splash-plats li:nth-child(4) { animation-delay: 1.545s; }
+html[data-splash="on"] .splash-plats li:nth-child(5) { animation-delay: 1.58s; }
+html[data-splash="on"] .splash-plats li:nth-child(6) { animation-delay: 1.615s; }
+html[data-splash="on"] .splash-plats li:nth-child(n + 7) { animation-delay: 1.65s; }
+html[data-splash="on"] .splash-progress span { animation: splash-progress 2.10s linear both; }
+
+@keyframes splash-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes splash-pop { from { transform: scaleY(0); } to { transform: none; } }
+@keyframes splash-strike { to { transform: scaleX(1); } }
+@keyframes splash-beat {
+  0% { opacity: 0; transform: translateY(6px); }
+  20%, 82% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-6px); }
+}
+@keyframes splash-beat-last {
+  0% { opacity: 0; transform: translateY(6px); }
+  20%, 100% { opacity: 1; transform: none; }
+}
+@keyframes splash-progress { to { transform: scaleX(1); background: var(--success); } }
+@keyframes splash-lift { to { transform: translateY(-8px); } }
+@keyframes splash-fade-out { to { opacity: 0; visibility: hidden; } }
+
+/* Safety nets: never with reduced motion, without scripting, or in print. */
+@media (prefers-reduced-motion: reduce) { .splash { display: none !important; } }
+@media (scripting: none) { .splash { display: none !important; } }
+@media print { .splash { display: none !important; } }
+
 @media (forced-colors: active) {
+  html[data-splash="on"] .splash { background: Canvas; color: CanvasText; }
+  .splash-file, .splash-fields li, .splash-plats li.is-live { border-color: CanvasText; }
+  .splash-file.is-received { border-color: CanvasText; color: CanvasText; }
+  .splash-plats li.is-soon { border-color: GrayText; color: GrayText; }
+  .splash-fields li::after { border-block-start-color: CanvasText; }
+  .splash-blocks i, .splash-plats li.is-live::before { background: CanvasText; forced-color-adjust: none; }
+  .splash-progress { background: GrayText; forced-color-adjust: none; }
+  .splash-progress span { background: Highlight !important; forced-color-adjust: none; }
   select.lang { appearance: auto; padding-inline: 0.75rem; background-image: none; }
   .hero-highlights li::before, .pill.is-ready::before, .pill.is-beta::before,
   .roadmap .is-done .road-state::before, .roadmap .is-now .road-state::before,

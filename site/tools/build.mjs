@@ -207,13 +207,15 @@ export function translate(html, tag, dict) {
   // Translated addresses never redirect (ADR 0021, #554), so strip
   // data-redirect while keeping lang.js blocking in <head> so saved theme
   // overrides update <meta name="color-scheme"> before first paint (zero FOUC).
+  // The homepage-only data-splash flag (#987) is kept so the opening splash
+  // also plays on /<tag>/.
   // Fail loudly if a page mentions /lang.js or data-redirect in an unexpected
   // shape (such as reordered attributes).
-  const headLang = /([ \t]*)<script src="(\/lang\.js(?:\?v=[0-9a-f]+)?)" data-redirect><\/script>\n/;
+  const headLang = /([ \t]*)<script src="(\/lang\.js(?:\?v=[0-9a-f]+)?)" data-redirect( data-splash)?><\/script>\n/;
   const headLangMatch = headLang.exec(html);
   if (headLangMatch) {
-    const [, indent, langSrc] = headLangMatch;
-    html = html.replace(headLang, `${indent}<script src="${attr(langSrc)}"></script>\n`);
+    const [, indent, langSrc, splash] = headLangMatch;
+    html = html.replace(headLang, `${indent}<script src="${attr(langSrc)}"${splash ? " data-splash" : ""}></script>\n`);
     if (html.includes("data-redirect")) {
       throw new Error(`${page}: unexpected extra data-redirect attribute`);
     }
