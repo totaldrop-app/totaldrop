@@ -7,6 +7,7 @@
       "coffee": "ozdil"
     },
     "sadikkuzu": {
+      "name": "Sadık Kuzu",
       "areas": ["core", "cli"]
     }
   },
