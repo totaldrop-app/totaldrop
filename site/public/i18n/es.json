@@ -681,7 +681,7 @@
   "tm.a.servers.d": "Los servidores de encuentro y de retransmisión en Cloudflare, y las compilaciones, comprobaciones y despliegues automáticos.",
   "tm.a.site": "Sitio web",
   "tm.a.site.d": "totaldrop.app en 35 idiomas, sin rastreadores ni peticiones a terceros.",
-  "tm.ai.antigravity.d": "Antigravity de Google DeepMind (impulsado por Gemini) trabaja junto al líder del proyecto en código, documentación, traducciones y actualizaciones de pull requests. Sus commits aparecen bajo su cuenta de GitHub y no tiene ningún rol en el proyecto: un mantenedor hace o aprueba cada fusión, y el líder del proyecto aprueba cada versión y despliegue.",
+  "tm.ai.antigravity.d": "Antigravity de Google DeepMind (impulsado por Gemini) colabora con el líder del proyecto en código, documentación, traducciones y actualizaciones de pull requests. Sus commits aparecen bajo su cuenta de GitHub o en \"Otros no listados arriba\", y no tiene ningún rol en el proyecto: un mantenedor realiza o aprueba cada fusión, y el líder del proyecto aprueba cada lanzamiento y despliegue.",
   "tm.ai.d": "Escribe gran parte del código y hace la revisión independiente de cada pull request. No tiene ningún rol en el proyecto: un mantenedor hace o aprueba cada fusión, y el líder del proyecto aprueba cada versión y despliegue.",
   "tm.areas.lede": "Cada disciplina es una parte del repositorio. Las cifras cuentan los cambios (commits) que la tocaron.",
   "tm.areas.title": "El trabajo, por disciplina",

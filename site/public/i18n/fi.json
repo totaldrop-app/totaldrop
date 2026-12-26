@@ -681,7 +681,7 @@
   "tm.a.servers.d": "Kohtaamis- ja välityspalvelimet Cloudflaressa sekä automaattiset käännökset, tarkistukset ja käyttöönotot.",
   "tm.a.site": "Verkkosivusto",
   "tm.a.site.d": "totaldrop.app 35 kielellä, ilman seurantaa tai pyyntöjä kolmansille osapuolille.",
-  "tm.ai.antigravity.d": "Google DeepMindin Antigravity (Geminin voimin) työskentelee projektin vetäjän parina koodin, dokumentaation, käännösten ja pull request -päivitysten parissa. Sen commitit näkyvät hänen GitHub-tilillään, eikä sillä ole roolia projektissa: ylläpitäjä tekee tai hyväksyy jokaisen yhdistämisen, ja projektin vetäjä hyväksyy jokaisen julkaisun ja käyttöönoton.",
+  "tm.ai.antigravity.d": "Google DeepMindin Antigravity (Gemini-pohjainen) työskentelee projektinvetäjän kanssa koodin, dokumentaation, käännösten ja vetopyyntöjen päivitysten parissa. Sen commitit näkyvät hänen GitHub-tilillään tai kohdassa ”Muut, joita ei ole mainittu yllä”, eikä sillä ole roolia projektissa: ylläpitäjä tekee tai hyväksyy jokaisen yhdistämisen ja projektinvetäjä hyväksyy jokaisen julkaisun ja käyttöönoton.",
   "tm.ai.d": "Kirjoittaa suuren osan koodista ja tekee jokaisen pull requestin riippumattoman tarkistuksen. Sillä ei ole roolia projektissa: ylläpitäjä tekee tai hyväksyy jokaisen yhdistämisen, ja projektin vetäjä hyväksyy jokaisen julkaisun ja käyttöönoton.",
   "tm.areas.lede": "Jokainen osa-alue on osa koodivarastoa. Luvut laskevat muutokset (commitit), jotka koskivat sitä.",
   "tm.areas.title": "Työ osa-alueittain",

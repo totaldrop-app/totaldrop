@@ -681,7 +681,7 @@
   "tm.a.servers.d": "Møte- og reléserverne hos Cloudflare, og de automatiske byggene, kontrollene og utrullingene.",
   "tm.a.site": "Nettsted",
   "tm.a.site.d": "totaldrop.app på 35 språk, uten sporing eller forespørsler til tredjeparter.",
-  "tm.ai.antigravity.d": "Google DeepMinds Antigravity (drevet av Gemini) jobber sammen med prosjektlederen om kode, dokumentasjon, oversettelser og oppdateringer av pull requests. Commits fra den vises under GitHub-kontoen hans, og den har ingen rolle i prosjektet: en vedlikeholder gjør eller godkjenner hver sammenslåing, og prosjektlederen godkjenner hver utgivelse og utrulling.",
+  "tm.ai.antigravity.d": "Google DeepMinds Antigravity (drevet av Gemini) samarbeider med prosjektlederen om kode, dokumentasjon, oversettelser og oppdateringer av pull requests. Commitene vises under hans GitHub-konto eller under «Andre som ikke er oppført ovenfor», og den har ingen rolle i prosjektet: en vedlikeholder utfører eller godkjenner hver fletting, og prosjektlederen godkjenner hver utgivelse og utrulling.",
   "tm.ai.d": "Skriver en stor del av koden og gjør den uavhengige gjennomgangen av hver pull request. Den har ingen rolle i prosjektet: en vedlikeholder gjør eller godkjenner hver sammenslåing, og prosjektlederen godkjenner hver utgivelse og utrulling.",
   "tm.areas.lede": "Hvert fagområde er en del av kodelageret. Tallene teller endringene (commits) som berørte det.",
   "tm.areas.title": "Arbeidet, etter fagområde",

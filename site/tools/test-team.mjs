@@ -245,35 +245,59 @@ test("team.json rejects roles, bad bios, unknown helpers, and preserves governan
   assert.match(errs((c) => { c.helpers[0].bio = "x"; }), /claude: only people have a bio/);
   assert.match(errs((c) => { c.helpers.push({ login: "unknown-ai", kind: "ai" }); }), /unknown-ai: unknown ai/);
   assert.match(errs((c) => { c.helpers.push({ login: "gemini", kind: "ai" }); }), /gemini: unknown ai/);
+  assert.match(errs((c) => { c.helpers.push({ login: null, kind: "ai" }); }), /bad login null/);
+  assert.match(errs((c) => { c.helpers.push({ kind: "ai" }); }), /bad login undefined/);
+  assert.match(errs((c) => { c.helpers.push({ login: 42, kind: "bot" }); }), /bad login 42/);
   assert.match(errs((c) => { c.helpers[0].kind = "bot"; }), /claude: unknown bot/);
 });
 
 test("team.json exclude list lets contributors opt out cleanly (#883)", async () => {
-  const { configErrors, rankedPeople } = await import("./team.mjs");
+  const { configErrors, rankedPeople, checkSnapshot, collectErrors } = await import("./team.mjs");
   const orig = JSON.parse(readFileSync(new URL("../team/team.json", import.meta.url), "utf8"));
   const errs = (edit) => { const c = structuredClone(orig); edit(c); return configErrors(c).join("\n"); };
   assert.equal(errs((c) => { c.exclude = ["opted-out"]; }), "");
   assert.match(errs((c) => { c.exclude = "opted-out"; }), /exclude must be an array/);
   assert.match(errs((c) => { c.exclude = ["bad login"]; }), /exclude: bad login/);
   assert.match(errs((c) => { c.exclude = ["dup-user", "dup-user"]; }), /dup-user listed twice/);
+  assert.match(errs((c) => { c.exclude = ["dup-user", "Dup-User"]; }), /Dup-User listed twice/);
   assert.match(errs((c) => { c.exclude = ["claude"]; }), /claude cannot be both excluded and a helper/);
+  assert.match(errs((c) => { c.exclude = ["Claude"]; }), /Claude cannot be both excluded and a helper/);
   assert.match(errs((c) => { c.exclude = ["ozdil"]; }), /ozdil cannot be both excluded and an override/);
+  assert.match(errs((c) => { c.exclude = ["Ozdil"]; }), /Ozdil cannot be both excluded and an override/);
 
   const ranked = rankedPeople(
     { overrides: {}, helpers: [], exclude: ["opted-out"] },
     {
       profiles: {
         alice: { name: "Alice", bio: "", website: null, avatar: "alice.jpg" },
-        "opted-out": { name: "Opted Out", bio: "", website: null, avatar: "opted-out.jpg" },
+        "Opted-Out": { name: "Opted Out", bio: "", website: null, avatar: "Opted-Out.jpg" },
       },
-      totals: { alice: 12, "opted-out": 99 },
+      totals: { alice: 12, "Opted-Out": 99 },
     },
   );
   assert.deepEqual(ranked.map((p) => p.login), ["alice"]);
+
+  const snapErrs = collectErrors(() => checkSnapshot(
+    { overrides: {}, helpers: [], exclude: ["SadikKuzu"], disciplines: [] },
+    {
+      fetched: "2026-12-26",
+      profiles: { sadikkuzu: { name: "Sadık", bio: "", website: null, avatar: "sadikkuzu.jpg", sha256: "" } },
+      totals: { sadikkuzu: 5 },
+      areas: {},
+    },
+  ));
+  assert.ok(snapErrs.includes("github.json: excluded profile sadikkuzu, run --fetch"), snapErrs.join("\n"));
+
   const en = JSON.parse(readFileSync(new URL("../public/i18n/en.json", import.meta.url), "utf8"));
+  const vi = JSON.parse(readFileSync(new URL("../public/i18n/vi.json", import.meta.url), "utf8"));
   assert.equal(en["tm.others"], "Others not listed above");
+  assert.equal(vi["tm.others"], "Những người khác không được liệt kê ở trên");
+  assert.match(en["tm.ai.antigravity.d"], /Others not listed above/);
   const page = readFileSync(new URL("../public/team/index.html", import.meta.url), "utf8");
   assert.doesNotMatch(page, /without a linked GitHub account/);
+  const coreSection = page.slice(page.indexOf('id="core"'), page.indexOf("</table>", page.indexOf('id="core"')));
+  assert.ok(coreSection.indexOf("@sadikkuzu") !== -1 && coreSection.indexOf("tm.others") !== -1);
+  assert.ok(coreSection.indexOf("@sadikkuzu") < coreSection.indexOf("tm.others"), "Others not listed above must sort last in area tables");
 });
 
 test("team.json rejects a helper whose English text is missing from en.json (#598)", async (t) => {

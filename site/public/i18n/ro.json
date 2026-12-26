@@ -681,7 +681,7 @@
   "tm.a.servers.d": "Serverele de întâlnire și de releu pe Cloudflare și compilările, verificările și implementările automate.",
   "tm.a.site": "Site web",
   "tm.a.site.d": "totaldrop.app în 35 de limbi, fără instrumente de urmărire și fără cereri către terți.",
-  "tm.ai.antigravity.d": "Antigravity de la Google DeepMind (bazat pe Gemini) lucrează alături de coordonatorul de proiect la cod, documentație, traduceri și actualizări de pull request-uri. Commit-urile sale apar sub contul acestuia de GitHub și nu are niciun rol în proiect: fiecare îmbinare este făcută sau aprobată de un întreținător, iar coordonatorul de proiect aprobă fiecare versiune și implementare.",
+  "tm.ai.antigravity.d": "Antigravity de la Google DeepMind (bazat pe Gemini) lucrează împreună cu liderul proiectului la cod, documentație, traduceri și actualizări ale pull request-urilor. Commit-urile sale apar sub contul său de GitHub sau la „Alții nemenționați mai sus” și nu deține niciun rol în proiect: un întreținător face sau aprobă fiecare îmbinare, iar liderul proiectului aprobă fiecare lansare și implementare.",
   "tm.ai.d": "Scrie o mare parte din cod și face revizuirea independentă a fiecărui pull request. Nu are niciun rol în proiect: fiecare îmbinare este făcută sau aprobată de un întreținător, iar coordonatorul de proiect aprobă fiecare versiune și implementare.",
   "tm.areas.lede": "Fiecare disciplină este o parte a depozitului. Cifrele numără modificările (commit-urile) care au atins-o.",
   "tm.areas.title": "Munca, pe discipline",
