@@ -436,15 +436,15 @@ export function rankedHelpers(c, s) {
   });
 }
 
-function checkSnapshot(c, s) {
+export function checkSnapshot(c, s) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s.fetched)) fail("github.json: bad date");
   const helperLogins = new Set((c.helpers || []).map((h) => h.login));
-  const excludeLogins = new Set(Array.isArray(c.exclude) ? c.exclude : []);
+  const excludeLogins = new Set(Array.isArray(c.exclude) ? c.exclude.filter((l) => typeof l === "string").map((l) => l.toLowerCase()) : []);
   const overrides = c.overrides || {};
   for (const [login, pr] of Object.entries(s.profiles || {})) {
     if (!LOGIN.test(login)) { fail(`github.json: bad profile login ${login}`); continue; }
     if (helperLogins.has(login) || login.endsWith("[bot]")) { fail(`github.json: non-person profile ${login}`); continue; }
-    if (excludeLogins.has(login)) { fail(`github.json: excluded profile ${login}, run --fetch`); continue; }
+    if (excludeLogins.has(login.toLowerCase())) { fail(`github.json: excluded profile ${login}, run --fetch`); continue; }
     if (!(ownCount(s.totals, login) > 0) && !Object.hasOwn(overrides, login)) {
       fail(`github.json: profile ${login} has 0 contributions and is not in overrides, run --fetch`);
       continue;
