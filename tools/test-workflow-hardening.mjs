@@ -205,6 +205,7 @@ test("Android workflows use local SHA-256-pinned setup-flutter action instead of
   for (const rel of [
     ".github/workflows/android.yml",
     ".github/workflows/android-release.yml",
+    ".github/workflows/android-gradle-lockfile.yml",
   ]) {
     const wf = stripComments(read(rel));
     assert.doesNotMatch(wf, /subosito\/flutter-action/);
