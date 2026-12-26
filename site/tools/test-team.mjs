@@ -382,12 +382,12 @@ test("the coffee link is a round icon link to the person's Buy Me a Coffee page,
 });
 
 test("only a person with a coffee page gets the coffee button on their card, last (#486)", async () => {
-  const { cardLinks, coffeeLink } = await import("./team.mjs");
+  const { secondaryCardLinks, coffeeLink } = await import("./team.mjs");
   const pr = { website: null };
-  assert.ok(cardLinks({ login: "a", coffee: "a" }, pr).includes(coffeeLink("a")));
-  assert.ok(!cardLinks({ login: "b" }, pr).some((l) => l.includes("buymeacoffee")));
-  assert.equal(cardLinks({ login: "a", coffee: "a" }, pr).at(-1), coffeeLink("a"));
-  assert.equal(cardLinks({ login: "c", coffee: "c" }, { website: "https://example.com" }).length, 3);
+  assert.ok(secondaryCardLinks({ login: "a", coffee: "a" }, pr).includes(coffeeLink("a")));
+  assert.ok(!secondaryCardLinks({ login: "b" }, pr).some((l) => l.includes("buymeacoffee")));
+  assert.equal(secondaryCardLinks({ login: "a", coffee: "a" }, pr).at(-1), coffeeLink("a"));
+  assert.equal(secondaryCardLinks({ login: "c", coffee: "c" }, { website: "https://example.com" }).length, 2);
 });
 
 
@@ -462,6 +462,9 @@ test("redesigned team cards keep subgrid fallbacks, Mineral tokens, and 35-local
   assert.doesNotMatch(css, /\.person\s*\{[^}]*container(?:-type)?\s*:/, "layout containment on a subgrid collapses subgrid to none");
   assert.match(css, /\.person-head\s*\{[^}]*container:\s*person-head \/ inline-size;/);
   assert.match(css, /\.stats-band\s*\{[^}]*container:\s*stats-band \/ inline-size;/);
+  assert.match(css, /\.stats-cols\s*>\s*div\s*\{[^}]*justify-content:\s*flex-end;/);
+  assert.match(css, /@container stats-band \(inline-size <= 24rem\)\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*auto\)\);[^}]*justify-content:\s*space-between;/);
+  assert.match(css, /@container person-head \(inline-size <= 20rem\)\s*\{\s*\.avatar:not\(\.avatar-sign\)/);
   assert.match(css, /@media \(forced-colors: active\)[\s\S]*?\.share,\s*\.contrib-bar\s*\{\s*display:\s*none;\s*\}/);
 
   const defined = new Set([...css.matchAll(/(--[a-z0-9-]+)\s*:/gi)].map((m) => m[1]));

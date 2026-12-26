@@ -484,18 +484,6 @@ const ICON_WEB = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focus
 // A cup with a handle and steam, drawn for this page in the globe's stroke.
 const ICON_COFFEE = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h14v4.5a6.5 6.5 0 0 1-6.5 6.5h-1A6.5 6.5 0 0 1 3 13.5V9Z"/><path d="M17 10.5h1.25a3 3 0 0 1 0 6H16.6"/><path d="M7.5 2.5c-1 1.1-1 2.4 0 3.5M12.5 2.5c-1 1.1-1 2.4 0 3.5"/></svg>`;
 
-// The round links at the foot of a person's card: GitHub, then the
-// profile's web site, then the coffee button when team.json names a page.
-// Kept exported for backwards compatibility; personCard splits GitHub into a
-// labeled button and renders secondaryCardLinks beside it so GitHub's URL is
-// never duplicated inside the card footer.
-export function cardLinks(p, pr) {
-  const links = [githubLink(`https://github.com/${p.login}`, p.login)];
-  if (pr.website) links.push(webLink(pr.website));
-  if (p.coffee) links.push(coffeeLink(p.coffee));
-  return links;
-}
-
 // Secondary round icon links beside the labeled GitHub button (website + coffee).
 export function secondaryCardLinks(p, pr) {
   const links = [];
@@ -506,7 +494,6 @@ export function secondaryCardLinks(p, pr) {
 
 // Named like the GitHub link: the service, then the page, neither translated.
 export const coffeeLink = (page) => `<li><a class="icon-link" href="https://buymeacoffee.com/${esc(page)}" rel="nofollow">${ICON_COFFEE}<span class="visually-hidden" lang="en">Buy Me a Coffee: <bdi>${esc(page)}</bdi></span></a></li>`;
-const githubLink = (href, shownAs) => `<li><a class="icon-link" href="${esc(href)}">${ICON_GITHUB}<span class="visually-hidden">GitHub: <bdi>${esc(shownAs)}</bdi></span></a></li>`;
 const githubCardBtn = (href, shownAs) => `<a class="btn-card-gh" href="${esc(href)}">${ICON_GITHUB}<span>GitHub</span><span class="visually-hidden">: <bdi>${esc(shownAs)}</bdi></span></a>`;
 const webLink = (href) => `<li><a class="icon-link" href="${esc(href)}" rel="nofollow ugc">${ICON_WEB}<span class="visually-hidden"><span data-i18n="tm.web">Web site</span>: <bdi>${esc(shown(href))}</bdi></span></a></li>`;
 
