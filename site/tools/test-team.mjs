@@ -252,7 +252,7 @@ test("team.json rejects roles, bad bios, unknown helpers, and preserves governan
 });
 
 test("team.json exclude list lets contributors opt out cleanly (#883)", async () => {
-  const { configErrors, rankedPeople } = await import("./team.mjs");
+  const { configErrors, rankedPeople, checkSnapshot, collectErrors } = await import("./team.mjs");
   const orig = JSON.parse(readFileSync(new URL("../team/team.json", import.meta.url), "utf8"));
   const errs = (edit) => { const c = structuredClone(orig); edit(c); return configErrors(c).join("\n"); };
   assert.equal(errs((c) => { c.exclude = ["opted-out"]; }), "");
@@ -276,6 +276,18 @@ test("team.json exclude list lets contributors opt out cleanly (#883)", async ()
     },
   );
   assert.deepEqual(ranked.map((p) => p.login), ["alice"]);
+
+  const snapErrs = collectErrors(() => checkSnapshot(
+    { overrides: {}, helpers: [], exclude: ["SadikKuzu"], disciplines: [] },
+    {
+      fetched: "2026-12-26",
+      profiles: { sadikkuzu: { name: "Sadık", bio: "", website: null, avatar: "sadikkuzu.jpg", sha256: "" } },
+      totals: { sadikkuzu: 5 },
+      areas: {},
+    },
+  ));
+  assert.ok(snapErrs.includes("github.json: excluded profile sadikkuzu, run --fetch"), snapErrs.join("\n"));
+
   const en = JSON.parse(readFileSync(new URL("../public/i18n/en.json", import.meta.url), "utf8"));
   const vi = JSON.parse(readFileSync(new URL("../public/i18n/vi.json", import.meta.url), "utf8"));
   assert.equal(en["tm.others"], "Others not listed above");
