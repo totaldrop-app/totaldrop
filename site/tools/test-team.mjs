@@ -245,6 +245,9 @@ test("team.json rejects roles, bad bios, unknown helpers, and preserves governan
   assert.match(errs((c) => { c.helpers[0].bio = "x"; }), /claude: only people have a bio/);
   assert.match(errs((c) => { c.helpers.push({ login: "unknown-ai", kind: "ai" }); }), /unknown-ai: unknown ai/);
   assert.match(errs((c) => { c.helpers.push({ login: "gemini", kind: "ai" }); }), /gemini: unknown ai/);
+  assert.match(errs((c) => { c.helpers.push({ login: null, kind: "ai" }); }), /bad login null/);
+  assert.match(errs((c) => { c.helpers.push({ kind: "ai" }); }), /bad login undefined/);
+  assert.match(errs((c) => { c.helpers.push({ login: 42, kind: "bot" }); }), /bad login 42/);
   assert.match(errs((c) => { c.helpers[0].kind = "bot"; }), /claude: unknown bot/);
 });
 

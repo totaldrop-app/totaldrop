@@ -178,12 +178,12 @@ function validateConfig(c, i18n = I18N) {
 
   const helperLogins = new Set();
   for (const h of helpers) {
-    if (!LOGIN.test(h.login)) fail(`team.json: bad login ${JSON.stringify(h.login)}`);
-    if (helperLogins.has(h.login)) fail(`team.json: ${h.login} listed twice`);
-    helperLogins.add(h.login);
+    if (typeof h.login !== "string" || !LOGIN.test(h.login)) fail(`team.json: bad login ${JSON.stringify(h.login)}`);
+    else if (helperLogins.has(h.login)) fail(`team.json: ${h.login} listed twice`);
+    if (typeof h.login === "string") helperLogins.add(h.login);
     if (!HELPER_KINDS.includes(h.kind)) {
       fail(`team.json: ${h.login}: kind must be one of ${HELPER_KINDS.join(", ")}`);
-    } else if (!(h.login in HELPERS) || HELPERS[h.login].kind !== h.kind) {
+    } else if (typeof h.login !== "string" || !(h.login in HELPERS) || HELPERS[h.login].kind !== h.kind) {
       fail(`team.json: ${h.login}: unknown ${h.kind}`);
     } else if (en && (typeof en[HELPERS[h.login].key] !== "string" || en[HELPERS[h.login].key].trim() === "")) {
       fail(`team.json: ${h.login}: ${HELPERS[h.login].key} is missing from en.json`);
