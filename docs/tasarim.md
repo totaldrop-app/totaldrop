@@ -59,12 +59,7 @@ Under [decision 0030](kararlar/0030-monochrome-beam-drop-mark.md), TotalDrop's w
 
 ### Motion
 
-On the website hero (`site/public/index.html`, `site/public/app.js`, [decision 0030](kararlar/0030-monochrome-beam-drop-mark.md)), the mark is born from a direct device-to-device (`Phone ↓ PC`) transfer with zero middleman and zero text labels, and then settles into complete stillness:
-
-- **One-shot duration:** `3.55 seconds`, running once on page load and stopping `requestAnimationFrame` completely at rest (`0%` idle CPU, under the WCAG 2.2.2 five-second persistent-motion threshold). Clicking or activating the hero visual replays the transfer drop on demand.
-- **Physical stages:** (1) hydrostatic pendant swelling & Plateau–Rayleigh concave necking (`(1 − u)^0.67`) off the phone's bottom rim with subtle recoil stub; (2) quadratic gravity free-fall (`y = y0 + v0·t + 0.5·g·t²`) with Rayleigh `n=2` capillary oscillation and a trailing satellite micro-droplet; (3) screen-clipped splash crown, six parabolic ballistic micro-ejecta droplets, three dispersive capillary ripples (`r ∝ t^0.72`), monitor kinetic recoil, and Worthington rebound jet sculpting cleanly into the Beam Drop mark inside the display glass; (4) the phone fades away, the display glides smoothly to full-frame center, and the display frame dissolves to leave **only the centered, motionless Beam Drop mark**.
-- **Reduce motion & no-JS:** when `prefers-reduced-motion: reduce` is active or scripts are disabled, the static centered Beam Drop mark is rendered immediately with zero animation and zero layout shift.
-- **No brand logos:** the minimalist phone and desktop silhouettes use neutral geometric hardware outlines with no vendor or platform trademarks.
+On the website, the **Beam Drop** mark stays completely motionless (the former Phone → PC fluid-physics hero animation from [decision 0030](kararlar/0030-monochrome-beam-drop-mark.md) was retired in #985).
 
 In the native Android (`app/lib/ui/core/mark.dart`) and Linux (`linux/qml/Mark.qml`) apps, the upright droplet never rotates while a transfer is running. Instead, it plays the **Beam Pulse** animation (`2.4 s` loop): the two halves breathe apart diagonally across the 45° transfer beam to `2.0` units per axis over `0.8 s`, close back to `0` over `0.8 s` on `cubic-bezier(0.65, 0, 0.35, 1)`, and rest at `0` for `0.8 s`. The mark stays motionless when idle, when `done` (unified droplet with inverse check), or when reduced motion is enabled.
 
