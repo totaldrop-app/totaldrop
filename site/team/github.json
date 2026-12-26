@@ -1,9 +1,9 @@
 {
-  "fetched": "2026-12-15",
+  "fetched": "2026-12-26",
   "profiles": {
     "ozdil": {
       "name": "Ozan Özdil",
-      "bio": "Independent developer & medium-format photographer. Building TotalDrop (E2EE file transfer), OmaStudio (Rust/Vulkan RAW editor), and FOSSWire.",
+      "bio": "Systems & privacy engineer · Rust, Linux, Flutter · Medium-format photographer. Creator of TotalDrop, OmaStudio, FOSSWire & Taqva.",
       "website": "https://ozanozdil.com/",
       "avatar": "ozdil.jpg",
       "sha256": "ff0acfca28dcda7c70cc8978dac2e60b48ec0ff0f528a8fdcf1aab8bf781afd7"
@@ -17,17 +17,17 @@
     }
   },
   "totals": {
-    "": 3,
+    "": 69,
     "claude": 497,
-    "dependabot[bot]": 83,
-    "ozdil": 448,
+    "dependabot[bot]": 120,
+    "ozdil": 983,
     "sadikkuzu": 45
   },
   "areas": {
     "core": {
-      "": 1,
+      "": 5,
       "claude": 72,
-      "ozdil": 53,
+      "ozdil": 84,
       "sadikkuzu": 1
     },
     "formal": {
@@ -35,45 +35,47 @@
       "ozdil": 4
     },
     "android": {
-      "": 1,
+      "": 2,
       "claude": 109,
-      "dependabot[bot]": 18,
-      "ozdil": 73,
+      "dependabot[bot]": 24,
+      "ozdil": 99,
       "sadikkuzu": 4
     },
     "linux": {
+      "": 10,
       "claude": 96,
-      "dependabot[bot]": 9,
-      "ozdil": 50,
+      "dependabot[bot]": 12,
+      "ozdil": 98,
       "sadikkuzu": 16
     },
     "cli": {
       "": 1,
       "claude": 46,
-      "ozdil": 35,
+      "ozdil": 51,
       "sadikkuzu": 4
     },
     "site": {
+      "": 8,
       "claude": 95,
-      "ozdil": 63,
+      "ozdil": 80,
       "sadikkuzu": 5
     },
     "servers": {
-      "": 2,
+      "": 11,
       "claude": 97,
-      "dependabot[bot]": 51,
-      "ozdil": 102,
+      "dependabot[bot]": 78,
+      "ozdil": 152,
       "sadikkuzu": 12
     },
     "l10n": {
       "claude": 49,
-      "ozdil": 33,
+      "ozdil": 42,
       "sadikkuzu": 1
     },
     "docs": {
-      "": 2,
+      "": 13,
       "claude": 214,
-      "ozdil": 143,
+      "ozdil": 222,
       "sadikkuzu": 17
     }
   }
