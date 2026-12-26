@@ -759,6 +759,8 @@
   "tm.areas.title": "O trabalho, por disciplina",
   "tm.bio.ozdil": "Lidera o produto, o design e as versões.",
   "tm.bot.d": "Abre um pull request quando uma dependência tem uma nova versão. Cada um é revisado como qualquer outra mudança.",
+  "tm.card.areas": "Áreas",
+  "tm.card.share": "Parte",
   "tm.col.changes": "Mudanças",
   "tm.col.who": "Quem",
   "tm.data": "Números do GitHub. Última atualização:",

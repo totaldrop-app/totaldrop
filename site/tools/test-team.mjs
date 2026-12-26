@@ -121,30 +121,60 @@ test("addContributorCounts and countLogins handle Object.prototype logins like c
   assert.equal(ranked[0].contributions, 8);
 });
 
-test("personCard omits titles and renders rank badge, share bar, and links; omits rank/meter for 0-commit members", async () => {
-  const { personCard } = await import("./team.mjs");
+test("personCard renders real name + @handle, rank badge, up to 3 area chips, stats band, and single GitHub button; omits rank/stats for 0-commit members (#983)", async () => {
+  const { personCard, displayIdentity, cardAreas, activeAreaCount } = await import("./team.mjs");
   const s = {
     profiles: {
       ozdil: { name: "Ozan Özdil", bio: "", website: "https://ozanozdil.com/", avatar: "ozdil.jpg" },
+      sadikkuzu: { name: "SADIK KUZU", bio: "", website: "https://sadikkuzu.com/linktree/", avatar: "sadikkuzu.jpg" },
       carol: { name: "Carol", bio: "", website: null, avatar: "carol.jpg" },
+      samecase: { name: "SameCase", bio: "", website: null, avatar: "samecase.jpg" },
     },
-    totals: { ozdil: 400 },
+    totals: { ozdil: 400, sadikkuzu: 50 },
+    areas: {
+      docs: { ozdil: 140, sadikkuzu: 17 },
+      servers: { ozdil: 100, sadikkuzu: 12 },
+      android: { ozdil: 70 },
+      linux: { ozdil: 50, sadikkuzu: 16 },
+      cli: { sadikkuzu: 4 },
+      core: { sadikkuzu: 1 },
+    },
   };
   const html = personCard({}, s, { login: "ozdil", contributions: 400, profile: s.profiles.ozdil, coffee: "ozdil" }, 1, 500);
-  assert.match(html, /<h3 dir="ltr"><bdi>@ozdil<\/bdi><\/h3>/, "person card heading must render @username");
-  assert.doesNotMatch(html, /Ozan Özdil/, "person card heading must not render display name");
+  assert.match(html, /<li class="person-slot" data-login="ozdil" data-contributions="400">/);
+  assert.match(html, /<article class="person is-top">/);
+  assert.match(html, /<hgroup class="person-id">\s*<h3><bdi>Ozan Özdil<\/bdi><\/h3>\s*<p class="person-handle"><bdi dir="ltr">@ozdil<\/bdi><\/p>\s*<\/hgroup>/);
   assert.doesNotMatch(html, /class="role"/, "human contributor cards must not render role titles");
   assert.doesNotMatch(html, /tm\.role\./, "human contributor cards must not reference tm.role.* keys");
-  assert.match(html, /class="person is-top" data-login="ozdil" data-contributions="400"/);
   assert.match(html, /<span class="rank-badge">#1<\/span>/);
-  assert.match(html, /<span class="person-pct">80%<\/span>/);
+  assert.match(html, /<div class="stats-band">/);
+  assert.match(html, /<dt data-i18n="tm\.col\.changes">Changes<\/dt><dd>400<\/dd>/);
+  assert.match(html, /<dt data-i18n="tm\.card\.share">Share<\/dt><dd>80%<\/dd>/);
+  assert.match(html, /<dt data-i18n="tm\.card\.areas">Areas<\/dt><dd>4<\/dd>/);
   assert.match(html, /<svg class="contrib-bar"[^>]*><rect class="s-rank-1" x="0" width="80" height="6"\/><\/svg>/);
+  assert.equal((html.match(/href="https:\/\/github\.com\/ozdil"/g) || []).length, 1, "card footer must not duplicate the GitHub URL");
+  assert.match(html, /class="btn-card-gh" href="https:\/\/github\.com\/ozdil"/);
+  assert.match(html, /href="https:\/\/ozanozdil\.com\/"/);
+  assert.match(html, /href="https:\/\/buymeacoffee\.com\/ozdil"/);
+  assert.deepEqual(cardAreas({}, s, { login: "ozdil" }), ["docs", "servers", "android"]);
+  assert.deepEqual(cardAreas({}, s, { login: "sadikkuzu", areas: ["core", "cli", "core"] }), ["core", "cli", "docs"]);
+  assert.deepEqual(cardAreas({}, s, { login: "sadikkuzu", areas: ["core", "cli", "linux", "site"] }), ["core", "cli", "linux"]);
+  assert.equal(activeAreaCount(s, "ozdil"), 4);
+  assert.equal(activeAreaCount(s, "sadikkuzu"), 5);
+  assert.equal(activeAreaCount(s, "carol"), 0);
+
+  // Casing override replaces GitHub's all-caps profile name.
+  assert.match(displayIdentity({ login: "sadikkuzu", name: "Sadık Kuzu" }, s.profiles.sadikkuzu), /Sadık Kuzu/);
+  assert.doesNotMatch(displayIdentity({ login: "sadikkuzu", name: "Sadık Kuzu" }, s.profiles.sadikkuzu), /SADIK KUZU/);
+  // When name matches login case-insensitively (or is empty), show @handle once.
+  assert.equal(displayIdentity({ login: "samecase" }, s.profiles.samecase), `<div class="person-id"><h3><bdi dir="ltr">@samecase</bdi></h3></div>`);
 
   const zeroHtml = personCard({}, s, { login: "carol", contributions: 0, profile: s.profiles.carol }, 3, 500);
-  assert.match(zeroHtml, /<h3 dir="ltr"><bdi>@carol<\/bdi><\/h3>/);
+  assert.match(zeroHtml, /<div class="person-id"><h3><bdi dir="ltr">@carol<\/bdi><\/h3><\/div>/);
   assert.doesNotMatch(zeroHtml, /is-top/);
   assert.doesNotMatch(zeroHtml, /rank-badge/);
-  assert.doesNotMatch(zeroHtml, /contrib-meter/);
+  assert.doesNotMatch(zeroHtml, /stats-band/);
+  assert.doesNotMatch(zeroHtml, /contrib-bar/);
   assert.doesNotMatch(zeroHtml, /tm\.col\.changes/);
   assert.match(zeroHtml, /href="https:\/\/github\.com\/carol"/);
 });
@@ -239,7 +269,10 @@ test("team.json rejects roles, bad bios, unknown helpers, and preserves governan
   assert.equal((orig.exclude || []).includes("zaforcan"), false, "zaforcan must not be excluded if they later contribute");
   assert.equal((orig.exclude || []).includes("web-flow"), true, "web-flow must be excluded from dynamic contributor discovery");
   assert.match(errs((c) => { c.overrides.ozdil.role = "maintainer"; }), /ozdil: roles are not used/);
-  assert.match(errs((c) => { c.overrides.ozdil.name = "Ozan"; }), /ozdil: display names are not used/);
+  assert.equal(errs((c) => { c.overrides.ozdil.name = "Ozan Özdil"; }), "");
+  for (const bad of ["", " padded", "two  spaces", "a\u202Eb", "x".repeat(81), 42, null]) {
+    assert.match(errs((c) => { c.overrides.ozdil.name = bad; }), /ozdil: bad name/, JSON.stringify(bad));
+  }
   assert.match(errs((c) => { c.overrides.ozdil.bio = " padded"; }), /ozdil: bad bio/);
   assert.match(errs((c) => { c.overrides.sadikkuzu.bio = "Untranslated."; }), /sadikkuzu: tm\.bio\.sadikkuzu is not translated in [a-z]{2,3}(-[A-Za-z0-9]+)*\.json/);
   assert.match(errs((c) => { c.helpers[0].bio = "x"; }), /claude: only people have a bio/);
@@ -324,7 +357,9 @@ test("each AI and automation helper renders its own name, i18n text and optional
   assert.doesNotMatch(page, /class="role"|tm\.role\./, "team/index.html must contain no role labels");
   assert.match(page, /<th scope="row"><bdi dir="ltr">@ozdil<\/bdi><\/th>/);
   assert.match(page, /<th scope="row"><bdi dir="ltr">@sadikkuzu<\/bdi><\/th>/);
-  assert.doesNotMatch(page, /Ozan Özdil|Sadık Kuzu|SADIK KUZU/);
+  assert.match(page, /<h3><bdi>Ozan Özdil<\/bdi><\/h3>/);
+  assert.match(page, /<h3><bdi>Sadık Kuzu<\/bdi><\/h3>/);
+  assert.doesNotMatch(page, /SADIK KUZU/);
 });
 
 test("team.json coffee is a page name, and only on a person (#486)", async () => {
@@ -416,4 +451,33 @@ test("team page #join section lists all seven open contributor roles outside gen
 
   // Subgrid cards must declare a same-cascade explicit row-track fallback.
   assert.match(css, /\.open-role\s*\{[^}]*grid-template-rows:\s*auto 1fr auto auto;\s*grid-template-rows:\s*subgrid;/);
+});
+
+test("redesigned team cards keep subgrid fallbacks, Mineral tokens, and 35-locale stats labels (#983)", () => {
+  const pub = fileURLToPath(new URL("../public/", import.meta.url));
+  const css = readFileSync(join(pub, "styles.css"), "utf8");
+  assert.match(css, /\.person-slot\s*\{[^}]*grid-template-rows:\s*auto 1fr auto auto;\s*grid-template-rows:\s*subgrid;/);
+  assert.doesNotMatch(css, /\.person-slot\s*\{[^}]*container(?:-type)?\s*:/, "layout containment on a subgrid collapses subgrid to none");
+  assert.match(css, /\.person\s*\{[^}]*grid-template-rows:\s*auto 1fr auto auto;\s*grid-template-rows:\s*subgrid;/);
+  assert.doesNotMatch(css, /\.person\s*\{[^}]*container(?:-type)?\s*:/, "layout containment on a subgrid collapses subgrid to none");
+  assert.match(css, /\.person-head\s*\{[^}]*container:\s*person-head \/ inline-size;/);
+  assert.match(css, /\.stats-band\s*\{[^}]*container:\s*stats-band \/ inline-size;/);
+  assert.match(css, /@media \(forced-colors: active\)[\s\S]*?\.share,\s*\.contrib-bar\s*\{\s*display:\s*none;\s*\}/);
+
+  const defined = new Set([...css.matchAll(/(--[a-z0-9-]+)\s*:/gi)].map((m) => m[1]));
+  const cardSlice = css.slice(css.indexOf("/* People: ranked by commit count"), css.indexOf("/* Disciplines:"));
+  for (const [, name] of cardSlice.matchAll(/var\((--[a-z0-9-]+)\)/gi)) {
+    assert.ok(defined.has(name), `undefined CSS custom property ${name} in team card styles`);
+  }
+
+  const i18nDir = join(pub, "i18n");
+  const files = readdirSync(i18nDir).filter((f) => f.endsWith(".json")).sort();
+  assert.equal(files.length, 35, "expected 35 locale catalogs");
+  for (const file of files) {
+    const data = JSON.parse(readFileSync(join(i18nDir, file), "utf8"));
+    for (const k of ["tm.card.areas", "tm.card.share"]) {
+      assert.equal(typeof data[k], "string", `${file}: missing ${k}`);
+      assert.ok(data[k].trim().length > 0, `${file}: empty ${k}`);
+    }
+  }
 });

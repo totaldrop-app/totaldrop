@@ -55,11 +55,12 @@ tools/build.mjs       Writes dist/ with 35 language versions of the six pages,
 tools/privacy.mjs     Builds the privacy pages from privacy/<tag>.html (--write) and checks them
 tools/brand-files.mjs Builds brand downloads from the mark's geometry (--write, --png)
                       and checks in CI that they are up to date
-team/team.json        Optional overrides per contributor (`bio`, translated in i18n
-                      as tm.bio.<login>, discipline `areas`, and Buy Me a Coffee
-                      page `coffee`; roles and display names are not used),
-                      helper definitions, `exclude` opt-out list (including
-                      `web-flow`), and disciplines with repository paths
+team/team.json        Optional overrides per contributor (display-name casing
+                      `name`, `bio` translated in i18n as tm.bio.<login>,
+                      discipline `areas`, and Buy Me a Coffee page `coffee`;
+                      roles are not used), helper definitions, `exclude`
+                      opt-out list (including `web-flow`), and disciplines
+                      with repository paths
 team/github.json      Snapshot fetched from GitHub (profiles, contribution counts)
 tools/team.mjs        Builds the team page from the snapshot (--write), fetches a
                       fresh snapshot from GitHub's public API (--fetch) and checks it

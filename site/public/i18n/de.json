@@ -759,6 +759,8 @@
   "tm.areas.title": "Die Arbeit nach Fachgebiet",
   "tm.bio.ozdil": "Leitet Produkt, Design und Veröffentlichungen.",
   "tm.bot.d": "Öffnet einen Pull Request, wenn es eine neue Version einer Abhängigkeit gibt. Jeder wird wie jede andere Änderung geprüft.",
+  "tm.card.areas": "Bereiche",
+  "tm.card.share": "Anteil",
   "tm.col.changes": "Änderungen",
   "tm.col.who": "Wer",
   "tm.data": "Zahlen von GitHub. Zuletzt aktualisiert:",

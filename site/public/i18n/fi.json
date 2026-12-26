@@ -759,6 +759,8 @@
   "tm.areas.title": "Työ osa-alueittain",
   "tm.bio.ozdil": "Vastaa tuotteesta, suunnittelusta ja julkaisuista.",
   "tm.bot.d": "Avaa pull requestin, kun riippuvuudesta tulee uusi versio. Jokainen tarkistetaan kuten mikä tahansa muu muutos.",
+  "tm.card.areas": "Alueet",
+  "tm.card.share": "Osuus",
   "tm.col.changes": "Muutokset",
   "tm.col.who": "Kuka",
   "tm.data": "Luvut GitHubista. Päivitetty viimeksi:",

@@ -759,6 +759,8 @@
   "tm.areas.title": "Công việc, theo lĩnh vực",
   "tm.bio.ozdil": "Dẫn dắt sản phẩm, thiết kế và các bản phát hành.",
   "tm.bot.d": "Mở pull request khi một thư viện phụ thuộc có phiên bản mới. Mỗi pull request được đánh giá như mọi thay đổi khác.",
+  "tm.card.areas": "Lĩnh vực",
+  "tm.card.share": "Tỷ lệ",
   "tm.col.changes": "Thay đổi",
   "tm.col.who": "Ai",
   "tm.data": "Số liệu từ GitHub. Cập nhật lần cuối:",

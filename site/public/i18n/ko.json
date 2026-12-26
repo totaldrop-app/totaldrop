@@ -759,6 +759,8 @@
   "tm.areas.title": "분야별 작업",
   "tm.bio.ozdil": "제품, 디자인, 릴리스를 이끕니다.",
   "tm.bot.d": "의존성에 새 버전이 나오면 풀 리퀘스트를 엽니다. 각각 다른 변경과 똑같이 검토됩니다.",
+  "tm.card.areas": "분야",
+  "tm.card.share": "비중",
   "tm.col.changes": "변경",
   "tm.col.who": "누구",
   "tm.data": "숫자 출처: GitHub. 마지막 업데이트:",

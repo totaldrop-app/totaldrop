@@ -5,9 +5,9 @@
 // from GitHub across the organization, sorted descending by public GitHub
 // commit count with no hierarchy titles, while keeping any explicitly listed
 // governance members in site/team/team.json (`overrides`). Optional display
-// preferences (translated one-line bio, discipline tags, Buy Me a Coffee page)
-// live under `overrides`; contributors (and accounts such as web-flow) can be
-// omitted via `exclude`:
+// preferences (display-name casing override, translated one-line bio,
+// discipline tags, Buy Me a Coffee page) live under `overrides`; contributors
+// (and accounts such as web-flow) can be omitted via `exclude`:
 //   node site/tools/team.mjs           check the page and the avatars match
 //                                      the snapshot (CI, offline)
 //   node site/tools/team.mjs --write   rewrite the page from the snapshot
@@ -218,7 +218,7 @@ function validateConfig(c, i18n = I18N) {
     // Titles are intentionally omitted from the contributor list.
     if (o.role !== undefined) fail(`team.json: ${login}: roles are not used`);
     for (const a of o.areas || []) if (!(a in AREAS)) fail(`team.json: ${login}: unknown area ${a}`);
-    if (o.name !== undefined) fail(`team.json: ${login}: display names are not used`);
+    if (o.name !== undefined && (typeof o.name !== "string" || o.name !== clean(o.name, 80) || o.name === "")) fail(`team.json: ${login}: bad name`);
     if (badBio(o.bio)) fail(`team.json: ${login}: bad bio`);
     else if (o.bio !== undefined) for (const tag of missingBio(langs, login)) fail(`team.json: ${login}: tm.bio.${login} is not translated in ${tag}.json`);
     if (o.coffee !== undefined && (typeof o.coffee !== "string" || !COFFEE.test(o.coffee))) fail(`team.json: ${login}: bad coffee page`);
@@ -486,8 +486,19 @@ const ICON_COFFEE = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fo
 
 // The round links at the foot of a person's card: GitHub, then the
 // profile's web site, then the coffee button when team.json names a page.
+// Kept exported for backwards compatibility; personCard splits GitHub into a
+// labeled button and renders secondaryCardLinks beside it so GitHub's URL is
+// never duplicated inside the card footer.
 export function cardLinks(p, pr) {
   const links = [githubLink(`https://github.com/${p.login}`, p.login)];
+  if (pr.website) links.push(webLink(pr.website));
+  if (p.coffee) links.push(coffeeLink(p.coffee));
+  return links;
+}
+
+// Secondary round icon links beside the labeled GitHub button (website + coffee).
+export function secondaryCardLinks(p, pr) {
+  const links = [];
   if (pr.website) links.push(webLink(pr.website));
   if (p.coffee) links.push(coffeeLink(p.coffee));
   return links;
@@ -496,7 +507,52 @@ export function cardLinks(p, pr) {
 // Named like the GitHub link: the service, then the page, neither translated.
 export const coffeeLink = (page) => `<li><a class="icon-link" href="https://buymeacoffee.com/${esc(page)}" rel="nofollow">${ICON_COFFEE}<span class="visually-hidden" lang="en">Buy Me a Coffee: <bdi>${esc(page)}</bdi></span></a></li>`;
 const githubLink = (href, shownAs) => `<li><a class="icon-link" href="${esc(href)}">${ICON_GITHUB}<span class="visually-hidden">GitHub: <bdi>${esc(shownAs)}</bdi></span></a></li>`;
+const githubCardBtn = (href, shownAs) => `<a class="btn-card-gh" href="${esc(href)}">${ICON_GITHUB}<span>GitHub</span><span class="visually-hidden">: <bdi>${esc(shownAs)}</bdi></span></a>`;
 const webLink = (href) => `<li><a class="icon-link" href="${esc(href)}" rel="nofollow ugc">${ICON_WEB}<span class="visually-hidden"><span data-i18n="tm.web">Web site</span>: <bdi>${esc(shown(href))}</bdi></span></a></li>`;
+
+// Display identity inside a contributor card header: real name (preferring
+// team.json's casing override over GitHub's profile name) plus the @handle
+// when the name differs case-insensitively from the login, otherwise @handle.
+export function displayIdentity(p, pr = {}) {
+  const name = clean(p.name || pr.name, 80);
+  if (name && name.toLowerCase() !== p.login.toLowerCase()) {
+    return [
+      `<hgroup class="person-id">`,
+      `                <h3><bdi>${esc(name)}</bdi></h3>`,
+      `                <p class="person-handle"><bdi dir="ltr">@${esc(p.login)}</bdi></p>`,
+      `              </hgroup>`,
+    ].join("\n");
+  }
+  return `<div class="person-id"><h3><bdi dir="ltr">@${esc(p.login)}</bdi></h3></div>`;
+}
+
+// Curated discipline tags from team.json first, then auto-filled up to 3
+// unique chips from the contributor's highest-commit disciplines in github.json.
+export function cardAreas(c, s, p) {
+  const chosen = [];
+  const seen = new Set();
+  for (const a of p.areas || []) {
+    if (Object.hasOwn(AREAS, a) && !seen.has(a)) {
+      chosen.push(a);
+      seen.add(a);
+      if (chosen.length === 3) return chosen;
+    }
+  }
+  const order = Object.keys(AREAS);
+  const auto = Object.entries(s.areas || {})
+    .filter(([k, counts]) => Object.hasOwn(AREAS, k) && !seen.has(k) && ownCount(counts, p.login) > 0)
+    .sort(([ka, ca], [kb, cb]) => ownCount(cb, p.login) - ownCount(ca, p.login) || order.indexOf(ka) - order.indexOf(kb));
+  for (const [k] of auto) {
+    chosen.push(k);
+    if (chosen.length === 3) break;
+  }
+  return chosen;
+}
+
+// Number of tracked disciplines where the contributor has at least one commit.
+export function activeAreaCount(s, login) {
+  return Object.entries(s.areas || {}).filter(([k, counts]) => Object.hasOwn(AREAS, k) && ownCount(counts, login) > 0).length;
+}
 
 // The colour of a login in the share bars and their legends, by dynamic
 // contribution rank rather than a static title: top human contributor in
@@ -534,34 +590,45 @@ export function personCard(c, s, p, rank = 1, humanTotal = p.contributions) {
   const pct = active && humanTotal > 0 ? Math.max(1, Math.round((n / humanTotal) * 100)) : 0;
   const width = active && humanTotal > 0 ? +((n / humanTotal) * 100).toFixed(2) : 0;
   const barClass = rank === 1 ? "s-rank-1" : "s-contributor";
-  const areas = (p.areas || []).map((a) => `<li data-i18n="tm.a.${a}">${esc(AREAS[a][0])}</li>`).join("");
-  const links = cardLinks(p, pr);
+  const areas = cardAreas(c, s, p).map((a) => `<li data-i18n="tm.a.${a}">${esc(AREAS[a][0])}</li>`).join("");
+  const bio = bioLine(p, pr);
+  const areaCount = active ? activeAreaCount(s, p.login) : 0;
+  const secondary = secondaryCardLinks(p, pr);
   const lines = [
-    `        <li class="person${active && rank === 1 ? " is-top" : ""}" data-login="${esc(p.login)}" data-contributions="${esc(String(n))}">`,
-    `          <img class="avatar" src="/team/avatars/${esc(pr.avatar)}" alt="" width="88" height="88" decoding="async">`,
-    `          <div class="person-body">`,
-    `            <div class="person-head">`,
-    `              <h3 dir="ltr"><bdi>@${esc(p.login)}</bdi></h3>`,
+    `        <li class="person-slot" data-login="${esc(p.login)}" data-contributions="${esc(String(n))}">`,
+    `          <article class="person${active && rank === 1 ? " is-top" : ""}">`,
+    `            <header class="person-head">`,
+    `              <img class="avatar" src="/team/avatars/${esc(pr.avatar)}" alt="" width="64" height="64" decoding="async">`,
+    `              ${displayIdentity(p, pr)}`,
   ];
   if (active) lines.push(`              <span class="rank-badge">#${rank}</span>`);
-  lines.push(`            </div>`);
-  const bio = bioLine(p, pr);
-  if (bio) lines.push(`            ${bio}`);
-  if (areas) lines.push(`            <ul class="tags">${areas}</ul>`);
+  lines.push(`            </header>`);
+  if (bio || areas) {
+    lines.push(`            <div class="person-context">`);
+    if (bio) lines.push(`              ${bio}`);
+    if (areas) lines.push(`              <ul class="tags">${areas}</ul>`);
+    lines.push(`            </div>`);
+  }
   if (active) {
     lines.push(
-      `            <div class="contrib-meter">`,
+      `            <div class="stats-band">`,
+      `              <dl class="stats-cols">`,
+      `                <div><dt data-i18n="tm.col.changes">Changes</dt><dd>${esc(String(n))}</dd></div>`,
+      `                <div><dt data-i18n="tm.card.share">Share</dt><dd>${pct}%</dd></div>`,
+      `                <div><dt data-i18n="tm.card.areas">Areas</dt><dd>${areaCount}</dd></div>`,
+      `              </dl>`,
       `              <svg class="contrib-bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="${barClass}" x="0" width="${width}" height="6"/></svg>`,
-      `              <span class="person-pct">${pct}%</span>`,
       `            </div>`,
     );
   }
-  lines.push(`            <div class="person-foot">`);
-  if (active) lines.push(`              ${stat(n)}`);
   lines.push(
-    `              <ul class="links">${links.join("")}</ul>`,
-    `            </div>`,
-    `          </div>`,
+    `            <footer class="person-foot">`,
+    `              ${githubCardBtn(`https://github.com/${p.login}`, p.login)}`,
+  );
+  if (secondary.length) lines.push(`              <ul class="links">${secondary.join("")}</ul>`);
+  lines.push(
+    `            </footer>`,
+    `          </article>`,
     `        </li>`,
   );
   return lines.join("\n");
@@ -575,18 +642,19 @@ export function helperCard(c, s, p, en = loadEn()) {
   const ai = p.kind === "ai";
   const lines = [
     `        <li class="helper" data-login="${esc(p.login)}">`,
-    `          <span class="avatar avatar-sign" aria-hidden="true">${ai ? "AI" : "BOT"}</span>`,
-    `          <div class="person-body">`,
+    `          <header class="person-head">`,
+    `            <span class="avatar avatar-sign" aria-hidden="true">${ai ? "AI" : "BOT"}</span>`,
     `            <h3>${esc(p.name || h.name)}</h3>`,
-    `            <p data-i18n="${h.key}">${esc(text)}</p>`,
+    `          </header>`,
+    `          <p data-i18n="${h.key}">${esc(text)}</p>`,
   ];
   if (st || h.github) {
-    lines.push(`            <div class="person-foot">`);
-    if (st) lines.push(`              ${st}`);
-    if (h.github) lines.push(`              <ul class="links">${githubLink(h.github[0], h.github[1])}</ul>`);
-    lines.push(`            </div>`);
+    lines.push(`          <footer class="person-foot">`);
+    if (st) lines.push(`            ${st}`);
+    if (h.github) lines.push(`            ${githubCardBtn(h.github[0], h.github[1])}`);
+    lines.push(`          </footer>`);
   }
-  lines.push(`          </div>`, `        </li>`);
+  lines.push(`        </li>`);
   return lines.join("\n");
 }
 

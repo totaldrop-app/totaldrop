@@ -759,6 +759,8 @@
   "tm.areas.title": "Praca według dziedzin",
   "tm.bio.ozdil": "Kieruje produktem, projektowaniem i wydaniami.",
   "tm.bot.d": "Otwiera pull request, gdy pojawia się nowa wersja zależności. Każdy jest sprawdzany jak każda inna zmiana.",
+  "tm.card.areas": "Obszary",
+  "tm.card.share": "Udział",
   "tm.col.changes": "Zmiany",
   "tm.col.who": "Kto",
   "tm.data": "Liczby z GitHuba. Ostatnia aktualizacja:",

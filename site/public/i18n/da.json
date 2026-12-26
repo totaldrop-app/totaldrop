@@ -759,6 +759,8 @@
   "tm.areas.title": "Arbejdet, efter fagområde",
   "tm.bio.ozdil": "Leder produkt, design og udgivelser.",
   "tm.bot.d": "Åbner en pull request, når en afhængighed får en ny version. Hver enkelt gennemgås som enhver anden ændring.",
+  "tm.card.areas": "Områder",
+  "tm.card.share": "Andel",
   "tm.col.changes": "Ændringer",
   "tm.col.who": "Hvem",
   "tm.data": "Tal fra GitHub. Sidst opdateret:",
