@@ -32,11 +32,11 @@ public/
   privacy/<tag>.html  The same policy in the other 34 languages; both generated (below)
   404.html            For every missing address; without it Pages serves the home
                       page with 200 for unknown paths
-  styles.css          Mineral & Monochrome Ink tokens, light and dark themes, fluid-physics hero
+  styles.css          Mineral & Monochrome Ink tokens, light and dark themes
   lang.js             Language list, reviewed languages, language negotiation, paths
                       and early first-visit redirect on English pages
   app.js              Applying translations, draft note, cross-host language carry,
-                      platform detection, /r logic, and the [data-drop-sim] hero driver
+                      platform detection, and /r logic
   i18n/<tag>.json     Site strings in each language (docs/ceviri.md)
   favicon.svg         The Beam Drop mark, adapts to the dark theme
   favicon.ico         The mark at 16, 32 and 48 px
