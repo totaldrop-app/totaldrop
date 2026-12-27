@@ -306,7 +306,9 @@ jobs:
       # gitleaks over the commits scanned. Findings are printed redacted,
       # never the secret. The scanned commits must not be able to silence
       # it: the config is BASE's .gitleaks.toml (or gitleaks' default),
-      # never the one under review. Only .git is mounted, so gitleaks never
+      # never the one under review. When the range falls back to HEAD,
+      # BASE is the scanned commit itself, so use the default config.
+      # Only .git is mounted, so gitleaks never
       # sees the tree's .gitleaksignore or .gitleaks.toml. gitleaks:allow
       # comments are ignored. git still reads .gitattributes from the index,
       # so keep --text: it stops a -diff/binary attribute or a NUL byte
@@ -320,7 +322,7 @@ jobs:
           set -euo pipefail
           cfg=$RUNNER_TEMP/gitleaks
           mkdir -p "$cfg"
-          if ! git show "$BASE:.gitleaks.toml" >"$cfg/gitleaks.toml" 2>/dev/null; then
+          if [ "$BASE" = HEAD ] || ! git show "$BASE:.gitleaks.toml" >"$cfg/gitleaks.toml" 2>/dev/null; then
             printf '[extend]\nuseDefault = true\n' >"$cfg/gitleaks.toml"
           fi
           docker run --rm --volume "$PWD/.git:/repo/.git:ro" --volume "$cfg:/cfg:ro" \
