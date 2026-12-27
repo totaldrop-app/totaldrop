@@ -145,8 +145,10 @@ RUN set -eu; \
     chmod 0755 /usr/local/bin/cross-pkg-config; \
     host_qt=$(pkgconf --modversion Qt6Core); \
     target_qt=$(/usr/local/bin/cross-pkg-config --modversion Qt6Core); \
+    host_qml=$(pkgconf --modversion Qt6Qml); \
+    target_qml=$(/usr/local/bin/cross-pkg-config --modversion Qt6Qml); \
     qt_libexec=/usr/libexec/qt6; \
-    if [ "$host_qt" != "$target_qt" ]; then \
+    if [ "$host_qt" != "$target_qt" ] || [ "$host_qml" != "$target_qml" ]; then \
       qt_libexec=/usr/local/libexec/cross-qt6; \
       mkdir -p "$qt_libexec" /usr/libexec/qt6 /usr/libexec/qt6.host; \
       guest_ld="/usr/$libdir"; \
