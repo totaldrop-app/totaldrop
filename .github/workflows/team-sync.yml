@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Daily synchronization of public GitHub commit counts, avatars, and the
+# Manual synchronization of public GitHub commit counts, avatars, and the
 # static commit-ranked /team/ page across active totaldrop-app repositories.
+# Daily schedule is disabled until a scoped TEAM_SYNC_TOKEN is configured.
 #
 # Notes for repository administrators:
 # 1. Enable Settings -> Actions -> General -> "Allow GitHub Actions to create
@@ -15,8 +16,6 @@
 name: Sync Team Contributions
 
 on:
-  schedule:
-    - cron: "0 6 * * *"
   workflow_dispatch:
 
 permissions:
