@@ -1,6 +1,6 @@
 # 0030: Monochrome Ink Beam Drop mark and direct fluid-physics hero motion
 
-- **Status:** Accepted, 11 December 2026 (Ozan, #839)
+- **Status:** Accepted, 11 December 2026 (Ozan, #839); amended 26 December 2026, #985 (website hero motion retired)
 - **Context:** Under [decision 0022](0022-mineral-web-design-system.md), the website adopted the neutral **Mineral** surface system (`#F7F7F5` Alabaster light / `#0F1116` Obsidian dark) while retaining the violet **Köşe** mark (`#6D4AE0` / `#A68BFF`) and its endless 3.2-second 90° clockwise spinning loop pointing at four corner devices. In practice, two design tensions remained:
 
   1. *Mechanical spinning vs. real drop physics:* A continuously rotating square-cornered shape around four static devices feels mechanical and distracts while reading the hero copy, rather than showing TotalDrop's core action — a real drop moving directly from one device into another with zero middleman.

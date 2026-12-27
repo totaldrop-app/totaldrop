@@ -53,7 +53,7 @@ jobs:
         run: node --test site/tools/test-showcase.mjs
       - name: Theme switcher stays zero-FOUC, zero-cookie, and CSP-clean
         run: node --test site/tools/test-theme.mjs
-      - name: Monochrome Ink Beam Drop mark, social/press kit, and hero fluid physics stay intact
+      - name: Monochrome Ink Beam Drop mark and social/press kit stay intact, retired hero drop stays removed
         run: node --test site/tools/test-brand-hero.mjs
       - name: The receive page opens only our Android package
         run: node --test site/tools/test-receive-link.mjs && node --test site/tools/test-receive-page.mjs
