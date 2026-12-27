@@ -24,12 +24,13 @@ built.
   address there), while `hreflang` and everything on the translated pages
   is generated. Write links between those pages from the root (`/roadmap/`),
   and take screenshots of other languages at `/ar/`, `/ja/`.
-- **The mark's hero motion** follows `docs/kararlar/0030-monochrome-beam-drop-mark.md`:
-  the `[data-drop-sim]` driver in `site/public/app.js` runs a 3.55 s one-shot
-  direct `Phone ↓ PC` fluid-physics drop that settles into the motionless Beam
-  Drop mark (`0%` idle CPU, zero inline styles for strict CSP), staying still
-  under `prefers-reduced-motion: reduce` or with JavaScript off (`docs/tasarim.md`,
-  "Motion").
+- **The mark is motionless on the website.** The Beam Drop mark never
+  animates on `totaldrop.app`: the former one-shot `Phone ↓ PC` hero drop
+  (`[data-drop-sim]`) was retired in #985 (amendment to
+  `docs/kararlar/0030-monochrome-beam-drop-mark.md`; `docs/tasarim.md`, "Motion").
+  `site/tools/test-brand-hero.mjs` rejects any of its markup, classes or driver
+  code coming back. Motion stays limited to the in-app Beam Pulse on Android
+  and Linux.
 - **Brand changes** update the brand page (`site/public/brand/`) and its
   downloads (`site/tools/brand-files.mjs --png`) in the same PR.
 - **No third parties.** No trackers, external fonts, CDNs or inline
