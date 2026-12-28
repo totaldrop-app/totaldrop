@@ -75,7 +75,10 @@ export function isRestrictedRecipient(to: string | undefined): boolean {
   const at = lower.lastIndexOf("@");
   if (at <= 0) return false;
   const local = lower.slice(0, at);
-  const domain = lower.slice(at + 1).replace(/\.+$/, "");
+  let domain = lower.slice(at + 1);
+  while (domain.endsWith(".")) {
+    domain = domain.slice(0, -1);
+  }
   if (domain !== OWN_DOMAIN) return false;
   const base = local.includes("+") ? local.slice(0, local.indexOf("+")) : local;
   return RESTRICTED_RECIPIENTS.has(`${base}@${domain}`);
