@@ -511,14 +511,14 @@
   "linux/src/bridge/transfer.rs:890": [
     ".accept_with(&dest, Self::events(thread.clone(), g), &stop)"
   ],
-  "linux/src/instance.rs:840": [
+  "linux/src/instance.rs:1042": [
+    "std::env::var_os(\"CI\").is_none(),"
+  ],
+  "linux/src/instance.rs:916": [
     "let token = std::env::var(\"XDG_ACTIVATION_TOKEN\").ok();"
   ],
-  "linux/src/instance.rs:844": [
+  "linux/src/instance.rs:917": [
     "let startup = std::env::var(\"DESKTOP_STARTUP_ID\").ok();"
-  ],
-  "linux/src/instance.rs:956": [
-    "std::env::var_os(\"CI\").is_none(),"
   ],
   "linux/src/main.rs:56-59": [
     "let has_display =",
