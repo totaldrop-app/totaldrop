@@ -72,7 +72,7 @@
           <a class="btn btn-primary" href="https://download.totaldrop.app/" data-i18n="hero.cta">Download the beta</a>
           <a class="btn btn-quiet" href="https://github.com/totaldrop-app/totaldrop" data-i18n="hero.source">Read the code</a>
         </div>
-        <p class="proto-badge">Protocol v0 · CPace · Noise XXpsk3 + ML-KEM-768 · QUIC</p>
+        <p class="proto-badge"><span>Protocol v0</span> · <span>CPace</span> · <span>Noise XXpsk3 + ML-KEM-768</span> · <span>QUIC</span></p>
         <ul class="hero-highlights" role="list">
           <li data-i18n="hero.h1">Android, Linux and CLI today</li>
           <li data-i18n="hero.h2">Post-quantum ML-KEM-768</li>
@@ -103,27 +103,6 @@
       </figure>
     </section>
 
-    <div class="hero-spec-band">
-      <dl class="spec-strip">
-        <div>
-          <dt data-i18n="spec.handshake">Handshake</dt>
-          <dd><code>CPace + ML-KEM-768</code></dd>
-        </div>
-        <div>
-          <dt data-i18n="spec.transport">Transport</dt>
-          <dd><code lang="en">QUIC · E2EE Relay</code></dd>
-        </div>
-        <div>
-          <dt data-i18n="spec.proof">Formal proof</dt>
-          <dd><code lang="en">100 Tamarin Lemmas</code></dd>
-        </div>
-        <div>
-          <dt data-i18n="spec.footprint">Footprint</dt>
-          <dd><code lang="en">0 Accounts · 35 Locales</code></dd>
-        </div>
-      </dl>
-    </div>
-
     <section class="block" id="apps" aria-labelledby="apps-title">
       <div class="block-head">
         <p class="eyebrow" data-i18n="apps.eyebrow">Native on every desktop and phone</p>
@@ -135,7 +114,7 @@
           <div class="app-body">
             <header>
               <h3 data-i18n="dl.android">Android</h3>
-              <span class="pill is-beta">0.3.0-beta.7</span>
+              <span class="pill is-beta" dir="ltr">0.3.0-beta.7</span>
             </header>
             <p data-i18n="apps.android.d">Material You dynamic colours and Material 3 Expressive controls. Share files or selected text straight from any app, or hold the launcher icon to send your clipboard.</p>
             <ul class="app-tags" role="list">
@@ -152,7 +131,7 @@
           <div class="app-body">
             <header>
               <h3 data-i18n="dl.linux">Linux app</h3>
-              <span class="pill is-beta">0.3.0-beta.7</span>
+              <span class="pill is-beta" dir="ltr">0.3.0-beta.7</span>
             </header>
             <p data-i18n="apps.linux.d">Native Qt 6 and QML for Wayland, following KDE Plasma, Hyprland, Omarchy and GNOME live. Right-click any file or folder in Dolphin, Files or Nemo to send at once.</p>
             <ul class="app-tags" role="list">
@@ -170,9 +149,10 @@
         <div class="app-cli-meta">
           <div class="app-cli-title">
             <h3 data-i18n="dl.cli">Command line</h3>
-            <span class="pill is-ready">0.2.0-beta.6</span>
+            <span class="pill is-ready" dir="ltr">0.2.0-beta.6</span>
           </div>
           <code class="app-cli-cmd" tabindex="0">cargo install --locked --git https://github.com/totaldrop-app/totaldrop totaldrop-cli</code>
+          <button class="copy" type="button" data-copy="cargo install --locked --git https://github.com/totaldrop-app/totaldrop totaldrop-cli" data-i18n="dl.copy">Copy command</button>
         </div>
         <a class="btn btn-quiet" href="https://download.totaldrop.app/#cli" data-i18n="nav.download">Download</a>
       </div>

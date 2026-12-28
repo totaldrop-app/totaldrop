@@ -15,7 +15,11 @@ const read = (p) => readFileSync(join(root, p), "utf8");
 test("homepage preserves Beam Drop mark geometry and adds Protocol v0 spec badge + 4-stage interactive flow", () => {
   const html = read("site/public/index.html");
   assert.match(html, /d="M56\.00 13\.00L77\.39 34\.39L28\.12 83\.66A35\.00 35\.00 0 0 1 31\.25 37\.75ZM83\.88 41\.34A35\.00 35\.00 0 0 1 34\.84 90\.38Z"/);
-  assert.match(html, /class="proto-badge">Protocol v0 · CPace · Noise XXpsk3 \+ ML-KEM-768 · QUIC<\/p>/);
+  const badge = html.match(/<p class="proto-badge">([\s\S]*?)<\/p>/);
+  assert.ok(badge, "homepage keeps the protocol badge");
+  assert.equal(badge[1].replace(/<[^>]+>/g, ""), "Protocol v0 · CPace · Noise XXpsk3 + ML-KEM-768 · QUIC");
+  // Each token is its own span, so the badge wraps only at the separators.
+  assert.match(badge[1], /<span>Noise XXpsk3 \+ ML-KEM-768<\/span>/);
   assert.match(html, /id="protocol-flow"/);
   for (const i of [1, 2, 3, 4]) {
     assert.match(html, new RegExp(`role="tab"[^>]+id="pf-tab-${i}"`));
@@ -47,10 +51,9 @@ test("homepage #security proof strip matches actual formal/ models, lemmas, muta
   assert.match(html, new RegExp(`<dt data-i18n="sec\\.spec\\.models">Tamarin models</dt>\\s*<dd>${modelFiles.length}</dd>`));
   assert.match(html, new RegExp(`<dt data-i18n="sec\\.spec\\.fuzz">Fuzz targets</dt>\\s*<dd>${fuzzTargets.length}</dd>`));
   assert.ok(html.includes(expectedSummary), `homepage must display "${expectedSummary}"`);
-  assert.ok(
-    html.includes(`<code lang="en">${lemmaCount} Tamarin Lemmas</code>`),
-    `hero spec strip must display "${lemmaCount} Tamarin Lemmas"`,
-  );
+  // The security strip is the single place for these counts; the untranslated
+  // hero spec band that repeated them was removed (#1000).
+  assert.doesNotMatch(html, /hero-spec-band|Tamarin Lemmas/);
   assert.equal(en["sec.spec.lemmas"], expectedSummary);
   assert.match(html, /unsafe_code = "forbid"/);
 });
@@ -68,5 +71,32 @@ test("all 35 locales translate every pf.* and sec.spec.* key", () => {
       assert.equal(typeof dict[key], "string", `${file} missing ${key}`);
       assert.ok(dict[key].trim().length > 0, `${file} empty ${key}`);
     }
+  }
+});
+
+test("home CLI card offers the shared copy button for its install command (#1000)", () => {
+  const html = read("site/public/index.html");
+  const cmd = html.match(/<code class="app-cli-cmd"[^>]*>([^<]+)<\/code>/);
+  assert.ok(cmd, "home CLI card shows the install command");
+  assert.ok(
+    html.includes(`<button class="copy" type="button" data-copy="${cmd[1]}" data-i18n="dl.copy">Copy command</button>`),
+    "home CLI copy button copies exactly the visible command",
+  );
+});
+
+test("narrow tables never collapse columns to one letter on phones (#1000)", () => {
+  const css = read("site/public/styles.css");
+  const rule = css.match(/\.req\.narrow th, \.req\.narrow td \{([^}]*)\}/);
+  assert.ok(rule, "narrow table cell rule exists");
+  assert.match(rule[1], /overflow-wrap: break-word/);
+  assert.doesNotMatch(rule[1], /overflow-wrap: anywhere/);
+});
+
+test("home version pills stay left-to-right in RTL languages (#1000)", () => {
+  const html = read("site/public/index.html");
+  const pills = [...html.matchAll(/<span class="pill [^"]+"[^>]*>(\d+\.\d+\.\d+-[^<]+)<\/span>/g)];
+  assert.ok(pills.length >= 3, "home shows the Android, Linux and CLI versions");
+  for (const [tag, version] of pills) {
+    assert.match(tag, /\sdir="ltr"/, `${version} pill must be dir="ltr" so Arabic does not render it as beta.7-0.3.0`);
   }
 });

@@ -284,7 +284,9 @@ test("a draft language says so in the page; a reviewed one does not", () => {
 
 test("the copy button's answer is in the page's language", () => {
   assert.ok(read(out, "tr", "download", "index.html").includes(`data-copied="${dict("tr")["dl.copied"]}"`));
-  assert.ok(!read(out, "tr", "index.html").includes("data-copied="));
+  // The home CLI card has a copy button too (#1000); a page without one carries no answer.
+  assert.ok(read(out, "tr", "index.html").includes(`data-copied="${dict("tr")["dl.copied"]}"`));
+  assert.ok(!read(out, "tr", "roadmap", "index.html").includes("data-copied="));
 });
 
 test("text is escaped, and a missing sentence stays English and says so", () => {

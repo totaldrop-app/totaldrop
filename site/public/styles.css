@@ -387,9 +387,6 @@ select.lang {
 /* On a phone the code card tightens its spacing so it follows the buttons cleanly. */
 @media (max-width: 40rem) { .hero-figure { gap: var(--s16); } .code-card { padding: var(--s16); } }
 
-/* Homepage architectural spec band right under the hero */
-.hero-spec-band { max-width: var(--wrap); margin: 0 auto; padding: 0 var(--gutter) clamp(2.5rem, 5vw, 4rem); }
-
 /* Content blocks */
 .block { max-width: var(--wrap); margin: 0 auto; padding: clamp(3rem, 6vw, 4.75rem) var(--gutter); border-top: 1px solid var(--rule); display: flex; flex-direction: column; gap: var(--s40); }
 .block-head { display: flex; flex-direction: column; gap: var(--s16); max-width: 44rem; }
@@ -413,6 +410,7 @@ select.lang {
   padding: var(--s24); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-card);
 }
 .app-cli-meta { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; flex: 1 1 16rem; }
+.app-cli-meta .copy { padding-block: 0; min-height: 36px; }
 .app-cli-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s8); }
 .app-cli-cmd {
   display: inline-block; max-width: 100%; overflow-x: auto; padding: 0.45rem 0.75rem;
@@ -648,7 +646,7 @@ pre.cmd {
 .foot-brand .brand { font-size: 1.2rem; min-height: 0; }
 .foot-brand .mark { width: 1.5rem; height: 1.5rem; }
 .foot-col { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; min-width: 0; }
-.foot-col a { color: var(--text-2); text-decoration: none; display: inline-flex; align-items: center; min-height: 36px; overflow-wrap: break-word; }
+.foot-col a { color: var(--text-2); text-decoration: none; display: inline-flex; align-items: center; min-height: 36px; min-inline-size: 24px; overflow-wrap: break-word; }
 .foot-col a:hover { color: var(--text); text-decoration: underline; }
 .foot-col a[aria-current="page"] { color: var(--text); font-weight: 700; }
 .foot-links { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin-top: var(--s16); }
@@ -678,7 +676,9 @@ pre.cmd {
 .req.narrow { min-width: 0; }
 @media (max-width: 32rem) {
   .req.narrow { font-size: 0.875rem; }
-  .req.narrow th, .req.narrow td { padding-inline: 0 0.65rem; overflow-wrap: anywhere; }
+  /* break-word, not anywhere: anywhere shrinks each column's min-content to
+     one letter, so "November" and "USD" split mid-word on phones. */
+  .req.narrow th, .req.narrow td { padding-inline: 0 0.65rem; overflow-wrap: break-word; }
 }
 .req.stack td.cost { white-space: nowrap; }
 .req tfoot th, .req tfoot td { border-top: 1px solid var(--outline); border-bottom: 0; padding-top: var(--s16); color: var(--text); font-weight: 700; }
@@ -743,7 +743,7 @@ pre.cmd {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.75rem), 1fr)); gap: 0.15rem var(--s16);
 }
 .prose .lang-list { max-width: none; margin: 0; padding: var(--s24) 0 0; }
-.lang-list a { display: inline-flex; align-items: center; min-height: 36px; padding-block: 0.25rem; font-size: 0.9rem; color: var(--text-2); text-decoration: none; }
+.lang-list a { display: inline-flex; align-items: center; min-height: 36px; min-inline-size: 24px; padding-block: 0.25rem; font-size: 0.9rem; color: var(--text-2); text-decoration: none; }
 .lang-list a:hover { color: var(--text); text-decoration: underline; }
 .lang-list a[aria-current="page"] { color: var(--accent); font-weight: 700; text-decoration: none; }
 
@@ -1040,6 +1040,8 @@ pre.cmd {
   unicode-bidi: isolate;
   overflow-wrap: anywhere;
 }
+/* Wrap only at the " · " separators, never inside ML-KEM-768. */
+.proto-badge > span { white-space: nowrap; }
 .spec-strip dd.spec-sub {
   font-family: var(--body);
   font-weight: 400;
