@@ -176,6 +176,58 @@ void main() {
   );
 
   testWidgets(
+    'open LicensePage updates theme dynamically when brightness changes',
+    (tester) async {
+      final settings = _StubSettings();
+      addTearDown(settings.dispose);
+      final brightness = ValueNotifier<Brightness>(Brightness.light);
+      addTearDown(brightness.dispose);
+
+      await tester.pumpWidget(
+        ValueListenableBuilder<Brightness>(
+          valueListenable: brightness,
+          builder: (context, mode, _) => _app(
+            locale: const Locale('en'),
+            brightness: mode,
+            child: SettingsView(settings: settings, version: '0.4.0-beta.1'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final l = await AppLocalizations.delegate.load(const Locale('en'));
+
+      await tester.scrollUntilVisible(
+        find.text(l.settingsLicenses),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(find.text(l.settingsLicenses));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l.settingsLicenses));
+      await tester.pumpAndSettle();
+
+      var ctx = tester.element(find.byType(LicensePage));
+      expect(Theme.of(ctx).brightness, Brightness.light);
+      expect(Theme.of(ctx).highlightColor.a, closeTo(0.08, 0.005));
+      expect(
+        Theme.of(ctx).listTileTheme.contentPadding,
+        const EdgeInsetsDirectional.only(start: 16, end: 24),
+      );
+
+      brightness.value = Brightness.dark;
+      await tester.pumpAndSettle();
+
+      ctx = tester.element(find.byType(LicensePage));
+      expect(Theme.of(ctx).brightness, Brightness.dark);
+      expect(Theme.of(ctx).highlightColor.a, closeTo(0.12, 0.005));
+      expect(
+        Theme.of(ctx).listTileTheme.contentPadding,
+        const EdgeInsetsDirectional.only(start: 16, end: 24),
+      );
+    },
+  );
+
+  testWidgets(
     'SettingsView renders localized button in tr and RTL locales and opens page',
     (tester) async {
       final locales = [

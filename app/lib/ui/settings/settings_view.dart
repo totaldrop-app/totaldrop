@@ -88,26 +88,32 @@ class _SettingsViewState extends State<SettingsView> {
   /// and high-contrast wide-layout selection highlight so the global
   /// zero-padding `listTileTheme` does not collapse license rows.
   void _openLicensePage(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final scopedTheme = theme.copyWith(
-      listTileTheme: const ListTileThemeData(
-        contentPadding: EdgeInsetsDirectional.only(start: 16, end: 24),
-      ),
-      highlightColor: theme.colorScheme.primary.withValues(
-        alpha: isDark ? 0.12 : 0.08,
-      ),
-    );
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (context) => Theme(
-          data: scopedTheme,
-          child: LicensePage(
-            applicationName: 'TotalDrop',
-            applicationVersion: widget.version.isEmpty
-                ? ''
-                : isolate(widget.version),
-          ),
+        builder: (context) => Builder(
+          builder: (context) {
+            final theme = Theme.of(context);
+            final isDark = theme.brightness == Brightness.dark;
+            return Theme(
+              data: theme.copyWith(
+                listTileTheme: const ListTileThemeData(
+                  contentPadding: EdgeInsetsDirectional.only(
+                    start: 16,
+                    end: 24,
+                  ),
+                ),
+                highlightColor: theme.colorScheme.primary.withValues(
+                  alpha: isDark ? 0.12 : 0.08,
+                ),
+              ),
+              child: LicensePage(
+                applicationName: 'TotalDrop',
+                applicationVersion: widget.version.isEmpty
+                    ? ''
+                    : isolate(widget.version),
+              ),
+            );
+          },
         ),
       ),
     );
