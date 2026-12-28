@@ -87,6 +87,40 @@ fn pkg_config_libs(pkg: &str) -> Result<Vec<String>, Box<dyn Error>> {
     Ok(flags.split_whitespace().map(str::to_owned).collect())
 }
 
+fn pkg_config_include_dirs(pkg: &str) -> Result<Vec<PathBuf>, Box<dyn Error>> {
+    let out = Command::new(pkg_config_program())
+        .args(["--cflags-only-I", pkg])
+        .output()
+        .map_err(|e| format!("failed to run pkg-config --cflags-only-I {pkg}: {e}"))?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        return Err(format!(
+            "pkg-config --cflags-only-I {pkg} failed ({}): {}",
+            out.status,
+            stderr.trim()
+        )
+        .into());
+    }
+    let flags = String::from_utf8(out.stdout)
+        .map_err(|e| format!("pkg-config --cflags-only-I {pkg} returned non-UTF-8 output: {e}"))?;
+    let mut dirs = Vec::new();
+    let mut tokens = flags.split_whitespace();
+    while let Some(tok) = tokens.next() {
+        if tok == "-I" {
+            if let Some(dir) = tokens.next()
+                && !dir.is_empty()
+            {
+                dirs.push(PathBuf::from(dir));
+            }
+        } else if let Some(dir) = tok.strip_prefix("-I")
+            && !dir.is_empty()
+        {
+            dirs.push(PathBuf::from(dir));
+        }
+    }
+    Ok(dirs)
+}
+
 fn is_cross_compile() -> bool {
     match (env::var_os("HOST"), env::var_os("TARGET")) {
         (Some(host), Some(target)) => host != target,
@@ -196,6 +230,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let protocols_dir = wayland_protocols_dir()?;
     let scanner = wayland_scanner_program();
+    let wayland_includes = pkg_config_include_dirs("wayland-client")?;
     let wayland_libs = pkg_config_libs("wayland-client")?;
     let qpa_dir = qt6_qpa_include_dir()?;
 
@@ -262,6 +297,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         ]);
     if let Some(qpa_dir) = qpa_dir {
         builder = builder.include_dir(qpa_dir);
+    }
+    for dir in wayland_includes {
+        builder = builder.include_dir(dir);
     }
     builder.build();
     for flag in wayland_libs {
