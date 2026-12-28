@@ -197,4 +197,8 @@ if [ -z "$gen_line" ] || [ -z "$att_line" ] || [ "$gen_line" -ge "$att_line" ]; 
   exit 1
 fi
 
+if [ "$(grep -v '^[[:space:]]*#' "$here/rpm/totaldrop-opensuse.spec" | grep -cF -- 'export RUSTFLAGS="$base_a64_rustflags"' || true)" -lt 2 ]; then
+  echo "FAIL: rpm/totaldrop-opensuse.spec must export RUSTFLAGS on aarch64 so Cargo does not ignore -fuse-ld=bfd" >&2
+  exit 1
+fi
 echo "packaging hardening checks passed"
