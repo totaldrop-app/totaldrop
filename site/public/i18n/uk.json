@@ -728,7 +728,7 @@
   "secp.sd.receiver.sub1": "Ядро Rust · forbid(unsafe)",
   "secp.sd.receiver.sub2": "Ключі + SAS із 4 слів",
   "secp.sd.relay": "relay.totaldrop.app",
-  "secp.sd.relay.sub1": "Бачить IP, ключі й байти",
+  "secp.sd.relay.sub1": "Бачить IP, ключі передачі й байти",
   "secp.sd.relay.sub2": "Ніколи відкритий текст",
   "secp.sd.sender": "Відправник",
   "secp.sd.sender.sub1": "Ядро Rust · forbid(unsafe)",

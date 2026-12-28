@@ -728,7 +728,7 @@
   "secp.sd.receiver.sub1": "Rdzeń Rust · forbid(unsafe)",
   "secp.sd.receiver.sub2": "Klucze + 4-słowny SAS",
   "secp.sd.relay": "relay.totaldrop.app",
-  "secp.sd.relay.sub1": "Widzi IP, klucze i bajty",
+  "secp.sd.relay.sub1": "Widzi IP, klucze transferu i bajty",
   "secp.sd.relay.sub2": "Nigdy jawny tekst · prywatność",
   "secp.sd.sender": "Nadawca",
   "secp.sd.sender.sub1": "Rdzeń Rust · forbid(unsafe)",

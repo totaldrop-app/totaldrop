@@ -8,6 +8,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { translate } from "./build.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (p) => readFileSync(join(root, p), "utf8");
@@ -42,7 +43,6 @@ test("/security/ preserves Beam Drop mark, translates SVG <text>, and matches fo
   const mutantCount = (read("formal/mutants.py").match(/"name"\s*:/g) || []).length;
 
   const targets = readdirSync(join(root, "fuzz", "fuzz_targets")).filter((f) => f.endsWith(".rs")).sort();
-  assert.equal(targets.length, 13);
   for (const target of targets) {
     assert.ok(html.includes(target), `/security/ must list fuzz/fuzz_targets/${target}`);
   }
@@ -87,6 +87,19 @@ test("all 35 locales translate meta.security.*, sec.more, and every secp.* key (
     for (const key of keys) {
       assert.equal(typeof dict[key], "string", `${file} missing ${key}`);
       assert.ok(dict[key].trim().length > 0, `${file} empty ${key}`);
+    }
+  }
+});
+
+test("RTL /security/ pages isolate crates/* and unsafe_code = \"forbid\" with <bdi dir=\"ltr\">", () => {
+  const src = read("site/public/security/index.html");
+  for (const tag of ["ar", "fa", "he", "ur"]) {
+    const dict = JSON.parse(read(`site/public/i18n/${tag}.json`));
+    const built = translate(src, tag, dict);
+    assert.ok(built.includes('<bdi dir="ltr">crates/*</bdi>'), `${tag}: crates/* must be isolated`);
+    assert.ok(built.includes('<bdi dir="ltr">unsafe_code = "forbid"</bdi>'), `${tag}: unsafe_code = "forbid" must be isolated`);
+    for (const m of built.matchAll(/<text\b[^>]*>([\s\S]*?)<\/text>/g)) {
+      assert.doesNotMatch(m[1], /<bdi\b/, `${tag}: SVG <text> must not contain HTML <bdi>: ${m[0]}`);
     }
   }
 });

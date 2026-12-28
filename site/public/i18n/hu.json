@@ -728,7 +728,7 @@
   "secp.sd.receiver.sub1": "Rust mag · forbid(unsafe)",
   "secp.sd.receiver.sub2": "Kulcsok + 4 szavas SAS",
   "secp.sd.relay": "relay.totaldrop.app",
-  "secp.sd.relay.sub1": "Látja: IP, kulcsok és bájtok",
+  "secp.sd.relay.sub1": "Látja: IP, átviteli kulcsok, bájtok",
   "secp.sd.relay.sub2": "Soha nyílt szöveg · adatvédelem",
   "secp.sd.sender": "Küldő eszköz",
   "secp.sd.sender.sub1": "Rust mag · forbid(unsafe)",

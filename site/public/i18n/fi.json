@@ -728,7 +728,7 @@
   "secp.sd.receiver.sub1": "Rust-ydin · forbid(unsafe)",
   "secp.sd.receiver.sub2": "Avaimet + 4 sanan SAS",
   "secp.sd.relay": "relay.totaldrop.app",
-  "secp.sd.relay.sub1": "Näkee IP:n, avaimet ja tavut",
+  "secp.sd.relay.sub1": "Näkee IP:n, siirtoavaimet ja tavut",
   "secp.sd.relay.sub2": "Ei selvätekstiä · yksityisyys",
   "secp.sd.sender": "Lähettäjälaite",
   "secp.sd.sender.sub1": "Rust-ydin · forbid(unsafe)",

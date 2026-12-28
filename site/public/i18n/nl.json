@@ -728,7 +728,7 @@
   "secp.sd.receiver.sub1": "Rust-kern · forbid(unsafe)",
   "secp.sd.receiver.sub2": "Sleutels + 4-woord-SAS",
   "secp.sd.relay": "relay.totaldrop.app",
-  "secp.sd.relay.sub1": "Ziet IP, sleutels en bytes",
+  "secp.sd.relay.sub1": "Ziet IP, overdrachtssleutels en bytes",
   "secp.sd.relay.sub2": "Nooit platte tekst · privacy",
   "secp.sd.sender": "Zenderapparaat",
   "secp.sd.sender.sub1": "Rust-kern · forbid(unsafe)",

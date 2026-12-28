@@ -728,7 +728,7 @@
   "secp.sd.receiver.sub1": "Nucleu Rust · forbid(unsafe)",
   "secp.sd.receiver.sub2": "Chei + SAS din 4 cuvinte",
   "secp.sd.relay": "relay.totaldrop.app",
-  "secp.sd.relay.sub1": "Vede IP, chei și octeți",
+  "secp.sd.relay.sub1": "Vede IP, chei de transfer și octeți",
   "secp.sd.relay.sub2": "Niciodată text clar · confidențial",
   "secp.sd.sender": "Dispozitiv expeditor",
   "secp.sd.sender.sub1": "Nucleu Rust · forbid(unsafe)",
