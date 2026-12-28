@@ -40,6 +40,34 @@ prepare() {
   fi
 }
 
+_append_relro_rustflags() {
+  local relro_flag="-C link-arg=-Wl,-z,relro,-z,now"
+  local eff_target=${TOTALDROP_RUST_TARGET:-}
+  if [ -z "$eff_target" ]; then
+    eff_target=$(rustc -vV | sed -n 's/host: //p')
+  fi
+  local upper target_var target_rf
+  upper=$(printf '%s' "$eff_target" | tr '[:lower:]-' '[:upper:]_')
+  target_var="CARGO_TARGET_${upper}_RUSTFLAGS"
+  target_rf=""
+  if [[ "$upper" =~ ^[A-Z0-9_]+$ ]]; then
+    target_rf=${!target_var:-}
+  fi
+  if [ -n "${RUSTFLAGS:-}" ]; then
+    case " $RUSTFLAGS " in
+      *" $relro_flag "*) ;;
+      *) export RUSTFLAGS="$RUSTFLAGS $relro_flag" ;;
+    esac
+  elif [ -n "$target_rf" ]; then
+    case " $target_rf " in
+      *" $relro_flag "*) ;;
+      *) export "$target_var=$target_rf $relro_flag" ;;
+    esac
+  else
+    export RUSTFLAGS="$relro_flag"
+  fi
+}
+
 build() {
   cd "$(_srcdir)"
   export RUSTUP_TOOLCHAIN=${TOTALDROP_RUST:-${RUSTUP_TOOLCHAIN:-stable}}
@@ -48,10 +76,7 @@ build() {
   # packaging/check-versions.sh). check() sets it too: cargo test may relink
   # the binaries in target/release that package() copies.
   export CXX_QT_AUTORCC_OPTIONS=--format-version:1:--no-zstd
-  case " ${RUSTFLAGS:-} " in
-    *" -C link-arg=-Wl,-z,relro,-z,now "*) ;;
-    *) export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-Wl,-z,relro,-z,now" ;;
-  esac
+  _append_relro_rustflags
   local target_args=()
   if [ -n "${TOTALDROP_RUST_TARGET:-}" ]; then
     target_args=(--target "$TOTALDROP_RUST_TARGET")
@@ -64,15 +89,12 @@ check() {
   export RUSTUP_TOOLCHAIN=${TOTALDROP_RUST:-${RUSTUP_TOOLCHAIN:-stable}}
   export CARGO_TARGET_DIR=target
   export CXX_QT_AUTORCC_OPTIONS=--format-version:1:--no-zstd
-  case " ${RUSTFLAGS:-} " in
-    *" -C link-arg=-Wl,-z,relro,-z,now "*) ;;
-    *) export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-Wl,-z,relro,-z,now" ;;
-  esac
   if [ -n "${TOTALDROP_RUST_TARGET:-}" ]; then
     # Cross-compiled binaries cannot run natively; CI exercises them under
     # qemu-user in packaging/smoke-package.sh after packaging.
     return 0
   fi
+  _append_relro_rustflags
   cargo test --frozen --release -p totaldrop-linux -p totaldrop-proto
 }
 

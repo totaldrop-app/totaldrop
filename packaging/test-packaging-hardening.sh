@@ -141,7 +141,7 @@ grep -F -- '-e HOME=/tmp -e CARGO_HOME=/tmp/cargo -e SOURCE_DATE_EPOCH' "$here/b
 check_relro_count() {
   file=$1
   want=$2
-  got=$(grep -v '^[[:space:]]*#' "$here/$file" | grep -cE '(export[[:space:]]+.*RUSTFLAGS|base_a64_rustflags=|RUSTFLAGS:).*-C link-arg=-Wl,-z,relro,-z,now' || true)
+  got=$(grep -v '^[[:space:]]*#' "$here/$file" | grep -cE '(export[[:space:]]+.*RUSTFLAGS|base_a64_rustflags=|RELRO_FLAG[[:space:]]*:=|local[[:space:]]+relro_flag=|RUSTFLAGS:).*-C link-arg=-Wl,-z,relro,-z,now' || true)
   if [ "$got" -lt "$want" ]; then
     echo "FAIL: $file has $got non-comment Full RELRO RUSTFLAGS assignments, expected at least $want" >&2
     exit 1
@@ -150,7 +150,11 @@ check_relro_count() {
 check_relro_count debian/rules 1
 check_relro_count rpm/totaldrop.spec 2
 check_relro_count rpm/totaldrop-opensuse.spec 4
-check_relro_count arch/PKGBUILD 2
+check_relro_count arch/PKGBUILD 1
+if [ "$(grep -v '^[[:space:]]*#' "$here/arch/PKGBUILD" | grep -cF -- '_append_relro_rustflags' || true)" -lt 3 ]; then
+  echo "FAIL: arch/PKGBUILD must define and call _append_relro_rustflags in build() and check()" >&2
+  exit 1
+fi
 check_relro_count alpine/APKBUILD 2
 check_relro_count build.sh 2
 check_relro_count appimage/build.sh 1
@@ -201,4 +205,5 @@ if [ "$(grep -v '^[[:space:]]*#' "$here/rpm/totaldrop-opensuse.spec" | grep -cF 
   echo "FAIL: rpm/totaldrop-opensuse.spec must export RUSTFLAGS on aarch64 so Cargo does not ignore -fuse-ld=bfd" >&2
   exit 1
 fi
+grep -v '^[[:space:]]*#' "$here/debian/rules" | grep -F -- 'findstring $(RELRO_FLAG),$(RUSTFLAGS)' >/dev/null || { echo "FAIL: debian/rules must protect commas via RELRO_FLAG" >&2; exit 1; }
 echo "packaging hardening checks passed"
