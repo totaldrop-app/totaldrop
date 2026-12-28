@@ -2374,6 +2374,7 @@ mod tests {
             .unwrap()
             .unwrap_err();
         assert!(matches!(err, Error::Stopped));
+    }
 
     /// #32 + T6: `standby()` covers every `Keep` arm (`Migrate`, `Link`,
     /// `Fallback`, `Nothing`), `Standby::stop_watch()` aborts background
