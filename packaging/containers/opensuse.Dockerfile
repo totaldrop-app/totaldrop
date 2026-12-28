@@ -14,8 +14,9 @@ RUN set -eu; \
       zypper --non-interactive install --no-recommends -y \
         rpm-build cpio gcc-c++ lld pkgconf pkgconf-pkg-config curl git tar gzip findutils \
         ca-certificates ca-certificates-mozilla \
-        qt6-macros qt6-base-devel qt6-declarative-devel qt6-quickcontrols2-devel \
-        qt6-declarative-tools desktop-file-utils appstream-glib && break; \
+        qt6-macros qt6-base-devel qt6-core-private-devel qt6-gui-private-devel \
+        qt6-declarative-devel qt6-quickcontrols2-devel qt6-declarative-tools \
+        wayland-devel wayland-protocols-devel desktop-file-utils appstream-glib && break; \
       [ "$attempt" -lt 3 ] || exit 1; \
       sleep 5; \
     done; \

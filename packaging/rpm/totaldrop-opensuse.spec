@@ -28,6 +28,10 @@ BuildRequires:  cmake(Qt6Gui)
 BuildRequires:  cmake(Qt6Qml)
 BuildRequires:  cmake(Qt6Quick)
 BuildRequires:  cmake(Qt6QuickControls2)
+BuildRequires:  qt6-core-private-devel
+BuildRequires:  qt6-gui-private-devel
+BuildRequires:  wayland-devel
+BuildRequires:  wayland-protocols-devel
 BuildRequires:  qt6-macros
 BuildRequires:  qt6-declarative-tools
 BuildRequires:  desktop-file-utils

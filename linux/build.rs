@@ -174,7 +174,8 @@ fn qt6_qpa_include_dir() -> Result<Option<PathBuf>, Box<dyn Error>> {
     } else {
         Err(format!(
             "Qt {version} private Gui headers not found at {} \
-             (install qt6-base-private-dev on Debian/Ubuntu or qt6-qtbase-private-devel on Fedora)",
+             (install qt6-base-private-dev on Debian/Ubuntu, qt6-qtbase-private-devel on Fedora, \
+             or qt6-gui-private-devel on openSUSE)",
             qpa_root.display()
         )
         .into())
