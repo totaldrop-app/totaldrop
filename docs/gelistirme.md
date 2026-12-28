@@ -149,7 +149,7 @@ Each format is built from a separate recipe and in a separate container:
 
 | Format | Recipe | Build container | Target |
 | --- | --- | --- | --- |
-| Arch | `packaging/arch/PKGBUILD` | `archlinux:latest` | Arch, Omarchy, EndeavourOS, Manjaro (`x86_64`, `aarch64`, `armv7h`, `riscv64`); AUR |
+| Arch | `packaging/arch/PKGBUILD` | `archlinux:latest` | Arch, Omarchy, EndeavourOS, Manjaro (`x86_64`, `aarch64`, `armv7h`; `riscv64` deferred pending upstream `archriscv` rebuild, #999); AUR |
 | Debian | `packaging/debian/` | `debian:trixie` (Qt 6.8) | Debian 13+, Ubuntu 25.04+ and derivatives (`amd64`, `arm64`, `armhf`, `ppc64el`, `riscv64`, `s390x`) |
 | RPM (Fedora) | `packaging/rpm/totaldrop.spec` | `fedora:44` (Qt 6.11) + `fedora-cross` | Fedora 44+ (`x86_64`, `aarch64`, `ppc64le`, `s390x`) |
 | RPM (openSUSE) | `packaging/rpm/totaldrop-opensuse.spec` | `opensuse/tumbleweed` (Qt 6.12) + `opensuse-cross` | openSUSE Tumbleweed (`x86_64`, `aarch64`, `ppc64le`, `riscv64`, `s390x`; `armv7hl` deferred pending upstream OBS rebuild, #886) |

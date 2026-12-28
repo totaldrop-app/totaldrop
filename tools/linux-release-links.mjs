@@ -196,6 +196,9 @@ const PORTABLE_DESKTOP_ARCHES = [
 ];
 const SNAP_ARCHES = ["amd64", "arm64"];
 const EXTRA_ARCH_ARCHES = ["aarch64", "armv7h", "riscv64"];
+// riscv64 is temporarily deferred while archriscv.felixc.at ships mismatched
+// qt6-base 6.12.1 and qt6-declarative 6.12.0 (#999).
+const REQUIRED_EXTRA_ARCH_ARCHES = ["aarch64", "armv7h"];
 const ALPINE_ARCHES = [
   "x86_64",
   "aarch64",
@@ -423,10 +426,12 @@ export function resolvePackages(tag, names) {
     if (extras.length) parts.push(`unexpected package(s) for ${tag}: ${extras.join(", ")}`);
     throw new Error(parts.join("; "));
   }
-  if (extraArchPkgs.size > 0 && extraArchPkgs.size !== EXTRA_ARCH_ARCHES.length) {
-    const missingArch = EXTRA_ARCH_ARCHES.filter((a) => !extraArchPkgs.has(a));
+  const missingRequiredArch = REQUIRED_EXTRA_ARCH_ARCHES.filter(
+    (a) => !extraArchPkgs.has(a),
+  );
+  if (extraArchPkgs.size > 0 && missingRequiredArch.length > 0) {
     throw new Error(
-      `incomplete multi-arch Arch packages for ${tag}: missing ${missingArch.join(", ")}`,
+      `incomplete multi-arch Arch packages for ${tag}: missing ${missingRequiredArch.join(", ")}`,
     );
   }
   for (const [arch, entry] of extraArchPkgs) {
