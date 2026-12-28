@@ -121,3 +121,29 @@ test("homepage #roadmap teaser renders 3 current milestones and removed road.* k
     }
   }
 });
+
+test("protocol flow tab and route labels use sentence case in English and non-German cased locales (#1000)", () => {
+  const html = read("site/public/index.html");
+  assert.ok(html.includes('data-i18n="pf.s3.tab">03 · 4-word SAS</button>'));
+  assert.ok(html.includes('data-i18n="pf.s4.tab">04 · Direct QUIC / relay</button>'));
+  assert.equal((html.match(/data-i18n="pf\.route\.relay">Privacy mode \(blind relay\)</g) || []).length, 2);
+
+  const en = JSON.parse(read("site/public/i18n/en.json"));
+  assert.equal(en["pf.s3.tab"], "03 · 4-word SAS");
+  assert.equal(en["pf.s4.tab"], "04 · Direct QUIC / relay");
+  assert.equal(en["pf.route.relay"], "Privacy mode (blind relay)");
+
+  const casedNonGerman = [
+    "cs", "da", "el", "en", "es", "fi", "fr", "hu", "id", "it", "ms",
+    "nb", "nl", "pl", "pt-BR", "pt-PT", "ro", "ru", "sv", "sw", "tr", "uk", "vi",
+  ];
+  for (const tag of casedNonGerman) {
+    const dict = JSON.parse(read(`site/public/i18n/${tag}.json`));
+    const afterSlash = dict["pf.s4.tab"].match(/\/\s+(\p{L})/u);
+    assert.ok(afterSlash, `${tag} pf.s4.tab includes slash separator`);
+    assert.equal(afterSlash[1], afterSlash[1].toLocaleLowerCase(tag), `${tag} pf.s4.tab noun after / should be lowercase`);
+    const afterParen = dict["pf.route.relay"].match(/\(\s*(\p{L})/u);
+    assert.ok(afterParen, `${tag} pf.route.relay includes parenthetical description`);
+    assert.equal(afterParen[1], afterParen[1].toLocaleLowerCase(tag), `${tag} pf.route.relay noun after ( should be lowercase`);
+  }
+});

@@ -262,8 +262,8 @@
         <div role="tablist" aria-label="Protocol stages" data-i18n-label="pf.tabs">
           <button type="button" role="tab" id="pf-tab-1" aria-selected="true" tabindex="0" data-i18n="pf.s1.tab">01 · CPace PAKE</button>
           <button type="button" role="tab" id="pf-tab-2" aria-selected="false" tabindex="-1" data-i18n="pf.s2.tab">02 · Noise + ML-KEM-768</button>
-          <button type="button" role="tab" id="pf-tab-3" aria-selected="false" tabindex="-1" data-i18n="pf.s3.tab">03 · 4-Word SAS</button>
-          <button type="button" role="tab" id="pf-tab-4" aria-selected="false" tabindex="-1" data-i18n="pf.s4.tab">04 · Direct QUIC / Relay</button>
+          <button type="button" role="tab" id="pf-tab-3" aria-selected="false" tabindex="-1" data-i18n="pf.s3.tab">03 · 4-word SAS</button>
+          <button type="button" role="tab" id="pf-tab-4" aria-selected="false" tabindex="-1" data-i18n="pf.s4.tab">04 · Direct QUIC / relay</button>
         </div>
 
         <div role="tabpanel" aria-labelledby="pf-tab-1">
@@ -311,7 +311,7 @@
               <span class="dl-arch-label" id="pf-route-label" data-i18n="pf.route.label">Transport path</span>
               <div class="dl-arch-switch" role="radiogroup" data-pf-route aria-labelledby="pf-route-label">
                 <button type="button" role="radio" id="pf-route-direct" data-route="direct" aria-checked="true" tabindex="0" data-i18n="pf.route.direct">Direct P2P (QUIC)</button>
-                <button type="button" role="radio" id="pf-route-relay" data-route="relay" aria-checked="false" tabindex="-1" data-i18n="pf.route.relay">Privacy mode (Blind relay)</button>
+                <button type="button" role="radio" id="pf-route-relay" data-route="relay" aria-checked="false" tabindex="-1" data-i18n="pf.route.relay">Privacy mode (blind relay)</button>
               </div>
             </div>
             <div class="pf-visibility">
@@ -326,7 +326,7 @@
                   </div>
                   <div class="pf-route-slot" data-route-slot="relay" hidden="until-found">
                     <div class="pf-slot-inner">
-                      <p class="dl-nojs-arch" data-i18n="pf.route.relay">Privacy mode (Blind relay)</p>
+                      <p class="dl-nojs-arch" data-i18n="pf.route.relay">Privacy mode (blind relay)</p>
                       <p data-i18n="pf.relay.sees">Rendezvous and the relay see your IP address, the numeric prefix, and opaque encrypted stream bytes routed by random session tokens. Neither device learns the other's IP address.</p>
                     </div>
                   </div>
