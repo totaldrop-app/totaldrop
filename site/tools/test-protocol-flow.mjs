@@ -93,13 +93,16 @@ test("narrow tables never collapse columns to one letter on phones (#1000)", () 
   assert.doesNotMatch(rule[1], /overflow-wrap: anywhere/);
 });
 
-test("home version pills stay left-to-right in RTL languages (#1000)", () => {
+test("home version pills stay left-to-right in RTL languages and keep lowercase SemVer (#1000)", () => {
   const html = read("site/public/index.html");
+  const css = read("site/public/styles.css");
   const pills = [...html.matchAll(/<span class="pill [^"]+"[^>]*>(\d+\.\d+\.\d+-[^<]+)<\/span>/g)];
   assert.ok(pills.length >= 3, "home shows the Android, Linux and CLI versions");
   for (const [tag, version] of pills) {
     assert.match(tag, /\sdir="ltr"/, `${version} pill must be dir="ltr" so Arabic does not render it as beta.7-0.3.0`);
+    assert.match(tag, /\bis-version\b/, `${version} pill must carry is-version so SemVer stays lowercase`);
   }
+  assert.match(css, /\.pill\.is-version\s*\{[^}]*text-transform:\s*none/);
 });
 
 test("homepage #roadmap teaser renders 3 current milestones and removed road.* keys are absent from all 35 catalogs (#1000)", () => {

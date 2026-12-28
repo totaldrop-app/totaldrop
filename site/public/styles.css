@@ -603,6 +603,7 @@ select.lang {
 .pill::before { content: ""; width: 0.45rem; height: 0.45rem; border-radius: 50%; border: 1.5px solid currentColor; flex: none; }
 .pill.is-ready { color: var(--success); border-color: color-mix(in srgb, var(--success) 35%, var(--rule)); } .pill.is-ready::before { background: currentColor; }
 .pill.is-beta { color: var(--accent); background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, var(--rule)); } .pill.is-beta::before { background: currentColor; }
+.pill.is-version { text-transform: none; letter-spacing: 0.02em; }
 /* Long commands wrap inside their box instead of running out of it; the
    copy button copies the one-line form. */
 pre.cmd {
