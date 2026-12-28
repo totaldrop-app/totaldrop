@@ -139,11 +139,13 @@ class MainActivity : FlutterActivity() {
         // Multi-window Drag & Drop (#632): cross-app drops route through the
         // same ShareCopier / SharedFiles trust boundary as Share intents.
         installDragDrop()
-        // Only clear staged copies and consume the launching intent on a fresh
-        // creation. When Android recreates the activity while the process lives,
-        // an in-flight Rust send may still need staged copies not opened yet.
+        // Clear orphaned staged copies once per process even when Android
+        // restores a non-null savedInstanceState after process death.
+        // Same-process Activity recreation reuses sharedCopier so an in-flight
+        // Rust send can keep reading staged copies not opened yet.
+        val clearedOnProcessStart = ensureProcessCopier(this)
         if (savedInstanceState == null) {
-            copier.clearAll()
+            if (!clearedOnProcessStart) copier.clearAll()
             take(intent)
         }
     }
@@ -354,12 +356,22 @@ class MainActivity : FlutterActivity() {
         private const val REQUEST_QR_SCAN = 2901
 
         @Synchronized
-        private fun copierFor(activity: Activity): ShareCopier = sharedCopier ?: ShareCopier(
-            File(activity.noBackupFilesDir, "shared"),
-            activity.applicationContext.contentResolver,
-            activity.applicationContext.packageManager,
-            activity.packageName,
-        ).also { sharedCopier = it }
+        private fun ensureProcessCopier(activity: Activity): Boolean {
+            if (sharedCopier != null) return false
+            sharedCopier = ShareCopier(
+                File(activity.noBackupFilesDir, "shared"),
+                activity.applicationContext.contentResolver,
+                activity.applicationContext.packageManager,
+                activity.packageName,
+            ).also { it.clearAll() }
+            return true
+        }
+
+        @Synchronized
+        private fun copierFor(activity: Activity): ShareCopier {
+            ensureProcessCopier(activity)
+            return checkNotNull(sharedCopier)
+        }
 
         const val CHANNEL = "app.totaldrop/transfer_job"
         const val SHARE_CHANNEL = "app.totaldrop/launch"
