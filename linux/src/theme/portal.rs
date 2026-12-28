@@ -137,15 +137,19 @@ pub async fn kde_globals() -> Option<kde::Globals> {
 /// portal is missing or goes away.
 pub async fn watch_kde_globals(mut on_change: impl FnMut(kde::Globals)) {
     let Ok(s) = Settings::new().await else { return };
+    // Subscribe before the initial read so changes emitted in between are not missed,
+    // while still delivering the initial snapshot if subscription fails.
+    let changes_res = s.receive_setting_changed().await;
     let mut last = read_kde_globals(&s).await;
     if let Some(g) = last {
         on_change(g);
     }
-    let Ok(mut changes) = s.receive_setting_changed().await else {
+    let Ok(mut changes) = changes_res else {
         return;
     };
     const DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(100);
-    let mut pending = false;
+    const MAX_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
+    let mut pending_deadline: Option<tokio::time::Instant> = None;
     let sleep = tokio::time::sleep(DEBOUNCE);
     tokio::pin!(sleep);
     loop {
@@ -155,11 +159,13 @@ pub async fn watch_kde_globals(mut on_change: impl FnMut(kde::Globals)) {
                 if !is_kde_globals_change(setting.namespace(), setting.key()) {
                     continue;
                 }
-                pending = true;
-                sleep.as_mut().reset(tokio::time::Instant::now() + DEBOUNCE);
+                let now = tokio::time::Instant::now();
+                let deadline = *pending_deadline.get_or_insert(now + MAX_WAIT);
+                let target = (now + DEBOUNCE).min(deadline);
+                sleep.as_mut().reset(target);
             }
-            () = &mut sleep, if pending => {
-                pending = false;
+            () = &mut sleep, if pending_deadline.is_some() => {
+                pending_deadline = None;
                 if let Some(now) = read_kde_globals(&s).await
                     && Some(now) != last
                 {

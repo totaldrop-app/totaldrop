@@ -33,6 +33,8 @@ pub struct Env {
     pub host_xdg_config_home: Option<OsString>,
     /// `HOST_XDG_DATA_HOME` passed by Flatpak.
     pub host_xdg_data_home: Option<OsString>,
+    /// `XDG_DATA_DIRS` for Flatpak GTK theme extensions (#299, #770).
+    pub xdg_data_dirs: Option<OsString>,
     /// `XDG_RUNTIME_DIR`.
     pub xdg_runtime_dir: Option<OsString>,
     /// `HYPRLAND_INSTANCE_SIGNATURE`.
@@ -70,6 +72,7 @@ impl Env {
         Self {
             host_xdg_config_home: std::env::var_os("HOST_XDG_CONFIG_HOME"),
             host_xdg_data_home: std::env::var_os("HOST_XDG_DATA_HOME"),
+            xdg_data_dirs: std::env::var_os("XDG_DATA_DIRS"),
             xdg_runtime_dir: std::env::var_os("XDG_RUNTIME_DIR"),
             hyprland_instance_signature: std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE"),
             totaldrop_theme: std::env::var("TOTALDROP_THEME")

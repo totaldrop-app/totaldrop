@@ -481,7 +481,7 @@ pub fn theme_css(name: &str, dark: bool) -> Option<PathBuf> {
     let roots = theme_roots(
         super::host::data_dir(),
         super::host::home_dir(),
-        std::env::var_os("XDG_DATA_DIRS").as_deref(),
+        super::host::env().xdg_data_dirs.as_deref(),
     );
     theme_css_in(&roots, name, dark)
 }
@@ -914,6 +914,29 @@ mod tests {
         std::fs::write(&user_css, "@define-color window_bg_color #111111;").unwrap();
         assert_eq!(theme_css_in(&roots, "adw-gtk3", false), Some(user_css));
 
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn theme_css_in_rejects_invalid_and_adwaita_names() {
+        let base =
+            std::env::temp_dir().join(format!("totaldrop-gtk-invalid-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let adwaita_css = base.join("themes/Adwaita/gtk-4.0/gtk.css");
+        let adwaita_dark_css = base.join("themes/Adwaita-dark/gtk-4.0/gtk.css");
+        let nested_css = base.join("themes/a/b/gtk-4.0/gtk.css");
+        std::fs::create_dir_all(adwaita_css.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(adwaita_dark_css.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(nested_css.parent().unwrap()).unwrap();
+        std::fs::write(&adwaita_css, "@define-color window_bg_color #fafafa;").unwrap();
+        std::fs::write(&adwaita_dark_css, "@define-color window_bg_color #242424;").unwrap();
+        std::fs::write(&nested_css, "@define-color window_bg_color #123456;").unwrap();
+
+        let roots = vec![base.join("themes")];
+        for bad in ["", ".", "..", "a/b", "a\0b", "Adwaita", "Adwaita-dark"] {
+            assert_eq!(theme_css_in(&roots, bad, false), None, "accepted {bad:?}");
+            assert_eq!(theme_css_in(&roots, bad, true), None, "accepted {bad:?}");
+        }
         let _ = std::fs::remove_dir_all(&base);
     }
 }
