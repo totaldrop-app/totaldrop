@@ -759,13 +759,49 @@ test("resolvePackages accepts multi-arch Arch packages and enforces pkgrel parit
     resolved.packages.archX64,
     "totaldrop-0.3.0_beta.7-1-x86_64.pkg.tar.zst",
   );
+  const withoutRiscv = resolvePackages("linux-v0.3.0-beta.7", [
+    ...baseNames,
+    "totaldrop-0.3.0_beta.7-1-aarch64.pkg.tar.zst",
+    "totaldrop-0.3.0_beta.7-1-armv7h.pkg.tar.zst",
+  ]);
+  assert.equal(
+    withoutRiscv.packages.archX64,
+    "totaldrop-0.3.0_beta.7-1-x86_64.pkg.tar.zst",
+  );
   assert.throws(
     () =>
       resolvePackages("linux-v0.3.0-beta.7", [
         ...baseNames,
         "totaldrop-0.3.0_beta.7-1-aarch64.pkg.tar.zst",
       ]),
-    /incomplete multi-arch Arch packages.*missing armv7h, riscv64/,
+    /incomplete multi-arch Arch packages.*missing armv7h/,
+  );
+  assert.throws(
+    () =>
+      resolvePackages("linux-v0.3.0-beta.7", [
+        ...baseNames,
+        "totaldrop-0.3.0_beta.7-1-riscv64.pkg.tar.zst",
+      ]),
+    /incomplete multi-arch Arch packages.*missing aarch64, armv7h/,
+  );
+  assert.throws(
+    () =>
+      resolvePackages("linux-v0.3.0-beta.7", [
+        ...baseNames,
+        "totaldrop-0.3.0_beta.7-1-aarch64.pkg.tar.zst",
+        "totaldrop-0.3.0_beta.7-1-armv7h.pkg.tar.zst",
+        "totaldrop-0.3.0_beta.7-2-riscv64.pkg.tar.zst",
+      ]),
+    /Arch pkgrel mismatch between x86_64/,
+  );
+  assert.throws(
+    () =>
+      resolvePackages("linux-v0.3.0-beta.7", [
+        ...baseNames,
+        "totaldrop-0.3.0_beta.7-1-riscv64.pkg.tar.zst",
+        "totaldrop-0.3.0_beta.7-2-riscv64.pkg.tar.zst",
+      ]),
+    /multiple Arch packages match riscv64/,
   );
   assert.throws(
     () =>
