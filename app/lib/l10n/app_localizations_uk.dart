@@ -765,4 +765,7 @@ class AppLocalizationsUk extends AppLocalizations {
   @override
   String get errorRelayLimitExceeded =>
       'Ця передача перевищує обмеження розміру розміщеного ретранслятора. Вимкніть режим конфіденційності для прямої передачі або скористайтеся власним ретранслятором.';
+
+  @override
+  String get settingsLicenses => 'Ліцензії відкритого ПЗ';
 }

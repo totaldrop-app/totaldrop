@@ -730,4 +730,7 @@ class AppLocalizationsTh extends AppLocalizations {
   @override
   String get errorRelayLimitExceeded =>
       'การถ่ายโอนนี้เกินขีดจำกัดขนาดของรีเลย์ที่โฮสต์ไว้ ปิดโหมดความเป็นส่วนตัวเพื่อถ่ายโอนโดยตรง หรือใช้รีเลย์ที่โฮสต์เอง';
+
+  @override
+  String get settingsLicenses => 'ใบอนุญาตโอเพนซอร์ส';
 }

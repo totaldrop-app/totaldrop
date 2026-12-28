@@ -757,4 +757,7 @@ class AppLocalizationsSv extends AppLocalizations {
   @override
   String get errorRelayLimitExceeded =>
       'Den här överföringen överskrider storleksgränsen för det värdbaserade reläet. Stäng av integritetsläget för direktöverföring eller använd ett eget relä.';
+
+  @override
+  String get settingsLicenses => 'Licenser för öppen källkod';
 }

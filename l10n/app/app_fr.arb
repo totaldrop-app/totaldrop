@@ -205,5 +205,6 @@
   "settingsShortcutSet": "Définir un raccourci",
   "settingsShortcutChange": "Modifier le raccourci",
   "settingsShortcutManual": "Ce bureau ne configure pas les raccourcis d'application d'ici. Associez une touche dans les paramètres de votre bureau ou gestionnaire de fenêtres à :",
-  "errorRelayLimitExceeded": "Ce transfert dépasse la limite de taille du relais hébergé. Désactivez le mode confidentialité pour un transfert direct ou utilisez un relais auto-hébergé."
+  "errorRelayLimitExceeded": "Ce transfert dépasse la limite de taille du relais hébergé. Désactivez le mode confidentialité pour un transfert direct ou utilisez un relais auto-hébergé.",
+  "settingsLicenses": "Licences open source"
 }

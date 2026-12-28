@@ -205,5 +205,6 @@
   "settingsShortcutSet": "Atur pintasan",
   "settingsShortcutChange": "Ubah pintasan",
   "settingsShortcutManual": "Desktop ini tidak mengatur pintasan aplikasi dari sini. Tetapkan tombol di pengaturan desktop atau pengelola jendela Anda ke:",
-  "errorRelayLimitExceeded": "Transfer ini melebihi batas ukuran relai yang dihosting. Matikan mode privasi untuk transfer langsung, atau gunakan relai yang dihosting sendiri."
+  "errorRelayLimitExceeded": "Transfer ini melebihi batas ukuran relai yang dihosting. Matikan mode privasi untuk transfer langsung, atau gunakan relai yang dihosting sendiri.",
+  "settingsLicenses": "Lisensi sumber terbuka"
 }

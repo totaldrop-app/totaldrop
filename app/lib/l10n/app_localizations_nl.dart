@@ -766,4 +766,7 @@ class AppLocalizationsNl extends AppLocalizations {
   @override
   String get errorRelayLimitExceeded =>
       'Deze overdracht overschrijdt de groottelimiet van de gehoste relay. Schakel de privacymodus uit voor een directe overdracht of gebruik een zelfgehoste relay.';
+
+  @override
+  String get settingsLicenses => 'Open-sourcelicenties';
 }

@@ -745,4 +745,7 @@ class AppLocalizationsHe extends AppLocalizations {
   @override
   String get errorRelayLimitExceeded =>
       'העברה זו חורגת ממגבלת הגודל של הממסר המתארח. כבו את מצב הפרטיות להעברה ישירה, או השתמשו בממסר באירוח עצמי.';
+
+  @override
+  String get settingsLicenses => 'רישיונות קוד פתוח';
 }

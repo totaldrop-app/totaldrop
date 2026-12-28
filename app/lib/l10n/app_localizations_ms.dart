@@ -745,4 +745,7 @@ class AppLocalizationsMs extends AppLocalizations {
   @override
   String get errorRelayLimitExceeded =>
       'Pemindahan ini melebihi had saiz geganti yang dihoskan. Matikan mod privasi untuk pemindahan terus, atau gunakan geganti hos sendiri.';
+
+  @override
+  String get settingsLicenses => 'Lesen sumber terbuka';
 }

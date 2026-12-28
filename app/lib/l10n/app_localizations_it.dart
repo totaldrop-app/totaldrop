@@ -770,4 +770,7 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get errorRelayLimitExceeded =>
       'Questo trasferimento supera il limite di dimensione del relay ospitato. Disattiva la modalità privacy per un trasferimento diretto o usa un relay ospitato in proprio.';
+
+  @override
+  String get settingsLicenses => 'Licenze open source';
 }
