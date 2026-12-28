@@ -114,5 +114,6 @@ test("brand specimen grids compact cleanly on phones without shrinking #social-k
   assert.ok(mobileMatch, "mobile @media (max-width: 40rem) rule compacts .bk-stage");
   assert.match(mobileMatch[1], /\.bk-stage\s*\{[^}]*min-height:\s*8rem/);
   assert.match(mobileMatch[1], /\.bk-donts\s+\.bk-stage\s*\{[^}]*min-height:\s*6\.5rem/);
+  assert.match(mobileMatch[1], /#files\s+\.bk-files\s*\{/, "#files grid compaction is scoped to #files");
   assert.doesNotMatch(mobileMatch[1], /#social-kit/, "#social-kit banners stay single-column on mobile");
 });

@@ -149,4 +149,14 @@ test("protocol flow tab and route labels use sentence case in English and non-Ge
     assert.ok(afterParen, `${tag} pf.route.relay includes parenthetical description`);
     assert.equal(afterParen[1], afterParen[1].toLocaleLowerCase(tag), `${tag} pf.route.relay noun after ( should be lowercase`);
   }
+  for (const [tag, expected] of [
+    ["id", "03 · SAS 4 kata"],
+    ["ms", "03 · SAS 4 perkataan"],
+    ["tr", "03 · 4 sözcük SAS"],
+  ]) {
+    assert.equal(JSON.parse(read(`site/public/i18n/${tag}.json`))["pf.s3.tab"], expected);
+  }
+  const de = JSON.parse(read("site/public/i18n/de.json"));
+  assert.equal(de["pf.s4.tab"], "04 · Direktes QUIC / Relay");
+  assert.equal(de["pf.route.relay"], "Datenschutzmodus (Blindes Relay)");
 });

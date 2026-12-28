@@ -340,7 +340,8 @@ test("store CSS references only defined tokens, preserves sticky-header scroll o
   assert.doesNotMatch(block, /\.store-group\s*\{[^}]*scroll-margin-top:\s*var\(--s24\)/);
   assert.match(css, /\.dl-os-tab\s*\{[^}]*scroll-margin-block-start:\s*5rem/);
   assert.match(block, /\.pill\.is-prep\s*\{[^}]*background:\s*var\(--bg\)/);
-  assert.match(block, /\.store-grid:has\(>\s*\.store-card\s*>\s*footer\)\s*>\s*\.store-card/);
+  assert.match(block, /\.store-grid:has\(>\s*\.store-card\s*>\s*footer\)\s*>\s*\.store-card\s*\{[^}]*align-self:\s*start/);
+  assert.doesNotMatch(block, /\.store-grid:has\(>\s*\.store-card\s*>\s*footer\)\s*>\s*\.store-card\s*\{[^}]*grid-row:\s*span\s*3/);
   assert.match(block, /\.store-grid:not\(:has\(>\s*\.store-card\s*>\s*footer\)\)\s*>\s*\.store-card/);
 });
 

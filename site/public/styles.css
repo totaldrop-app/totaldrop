@@ -411,6 +411,7 @@ select.lang {
 }
 .app-cli-meta { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; flex: 1 1 16rem; }
 .app-cli-meta .copy { padding-block: 0; min-height: 36px; }
+@media (pointer: coarse) { .app-cli-meta .copy { min-height: 44px; } }
 .app-cli-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s8); }
 .app-cli-cmd {
   display: inline-block; max-width: 100%; overflow-x: auto; padding: 0.45rem 0.75rem;
@@ -1748,10 +1749,10 @@ pre.cmd {
 @supports (grid-template-rows: subgrid) {
   .store-grid { row-gap: var(--s16); }
   .store-grid:has(> .store-card > footer) > .store-card {
-    display: grid;
-    grid-row: span 3;
-    grid-template-rows: subgrid;
-    align-content: start;
+    display: flex;
+    flex-direction: column;
+    grid-row: auto;
+    align-self: start;
   }
   .store-grid:not(:has(> .store-card > footer)) > .store-card {
     display: grid;
