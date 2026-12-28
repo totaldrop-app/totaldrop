@@ -111,14 +111,14 @@ void main() {
       expect(lightBars.systemNavigationBarColor, Colors.transparent);
       expect(lightBars.statusBarIconBrightness, Brightness.dark);
       expect(lightBars.systemNavigationBarIconBrightness, Brightness.dark);
-      expect(lightBars.systemNavigationBarContrastEnforced, isNull);
+      expect(lightBars.systemNavigationBarContrastEnforced, isFalse);
 
       final darkBars = dark.appBarTheme.systemOverlayStyle!;
       expect(darkBars.statusBarColor, Colors.transparent);
       expect(darkBars.systemNavigationBarColor, Colors.transparent);
       expect(darkBars.statusBarIconBrightness, Brightness.light);
       expect(darkBars.systemNavigationBarIconBrightness, Brightness.light);
-      expect(darkBars.systemNavigationBarContrastEnforced, isNull);
+      expect(darkBars.systemNavigationBarContrastEnforced, isFalse);
     },
   );
 
@@ -134,7 +134,7 @@ void main() {
       expect(dark.value.statusBarIconBrightness, Brightness.light);
       expect(dark.value.systemNavigationBarIconBrightness, Brightness.light);
       expect(dark.value.systemNavigationBarColor, Colors.transparent);
-      expect(dark.value.systemNavigationBarContrastEnforced, isNull);
+      expect(dark.value.systemNavigationBarContrastEnforced, isFalse);
 
       await tester.pumpWidget(
         _app(brightness: Brightness.light, child: const Scaffold()),
@@ -146,7 +146,7 @@ void main() {
       expect(light.value.statusBarIconBrightness, Brightness.dark);
       expect(light.value.systemNavigationBarIconBrightness, Brightness.dark);
       expect(light.value.systemNavigationBarColor, Colors.transparent);
-      expect(light.value.systemNavigationBarContrastEnforced, isNull);
+      expect(light.value.systemNavigationBarContrastEnforced, isFalse);
     },
   );
 

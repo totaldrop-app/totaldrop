@@ -240,9 +240,9 @@ object TransferJob {
      * the Dart isolate and is triggered through [onStop] (wired to the
      * `MethodChannel` in `MainActivity`). Dismissing first immediately drops
      * Android's UIDT background network exemption and removes the notification
-     * even if the Flutter engine is no longer attached (`MainActivity` clears
-     * [onStop] and calls [end] in `cleanUpFlutterEngine`, and everything here
-     * runs on the main thread).
+     * even if the Flutter engine is no longer attached (`MainActivity` detaches
+     * [onStop] in `cleanUpFlutterEngine`, calls [end] in `onDestroy` only when
+     * `isFinishing` is true, and everything here runs on the main thread).
      */
     internal fun stoppedByPerson(dismiss: () -> Unit) {
         val stop = onStop

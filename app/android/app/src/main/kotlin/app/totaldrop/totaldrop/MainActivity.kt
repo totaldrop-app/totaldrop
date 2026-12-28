@@ -74,7 +74,9 @@ class MainActivity : FlutterActivity() {
                 }
             }
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
-        TransferJob.onStop = { channel.invokeMethod("stop", null) }
+        val stop: () -> Unit = { channel.invokeMethod("stop", null) }
+        transferStop = stop
+        TransferJob.onStop = stop
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "begin" -> {
@@ -134,15 +136,16 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // A new activity has a new Flutter engine, which knows no copy from
-        // before: they all go, before any new one is written.
-        copier.clearAll()
         // Multi-window Drag & Drop (#632): cross-app drops route through the
         // same ShareCopier / SharedFiles trust boundary as Share intents.
         installDragDrop()
-        // A share or a shortcut that started the app. Not when the activity
-        // comes back after the system ended it: that intent was handled.
-        if (savedInstanceState == null) take(intent)
+        // Only clear staged copies and consume the launching intent on a fresh
+        // creation. When Android recreates the activity while the process lives,
+        // an in-flight Rust send may still need staged copies not opened yet.
+        if (savedInstanceState == null) {
+            copier.clearAll()
+            take(intent)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -253,15 +256,33 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onDestroy() {
+        // MainActivity uses an activity-scoped FlutterEngine and handles standard
+        // configuration changes via android:configChanges. Tear down active
+        // transfers and staged copies only on a real exit (isFinishing);
+        // non-finishing destruction preserves both while cleanUpFlutterEngine()
+        // detaches this engine's TransferJob.onStop callback.
+        if (isFinishing) {
+            if (TransferJob.onStop === transferStop) TransferJob.onStop = null
+            transferStop = null
+            TransferJob.end(this)
+            copier.clearAll()
+        }
+        super.onDestroy()
+    }
+
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         pendingQrScan = null
         launches.detach()
         networkBridge?.stop()
         networkBridge = null
-        // Nothing would be left to end the job: end it, and its
-        // notification, with the engine.
-        TransferJob.onStop = null
-        TransferJob.end(this)
+        if (TransferJob.onStop === transferStop) TransferJob.onStop = null
+        transferStop = null
+        // Detach only this dying engine's stop callback so a destroyed
+        // FlutterEngine is not leaked and TransferJob.stoppedByPerson() falls
+        // back to TransferJob.end() if Stop is tapped while detached.
+        // TransferJob.end(this) and copier.clearAll() run strictly in onDestroy()
+        // when isFinishing is true.
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
@@ -279,8 +300,14 @@ class MainActivity : FlutterActivity() {
             return
         }
         pendingQrScan = result
-        @Suppress("DEPRECATION")
-        startActivityForResult(Intent(this, QrScanActivity::class.java), REQUEST_QR_SCAN)
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(this, QrScanActivity::class.java), REQUEST_QR_SCAN)
+        } catch (e: Exception) {
+            pendingQrScan = null
+            android.util.Log.w("TotalDrop", "QR scanner could not start: ${e.javaClass.simpleName}")
+            result.success(mapOf("outcome" to QrScanActivity.OUTCOME_UNAVAILABLE))
+        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -312,6 +339,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private var askedForNotifications = false
+    private var transferStop: (() -> Unit)? = null
     private var pendingQrScan: MethodChannel.Result? = null
     private var networkBridge: NetworkBridge? = null
     private val launches = Launches()

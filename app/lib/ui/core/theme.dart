@@ -43,6 +43,7 @@ SystemUiOverlayStyle systemOverlayStyleFor(Brightness brightness) {
     systemNavigationBarColor: Colors.transparent,
     systemNavigationBarDividerColor: Colors.transparent,
     systemNavigationBarIconBrightness: iconBrightness,
+    systemNavigationBarContrastEnforced: false,
   );
 }
 
