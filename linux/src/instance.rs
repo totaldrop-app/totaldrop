@@ -1936,6 +1936,7 @@ mod tests {
                 unreadable_in_flatpak: false,
             },
             token: Some("mixed-overflow".into()),
+            startup_id: None,
         };
         queue.enqueue_open(mixed_overflow, Package::Flatpak);
         assert_eq!(
@@ -1947,6 +1948,7 @@ mod tests {
                     unreadable_in_flatpak: false,
                 },
                 token: Some("mixed-overflow".into()),
+                startup_id: None,
             }
         );
 
@@ -1963,6 +1965,7 @@ mod tests {
                 unreadable_in_flatpak: false,
             },
             token: Some("mixed-link".into()),
+            startup_id: None,
         };
         queue.enqueue_open(mixed_link.clone(), Package::Flatpak);
         assert_eq!(
@@ -2009,6 +2012,7 @@ mod tests {
                 unreadable_in_flatpak: false,
             },
             token: Some("after-link".into()),
+            startup_id: None,
         };
         assert!(queue.enqueue(after_link.clone(), Some(Package::Flatpak)));
         assert_eq!(
@@ -2048,6 +2052,7 @@ mod tests {
                 unreadable_in_flatpak: false,
             },
             token: Some("stale-1".into()),
+            startup_id: None,
         };
         let queued = Opened {
             request: Request {
@@ -2056,6 +2061,7 @@ mod tests {
                 unreadable_in_flatpak: false,
             },
             token: Some("stale-2".into()),
+            startup_id: None,
         };
         let receive_link = Opened {
             request: Request {
@@ -2067,6 +2073,7 @@ mod tests {
                 unreadable_in_flatpak: false,
             },
             token: Some("receive".into()),
+            startup_id: None,
         };
         let fresh = Opened {
             request: Request {
@@ -2075,6 +2082,7 @@ mod tests {
                 unreadable_in_flatpak: false,
             },
             token: Some("fresh".into()),
+            startup_id: None,
         };
 
         assert!(queue.enqueue(stalled, Some(Package::Flatpak)));
