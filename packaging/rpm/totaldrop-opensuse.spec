@@ -67,6 +67,7 @@ This package contains the desktop app, which follows the desktop's theme
 # packaging/check-versions.sh). %check sets it too, so its tests build the
 # same Qt resources as the package.
 export CXX_QT_AUTORCC_OPTIONS=--format-version:1:--no-zstd
+export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-Wl,-z,relro,-z,now"
 %if 0%{?totaldrop_cross}
 unset PKG_CONFIG_PATH
 export QMAKE=/usr/local/bin/cross-qmake6
@@ -109,7 +110,12 @@ export QMAKE=%{_qt6_bindir}/qmake
 # unstable on aarch64-unknown-linux-gnu in Rust 1.99.1, so append
 # -C link-arg=-fuse-ld=bfd after -fuse-ld=lld to select /usr/bin/ld.bfd (#758).
 %if "%{_target_cpu}" == "aarch64"
-export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="${CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS:+$CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS }-C link-arg=-fuse-ld=bfd"
+base_a64_rustflags="${CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS:-$RUSTFLAGS}"
+case " $base_a64_rustflags " in
+  *" -C link-arg=-Wl,-z,relro,-z,now "*) ;;
+  *) base_a64_rustflags="${base_a64_rustflags:+$base_a64_rustflags }-C link-arg=-Wl,-z,relro,-z,now" ;;
+esac
+export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="${base_a64_rustflags:+$base_a64_rustflags }-C link-arg=-fuse-ld=bfd"
 %endif
 cargo build --release --locked -p totaldrop-linux -p totaldrop-cli
 %endif
@@ -132,6 +138,7 @@ packaging/linux/install.sh %{buildroot} %{_prefix} target/release
 
 %check
 export CXX_QT_AUTORCC_OPTIONS=--format-version:1:--no-zstd
+export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-Wl,-z,relro,-z,now"
 desktop-file-validate %{buildroot}%{_datadir}/applications/app.totaldrop.TotalDrop.desktop
 appstream-util validate-relax --nonet %{buildroot}%{_datadir}/metainfo/app.totaldrop.TotalDrop.metainfo.xml
 %if !0%{?totaldrop_cross}
@@ -141,7 +148,12 @@ export QMAKE=%{_qt6_bindir}/qmake
 # -fuse-ld=lld (and keeps -C linker-features=-lld unstable on aarch64), so
 # append -C link-arg=-fuse-ld=bfd after -fuse-ld=lld to select /usr/bin/ld.bfd.
 %if "%{_target_cpu}" == "aarch64"
-export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="${CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS:+$CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS }-C link-arg=-fuse-ld=bfd"
+base_a64_rustflags="${CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS:-$RUSTFLAGS}"
+case " $base_a64_rustflags " in
+  *" -C link-arg=-Wl,-z,relro,-z,now "*) ;;
+  *) base_a64_rustflags="${base_a64_rustflags:+$base_a64_rustflags }-C link-arg=-Wl,-z,relro,-z,now" ;;
+esac
+export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="${base_a64_rustflags:+$base_a64_rustflags }-C link-arg=-fuse-ld=bfd"
 %endif
 cargo test --release --locked -p totaldrop-linux -p totaldrop-proto
 %endif

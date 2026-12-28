@@ -149,6 +149,7 @@ parts:
       - pkg-config
     build-environment:
       - PATH: "$CRAFT_STAGE/opt/rust/bin:/snap/kde-qt6-core24-sdk/current/usr/bin/qt6:${PATH}"
+      - RUSTFLAGS: "-C link-arg=-Wl,-z,relro,-z,now"
       # No build times in embedded Qt resources (#252, #266; packaging/check-versions.sh).
       - CXX_QT_AUTORCC_OPTIONS: --format-version:1:--no-zstd
     override-build: |

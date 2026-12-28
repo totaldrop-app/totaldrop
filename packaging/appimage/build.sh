@@ -18,6 +18,10 @@ target_arch=${2:-$host_arch}
 # No build times in the embedded Qt resources, for the build and the tests
 # alike (#252, #266; why: packaging/check-versions.sh).
 export CXX_QT_AUTORCC_OPTIONS=--format-version:1:--no-zstd
+export CFLAGS="${CFLAGS:--O2 -pipe -fstack-protector-strong -Wformat -Werror=format-security}"
+export CXXFLAGS="${CXXFLAGS:--O2 -pipe -fstack-protector-strong -Wformat -Werror=format-security -D_GLIBCXX_ASSERTIONS=1}"
+export LDFLAGS="${LDFLAGS:--Wl,-z,relro -Wl,-z,now}"
+export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-Wl,-z,relro,-z,now"
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 ver=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/linux/Cargo.toml" | head -1)
