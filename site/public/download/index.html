@@ -696,7 +696,7 @@ totaldrop receive 7-harbor-rocket</code></pre>
         <div class="store-grid">
             <article class="store-card is-live" data-store="google-play" data-status="beta">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-google-play"></use></svg><h4 lang="en">Google Play</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-google-play"></use></svg><h4 lang="en" id="store-google-play-name">Google Play</h4></div>
                 <span class="pill is-beta" data-i18n="dl.beta">Beta</span>
               </header>
               <dl class="store-meta">
@@ -710,9 +710,11 @@ totaldrop receive 7-harbor-rocket</code></pre>
             </article>
             <article class="store-card is-soon" data-store="fdroid" data-status="planned">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-fdroid"></use></svg><h4 lang="en">F-Droid</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-fdroid"></use></svg><h4 lang="en" id="store-fdroid-name">F-Droid</h4></div>
                 <span class="pill is-planned" data-i18n="stores.status.planned">Planned</span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-fdroid-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span lang="en">Android</span></dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><code lang="en">APK</code></dd></div>
@@ -720,6 +722,7 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.fdroid">F-Droid build (tracked separately)</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.community-repo">Community repository</span></dd></div>
               </dl>
+              </details>
             </article>
         </div>
       </section>
@@ -732,9 +735,11 @@ totaldrop receive 7-harbor-rocket</code></pre>
         <div class="store-grid">
             <article class="store-card is-soon" data-store="app-store" data-status="planned">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-app-store"></use></svg><h4 lang="en">App Store</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-app-store"></use></svg><h4 lang="en" id="store-app-store-name">App Store</h4></div>
                 <span class="pill is-planned"><span data-i18n="stores.status.planned">Planned</span> · <span data-i18n="rm.later.when">2027</span></span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-app-store-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span lang="en">iPhone, iPad</span> (<span data-i18n="stores.plat.apple">planned: tvOS, watchOS, visionOS</span>)</dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><code lang="en">App Store</code></dd></div>
@@ -742,12 +747,15 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.apple">Apple Developer (99 USD/yr required)</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.official-store">Official store</span></dd></div>
               </dl>
+              </details>
             </article>
             <article class="store-card is-soon" data-store="mac-app-store" data-status="planned">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-mac-app-store"></use></svg><h4 lang="en">Mac App Store</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-mac-app-store"></use></svg><h4 lang="en" id="store-mac-app-store-name">Mac App Store</h4></div>
                 <span class="pill is-planned"><span data-i18n="stores.status.planned">Planned</span> · <span data-i18n="rm.later.when">2027</span></span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-mac-app-store-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span lang="en">macOS</span></dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><code lang="en">App Store</code></dd></div>
@@ -755,6 +763,7 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.mac">Apple notarized (same 99 USD/yr account)</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.official-store">Official store</span></dd></div>
               </dl>
+              </details>
             </article>
         </div>
       </section>
@@ -767,9 +776,11 @@ totaldrop receive 7-harbor-rocket</code></pre>
         <div class="store-grid">
             <article class="store-card is-soon" data-store="microsoft-store" data-status="planned">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-microsoft-store"></use></svg><h4 lang="en">Microsoft Store</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-microsoft-store"></use></svg><h4 lang="en" id="store-microsoft-store-name">Microsoft Store</h4></div>
                 <span class="pill is-planned"><span data-i18n="stores.status.planned">Planned</span> · <span data-i18n="rm.later.when">2027</span></span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-microsoft-store-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span lang="en">Windows 11</span></dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><code lang="en">MSIX</code></dd></div>
@@ -777,12 +788,15 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.msstore">Microsoft Store-signed</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.official-store">Official store</span></dd></div>
               </dl>
+              </details>
             </article>
             <article class="store-card is-soon" data-store="winget" data-status="planned">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-winget"></use></svg><h4 lang="en">winget</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-winget"></use></svg><h4 lang="en" id="store-winget-name">winget</h4></div>
                 <span class="pill is-planned" data-i18n="stores.status.planned">Planned</span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-winget-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span lang="en">Windows</span></dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><code lang="en">TotalDrop.CLI · msstore</code></dd></div>
@@ -790,12 +804,15 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.winget">CI archive and Store ID</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.registry">Package registry</span></dd></div>
               </dl>
+              </details>
             </article>
             <article class="store-card is-soon" data-store="scoop" data-status="planned">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-scoop"></use></svg><h4 lang="en">Scoop</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-scoop"></use></svg><h4 lang="en" id="store-scoop-name">Scoop</h4></div>
                 <span class="pill is-planned" data-i18n="stores.status.planned">Planned</span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-scoop-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span lang="en">Windows</span></dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><code lang="en">scoop-bucket · totaldrop-cli</code></dd></div>
@@ -803,6 +820,7 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.scoop">CI archive · SHA-256</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.project-repo">Project repository</span></dd></div>
               </dl>
+              </details>
             </article>
         </div>
       </section>
@@ -815,7 +833,7 @@ totaldrop receive 7-harbor-rocket</code></pre>
         <div class="store-grid">
             <article class="store-card is-live" data-store="github-releases" data-status="available">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-github-releases"></use></svg><h4 lang="en">GitHub Releases</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-github-releases"></use></svg><h4 lang="en" id="store-github-releases-name">GitHub Releases</h4></div>
                 <span class="pill is-ready" data-i18n="dl.ready">Available</span>
               </header>
               <dl class="store-meta">
@@ -829,9 +847,11 @@ totaldrop receive 7-harbor-rocket</code></pre>
             </article>
             <article class="store-card is-soon" data-store="flathub" data-status="in-preparation">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-flathub"></use></svg><h4 lang="en">Flathub</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-flathub"></use></svg><h4 lang="en" id="store-flathub-name">Flathub</h4></div>
                 <span class="pill is-prep" data-i18n="stores.status.prep">In preparation</span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-flathub-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span lang="en">GNOME Software, KDE Discover, Steam Deck / SteamOS, Mint, Pop!_OS, COSMIC Store, Bazaar, Elementary</span></dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><code lang="en">app.totaldrop.TotalDrop</code></dd></div>
@@ -839,12 +859,15 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.flathub">Flathub buildbot</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.official-store">Official store</span></dd></div>
               </dl>
+              </details>
             </article>
             <article class="store-card is-soon" data-store="snap-store" data-status="in-preparation">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-snap-store"></use></svg><h4 lang="en">Snap Store</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-snap-store"></use></svg><h4 lang="en" id="store-snap-store-name">Snap Store</h4></div>
                 <span class="pill is-prep" data-i18n="stores.status.prep">In preparation</span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-snap-store-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span lang="en">Ubuntu App Center, Kubuntu</span>, <span data-i18n="stores.plat.ubuntuFlavors">Ubuntu flavors</span></dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><code lang="en">snap (core24 strict)</code></dd></div>
@@ -852,12 +875,15 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.snap">CI .snap · official publisher</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.official-store">Official store</span></dd></div>
               </dl>
+              </details>
             </article>
             <article class="store-card is-soon" data-store="apt-repo" data-status="in-preparation">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-apt-repo"></use></svg><h4 lang="en">TotalDrop APT repo</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-apt-repo"></use></svg><h4 lang="en" id="store-apt-repo-name">TotalDrop APT repo</h4></div>
                 <span class="pill is-prep" data-i18n="stores.status.prep">In preparation</span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-apt-repo-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span lang="en">Debian, Ubuntu, Mint, Pop!_OS, Zorin, Elementary, Kali, Raspberry Pi OS, MX Linux</span></dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><code lang="en">apt · pkg.totaldrop.app/apt</code></dd></div>
@@ -865,12 +891,15 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.apt">CI .deb · GPG InRelease</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.project-repo">Project repository</span></dd></div>
               </dl>
+              </details>
             </article>
             <article class="store-card is-soon" data-store="rpm-repo" data-status="in-preparation">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-rpm-repo"></use></svg><h4 lang="en">TotalDrop RPM repo</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-rpm-repo"></use></svg><h4 lang="en" id="store-rpm-repo-name">TotalDrop RPM repo</h4></div>
                 <span class="pill is-prep" data-i18n="stores.status.prep">In preparation</span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-rpm-repo-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span lang="en">Fedora, RHEL / Rocky / Alma, Nobara, openSUSE Tumbleweed / Leap</span></dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><code lang="en">dnf / zypper · pkg.totaldrop.app/rpm</code></dd></div>
@@ -878,12 +907,15 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.rpm">CI .rpm · GPG repomd.xml.asc</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.project-repo">Project repository</span></dd></div>
               </dl>
+              </details>
             </article>
             <article class="store-card is-soon" data-store="arch-repo" data-status="in-preparation">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-arch-repo"></use></svg><h4 lang="en">TotalDrop Arch repo</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-arch-repo"></use></svg><h4 lang="en" id="store-arch-repo-name">TotalDrop Arch repo</h4></div>
                 <span class="pill is-prep" data-i18n="stores.status.prep">In preparation</span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-arch-repo-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span lang="en">Arch Linux, EndeavourOS, CachyOS, Manjaro, Garuda, Omarchy</span></dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><code lang="en">pacman · pkg.totaldrop.app/arch</code></dd></div>
@@ -891,12 +923,15 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.archRepo">CI .pkg.tar.zst · GPG db.sig</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.project-repo">Project repository</span></dd></div>
               </dl>
+              </details>
             </article>
             <article class="store-card is-soon" data-store="aur" data-status="in-preparation">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-aur"></use></svg><h4 lang="en">AUR</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-aur"></use></svg><h4 lang="en" id="store-aur-name">AUR</h4></div>
                 <span class="pill is-prep" data-i18n="stores.status.prep">In preparation</span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-aur-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span lang="en">Arch Linux, Omarchy, EndeavourOS, Manjaro, CachyOS, Garuda, Chaotic-AUR</span></dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><code lang="en">totaldrop / totaldrop-bin</code></dd></div>
@@ -904,12 +939,15 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.aur">Source or CI binary · SHA-256</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.project-repo">Project repository</span></dd></div>
               </dl>
+              </details>
             </article>
             <article class="store-card is-soon" data-store="omarchy" data-status="in-preparation">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-omarchy"></use></svg><h4 lang="en">Omarchy Package Repo</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-omarchy"></use></svg><h4 lang="en" id="store-omarchy-name">Omarchy Package Repo</h4></div>
                 <span class="pill is-prep" data-i18n="stores.status.prep">In preparation</span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-omarchy-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span lang="en">Omarchy (Install &gt; Package)</span></dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><code lang="en">omarchy pkg add totaldrop</code></dd></div>
@@ -917,12 +955,15 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.omarchy">Omarchy build farm (pkgs.omarchy.org)</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.distribution-repo">Distribution repository</span></dd></div>
               </dl>
+              </details>
             </article>
             <article class="store-card is-soon" data-store="appimagehub" data-status="in-preparation">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-appimagehub"></use></svg><h4 lang="en">AppImageHub / AM</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-appimagehub"></use></svg><h4 lang="en" id="store-appimagehub-name">AppImageHub / AM</h4></div>
                 <span class="pill is-prep" data-i18n="stores.status.prep">In preparation</span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-appimagehub-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span lang="en">AppImageHub, Gear Lever, AppImageLauncher, AM / AppMan</span></dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><code lang="en">.AppImage</code></dd></div>
@@ -930,12 +971,15 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.appimage">CI .AppImage · SHA-256 · Sigstore</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.community-repo">Community repository</span></dd></div>
               </dl>
+              </details>
             </article>
             <article class="store-card is-soon" data-store="copr" data-status="in-preparation">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-copr"></use></svg><h4 lang="en">Fedora COPR</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-copr"></use></svg><h4 lang="en" id="store-copr-name">Fedora COPR</h4></div>
                 <span class="pill is-prep" data-i18n="stores.status.prep">In preparation</span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-copr-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span lang="en">Fedora, RHEL / CentOS Stream</span></dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><code lang="en">dnf copr enable</code></dd></div>
@@ -943,12 +987,15 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.copr">COPR build farm · SHA-256</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.distribution-repo">Distribution repository</span></dd></div>
               </dl>
+              </details>
             </article>
             <article class="store-card is-soon" data-store="obs" data-status="in-preparation">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-obs"></use></svg><h4 lang="en">openSUSE OBS</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-obs"></use></svg><h4 lang="en" id="store-obs-name">openSUSE OBS</h4></div>
                 <span class="pill is-prep" data-i18n="stores.status.prep">In preparation</span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-obs-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span lang="en">openSUSE Tumbleweed, Leap, software.opensuse.org</span></dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><span data-i18n="stores.format.oneClickRpm">One-click RPM</span></dd></div>
@@ -956,12 +1003,15 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.obs">OBS build farm · SHA-256</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.distribution-repo">Distribution repository</span></dd></div>
               </dl>
+              </details>
             </article>
             <article class="store-card is-soon" data-store="nixpkgs" data-status="in-preparation">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-nixpkgs"></use></svg><h4 lang="en">Nixpkgs</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-nixpkgs"></use></svg><h4 lang="en" id="store-nixpkgs-name">Nixpkgs</h4></div>
                 <span class="pill is-prep" data-i18n="stores.status.prep">In preparation</span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-nixpkgs-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span lang="en">NixOS, Home Manager, search.nixos.org</span></dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><code lang="en">flake.nix / package.nix</code></dd></div>
@@ -969,12 +1019,15 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.nixpkgs">Hydra or local source build</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.distribution-repo">Distribution repository</span></dd></div>
               </dl>
+              </details>
             </article>
             <article class="store-card is-soon" data-store="alpine" data-status="in-preparation">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-alpine"></use></svg><h4 lang="en">Alpine aports</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-alpine"></use></svg><h4 lang="en" id="store-alpine-name">Alpine aports</h4></div>
                 <span class="pill is-prep" data-i18n="stores.status.prep">In preparation</span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-alpine-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span lang="en">Alpine Linux, postmarketOS</span></dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><code lang="en">apk add totaldrop</code></dd></div>
@@ -982,6 +1035,7 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.alpine">Alpine builders (testing)</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.distribution-repo">Distribution repository</span></dd></div>
               </dl>
+              </details>
             </article>
         </div>
       </section>
@@ -998,9 +1052,11 @@ totaldrop receive 7-harbor-rocket</code></pre>
         <div class="store-grid">
             <article class="store-card is-soon" data-store="freebsd" data-status="planned">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-freebsd"></use></svg><h4 lang="en">FreeBSD pkg</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-freebsd"></use></svg><h4 lang="en" id="store-freebsd-name">FreeBSD pkg</h4></div>
                 <span class="pill is-planned" data-i18n="stores.status.planned">Planned</span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-freebsd-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span lang="en">FreeBSD</span></dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><code lang="en">ports / pkg</code></dd></div>
@@ -1008,12 +1064,15 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.freebsd">Ports bootstrap (totaldrop-freebsd)</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.distribution-repo">Distribution repository</span></dd></div>
               </dl>
+              </details>
             </article>
             <article class="store-card is-soon" data-store="openbsd" data-status="planned">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-openbsd"></use></svg><h4 lang="en">OpenBSD pkg</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-openbsd"></use></svg><h4 lang="en" id="store-openbsd-name">OpenBSD pkg</h4></div>
                 <span class="pill is-planned" data-i18n="stores.status.planned">Planned</span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-openbsd-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span lang="en">OpenBSD</span></dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><code lang="en">ports / pkg</code></dd></div>
@@ -1021,12 +1080,15 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.openbsd">Ports bootstrap (totaldrop-openbsd)</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.distribution-repo">Distribution repository</span></dd></div>
               </dl>
+              </details>
             </article>
             <article class="store-card is-soon" data-store="homebrew" data-status="in-preparation">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-homebrew"></use></svg><h4 lang="en">Homebrew</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-homebrew"></use></svg><h4 lang="en" id="store-homebrew-name">Homebrew</h4></div>
                 <span class="pill is-prep" data-i18n="stores.status.prep">In preparation</span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-homebrew-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span lang="en">Linuxbrew (Silverblue, Bazzite, Bluefin, WSL, Ubuntu), macOS</span></dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><code lang="en">totaldrop-app/tap/totaldrop-cli · cask</code></dd></div>
@@ -1034,12 +1096,15 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.homebrew">CI cli-v* archives</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.project-repo">Project repository</span></dd></div>
               </dl>
+              </details>
             </article>
             <article class="store-card is-soon" data-store="crates-io" data-status="planned">
               <header>
-                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-crates-io"></use></svg><h4 lang="en">crates.io</h4></div>
+                <div class="store-card-id"><svg class="store-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#td-store-crates-io"></use></svg><h4 lang="en" id="store-crates-io-name">crates.io</h4></div>
                 <span class="pill is-planned" data-i18n="stores.status.planned">Planned</span>
               </header>
+              <details class="store-more">
+                <summary aria-describedby="store-crates-io-name" data-i18n="stores.details">Details</summary>
               <dl class="store-meta">
               <div><dt data-i18n="stores.meta.platforms">Platforms</dt><dd><span data-i18n="stores.plat.rustToolchain">Rust toolchain</span> (<span lang="en">Linux, macOS, Windows</span>)</dd></div>
               <div><dt data-i18n="stores.meta.format">Format / ID</dt><dd><code lang="en">cargo install / cargo binstall</code></dd></div>
@@ -1047,6 +1112,7 @@ totaldrop receive 7-harbor-rocket</code></pre>
               <div><dt data-i18n="stores.meta.trust">Build and verification</dt><dd><span data-i18n="stores.trust.crates">Source or CI binstall</span></dd></div>
               <div><dt data-i18n="stores.meta.type">Channel</dt><dd><span data-i18n="stores.type.registry">Package registry</span></dd></div>
               </dl>
+              </details>
             </article>
         </div>
       </section>

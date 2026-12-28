@@ -57,6 +57,7 @@ export const ENGLISH_COPY = {
   "stores.cat.windows.t": "Windows",
   "stores.cta.github": "Open GitHub Releases",
   "stores.cta.play": "Go to Android beta instructions",
+  "stores.details": "Details",
   "stores.eyebrow": "All platforms and channels",
   "stores.format.oneClickRpm": "One-click RPM",
   "stores.icons.credits":
@@ -589,12 +590,8 @@ function renderStoreCard(store) {
     ? `\n            <footer><a class="btn btn-quiet" href="${escapeHtml(store.downloadHref)}" data-i18n="${escapeHtml(store.ctaKey)}">${escapeHtml(t(store.ctaKey))}</a></footer>`
     : "";
 
-  return [
-    `            <article class="store-card ${isLive ? "is-live" : "is-soon"}" data-store="${escapeHtml(store.id)}" data-status="${escapeHtml(store.status)}">`,
-    `              <header>`,
-    `                <div class="store-card-id">${renderIconUse(store)}<h4 lang="en">${escapeHtml(store.name)}</h4></div>`,
-    `                ${renderStatusPill(store)}`,
-    `              </header>`,
+  const nameId = `store-${escapeHtml(store.id)}-name`;
+  const meta = [
     `              <dl class="store-meta">`,
     renderMetaRow("stores.meta.platforms", platformsHtml),
     renderMetaRow("stores.meta.format", formatHtml),
@@ -602,6 +599,23 @@ function renderStoreCard(store) {
     renderMetaRow("stores.meta.trust", `<span data-i18n="${escapeHtml(m.trustKey)}">${escapeHtml(t(m.trustKey))}</span>`),
     renderMetaRow("stores.meta.type", `<span data-i18n="${escapeHtml(typeKey)}">${escapeHtml(t(typeKey))}</span>`),
     `              </dl>${footer}`,
+  ].join("\n");
+  const body = isLive
+    ? meta
+    : [
+        `              <details class="store-more">`,
+        `                <summary aria-describedby="${nameId}" data-i18n="stores.details">${escapeHtml(t("stores.details"))}</summary>`,
+        meta,
+        `              </details>`,
+      ].join("\n");
+
+  return [
+    `            <article class="store-card ${isLive ? "is-live" : "is-soon"}" data-store="${escapeHtml(store.id)}" data-status="${escapeHtml(store.status)}">`,
+    `              <header>`,
+    `                <div class="store-card-id">${renderIconUse(store)}<h4 lang="en" id="${nameId}">${escapeHtml(store.name)}</h4></div>`,
+    `                ${renderStatusPill(store)}`,
+    `              </header>`,
+    body,
     `            </article>`,
   ].join("\n");
 }

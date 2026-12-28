@@ -746,6 +746,7 @@
   "stores.cat.windows.t": "Windows",
   "stores.cta.github": "GitHub Releases を開く",
   "stores.cta.play": "Android ベータの手順へ",
+  "stores.details": "詳細",
   "stores.eyebrow": "全プラットフォームと配布チャネル",
   "stores.format.oneClickRpm": "ワンクリック RPM",
   "stores.icons.credits": "サードパーティ製アイコンのクレジット（Simple Icons 16.41.0 を単色シルエットに調整したもの。App Store、Mac App Store、Fedora COPR には TotalDrop 独自アイコンを使用）:",

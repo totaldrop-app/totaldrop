@@ -746,6 +746,7 @@
   "stores.cat.windows.t": "Windows",
   "stores.cta.github": "Avaa GitHub Releases",
   "stores.cta.play": "Siirry Android-betan ohjeisiin",
+  "stores.details": "Tiedot",
   "stores.eyebrow": "Kaikki alustat ja kanavat",
   "stores.format.oneClickRpm": "Yhden napsautuksen RPM",
   "stores.icons.credits": "Kolmannen osapuolen kuvakkeiden tekijätiedot (yksiväriset siluetit mukautettu Simple Icons 16.41.0 -paketista; App Store, Mac App Store ja Fedora COPR käyttävät TotalDropin omia kuvakkeita):",
