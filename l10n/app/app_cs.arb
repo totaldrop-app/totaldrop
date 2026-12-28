@@ -205,5 +205,6 @@
   "settingsShortcutSet": "Nastavit zkratku",
   "settingsShortcutChange": "Změnit zkratku",
   "settingsShortcutManual": "Toto prostředí nenastavuje zkratky aplikací odtud. Přiřaďte klávesu v nastavení prostředí nebo správce oken příkazu:",
-  "errorRelayLimitExceeded": "Tento přenos překračuje limit velikosti hostovaného přenašeče. Pro přímý přenos vypněte režim soukromí nebo použijte vlastní přenašeč."
+  "errorRelayLimitExceeded": "Tento přenos překračuje limit velikosti hostovaného přenašeče. Pro přímý přenos vypněte režim soukromí nebo použijte vlastní přenašeč.",
+  "settingsLicenses": "Licence open source"
 }

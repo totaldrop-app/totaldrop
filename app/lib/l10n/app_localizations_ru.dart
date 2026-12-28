@@ -767,4 +767,7 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get errorRelayLimitExceeded =>
       'Эта передача превышает ограничение размера размещённого ретранслятора. Отключите режим конфиденциальности для прямой передачи или используйте собственный ретранслятор.';
+
+  @override
+  String get settingsLicenses => 'Лицензии открытого ПО';
 }

@@ -741,4 +741,7 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get errorRelayLimitExceeded =>
       'Bu aktarım, barındırılan aktarma sunucusunun boyut sınırını aşıyor. Doğrudan aktarım için gizlilik modunu kapatın veya kendi barındırdığınız bir aktarma sunucusu kullanın.';
+
+  @override
+  String get settingsLicenses => 'Açık kaynak lisansları';
 }

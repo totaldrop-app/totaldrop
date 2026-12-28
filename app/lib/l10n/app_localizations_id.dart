@@ -744,4 +744,7 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get errorRelayLimitExceeded =>
       'Transfer ini melebihi batas ukuran relai yang dihosting. Matikan mode privasi untuk transfer langsung, atau gunakan relai yang dihosting sendiri.';
+
+  @override
+  String get settingsLicenses => 'Lisensi sumber terbuka';
 }

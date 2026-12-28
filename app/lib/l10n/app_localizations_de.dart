@@ -765,4 +765,7 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get errorRelayLimitExceeded =>
       'Diese Übertragung überschreitet das Größenlimit des gehosteten Relays. Deaktiviere den Datenschutzmodus für eine direkte Übertragung oder verwende ein selbst gehostetes Relay.';
+
+  @override
+  String get settingsLicenses => 'Open-Source-Lizenzen';
 }

@@ -765,4 +765,7 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get errorRelayLimitExceeded =>
       'Tento přenos překračuje limit velikosti hostovaného přenašeče. Pro přímý přenos vypněte režim soukromí nebo použijte vlastní přenašeč.';
+
+  @override
+  String get settingsLicenses => 'Licence open source';
 }

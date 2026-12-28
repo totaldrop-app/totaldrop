@@ -1345,6 +1345,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This transfer is larger than the hosted relay limit. Turn off privacy mode for a direct transfer, or use a self-hosted relay.'**
   String get errorRelayLimitExceeded;
+
+  /// Settings under About: button that opens Flutter's license page showing bundled font and third-party notices
+  ///
+  /// In en, this message translates to:
+  /// **'Open-source licenses'**
+  String get settingsLicenses;
 }
 
 class _AppLocalizationsDelegate

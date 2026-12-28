@@ -756,4 +756,7 @@ class AppLocalizationsNb extends AppLocalizations {
   @override
   String get errorRelayLimitExceeded =>
       'Denne overføringen overstiger størrelsesgrensen for det vertsbaserte reléet. Slå av personvernmodus for direkte overføring, eller bruk et eget relé.';
+
+  @override
+  String get settingsLicenses => 'Åpen kildekode-lisenser';
 }

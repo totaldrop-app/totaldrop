@@ -317,5 +317,7 @@
   "settingsShortcutManual": "This desktop does not set app shortcuts from here. Bind a key in your desktop or window manager settings to:",
   "@settingsShortcutManual": {"description": "Linux Settings: shown above the command to bind by hand when the desktop has no GlobalShortcuts portal (#54)"},
   "errorRelayLimitExceeded": "This transfer is larger than the hosted relay limit. Turn off privacy mode for a direct transfer, or use a self-hosted relay.",
-  "@errorRelayLimitExceeded": {"description": "Error shown when a transfer requires the hosted relay (e.g. privacy mode or no direct path) and exceeds the hosted relay size limit (ADR 0027)"}
+  "@errorRelayLimitExceeded": {"description": "Error shown when a transfer requires the hosted relay (e.g. privacy mode or no direct path) and exceeds the hosted relay size limit (ADR 0027)"},
+  "settingsLicenses": "Open-source licenses",
+  "@settingsLicenses": {"description": "Settings under About: button that opens Flutter's license page showing bundled font and third-party notices"}
 }

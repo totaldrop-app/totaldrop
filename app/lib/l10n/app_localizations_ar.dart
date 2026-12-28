@@ -760,4 +760,7 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get errorRelayLimitExceeded =>
       'يتجاوز هذا النقل حد الحجم لخادم الترحيل المستضاف. أوقف وضع الخصوصية للاتصال المباشر أو استخدم خادم ترحيل مستضافًا ذاتيًا.';
+
+  @override
+  String get settingsLicenses => 'تراخيص المصدر المفتوح';
 }

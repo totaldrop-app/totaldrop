@@ -772,4 +772,7 @@ class AppLocalizationsPl extends AppLocalizations {
   @override
   String get errorRelayLimitExceeded =>
       'Ten transfer przekracza limit rozmiaru hostowanego przekaźnika. Wyłącz tryb prywatności, aby przesyłać bezpośrednio, lub użyj własnego przekaźnika.';
+
+  @override
+  String get settingsLicenses => 'Licencje open source';
 }

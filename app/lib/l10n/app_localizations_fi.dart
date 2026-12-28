@@ -757,4 +757,7 @@ class AppLocalizationsFi extends AppLocalizations {
   @override
   String get errorRelayLimitExceeded =>
       'Tämä siirto ylittää ylläpidetyn välityspalvelimen kokorajan. Poista yksityisyystila käytöstä suoraa siirtoa varten tai käytä itse ylläpidettyä välityspalvelinta.';
+
+  @override
+  String get settingsLicenses => 'Avoimen lähdekoodin lisenssit';
 }

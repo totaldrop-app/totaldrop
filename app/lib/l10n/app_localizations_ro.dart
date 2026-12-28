@@ -767,4 +767,7 @@ class AppLocalizationsRo extends AppLocalizations {
   @override
   String get errorRelayLimitExceeded =>
       'Acest transfer depășește limita de dimensiune a releului găzduit. Dezactivează modul de confidențialitate pentru un transfer direct sau folosește un releu găzduit propriu.';
+
+  @override
+  String get settingsLicenses => 'Licențe open-source';
 }
