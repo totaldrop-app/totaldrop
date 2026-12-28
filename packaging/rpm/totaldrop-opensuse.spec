@@ -110,12 +110,17 @@ export QMAKE=%{_qt6_bindir}/qmake
 # unstable on aarch64-unknown-linux-gnu in Rust 1.99.1, so append
 # -C link-arg=-fuse-ld=bfd after -fuse-ld=lld to select /usr/bin/ld.bfd (#758).
 %if "%{_target_cpu}" == "aarch64"
-base_a64_rustflags="${CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS:-$RUSTFLAGS}"
+base_a64_rustflags="${CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS:-${RUSTFLAGS:-}}"
 case " $base_a64_rustflags " in
   *" -C link-arg=-Wl,-z,relro,-z,now "*) ;;
   *) base_a64_rustflags="${base_a64_rustflags:+$base_a64_rustflags }-C link-arg=-Wl,-z,relro,-z,now" ;;
 esac
-export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="${base_a64_rustflags:+$base_a64_rustflags }-C link-arg=-fuse-ld=bfd"
+case " $base_a64_rustflags " in
+  *" -C link-arg=-fuse-ld=bfd "*) ;;
+  *) base_a64_rustflags="${base_a64_rustflags:+$base_a64_rustflags }-C link-arg=-fuse-ld=bfd" ;;
+esac
+export RUSTFLAGS="$base_a64_rustflags"
+export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="$base_a64_rustflags"
 %endif
 cargo build --release --locked -p totaldrop-linux -p totaldrop-cli
 %endif
@@ -148,12 +153,17 @@ export QMAKE=%{_qt6_bindir}/qmake
 # -fuse-ld=lld (and keeps -C linker-features=-lld unstable on aarch64), so
 # append -C link-arg=-fuse-ld=bfd after -fuse-ld=lld to select /usr/bin/ld.bfd.
 %if "%{_target_cpu}" == "aarch64"
-base_a64_rustflags="${CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS:-$RUSTFLAGS}"
+base_a64_rustflags="${CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS:-${RUSTFLAGS:-}}"
 case " $base_a64_rustflags " in
   *" -C link-arg=-Wl,-z,relro,-z,now "*) ;;
   *) base_a64_rustflags="${base_a64_rustflags:+$base_a64_rustflags }-C link-arg=-Wl,-z,relro,-z,now" ;;
 esac
-export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="${base_a64_rustflags:+$base_a64_rustflags }-C link-arg=-fuse-ld=bfd"
+case " $base_a64_rustflags " in
+  *" -C link-arg=-fuse-ld=bfd "*) ;;
+  *) base_a64_rustflags="${base_a64_rustflags:+$base_a64_rustflags }-C link-arg=-fuse-ld=bfd" ;;
+esac
+export RUSTFLAGS="$base_a64_rustflags"
+export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="$base_a64_rustflags"
 %endif
 cargo test --release --locked -p totaldrop-linux -p totaldrop-proto
 %endif
