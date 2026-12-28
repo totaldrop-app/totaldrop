@@ -12,15 +12,38 @@ use std::process::Command;
 
 use cxx_qt_build::{CxxQtBuilder, QmlFile, QmlModule};
 
-fn pkg_config_program() -> std::ffi::OsString {
-    match env::var_os("PKG_CONFIG") {
-        Some(v) if !v.is_empty() => v,
-        _ => "pkg-config".into(),
+fn target_pkg_config_env_key() -> Option<String> {
+    let target = env::var("TARGET").ok()?;
+    let upper = target.replace('-', "_").to_ascii_uppercase();
+    Some(format!("PKG_CONFIG_{upper}"))
+}
+
+fn pkg_config_program() -> Result<std::ffi::OsString, Box<dyn Error>> {
+    if let Some(key) = target_pkg_config_env_key()
+        && let Some(v) = env::var_os(&key)
+        && !v.is_empty()
+    {
+        return Ok(v);
     }
+    if let Some(v) = env::var_os("PKG_CONFIG")
+        && !v.is_empty()
+    {
+        return Ok(v);
+    }
+    if is_cross_compile() {
+        let allow = env::var("PKG_CONFIG_ALLOW_CROSS").ok();
+        if allow.as_deref() != Some("1") {
+            return Err(
+                "cross-compiling requires PKG_CONFIG_<TARGET> / PKG_CONFIG or PKG_CONFIG_ALLOW_CROSS=1                  so host include paths do not leak into the target build"
+                    .into(),
+            );
+        }
+    }
+    Ok("pkg-config".into())
 }
 
 fn pkg_config_var(pkg: &str, var: &str) -> Option<String> {
-    let out = Command::new(pkg_config_program())
+    let out = Command::new(pkg_config_program().ok()?)
         .args([&format!("--variable={var}"), pkg])
         .output()
         .ok()?;
@@ -69,7 +92,7 @@ fn run_wayland_scanner(
 }
 
 fn pkg_config_libs(pkg: &str) -> Result<Vec<String>, Box<dyn Error>> {
-    let out = Command::new(pkg_config_program())
+    let out = Command::new(pkg_config_program()?)
         .args(["--libs", pkg])
         .output()
         .map_err(|e| format!("failed to run pkg-config --libs {pkg}: {e}"))?;
@@ -87,8 +110,83 @@ fn pkg_config_libs(pkg: &str) -> Result<Vec<String>, Box<dyn Error>> {
     Ok(flags.split_whitespace().map(str::to_owned).collect())
 }
 
+fn split_shell_words(input: &str) -> Result<Vec<String>, Box<dyn Error>> {
+    enum Quote {
+        Single,
+        Double,
+    }
+    let mut words = Vec::new();
+    let mut current = String::new();
+    let mut chars = input.chars().peekable();
+    let mut in_word = false;
+    let mut quote: Option<Quote> = None;
+
+    while let Some(ch) = chars.next() {
+        match quote {
+            Some(Quote::Single) => {
+                if ch == '\'' {
+                    quote = None;
+                } else {
+                    current.push(ch);
+                }
+            }
+            Some(Quote::Double) => match ch {
+                '"' => quote = None,
+                '\\' => {
+                    if let Some(&next) = chars.peek() {
+                        if matches!(next, '"' | '\\' | '$' | '`') {
+                            chars.next();
+                            current.push(next);
+                        } else {
+                            current.push(ch);
+                        }
+                    } else {
+                        current.push(ch);
+                    }
+                }
+                _ => current.push(ch),
+            },
+            None => match ch {
+                ' ' | '\t' | '\r' | '\n' => {
+                    if in_word {
+                        words.push(std::mem::take(&mut current));
+                        in_word = false;
+                    }
+                }
+                '\'' => {
+                    in_word = true;
+                    quote = Some(Quote::Single);
+                }
+                '"' => {
+                    in_word = true;
+                    quote = Some(Quote::Double);
+                }
+                '\\' => {
+                    in_word = true;
+                    if let Some(next) = chars.next() {
+                        current.push(next);
+                    } else {
+                        return Err("unterminated escape in pkg-config output".into());
+                    }
+                }
+                _ => {
+                    in_word = true;
+                    current.push(ch);
+                }
+            },
+        }
+    }
+    if quote.is_some() {
+        return Err("unterminated quote in pkg-config output".into());
+    }
+    if in_word {
+        words.push(current);
+    }
+    Ok(words)
+}
+
 fn pkg_config_include_dirs(pkg: &str) -> Result<Vec<PathBuf>, Box<dyn Error>> {
-    let out = Command::new(pkg_config_program())
+    let out = Command::new(pkg_config_program()?)
         .args(["--cflags-only-I", pkg])
         .output()
         .map_err(|e| format!("failed to run pkg-config --cflags-only-I {pkg}: {e}"))?;
@@ -104,18 +202,24 @@ fn pkg_config_include_dirs(pkg: &str) -> Result<Vec<PathBuf>, Box<dyn Error>> {
     let flags = String::from_utf8(out.stdout)
         .map_err(|e| format!("pkg-config --cflags-only-I {pkg} returned non-UTF-8 output: {e}"))?;
     let mut dirs = Vec::new();
-    let mut tokens = flags.split_whitespace();
+    let mut tokens = split_shell_words(&flags)?.into_iter();
     while let Some(tok) = tokens.next() {
-        if tok == "-I" {
-            if let Some(dir) = tokens.next()
-                && !dir.is_empty()
-            {
-                dirs.push(PathBuf::from(dir));
+        let candidate = if tok == "-I" || tok == "-isystem" {
+            tokens
+                .next()
+                .filter(|d| !d.is_empty() && !d.starts_with('-'))
+        } else if let Some(dir) = tok.strip_prefix("-I") {
+            (!dir.is_empty() && !dir.starts_with('-')).then(|| dir.to_owned())
+        } else if let Some(dir) = tok.strip_prefix("-isystem") {
+            (!dir.is_empty() && !dir.starts_with('-')).then(|| dir.to_owned())
+        } else {
+            None
+        };
+        if let Some(dir) = candidate {
+            let path = PathBuf::from(dir);
+            if !dirs.contains(&path) {
+                dirs.push(path);
             }
-        } else if let Some(dir) = tok.strip_prefix("-I")
-            && !dir.is_empty()
-        {
-            dirs.push(PathBuf::from(dir));
         }
     }
     Ok(dirs)
@@ -222,6 +326,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo::rerun-if-env-changed=PKG_CONFIG");
     println!("cargo::rerun-if-env-changed=PKG_CONFIG_PATH");
     println!("cargo::rerun-if-env-changed=PKG_CONFIG_LIBDIR");
+    println!("cargo::rerun-if-env-changed=PKG_CONFIG_SYSROOT_DIR");
+    println!("cargo::rerun-if-env-changed=PKG_CONFIG_ALLOW_CROSS");
+    if let Some(key) = target_pkg_config_env_key() {
+        println!("cargo::rerun-if-env-changed={key}");
+    }
     println!("cargo::rerun-if-changed=src/bridge/wayland_parent.h");
 
     let out_dir = PathBuf::from(env::var_os("OUT_DIR").ok_or("OUT_DIR not set")?);
