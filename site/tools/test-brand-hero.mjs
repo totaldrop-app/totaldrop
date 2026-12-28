@@ -110,10 +110,24 @@ test("brand specimen grids compact cleanly on phones without shrinking #social-k
   assert.ok(grid4, ".bk-grid-4 uses fluid auto-fill minmax track");
   assert.ok(Number(grid4[1]) <= 9, `.bk-grid-4 minimum (${grid4[1]}rem) must be <= 9rem`);
 
-  const mobileMatch = css.match(/@media\s*\(max-width:\s*40rem\)\s*\{([^}]*\.bk-stage[\s\S]*?\n)\}/);
+  const mobileRe = /@media\s*\(max-width:\s*40rem\)\s*\{([^}]*\.bk-stage[\s\S]*?\n)\}/;
+  const mobileMatch = css.match(mobileRe);
   assert.ok(mobileMatch, "mobile @media (max-width: 40rem) rule compacts .bk-stage");
   assert.match(mobileMatch[1], /\.bk-stage\s*\{[^}]*min-height:\s*8rem/);
   assert.match(mobileMatch[1], /\.bk-donts\s+\.bk-stage\s*\{[^}]*min-height:\s*6\.5rem/);
   assert.match(mobileMatch[1], /#files\s+\.bk-files\s*\{/, "#files grid compaction is scoped to #files");
   assert.doesNotMatch(mobileMatch[1], /#social-kit/, "#social-kit banners stay single-column on mobile");
+
+  // Ensure the mobile compaction block follows base .bk-stage / .bk-donts .bk-stage
+  // rules and precedes .bk-social-prev so neither is silently overridden.
+  const mediaIndex = mobileMatch.index;
+  const baseStageIndex = css.indexOf("\n.bk-stage {");
+  const baseDontsStageIndex = css.indexOf("\n.bk-donts .bk-stage {");
+  const socialPrevIndex = css.indexOf("\n.bk-social-prev {");
+  assert.ok(baseStageIndex !== -1 && baseStageIndex < mediaIndex, "mobile media query must follow base .bk-stage");
+  assert.ok(baseDontsStageIndex !== -1 && baseDontsStageIndex < mediaIndex, "mobile media query must follow base .bk-donts .bk-stage");
+  assert.ok(socialPrevIndex !== -1 && mediaIndex < socialPrevIndex, "mobile media query must precede .bk-social-prev");
+  const afterMedia = css.slice(mediaIndex + mobileMatch[0].length);
+  assert.doesNotMatch(afterMedia, /(?:^|\n)\s*\.bk-stage\s*\{[^}]*min-height:/, "no later .bk-stage rule resets min-height");
+  assert.doesNotMatch(afterMedia, /(?:^|\n)\s*\.bk-donts\s+\.bk-stage\s*\{[^}]*min-height:/, "no later .bk-donts .bk-stage rule resets min-height");
 });
