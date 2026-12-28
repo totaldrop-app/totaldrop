@@ -133,7 +133,7 @@ pub fn local_file_url_to_path(url: &str) -> Option<PathBuf> {
 
 /// Total size of the regular files under `dir`.
 pub fn folder_size(dir: &Path) -> u64 {
-    let mut total = 0;
+    let mut total = 0u64;
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&d) else {
