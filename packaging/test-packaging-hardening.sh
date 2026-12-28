@@ -136,4 +136,65 @@ for df in appimage arch debian fedora; do
 done
 grep -F -- '-e HOME=/tmp -e CARGO_HOME=/tmp/cargo -e SOURCE_DATE_EPOCH' "$here/build.sh" >/dev/null
 
+# 7. Full RELRO across all Linux recipes, pinned ubuntu-24.04 runners, and
+#    SHA256SUMS attestation in linux-release.yml (#1002).
+check_relro_count() {
+  file=$1
+  want=$2
+  got=$(grep -v '^[[:space:]]*#' "$here/$file" | grep -cE '(export[[:space:]]+.*RUSTFLAGS|base_a64_rustflags=|RUSTFLAGS:).*-C link-arg=-Wl,-z,relro,-z,now' || true)
+  if [ "$got" -lt "$want" ]; then
+    echo "FAIL: $file has $got non-comment Full RELRO RUSTFLAGS assignments, expected at least $want" >&2
+    exit 1
+  fi
+}
+check_relro_count debian/rules 1
+check_relro_count rpm/totaldrop.spec 2
+check_relro_count rpm/totaldrop-opensuse.spec 4
+check_relro_count arch/PKGBUILD 2
+check_relro_count alpine/APKBUILD 2
+check_relro_count build.sh 2
+check_relro_count appimage/build.sh 1
+check_relro_count cli/build-linux-cli.sh 1
+check_relro_count flatpak/app.totaldrop.TotalDrop.yml 1
+check_relro_count snap/snapcraft.yaml 1
+if [ "$(grep -v '^[[:space:]]*#' "$here/cli/build-linux-cli.sh" | grep -cF -- '-C link-arg=-z -C link-arg=relro -C link-arg=-z -C link-arg=now' || true)" -lt 1 ]; then
+  echo "FAIL: cli/build-linux-cli.sh must pass raw -z relro -z now flags to rust-lld" >&2
+  exit 1
+fi
+if ! grep -v '^[[:space:]]*#' "$here/cli/build-linux-cli.sh" | grep -F -- 'missing Full RELRO (GNU_RELRO + BIND_NOW)' >/dev/null || \
+   ! grep -v '^[[:space:]]*#' "$here/cli/build-linux-cli.sh" | grep -F -- 'expected DYNAMIC segment in glibc binary' >/dev/null; then
+  echo "FAIL: cli/build-linux-cli.sh must verify GNU_RELRO + BIND_NOW and glibc DYNAMIC segment" >&2
+  exit 1
+fi
+for cfile in appimage/build.sh build.sh; do
+  want_c=1
+  [ "$cfile" = build.sh ] && want_c=2
+  for pat in '-fstack-protector-strong' '-D_GLIBCXX_ASSERTIONS=1' '-Wl,-z,relro -Wl,-z,now'; do
+    got_c=$(grep -v '^[[:space:]]*#' "$here/$cfile" | grep -cF -- "$pat" || true)
+    if [ "$got_c" -lt "$want_c" ]; then
+      echo "FAIL: $cfile has $got_c non-comment '$pat' entries, expected at least $want_c" >&2
+      exit 1
+    fi
+  done
+done
+# Ensure no non-comment CARGO_TARGET_*_RUSTFLAGS assignment omits Full RELRO.
+for rel in rpm/totaldrop-opensuse.spec cli/build-linux-cli.sh; do
+  if grep -v '^[[:space:]]*#' "$here/$rel" | grep -E 'CARGO_TARGET_.*_RUSTFLAGS=' | grep -vE '(-Wl,-z,relro,-z,now|-C link-arg=-z -C link-arg=relro -C link-arg=-z -C link-arg=now|base_a64_rustflags)' >/dev/null; then
+    echo "FAIL: $rel has a CARGO_TARGET_*_RUSTFLAGS assignment without Full RELRO" >&2
+    exit 1
+  fi
+done
+for wf in "$here/../.github/workflows/linux.yml" "$here/../.github/workflows/linux-release.yml"; do
+  if grep -v '^[[:space:]]*#' "$wf" | grep -F -- 'ubuntu-latest' >/dev/null; then
+    echo "FAIL: $wf must not use floating ubuntu-latest runner" >&2
+    exit 1
+  fi
+done
+gen_line=$(grep -nv '^[[:space:]]*#' "$here/../.github/workflows/linux-release.yml" | grep -F -- 'sha256sum -- * > SHA256SUMS' | cut -d: -f1 | head -1 || true)
+att_line=$(grep -nv '^[[:space:]]*#' "$here/../.github/workflows/linux-release.yml" | grep -E '^[0-9]+:[[:space:]]*subject-path:.*packages/SHA256SUMS' | cut -d: -f1 | head -1 || true)
+if [ -z "$gen_line" ] || [ -z "$att_line" ] || [ "$gen_line" -ge "$att_line" ]; then
+  echo "FAIL: linux-release.yml must generate SHA256SUMS before attesting packages/SHA256SUMS" >&2
+  exit 1
+fi
+
 echo "packaging hardening checks passed"

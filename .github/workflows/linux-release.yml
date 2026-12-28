@@ -14,7 +14,7 @@ permissions:
 jobs:
   tag:
     name: Tag matches and is on main
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,7 +41,7 @@ jobs:
   release:
     name: Release
     needs: verify
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # Waits for the project lead's approval, and only linux-v* tags may
     # deploy here. Only an admin may create such a tag (ruleset "release
     # tags"), so the checks above cannot be skipped by tagging another commit.
@@ -72,7 +72,7 @@ jobs:
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         id: attest
         with:
-          subject-path: "packages/*.pkg.tar.zst, packages/*.deb, packages/*.rpm, packages/*.flatpak, packages/*.AppImage, packages/*.tar.gz, packages/*.snap, packages/*.apk"
+          subject-path: "packages/*.pkg.tar.zst, packages/*.deb, packages/*.rpm, packages/*.flatpak, packages/*.AppImage, packages/*.tar.gz, packages/*.snap, packages/*.apk, packages/SHA256SUMS"
       # The same signed provenance as a release file, so a package can be
       # checked without GitHub's attestation API:
       #   gh attestation verify <package> --repo totaldrop-app/totaldrop \

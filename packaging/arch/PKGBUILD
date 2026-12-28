@@ -48,6 +48,10 @@ build() {
   # packaging/check-versions.sh). check() sets it too: cargo test may relink
   # the binaries in target/release that package() copies.
   export CXX_QT_AUTORCC_OPTIONS=--format-version:1:--no-zstd
+  case " ${RUSTFLAGS:-} " in
+    *" -C link-arg=-Wl,-z,relro,-z,now "*) ;;
+    *) export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-Wl,-z,relro,-z,now" ;;
+  esac
   local target_args=()
   if [ -n "${TOTALDROP_RUST_TARGET:-}" ]; then
     target_args=(--target "$TOTALDROP_RUST_TARGET")
@@ -60,6 +64,10 @@ check() {
   export RUSTUP_TOOLCHAIN=${TOTALDROP_RUST:-${RUSTUP_TOOLCHAIN:-stable}}
   export CARGO_TARGET_DIR=target
   export CXX_QT_AUTORCC_OPTIONS=--format-version:1:--no-zstd
+  case " ${RUSTFLAGS:-} " in
+    *" -C link-arg=-Wl,-z,relro,-z,now "*) ;;
+    *) export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-Wl,-z,relro,-z,now" ;;
+  esac
   if [ -n "${TOTALDROP_RUST_TARGET:-}" ]; then
     # Cross-compiled binaries cannot run natively; CI exercises them under
     # qemu-user in packaging/smoke-package.sh after packaging.

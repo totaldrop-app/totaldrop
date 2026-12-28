@@ -20,7 +20,7 @@ env:
 jobs:
   check:
     name: Format, Clippy, tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     container: archlinux:latest@sha256:41533ff3bb032b592d715e3b9cb77853bb2135778af096eb618cec6e80eac08c
     steps:
       # dbus: the single-window test runs its own session bus.
@@ -48,7 +48,7 @@ jobs:
   # scripts the test calls run under dash too.
   scripts:
     name: Release scripts under dash
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -109,36 +109,36 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { format: arch, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
-          - { format: arch, arch: aarch64, target_arch: aarch64, runner: ubuntu-latest }
-          - { format: arch, arch: armv7h, target_arch: armv7h, runner: ubuntu-latest }
-          - { format: deb, arch: x86_64, deb_arch: amd64, runner: ubuntu-latest }
-          - { format: rpm, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
-          - { format: alpine, arch: x86_64, runner: ubuntu-latest }
+          - { format: arch, arch: x86_64, target_arch: x86_64, runner: ubuntu-24.04 }
+          - { format: arch, arch: aarch64, target_arch: aarch64, runner: ubuntu-24.04 }
+          - { format: arch, arch: armv7h, target_arch: armv7h, runner: ubuntu-24.04 }
+          - { format: deb, arch: x86_64, deb_arch: amd64, runner: ubuntu-24.04 }
+          - { format: rpm, arch: x86_64, target_arch: x86_64, runner: ubuntu-24.04 }
+          - { format: alpine, arch: x86_64, runner: ubuntu-24.04 }
           - { format: deb, arch: aarch64, deb_arch: arm64, runner: ubuntu-24.04-arm }
           - { format: rpm, arch: aarch64, target_arch: aarch64, runner: ubuntu-24.04-arm }
           - { format: alpine, arch: aarch64, runner: ubuntu-24.04-arm }
-          - { format: deb, arch: armhf, deb_arch: armhf, runner: ubuntu-latest }
-          - { format: deb, arch: riscv64, deb_arch: riscv64, runner: ubuntu-latest }
-          - { format: deb, arch: ppc64el, deb_arch: ppc64el, runner: ubuntu-latest }
-          - { format: deb, arch: s390x, deb_arch: s390x, runner: ubuntu-latest }
-          - { format: rpm, arch: ppc64le, target_arch: ppc64le, runner: ubuntu-latest }
-          - { format: rpm, arch: s390x, target_arch: s390x, runner: ubuntu-latest }
-          - { format: opensuse, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
+          - { format: deb, arch: armhf, deb_arch: armhf, runner: ubuntu-24.04 }
+          - { format: deb, arch: riscv64, deb_arch: riscv64, runner: ubuntu-24.04 }
+          - { format: deb, arch: ppc64el, deb_arch: ppc64el, runner: ubuntu-24.04 }
+          - { format: deb, arch: s390x, deb_arch: s390x, runner: ubuntu-24.04 }
+          - { format: rpm, arch: ppc64le, target_arch: ppc64le, runner: ubuntu-24.04 }
+          - { format: rpm, arch: s390x, target_arch: s390x, runner: ubuntu-24.04 }
+          - { format: opensuse, arch: x86_64, target_arch: x86_64, runner: ubuntu-24.04 }
           - { format: opensuse, arch: aarch64, target_arch: aarch64, runner: ubuntu-24.04-arm }
-          - { format: opensuse, arch: ppc64le, target_arch: ppc64le, runner: ubuntu-latest }
-          - { format: opensuse, arch: riscv64, target_arch: riscv64, runner: ubuntu-latest }
-          - { format: opensuse, arch: s390x, target_arch: s390x, runner: ubuntu-latest }
-          - { format: alpine, arch: armv7, runner: ubuntu-latest }
-          - { format: alpine, arch: ppc64le, runner: ubuntu-latest }
-          - { format: alpine, arch: riscv64, runner: ubuntu-latest }
-          - { format: alpine, arch: loongarch64, runner: ubuntu-latest }
-          - { format: appimage, arch: x86_64, target_arch: x86_64, runner: ubuntu-latest }
+          - { format: opensuse, arch: ppc64le, target_arch: ppc64le, runner: ubuntu-24.04 }
+          - { format: opensuse, arch: riscv64, target_arch: riscv64, runner: ubuntu-24.04 }
+          - { format: opensuse, arch: s390x, target_arch: s390x, runner: ubuntu-24.04 }
+          - { format: alpine, arch: armv7, runner: ubuntu-24.04 }
+          - { format: alpine, arch: ppc64le, runner: ubuntu-24.04 }
+          - { format: alpine, arch: riscv64, runner: ubuntu-24.04 }
+          - { format: alpine, arch: loongarch64, runner: ubuntu-24.04 }
+          - { format: appimage, arch: x86_64, target_arch: x86_64, runner: ubuntu-24.04 }
           - { format: appimage, arch: aarch64, target_arch: aarch64, runner: ubuntu-24.04-arm }
-          - { format: appimage, arch: armhf, target_arch: armhf, runner: ubuntu-latest }
-          - { format: appimage, arch: ppc64le, target_arch: ppc64le, runner: ubuntu-latest }
-          - { format: appimage, arch: riscv64, target_arch: riscv64, runner: ubuntu-latest }
-          - { format: appimage, arch: s390x, target_arch: s390x, runner: ubuntu-latest }
+          - { format: appimage, arch: armhf, target_arch: armhf, runner: ubuntu-24.04 }
+          - { format: appimage, arch: ppc64le, target_arch: ppc64le, runner: ubuntu-24.04 }
+          - { format: appimage, arch: riscv64, target_arch: riscv64, runner: ubuntu-24.04 }
+          - { format: appimage, arch: s390x, target_arch: s390x, runner: ubuntu-24.04 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -378,7 +378,7 @@ jobs:
   cli:
     name: CLI (${{ matrix.target }})
     needs: check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -428,7 +428,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: x86_64, runner: ubuntu-latest }
+          - { arch: x86_64, runner: ubuntu-24.04 }
           - { arch: aarch64, runner: ubuntu-24.04-arm }
     # Flathub's own build image, with the KDE 6.11 runtime and SDK. bwrap
     # needs the privileges inside the container.
@@ -501,7 +501,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target_arch: x86_64, runner: ubuntu-latest }
+          - { target_arch: x86_64, runner: ubuntu-24.04 }
           - { target_arch: aarch64, runner: ubuntu-24.04-arm }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -523,7 +523,7 @@ jobs:
   snap:
     name: Snap (x86_64)
     needs: check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

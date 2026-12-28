@@ -319,7 +319,7 @@ PACKAGER_PUBKEY="/tmp/abuild-keys/totaldrop-ephemeral.rsa.pub"
 export CFLAGS="-O2 -pipe -fstack-protector-strong -Wformat -Werror=format-security"
 export CXXFLAGS="-O2 -pipe -fstack-protector-strong -Wformat -Werror=format-security -D_GLIBCXX_ASSERTIONS=1"
 export LDFLAGS="-Wl,--as-needed,-O1,--sort-common -Wl,-z,relro -Wl,-z,now"
-export RUSTFLAGS="-C target-feature=-crt-static"
+export RUSTFLAGS="-C target-feature=-crt-static -C link-arg=-Wl,-z,relro,-z,now"
 export CARGO_PROFILE_RELEASE_LTO="false"
 EOF
         chown -R builder:abuild /tmp/abuild-keys /tmp/abuild-home /tmp/packages /w
@@ -364,7 +364,10 @@ EOF
 PACKAGER="TotalDrop <hello@totaldrop.app>"
 PACKAGER_PRIVKEY="/tmp/abuild-keys/totaldrop-ephemeral.rsa"
 PACKAGER_PUBKEY="/tmp/abuild-keys/totaldrop-ephemeral.rsa.pub"
-export RUSTFLAGS="-C target-feature=-crt-static"
+export CFLAGS="-O2 -pipe -fstack-protector-strong -Wformat -Werror=format-security"
+export CXXFLAGS="-O2 -pipe -fstack-protector-strong -Wformat -Werror=format-security -D_GLIBCXX_ASSERTIONS=1"
+export LDFLAGS="-Wl,--as-needed,-O1,--sort-common -Wl,-z,relro -Wl,-z,now"
+export RUSTFLAGS="-C target-feature=-crt-static -C link-arg=-Wl,-z,relro,-z,now"
 export CARGO_PROFILE_RELEASE_LTO="false"
 EOF
         chown -R builder:abuild /tmp/abuild-keys /tmp/abuild-home /tmp/packages /w

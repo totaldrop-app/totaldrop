@@ -76,6 +76,7 @@ modules:
         CARGO_HOME: /run/build/totaldrop/cargo
         CARGO_NET_OFFLINE: "true"
         QMAKE: /usr/bin/qmake
+        RUSTFLAGS: "-C link-arg=-Wl,-z,relro,-z,now"
         # No build times in the Qt resources (#252, #266; why:
         # packaging/check-versions.sh).
         CXX_QT_AUTORCC_OPTIONS: --format-version:1:--no-zstd

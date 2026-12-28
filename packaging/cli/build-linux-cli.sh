@@ -120,9 +120,10 @@ docker run --rm -u "$(id -u):$(id -g)" \
         extra_rustflags=" -C link-arg=/w/riscv64-musl-clone-align.o -C link-arg=--wrap=__clone"
       fi
       export "CARGO_TARGET_${TD_TARGET_UPPER}_LINKER=rust-lld"
-      export "CARGO_TARGET_${TD_TARGET_UPPER}_RUSTFLAGS=-C linker-flavor=ld.lld -C target-feature=+crt-static${extra_rustflags}"
+      export "CARGO_TARGET_${TD_TARGET_UPPER}_RUSTFLAGS=-C linker-flavor=ld.lld -C target-feature=+crt-static -C link-arg=-z -C link-arg=relro -C link-arg=-z -C link-arg=now${extra_rustflags}"
     else
       export "CARGO_TARGET_${TD_TARGET_UPPER}_LINKER=${TD_LINKER_MODE}"
+      export "CARGO_TARGET_${TD_TARGET_UPPER}_RUSTFLAGS=-C link-arg=-Wl,-z,relro,-z,now"
     fi
 
     cargo build --release --locked --target "$TD_TARGET" -p totaldrop-cli
@@ -131,7 +132,7 @@ docker run --rm -u "$(id -u):$(id -g)" \
     [ -x "$bin" ] || { echo "missing built binary: $bin" >&2; exit 1; }
 
     # Verify target ELF architecture, non-executable stack, and static linkage (no PT_INTERP for musl).
-    hdr=$(readelf -h "$bin")
+    hdr=$(LC_ALL=C readelf -h "$bin")
     machine_line=$(printf "%s\n" "$hdr" | grep -F "Machine:" || true)
     [ -n "$machine_line" ] || { echo "readelf failed" >&2; exit 1; }
     printf "%s\n" "$machine_line" | grep -qF "$TD_ELF_MACHINE" || {
@@ -139,12 +140,33 @@ docker run --rm -u "$(id -u):$(id -g)" \
       printf "%s\n" "$hdr" >&2
       exit 1
     }
-    phdrs=$(readelf -l -W "$bin")
+    phdrs=$(LC_ALL=C readelf -l -W "$bin")
     if ! printf "%s\n" "$phdrs" | grep -Eq "^[[:space:]]*GNU_STACK[[:space:]]" || \
        printf "%s\n" "$phdrs" | grep -Eq "^[[:space:]]*GNU_STACK[[:space:]].*[[:space:]](RWE|R E|WE|E)([[:space:]]|$)"; then
       echo "missing or executable GNU_STACK in $bin" >&2
       printf "%s\n" "$phdrs" >&2
       exit 1
+    fi
+    has_dynamic=0
+    if printf "%s\n" "$phdrs" | grep -Eq "^[[:space:]]*DYNAMIC[[:space:]]"; then
+      has_dynamic=1
+    fi
+    case "$TD_TARGET" in
+      *-gnu)
+        if [ "$has_dynamic" -ne 1 ]; then
+          echo "expected DYNAMIC segment in glibc binary $bin" >&2
+          printf "%s\n" "$phdrs" >&2
+          exit 1
+        fi ;;
+    esac
+    if [ "$has_dynamic" -eq 1 ]; then
+      dyn=$(LC_ALL=C readelf -d "$bin")
+      if ! printf "%s\n" "$phdrs" | grep -Eq "^[[:space:]]*GNU_RELRO[[:space:]]" || \
+         ! printf "%s\n" "$dyn" | grep -Eq "\(BIND_NOW\)|\(FLAGS\)[[:space:]].*[[:space:]]BIND_NOW([[:space:]]|$)|\(FLAGS_1\)[[:space:]].*[[:space:]]NOW([[:space:]]|$)"; then
+        echo "missing Full RELRO (GNU_RELRO + BIND_NOW) in $bin" >&2
+        printf "%s\n%s\n" "$phdrs" "$dyn" >&2
+        exit 1
+      fi
     fi
     case "$TD_TARGET" in
       *-musl|*-musleabihf)

@@ -8,6 +8,9 @@ export CARGO_TARGET_DIR = $(CURDIR)/target
 # No build times in the embedded Qt resources, for the build and the tests
 # alike (#252, #266; why: packaging/check-versions.sh).
 export CXX_QT_AUTORCC_OPTIONS = --format-version:1:--no-zstd
+ifeq (,$(findstring -C link-arg=-Wl,-z,relro,-z,now,$(RUSTFLAGS)))
+  export RUSTFLAGS := $(strip $(RUSTFLAGS) -C link-arg=-Wl,-z,relro,-z,now)
+endif
 
 ifeq ($(DEB_HOST_ARCH),amd64)
   RUST_TARGET = x86_64-unknown-linux-gnu
