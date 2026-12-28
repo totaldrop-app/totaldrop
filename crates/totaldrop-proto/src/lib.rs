@@ -142,7 +142,7 @@ const RESERVED: [&str; 22] = [
 const FORBIDDEN: [char; 10] = ['/', '\\', '\0', ':', '<', '>', '"', '|', '?', '*'];
 
 fn is_bidi_control(c: char) -> bool {
-    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+    is_bidi_mark(c)
 }
 
 /// Validate and normalize a path received in an `offer` or a container.
@@ -172,7 +172,7 @@ pub fn validate_path<S: AsRef<str>>(segments: &[S]) -> Result<SafePath, PathErro
             .unwrap_or("")
             .trim_end()
             .to_ascii_uppercase();
-        if RESERVED.contains(&stem.as_str()) {
+        if is_reserved_stem(&stem) {
             return Err(PathError::ReservedName(i));
         }
         if seg.ends_with('.') || seg.ends_with(' ') {
@@ -609,6 +609,29 @@ pub fn english_word(index: u16) -> Option<&'static str> {
         .copied()
 }
 
+const EXTRA_RESERVED: [&str; 9] = [
+    "CONIN$",
+    "CONOUT$",
+    "CLOCK$",
+    "COM\u{00B9}",
+    "COM\u{00B2}",
+    "COM\u{00B3}",
+    "LPT\u{00B9}",
+    "LPT\u{00B2}",
+    "LPT\u{00B3}",
+];
+
+fn is_reserved_stem(stem: &str) -> bool {
+    RESERVED.contains(&stem) || EXTRA_RESERVED.contains(&stem)
+}
+
+fn is_bidi_mark(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
@@ -828,8 +851,33 @@ mod tests {
             validate_path(&["fatura\u{202E}fdp.exe"]),
             Err(PathError::BidiControl(0))
         );
+        for mark in ['\u{061C}', '\u{200E}', '\u{200F}'] {
+            let name = format!("doc{mark}.txt");
+            assert_eq!(
+                validate_path(&[name.as_str()]),
+                Err(PathError::BidiControl(0)),
+                "{name:?}"
+            );
+        }
         assert_eq!(validate_path(&["con.txt"]), Err(PathError::ReservedName(0)));
         assert_eq!(validate_path(&["LPT9"]), Err(PathError::ReservedName(0)));
+        for reserved in [
+            "CONIN$",
+            "conout$.log",
+            "clock$.txt",
+            "com\u{00B9}.txt",
+            "COM\u{00B2}",
+            "com\u{00B3}",
+            "lpt\u{00B9}.log",
+            "LPT\u{00B2}",
+            "LPT\u{00B3}",
+        ] {
+            assert_eq!(
+                validate_path(&[reserved]),
+                Err(PathError::ReservedName(0)),
+                "{reserved:?}"
+            );
+        }
         assert_eq!(
             validate_path(&["notes."]),
             Err(PathError::TrailingDotOrSpace(0))

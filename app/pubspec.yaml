@@ -31,6 +31,9 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   generate: true
+  assets:
+    - assets/fonts/OFL-AtkinsonHyperlegible.txt
+    - assets/fonts/OFL-BricolageGrotesque.txt
   fonts:
     - family: BricolageGrotesque
       fonts:

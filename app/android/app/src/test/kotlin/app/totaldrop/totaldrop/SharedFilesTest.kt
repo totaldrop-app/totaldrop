@@ -516,4 +516,18 @@ class SharedFilesTest {
             root.deleteRecursively()
         }
     }
+
+    @Test
+    fun saturatingTotalBytesPreventsOverflowAndClampsNegatives() {
+        assertEquals(0L, SharedFiles.saturatingTotalBytes(listOf(null, -1L, -500L)))
+        assertEquals(30L, SharedFiles.saturatingTotalBytes(listOf(10L, null, -5L, 20L)))
+        assertEquals(
+            Long.MAX_VALUE,
+            SharedFiles.saturatingTotalBytes(listOf(Long.MAX_VALUE - 10L, 100L)),
+        )
+        assertEquals(
+            Long.MAX_VALUE,
+            SharedFiles.saturatingTotalBytes(listOf(Long.MAX_VALUE, Long.MAX_VALUE)),
+        )
+    }
 }

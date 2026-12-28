@@ -68,11 +68,14 @@ export interface Forwardable {
  * that must never fan out through the catch-all Worker (#768). */
 export function isRestrictedRecipient(to: string | undefined): boolean {
   if (!to) return false;
-  const lower = to.trim().toLowerCase();
+  let lower = to.trim().toLowerCase();
+  if (lower.startsWith("<") && lower.endsWith(">")) {
+    lower = lower.slice(1, -1).trim();
+  }
   const at = lower.lastIndexOf("@");
   if (at <= 0) return false;
   const local = lower.slice(0, at);
-  const domain = lower.slice(at + 1);
+  const domain = lower.slice(at + 1).replace(/\.+$/, "");
   if (domain !== OWN_DOMAIN) return false;
   const base = local.includes("+") ? local.slice(0, local.indexOf("+")) : local;
   return RESTRICTED_RECIPIENTS.has(`${base}@${domain}`);
@@ -87,7 +90,9 @@ export function isAutomatedLoop(message: Forwardable): boolean {
   const autoSubmitted = headers.get("auto-submitted")?.trim().toLowerCase();
   if (autoSubmitted && autoSubmitted !== "no") return true;
   const precedence = headers.get("precedence")?.trim().toLowerCase();
-  if (precedence === "auto_reply" || precedence === "auto-reply") return true;
+  if (precedence === "auto_reply" || precedence === "auto-reply" || precedence === "junk") {
+    return true;
+  }
   const autoReply = headers.get("x-autoreply")?.trim().toLowerCase();
   if (autoReply === "yes") return true;
   return false;
