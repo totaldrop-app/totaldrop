@@ -1782,6 +1782,7 @@ impl PathSocket {
         Self::build(inner, None, false)
     }
 
+    #[cfg(test)]
     pub(crate) fn with_reset_tokens(
         inner: Arc<dyn AsyncUdpSocket>,
         reset_tokens: Arc<ResetTokens>,
@@ -1789,7 +1790,6 @@ impl PathSocket {
         Self::build(inner, Some(reset_tokens), false)
     }
 
-    #[allow(dead_code, reason = "Used by #32 part 2/3")]
     pub(crate) fn with_options(
         inner: Arc<dyn AsyncUdpSocket>,
         reset_tokens: Arc<ResetTokens>,

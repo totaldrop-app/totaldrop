@@ -7328,6 +7328,7 @@ mod tests {
             0,
             ck,
             [2; 16],
+            false,
             done.clone(),
         )
         .await
@@ -7415,6 +7416,7 @@ mod tests {
             0,
             ck,
             tid,
+            false,
             done.clone(),
         )
         .await
@@ -7478,6 +7480,7 @@ mod tests {
             0,
             ck,
             [4; 16],
+            false,
             done.clone(),
         )
         .await
@@ -7528,6 +7531,7 @@ mod tests {
             0,
             ck,
             [5; 16],
+            false,
             done.clone(),
         )
         .await
@@ -7717,6 +7721,7 @@ mod tests {
             0,
             ck,
             tid,
+            false,
             done.clone(),
         )
         .await
@@ -8153,6 +8158,8 @@ mod tests {
                 signature,
                 progress: false,
                 text: false,
+                padded_chunks: false,
+                padding: Vec::new(),
             },
         )
         .await
@@ -8250,6 +8257,8 @@ mod tests {
                 signature,
                 progress: false,
                 text: false,
+                padded_chunks: false,
+                padding: Vec::new(),
             },
         )
         .await
@@ -8453,6 +8462,8 @@ mod tests {
                 signature,
                 progress: false,
                 text: false,
+                padded_chunks: false,
+                padding: Vec::new(),
             },
         )
         .await
@@ -8564,6 +8575,8 @@ mod tests {
                 signature,
                 progress: false,
                 text: false,
+                padded_chunks: false,
+                padding: Vec::new(),
             },
         )
         .await

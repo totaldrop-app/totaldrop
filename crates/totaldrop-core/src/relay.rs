@@ -2291,7 +2291,7 @@ mod tests {
         assert_eq!(datagrams, vec![&[0x33u8; 32][..], &[0x44u8; 32][..]]);
     }
 
-        #[test]
+    #[test]
     fn relay_check_url_with_proxy_enforces_onion_policy() {
         let valid_v3 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaam2dqd.onion";
         assert!(check_url(&format!("ws://{valid_v3}/v0/relay")).is_err());

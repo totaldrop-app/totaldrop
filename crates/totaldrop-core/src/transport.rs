@@ -449,7 +449,7 @@ pub fn endpoint(
 )> {
     let runtime = quinn::default_runtime().ok_or(Error::Connect("no async runtime".into()))?;
     let inner = runtime.wrap_udp_socket(socket)?;
-    endpoint_on(inner, own, peer)
+    endpoint_on(inner, own, peer, false)
 }
 
 /// Like [`endpoint`], without binding any OS UDP socket: every datagram travels
@@ -462,7 +462,7 @@ pub fn endpoint_relay_only(
     crate::path::RelayPipes,
     crate::path::Fallback,
 )> {
-    endpoint_on(crate::path::relay_only_socket(), own, peer)
+    endpoint_on(crate::path::relay_only_socket(), own, peer, true)
 }
 
 /// [`endpoint`] on a socket that is already wrapped for quinn.
@@ -470,6 +470,7 @@ fn endpoint_on(
     inner: Arc<dyn quinn::AsyncUdpSocket>,
     own: &EndpointKey,
     peer: &[u8; 32],
+    relay_only: bool,
 ) -> Result<(
     quinn::Endpoint,
     crate::path::RelayPipes,
@@ -509,7 +510,7 @@ fn endpoint_on(
     let runtime = quinn::default_runtime().ok_or(Error::Connect("no async runtime".into()))?;
     let reset_tokens = crate::path::ResetTokens::new()?;
     let (socket, pipes, fallback) =
-        crate::path::PathSocket::with_reset_tokens(inner, reset_tokens.clone());
+        crate::path::PathSocket::with_options(inner, reset_tokens.clone(), relay_only);
     let mut ep_config = quinn::EndpointConfig::new(reset_tokens);
     ep_config.cid_generator(|| Box::new(crate::path::FixedCidGenerator));
     let mut endpoint =
@@ -1055,6 +1056,7 @@ pub(crate) mod testing {
             }),
             &ka,
             &kb.public(),
+            false,
         )
         .unwrap();
         let (receiver_ep, _, receiver_fallback) = endpoint_on(
@@ -1064,6 +1066,7 @@ pub(crate) mod testing {
             }),
             &kb,
             &ka.public(),
+            false,
         )
         .unwrap();
         let wait = Duration::from_secs(8);
@@ -1783,7 +1786,7 @@ mod tests {
             inner,
             cut: cut.clone(),
         });
-        let (endpoint, pipes, fallback) = endpoint_on(wrapped, own, &peer.public()).unwrap();
+        let (endpoint, pipes, fallback) = endpoint_on(wrapped, own, &peer.public(), false).unwrap();
         (endpoint, addr, pipes, fallback)
     }
 

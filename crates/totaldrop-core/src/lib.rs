@@ -544,12 +544,6 @@ impl Drop for ScanCleanupGuard {
     }
 }
 
-/// Early-stage hosted relay byte cap (`2 GiB`, `docs/protocol-v0.1-notes.md`
-/// item 31, #39) enforced up front before sending a padded transfer over the
-/// default hosted relay so a folder of many small files fails fast instead of
-/// wasting gigabytes of bandwidth (broader transfer size limits are tracked
-/// separately in #753).
-const HOSTED_PADDED_RELAY_CAP: u64 = 2 * 1024 * 1024 * 1024;
 /// Fixed framing allowance (manifest, handshakes, QUIC/WebSocket headers) added
 /// on top of the +10% transport/AEAD overhead factor
 /// (`docs/protocol-v0.1-notes.md` item 31).
@@ -600,10 +594,12 @@ fn check_padded_hosted_relay_cap(
         return Ok(());
     }
     let estimated = estimated_padded_wire_bytes(entries);
-    if estimated > HOSTED_PADDED_RELAY_CAP {
-        return Err(Error::Connect(format!(
-            "relay limit exceeded: padded transfer ({estimated} bytes) exceeds 2 GiB hosted relay cap"
-        )));
+    let limit = totaldrop_proto::limits::HOSTED_RELAY_MAX_BYTES;
+    if estimated > limit {
+        return Err(Error::RelayLimitExceeded {
+            bytes: estimated,
+            limit,
+        });
     }
     Ok(())
 }
@@ -662,7 +658,7 @@ impl PreparedSend {
             return Err(Error::Stopped);
         }
         let (entries, skipped) = scanned?;
-        if opts.paths.relay_only {
+        if opts.paths.effective_relay_only() {
             check_hosted_relay_limit(&entries, &opts.paths)?;
         }
         let prepared = tokio::select! {
@@ -683,7 +679,7 @@ impl PreparedSend {
     pub async fn text(opts: &SendOptions, text: &str, name: &str) -> Result<Self> {
         let entry = transfer::text_entry(text, name)?;
         let entries = vec![entry];
-        if opts.paths.relay_only {
+        if opts.paths.effective_relay_only() {
             check_hosted_relay_limit(&entries, &opts.paths)?;
         }
         Self::ready(opts, entries, 0, true).await
@@ -739,7 +735,7 @@ impl PreparedSend {
     /// [`PreparedSend::run_with`] starts, in case the active network changed
     /// while files were being scanned (#406). Ignored in privacy mode.
     pub fn set_gateway(&mut self, gateway: portmap::Gateway) {
-        if !self.paths.relay_only {
+        if !self.paths.effective_relay_only() {
             self.paths.gateway = gateway;
         }
     }
@@ -2492,7 +2488,11 @@ mod tests {
         };
         let err = check_padded_hosted_relay_cap(&many_tiny, &hosted, true).unwrap_err();
         assert!(
-            matches!(err, Error::Connect(ref m) if m.contains("relay limit exceeded")),
+            matches!(
+                err,
+                Error::RelayLimitExceeded { bytes, limit }
+                    if bytes > limit && limit == totaldrop_proto::limits::HOSTED_RELAY_MAX_BYTES
+            ),
             "{err:?}"
         );
         // Direct P2P (relay_only = false) is never blocked.
@@ -2523,7 +2523,11 @@ mod tests {
         )
         .unwrap_err();
         assert!(
-            matches!(selected_err, Error::Connect(ref m) if m.contains("relay limit exceeded")),
+            matches!(
+                selected_err,
+                Error::RelayLimitExceeded { bytes, limit }
+                    if bytes > limit && limit == totaldrop_proto::limits::HOSTED_RELAY_MAX_BYTES
+            ),
             "{selected_err:?}"
         );
         let direct_peer: std::net::SocketAddr = "192.0.2.10:4433".parse().unwrap();

@@ -898,8 +898,8 @@ pre-code human cryptography review package lives in
       chunks + `padded_chunk_len(rem)` per file, plus `+10% + 64 KiB`
       transport/AEAD/WebSocket overhead) and fails fast above `2 GiB` so a
       folder of tens of thousands of tiny files does not burn gigabytes of
-      hosted relay bandwidth (broader transfer size limits are tracked
-      separately in #753).
+      hosted relay bandwidth (enforced via `totaldrop_proto::limits::HOSTED_RELAY_MAX_BYTES`; see
+      ADR 0027 (`docs/kararlar/0027-transfer-size-and-hosted-limits.md`)).
     - Older versions: an old receiver ignores `offer` fields 9 and 10
       (signature verification over fields 1–4 is unaffected) and omits
       `accept` field 4, so the sender falls back to unpadded chunks while

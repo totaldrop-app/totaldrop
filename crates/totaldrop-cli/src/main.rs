@@ -1057,7 +1057,7 @@ fn main() -> ExitCode {
     ) {
         Ok(route) => route,
         Err((key, detail)) => {
-            eprintln!("totaldrop: {}", strings.get(key, &[]));
+            eprintln!("totaldrop: {}", visible(&strings.get(key, &[])));
             if let Some(detail) = detail {
                 eprintln!("  ({})", visible(&detail));
             }
