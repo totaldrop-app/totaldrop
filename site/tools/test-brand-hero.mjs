@@ -103,3 +103,16 @@ test("retired Phone-to-PC drop animation is absent from pages, JS, CSS, and all 
     }
   }
 });
+
+test("brand specimen grids compact cleanly on phones without shrinking #social-kit banners (#1000)", () => {
+  const css = read(pub, "styles.css");
+  const grid4 = css.match(/\.bk-grid-4\s*\{\s*grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(min\(100%,\s*([\d.]+)rem\),\s*1fr\)\);/);
+  assert.ok(grid4, ".bk-grid-4 uses fluid auto-fill minmax track");
+  assert.ok(Number(grid4[1]) <= 9, `.bk-grid-4 minimum (${grid4[1]}rem) must be <= 9rem`);
+
+  const mobileMatch = css.match(/@media\s*\(max-width:\s*40rem\)\s*\{([^}]*\.bk-stage[\s\S]*?\n)\}/);
+  assert.ok(mobileMatch, "mobile @media (max-width: 40rem) rule compacts .bk-stage");
+  assert.match(mobileMatch[1], /\.bk-stage\s*\{[^}]*min-height:\s*8rem/);
+  assert.match(mobileMatch[1], /\.bk-donts\s+\.bk-stage\s*\{[^}]*min-height:\s*6\.5rem/);
+  assert.doesNotMatch(mobileMatch[1], /#social-kit/, "#social-kit banners stay single-column on mobile");
+});
