@@ -101,3 +101,23 @@ test("home version pills stay left-to-right in RTL languages (#1000)", () => {
     assert.match(tag, /\sdir="ltr"/, `${version} pill must be dir="ltr" so Arabic does not render it as beta.7-0.3.0`);
   }
 });
+
+test("homepage #roadmap teaser renders 3 current milestones and removed road.* keys are absent from all 35 catalogs (#1000)", () => {
+  const html = read("site/public/index.html");
+  const section = html.match(/<section class="block" id="roadmap"[^>]*>([\s\S]*?)<\/section>/);
+  assert.ok(section, "homepage contains #roadmap section");
+  const keys = [...section[1].matchAll(/<h3 data-i18n="(road\.[^"]+)">/g)].map((m) => m[1]);
+  assert.deepEqual(keys, ["road.p1", "road.p2", "road.p3"]);
+  assert.match(section[1], /<a href="\/roadmap\/" data-i18n="road\.more">The full roadmap<\/a>/);
+
+  const removed = ["road.p0", "road.p4", "road.p5", "road.later"];
+  const dir = join(root, "site", "public", "i18n");
+  const files = readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
+  assert.equal(files.length, 35);
+  for (const file of files) {
+    const dict = JSON.parse(readFileSync(join(dir, file), "utf8"));
+    for (const key of removed) {
+      assert.equal(key in dict, false, `${file} must not retain removed key ${key}`);
+    }
+  }
+});
