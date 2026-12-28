@@ -728,7 +728,7 @@
   "secp.sd.receiver.sub1": "Core Rust · forbid(unsafe)",
   "secp.sd.receiver.sub2": "Chiavi + SAS di 4 parole",
   "secp.sd.relay": "relay.totaldrop.app",
-  "secp.sd.relay.sub1": "Vede IP, chiavi e byte",
+  "secp.sd.relay.sub1": "Vede IP, chiavi di trasferimento, byte",
   "secp.sd.relay.sub2": "Mai testo in chiaro · privacy",
   "secp.sd.sender": "Dispositivo mittente",
   "secp.sd.sender.sub1": "Core Rust · forbid(unsafe)",

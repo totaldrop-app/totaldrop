@@ -728,7 +728,7 @@
   "secp.sd.receiver.sub1": "Πυρήνας Rust · forbid(unsafe)",
   "secp.sd.receiver.sub2": "Κλειδιά + SAS 4 λέξεων",
   "secp.sd.relay": "relay.totaldrop.app",
-  "secp.sd.relay.sub1": "Βλέπει IP, κλειδιά και bytes",
+  "secp.sd.relay.sub1": "Βλέπει IP, κλειδιά μεταφοράς, bytes",
   "secp.sd.relay.sub2": "Ποτέ απλό κείμενο · απόρρητο",
   "secp.sd.sender": "Συσκευή αποστολέα",
   "secp.sd.sender.sub1": "Πυρήνας Rust · forbid(unsafe)",

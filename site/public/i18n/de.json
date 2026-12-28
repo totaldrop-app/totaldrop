@@ -728,7 +728,7 @@
   "secp.sd.receiver.sub1": "Rust-Kern · forbid(unsafe)",
   "secp.sd.receiver.sub2": "Schlüssel + 4-Wort-SAS",
   "secp.sd.relay": "relay.totaldrop.app",
-  "secp.sd.relay.sub1": "Sieht IP, Schlüssel & Bytes",
+  "secp.sd.relay.sub1": "Sieht IP, Übertragungsschlüssel, Bytes",
   "secp.sd.relay.sub2": "Nie Klartext · Schutz / Fallback",
   "secp.sd.sender": "Sendegerät",
   "secp.sd.sender.sub1": "Rust-Kern · forbid(unsafe)",
