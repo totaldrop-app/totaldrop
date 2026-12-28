@@ -40,7 +40,7 @@ RUN set -eu; \
     esac; \
     apk add --no-cache \
       abuild alpine-sdk bash ca-certificates clang curl file git \
-      hicolor-icon-theme libarchive-tools lld llvm pkgconf \
+      hicolor-icon-theme libarchive-tools libxcb-dev lld llvm pkgconf \
       qt6-qtbase-dev qt6-qtdeclarative-dev qt6-qtsvg-dev qt6-qtwayland-dev \
       xdg-desktop-portal "$qemu_pkg"; \
     S="/sysroot/$ALPINE_TARGET"; \
@@ -49,7 +49,7 @@ RUN set -eu; \
     cp /etc/apk/repositories "$S/etc/apk/repositories"; \
     for attempt in 1 2 3; do \
       apk --arch "$ALPINE_TARGET" --root "$S" --initdb --no-scripts --no-cache add \
-        musl-dev g++ qt6-qtbase-dev qt6-qtdeclarative-dev qt6-qtsvg-dev qt6-qtwayland-dev && break; \
+        musl-dev g++ libxcb-dev qt6-qtbase-dev qt6-qtdeclarative-dev qt6-qtsvg-dev qt6-qtwayland-dev && break; \
       [ "$attempt" -lt 3 ] || exit 1; \
       sleep 5; \
     done; \

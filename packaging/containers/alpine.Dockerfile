@@ -6,7 +6,7 @@
 FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
 RUN apk add --no-cache \
       abuild alpine-sdk bash ca-certificates clang curl dbus file git \
-      hicolor-icon-theme libarchive-tools lld llvm pkgconf \
+      hicolor-icon-theme libarchive-tools libxcb-dev lld llvm pkgconf \
       qt6-qtbase-dev qt6-qtdeclarative-dev qt6-qtsvg-dev qt6-qtwayland-dev \
       xdg-desktop-portal
 ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH

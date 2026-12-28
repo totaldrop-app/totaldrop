@@ -27,6 +27,7 @@ makedepends="
 	clang
 	lld
 	llvm
+	libxcb-dev
 	pkgconf
 	qt6-qtbase-dev
 	qt6-qtdeclarative-dev

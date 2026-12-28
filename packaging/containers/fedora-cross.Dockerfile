@@ -16,7 +16,7 @@ RUN set -eu; \
     for attempt in 1 2 3; do \
       dnf --setopt=gpgcheck=1 --setopt=localpkg_gpgcheck=1 install -y \
         rpm-build rpmdevtools cpio "$qemu_pkg" gcc-c++ clang lld llvm pkgconf curl git file \
-        qt6-qtbase-devel qt6-qtdeclarative-devel desktop-file-utils libappstream-glib && break; \
+        qt6-qtbase-devel qt6-qtdeclarative-devel libxcb-devel desktop-file-utils libappstream-glib && break; \
       [ "$attempt" -lt 3 ] || exit 1; \
       sleep 5; \
     done; \
@@ -31,7 +31,7 @@ RUN set -eu; \
       dnf --forcearch="$RPM_ARCH" --use-host-config --installroot="$S" \
         --setopt=gpgcheck=1 --setopt=localpkg_gpgcheck=1 \
         --setopt=tsflags=noscripts --setopt=install_weak_deps=False --releasever=44 \
-        install -y glibc-devel libstdc++-devel gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel && break; \
+        install -y glibc-devel libstdc++-devel gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel libxcb-devel && break; \
       [ "$attempt" -lt 3 ] || exit 1; \
       sleep 5; \
     done; \
