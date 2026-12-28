@@ -17,9 +17,10 @@ test("homepage preserves Beam Drop mark geometry and adds Protocol v0 spec badge
   assert.match(html, /d="M56\.00 13\.00L77\.39 34\.39L28\.12 83\.66A35\.00 35\.00 0 0 1 31\.25 37\.75ZM83\.88 41\.34A35\.00 35\.00 0 0 1 34\.84 90\.38Z"/);
   const badge = html.match(/<p class="proto-badge">([\s\S]*?)<\/p>/);
   assert.ok(badge, "homepage keeps the protocol badge");
-  assert.equal(badge[1].replace(/<[^>]+>/g, ""), "Protocol v0 · CPace · Noise XXpsk3 + ML-KEM-768 · QUIC");
   // Each token is its own span, so the badge wraps only at the separators.
-  assert.match(badge[1], /<span>Noise XXpsk3 \+ ML-KEM-768<\/span>/);
+  const tokens = ["Protocol v0", "CPace", "Noise XXpsk3 + ML-KEM-768", "QUIC"];
+  assert.deepEqual([...badge[1].matchAll(/<span>([^<]*)<\/span>/g)].map((m) => m[1]), tokens);
+  assert.equal(badge[1], tokens.map((t) => `<span>${t}</span>`).join(" · "));
   assert.match(html, /id="protocol-flow"/);
   for (const i of [1, 2, 3, 4]) {
     assert.match(html, new RegExp(`role="tab"[^>]+id="pf-tab-${i}"`));
