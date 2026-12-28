@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-18T13:29:16Z",
+  "generated_at": "2026-12-28T15:37:14Z",
   "versions": {
     "core": "0.2.0-beta.6",
     "android": "0.4.0-beta.1",
@@ -9,15 +9,15 @@
     "server": "0.1.0-beta.1"
   },
   "kanban": {
-    "total": 377,
-    "done": 246,
-    "in_review": 50,
-    "in_progress": 21,
-    "backlog": 60
+    "total": 578,
+    "done": 384,
+    "in_review": 91,
+    "in_progress": 17,
+    "backlog": 86
   },
   "org_prs": {
-    "ready": 57,
-    "draft": 22
+    "ready": 108,
+    "draft": 12
   },
   "milestones": {
     "1": {
@@ -31,9 +31,9 @@
       "pct": 25
     },
     "3": {
-      "open": 6,
-      "closed": 1,
-      "pct": 14
+      "open": 5,
+      "closed": 2,
+      "pct": 29
     },
     "4": {
       "open": 2,
@@ -189,13 +189,7 @@
           "state": "open"
         }
       ],
-      "prs": [
-        {
-          "repo": "totaldrop",
-          "n": 611,
-          "state": "ready"
-        }
-      ]
+      "prs": []
     },
     "rm.x1": {
       "status": "done",
@@ -237,18 +231,13 @@
       "prs": [
         {
           "repo": "totaldrop",
-          "n": 815,
+          "n": 816,
           "state": "ready"
         },
         {
           "repo": "totaldrop",
-          "n": 816,
-          "state": "draft"
-        },
-        {
-          "repo": "totaldrop",
           "n": 817,
-          "state": "draft"
+          "state": "ready"
         }
       ]
     },
@@ -340,37 +329,32 @@
       "prs": [
         {
           "repo": "totaldrop-windows",
-          "n": 9,
+          "n": 48,
           "state": "ready"
         },
         {
           "repo": "totaldrop-windows",
-          "n": 10,
+          "n": 49,
           "state": "ready"
         },
         {
           "repo": "totaldrop-windows",
-          "n": 11,
+          "n": 50,
           "state": "ready"
         },
         {
           "repo": "totaldrop-windows",
-          "n": 12,
+          "n": 53,
           "state": "ready"
         },
         {
           "repo": "totaldrop-windows",
-          "n": 14,
+          "n": 55,
           "state": "ready"
         },
         {
           "repo": "totaldrop-windows",
-          "n": 20,
-          "state": "ready"
-        },
-        {
-          "repo": "totaldrop-windows",
-          "n": 23,
+          "n": 56,
           "state": "ready"
         }
       ]
@@ -397,46 +381,81 @@
       "prs": [
         {
           "repo": "totaldrop-macos",
-          "n": 6,
+          "n": 43,
           "state": "ready"
         },
         {
           "repo": "totaldrop-macos",
-          "n": 10,
+          "n": 49,
           "state": "ready"
         },
         {
           "repo": "totaldrop-macos",
-          "n": 12,
+          "n": 53,
           "state": "ready"
         },
         {
           "repo": "totaldrop-macos",
-          "n": 16,
+          "n": 54,
           "state": "ready"
         },
         {
           "repo": "totaldrop-macos",
-          "n": 17,
+          "n": 55,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-macos",
+          "n": 57,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-macos",
+          "n": 59,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-macos",
+          "n": 61,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-macos",
+          "n": 64,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-macos",
+          "n": 65,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-macos",
+          "n": 67,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-macos",
+          "n": 69,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-macos",
+          "n": 71,
           "state": "ready"
         }
       ]
     },
     "rm.l2": {
-      "status": "in_review",
+      "status": "in_progress",
       "issues": [
         {
           "repo": "totaldrop",
           "n": 36,
-          "state": "open"
+          "state": "closed"
         }
       ],
       "prs": [
-        {
-          "repo": "totaldrop",
-          "n": 754,
-          "state": "ready"
-        },
         {
           "repo": "totaldrop",
           "n": 755,
@@ -528,8 +547,8 @@
       "repo": "totaldrop-core",
       "status": "beta",
       "release": "0.2.0-beta.6",
-      "open_prs": 5,
-      "open_issues": 6
+      "open_prs": 8,
+      "open_issues": 9
     },
     {
       "id": "servers",
@@ -560,16 +579,16 @@
       "repo": "totaldrop-site",
       "status": "prod",
       "release": null,
-      "open_prs": 0,
-      "open_issues": 2
+      "open_prs": 1,
+      "open_issues": 1
     },
     {
       "id": "linux",
       "repo": "totaldrop-linux",
       "status": "beta",
       "release": "0.3.0-beta.7",
-      "open_prs": 2,
-      "open_issues": 1
+      "open_prs": 5,
+      "open_issues": 6
     },
     {
       "id": "windows",
@@ -577,15 +596,15 @@
       "status": "in_review",
       "release": null,
       "open_prs": 7,
-      "open_issues": 7
+      "open_issues": 12
     },
     {
       "id": "macos",
       "repo": "totaldrop-macos",
       "status": "in_review",
       "release": null,
-      "open_prs": 5,
-      "open_issues": 6
+      "open_prs": 14,
+      "open_issues": 17
     },
     {
       "id": "cli",
@@ -616,48 +635,48 @@
       "repo": "totaldrop-android",
       "status": "closed_beta",
       "release": "0.4.0-beta.1",
-      "open_prs": 1,
-      "open_issues": 3
+      "open_prs": 4,
+      "open_issues": 7
     },
     {
       "id": "ios",
       "repo": "totaldrop-ios",
       "status": "in_review",
       "release": null,
-      "open_prs": 1,
-      "open_issues": 1
+      "open_prs": 6,
+      "open_issues": 8
     },
     {
       "id": "ipados",
       "repo": "totaldrop-ipados",
       "status": "in_review",
       "release": null,
-      "open_prs": 1,
-      "open_issues": 2
+      "open_prs": 4,
+      "open_issues": 6
     },
     {
       "id": "wearos",
       "repo": "totaldrop-wearos",
       "status": "in_progress",
       "release": null,
-      "open_prs": 0,
-      "open_issues": 0
+      "open_prs": 7,
+      "open_issues": 3
     },
     {
       "id": "tvos",
       "repo": "totaldrop-tvos",
       "status": "in_progress",
       "release": null,
-      "open_prs": 0,
-      "open_issues": 0
+      "open_prs": 4,
+      "open_issues": 5
     },
     {
       "id": "android-tv",
       "repo": "totaldrop-android-tv",
       "status": "split",
       "release": null,
-      "open_prs": 0,
-      "open_issues": 1
+      "open_prs": 13,
+      "open_issues": 12
     },
     {
       "id": "watchos",
