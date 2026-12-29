@@ -637,7 +637,7 @@ export function renderNewsHub(posts) {
     </a>
     <nav class="top-nav" aria-label="Main" data-i18n-label="nav.label">
       <div class="top-links">
-        <a href="${SITE}/#security" data-i18n="nav.security">Security</a>
+        <a href="${SITE}/security/" data-i18n="nav.security">Security</a>
         <a href="/news/" aria-current="page" data-i18n="nav.news">News</a>
         <a href="${SITE}/roadmap/" data-i18n="foot.roadmap">Roadmap</a>
         <a href="${SITE}/team/" data-i18n="foot.team">Team</a>
@@ -651,7 +651,7 @@ export function renderNewsHub(posts) {
       <details class="nav-menu">
         <summary class="nav-menu-btn" aria-label="Main" data-i18n-label="nav.label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
         <div class="nav-menu-panel">
-          <a href="${SITE}/#security" data-i18n="nav.security">Security</a>
+          <a href="${SITE}/security/" data-i18n="nav.security">Security</a>
           <a href="/news/" aria-current="page" data-i18n="nav.news">News</a>
           <a href="${SITE}/roadmap/" data-i18n="foot.roadmap">Roadmap</a>
           <a href="${SITE}/team/" data-i18n="foot.team">Team</a>
@@ -696,7 +696,7 @@ ${cards}
       </div>
       <ul class="foot-col" role="list">
         <li><a href="https://download.totaldrop.app/" data-i18n="nav.download">Download</a></li>
-        <li><a href="${SITE}/#security" data-i18n="nav.security">Security</a></li>
+        <li><a href="${SITE}/security/" data-i18n="nav.security">Security</a></li>
         <li><a href="/news/" data-i18n="foot.news" aria-current="page">News</a></li>
         <li><a href="/news/feed.xml" data-i18n="foot.newsRss">News feed</a></li>
         <li><a href="/roadmap/" data-i18n="foot.roadmap">Roadmap</a></li>
@@ -786,7 +786,7 @@ export function renderNewsPost(post, prevPost = null, nextPost = null) {
     </a>
     <nav class="top-nav" aria-label="Main">
       <div class="top-links">
-        <a href="${SITE}/#security">Security</a>
+        <a href="${SITE}/security/">Security</a>
         <a href="/news/">News</a>
         <a href="${SITE}/roadmap/">Roadmap</a>
         <a href="${SITE}/team/">Team</a>
@@ -798,7 +798,7 @@ export function renderNewsPost(post, prevPost = null, nextPost = null) {
       <details class="nav-menu">
         <summary class="nav-menu-btn" aria-label="Main"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
         <div class="nav-menu-panel">
-          <a href="${SITE}/#security">Security</a>
+          <a href="${SITE}/security/">Security</a>
           <a href="/news/">News</a>
           <a href="${SITE}/roadmap/">Roadmap</a>
           <a href="${SITE}/team/">Team</a>
@@ -842,7 +842,7 @@ ${postNav}
       </div>
       <ul class="foot-col" role="list">
         <li><a href="https://download.totaldrop.app/" data-i18n="nav.download">Download</a></li>
-        <li><a href="${SITE}/#security" data-i18n="nav.security">Security</a></li>
+        <li><a href="${SITE}/security/" data-i18n="nav.security">Security</a></li>
         <li><a href="/news/" data-i18n="foot.news">News</a></li>
         <li><a href="/news/feed.xml" data-i18n="foot.newsRss">News feed</a></li>
         <li><a href="/roadmap/" data-i18n="foot.roadmap">Roadmap</a></li>

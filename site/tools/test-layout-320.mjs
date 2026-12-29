@@ -112,7 +112,7 @@ test("buildChecks produces 35 x 11 localized checks plus English /news/ articles
     enArticles.map((c) => ({ tag: c.tag, path: c.path, expectedLang: c.expectedLang, dynamic: c.dynamic })),
     slugs.map((slug) => ({ tag: "en", path: `/news/${slug}/`, expectedLang: "en", dynamic: false })),
   );
-  assert.equal(buildChecks(["tr"], slugs).length, 10, "non-English --lang run skips English-only articles");
+  assert.equal(buildChecks(["tr"], slugs).length, 11, "non-English --lang run skips English-only articles");
 
   const en = Object.fromEntries(checks.filter((c) => c.tag === "en" && !c.page.startsWith("news/")).map((c) => [c.page, c.path]));
   assert.deepEqual(en, {

@@ -266,7 +266,7 @@ select.lang {
 :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-to-light { display: inline-flex; align-items: center; justify-content: center; }
 :root:has(> head > meta[name="color-scheme"][content="light"]) .theme-to-dark { display: inline-flex; align-items: center; justify-content: center; }
 :root:has(> head > meta[name="color-scheme"][content="light"]) .theme-to-light { display: none; }
-/* Mobile zero-JS disclosure menu (<= 62rem) so every route remains reachable on tablets and phones. */
+/* Mobile zero-JS disclosure menu (<= 64rem) so every route remains reachable on tablets and phones. */
 .nav-menu { display: none; position: relative; flex: none; }
 .nav-menu-btn {
   list-style: none; display: inline-flex; align-items: center; justify-content: center;
@@ -293,7 +293,7 @@ select.lang {
 .nav-menu-panel a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); }
 .nav-menu-panel a.nav-menu-dl { border-top: 1px solid var(--rule); margin-top: 0.2rem; padding-top: 0.65rem; border-radius: 0 0 var(--r-box) var(--r-box); color: var(--text); }
 .nav-dl-icon { display: block; width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-@media (max-width: 62rem) {
+@media (max-width: 64rem) {
   .top-links { display: none; }
   .nav-menu { display: block; }
 }

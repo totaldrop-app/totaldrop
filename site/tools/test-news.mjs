@@ -317,7 +317,7 @@ test("checkInternalLinks rejects broken, traversal, directory-only, orphan /news
   const valid = new Set(["2026-12-11-mineral-and-beam-drop"]);
   const okHtml = [
     '<a href="/">Home</a>',
-    '<a href="/#security">Security</a>',
+    '<a href="/security/">Security</a>',
     '<a href="/brand/">Brand</a>',
     '<a href="/news/">News</a>',
     '<a href="/news/feed.xml">Feed</a>',
@@ -329,7 +329,7 @@ test("checkInternalLinks rejects broken, traversal, directory-only, orphan /news
   assert.deepEqual(checkInternalLinks(okHtml, "test-post", valid), []);
 
   const badHtml = [
-    '<a href="/security/">Missing page</a>',
+    '<a href="/no-such-page/">Missing page</a>',
     '<a href="/../README.md">Traversal</a>',
     '<a href="/fonts/">Directory without index</a>',
     '<a href="/news/feed.xml/">Trailing slash on file</a>',
@@ -338,7 +338,7 @@ test("checkInternalLinks rejects broken, traversal, directory-only, orphan /news
   ].join(" ");
   const errors = checkInternalLinks(badHtml, "test-post", valid);
   assert.equal(errors.length, 6);
-  assert.match(errors[0], /broken internal link \/security\//);
+  assert.match(errors[0], /broken internal link \/no-such-page\//);
   assert.match(errors[1], /invalid internal link \/\.\.\/README\.md/);
   assert.match(errors[2], /broken internal link \/fonts\//);
   assert.match(errors[3], /broken internal link \/news\/feed\.xml\//);
@@ -556,7 +556,7 @@ test("header, menu, and footer wire /news/ and feed across site pages", () => {
   const indexHtml = read(PUBLIC_DIR, "index.html");
   assert.equal((indexHtml.match(/href="\/news\/" data-i18n="(nav|foot)\.news"/g) || []).length, 3, "index.html header, menu, and footer link to /news/");
   assert.match(indexHtml, /href="\/news\/feed\.xml" data-i18n="foot\.newsRss"/);
-  for (const sub of ["404.html", "brand/index.html", "donate/index.html", "download/index.html", "r/index.html", "roadmap/index.html", "team/index.html"]) {
+  for (const sub of ["404.html", "brand/index.html", "donate/index.html", "download/index.html", "r/index.html", "roadmap/index.html", "security/index.html", "team/index.html"]) {
     const subHtml = read(PUBLIC_DIR, sub);
     assert.equal(
       (subHtml.match(/href="https:\/\/totaldrop\.app\/news\/" data-i18n="(nav|foot)\.news"/g) || []).length,
