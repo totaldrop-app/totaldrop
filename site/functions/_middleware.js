@@ -34,20 +34,20 @@ function canonicalSitePath(pathname) {
   return pathname === target ? null : target;
 }
 
-function canonicalPrivacyPath(pathname) {
-  if (pathname === "/privacy/" || pathname === "/privacy.html") return "/privacy";
-  if (!pathname.startsWith("/privacy/")) return null;
-  const rest = pathname.slice("/privacy/".length);
+function canonicalDocPath(pathname, base) {
+  if (pathname === `${base}/` || pathname === `${base}.html`) return base;
+  if (!pathname.startsWith(`${base}/`)) return null;
+  const rest = pathname.slice(base.length + 1);
   if (rest.includes("/")) {
     if (!rest.endsWith("/") || rest === "/" || rest.slice(0, -1).includes("/")) return null;
     const canonical = CANONICAL_TAG.get(rest.slice(0, -1).toLowerCase());
     if (!canonical) return null;
-    return canonical === "en" ? "/privacy" : `/privacy/${canonical}`;
+    return canonical === "en" ? base : `${base}/${canonical}`;
   }
   const raw = rest.endsWith(".html") ? rest.slice(0, -".html".length) : rest;
   const canonical = CANONICAL_TAG.get(raw.toLowerCase());
   if (!canonical) return null;
-  const target = canonical === "en" ? "/privacy" : `/privacy/${canonical}`;
+  const target = canonical === "en" ? base : `${base}/${canonical}`;
   return pathname === target ? null : target;
 }
 
@@ -109,7 +109,10 @@ export async function onRequest({ request, next, env }) {
     return next();
   }
 
-  const targetPath = canonicalSitePath(url.pathname) ?? canonicalPrivacyPath(url.pathname);
+  const targetPath =
+    canonicalSitePath(url.pathname) ??
+    canonicalDocPath(url.pathname, "/privacy") ??
+    canonicalDocPath(url.pathname, "/legal");
   if (targetPath !== null) {
     url.pathname = targetPath;
     return redirect(url.toString());
