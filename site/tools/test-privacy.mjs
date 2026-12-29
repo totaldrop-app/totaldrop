@@ -97,7 +97,20 @@ test("privacy.mjs check passes and every language covers hello@, privacy@ and se
   assert.equal(TAGS.length, 35);
 
   const enHtml = readFileSync(join(privacySrc, "en.html"), "utf8");
-  assert.match(enHtml, /^<p class="eyebrow">Privacy policy · version 11 · 19 November 2026<\/p>\n/);
+  assert.match(enHtml, /^<p class="eyebrow">Privacy policy · version 12 · 29 December 2026<\/p>\n/);
+  assert.match(enHtml, /maintained by Ozan Özdil in Türkiye/);
+  assert.match(enHtml, /15 January 2027/);
+  assert.match(enHtml, /at most 12 months after the thread is resolved/);
+  assert.match(enHtml, /Google Play Console \(operated by Google LLC, United States\)/);
+  assert.match(enHtml, /hosted by external email providers under their own privacy policies/);
+  assert.match(enHtml, /<code>td-lang<\/code>/);
+  assert.match(enHtml, /<code>totaldrop\.theme<\/code>/);
+  assert.match(enHtml, /Messages sent to any other address at <code>totaldrop\.app<\/code> are dropped and not delivered\./);
+  assert.match(enHtml, /GDPR Article 6\(1\)\(b\) and \(f\)/);
+  assert.match(enHtml, /no automated decision-making or profiling/i);
+  assert.match(enHtml, /we respond within 30 days/);
+  assert.match(enHtml, /not a request for consent/);
+  assert.doesNotMatch(enHtml, /or any other address at <code>totaldrop\.app<\/code>/);
   assert.match(enHtml, /<h2>When you email us<\/h2>[\s\S]*<h2>Children<\/h2>/);
   const enShape = shape(enHtml);
   assert.equal(enShape.blocks[1], "h1");
