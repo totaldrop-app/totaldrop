@@ -83,7 +83,7 @@
         "guid": "apple-developer-program",
         "status": "active",
         "name": "Apple Developer Program",
-        "description": "No funding goal: annual Apple Developer Program membership (99 USD/year reference cost) required before signing and notarising iOS, iPadOS, and macOS releases.",
+        "description": "No funding goal: active annual Apple Developer Program membership (99 USD/year reference renewal cost) for signing and publishing iOS, iPadOS, and macOS releases (and notarising direct macOS builds).",
         "amount": 0,
         "currency": "USD",
         "frequency": "yearly",
