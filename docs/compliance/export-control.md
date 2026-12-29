@@ -21,7 +21,7 @@ Under the March 29, 2021 BIS rule (`86 FR 16488`), publicly available encryption
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Courtesy one-time `§742.15(b)(2)` notification (`crypt@bis.doc.gov`, `enc@nsa.gov`) | Pending manual send by `@ozdil` | Zero-cost notification (no approval wait) covering `https://github.com/totaldrop-app/totaldrop`, `totaldrop-core`, and the `totaldrop-app` org URL; eliminates `CPace`/`Noise`/`BLAKE3` ambiguity. Updates at the same URL require no re-notification. Record date, sender, and message ID outside git. |
+| Courtesy one-time `§742.15(b)(2)` notification (`crypt@bis.doc.gov`, `enc@nsa.gov`) | Sent on `2026-12-29` | Zero-cost notification (no approval wait) covering `https://github.com/totaldrop-app/totaldrop`, `totaldrop-core`, `totaldrop-ios-tvos`, and the `totaldrop-app` org URL; eliminates `CPace`/`Noise`/`BLAKE3` ambiguity. Updates at the same URL require no re-notification. Receipt (date, sender, and message ID) archived outside git (`>= 10 years`). |
 | Annual self-classification report (`§740.17(e)`) | Not applicable for `§742.15(b)` publicly available source | Re-evaluate if proprietary/non-public binaries are shipped |
 | U.S. nexus & sanctions (`EAR` / `OFAC`) | Keep default store exclusions active | GitHub, Cloudflare, Apple, Google, and Microsoft are U.S.-nexus platforms; retain default exclusions for comprehensively sanctioned jurisdictions (`Cuba`, `Iran`, `North Korea`, `Crimea`, `DPR/LNR`) and Russia/Belarus restrictions (`15 CFR §746.8`). |
 | Recordkeeping (`31 CFR §501.601`) | Retain `>= 10 years` | Effective March 12, 2025 (`89 FR 74832`), OFAC transaction/compliance recordkeeping doubled from 5 to **10 years** (EAR remains 5 years under `15 CFR §762.6`). |
