@@ -6,7 +6,7 @@ TotalDrop ships strong end-to-end encryption (`CPace`, `Noise XXpsk3`, `X25519`,
 
 ## 1. United States — EAR (`15 CFR §742.15(b)`, `§772.1`, ECCN `5D002`)
 
-Under the March 29, 2021 BIS rule (`86 FR 16488`), publicly available encryption source code (`15 CFR §734.3(b)(3)`) classified under `ECCN 5D002` is **not subject to the EAR**. One-time email notification to BIS (`crypt@bis.doc.gov`) and the ENC Encryption Request Coordinator (`enc@nsa.gov`) under **`15 CFR §742.15(b)(2)`** is required **only** when the source code provides or performs **`"non-standard cryptography"`** as defined in `15 CFR §772.1` (cryptography incorporating unpublished or proprietary algorithms/protocols, or published standards not accepted by designated international/national standards bodies).
+Under the March 29, 2021 BIS rule (`86 FR 16488`), publicly available encryption source code (`15 CFR §734.3(b)(3)`) classified under `ECCN 5D002` is **not subject to the EAR**. One-time email notification to BIS (`crypt@bis.doc.gov`) and the ENC Encryption Request Coordinator (`enc@nsa.gov`) under **`15 CFR §742.15(b)(2)`** is required **only** when the source code provides or performs **`"non-standard cryptography"`** as defined in `15 CFR §772.1`: cryptography incorporating or implementing *"unpublished or proprietary algorithms or protocols"*, or cryptographic algorithms/protocols that *"have not been adopted or approved by a duly recognized international standards body (e.g., IEEE, IETF, ISO, ITU, ETSI, 3GPP, TIA, and GSMA) **and have not otherwise been published**"* (both conditions are required).
 
 ### Algorithm Classification Snapshot
 
@@ -14,14 +14,14 @@ Under the March 29, 2021 BIS rule (`86 FR 16488`), publicly available encryption
 | --- | --- | --- |
 | `ChaCha20-Poly1305`, `X25519`, `Ed25519`, `HMAC`, `SHA-2` | RFC 8439 / 7748 / 8032 / 2104, FIPS 180-4 / 198-1 | Standard cryptography (no notification needed by itself) |
 | `ML-KEM-768` (active on v0), `ML-DSA-65` (compiled-inactive) | NIST FIPS 203 / FIPS 204 (August 2024) | Published NIST standards (not proprietary/secret) |
-| `CPace` | `draft-irtf-cfrg-cpace-21` (IRTF Informational; sent to RFC Editor as of Dec 2026) | Ambiguous until finalized RFC; treat conservatively |
-| `Noise Protocol Framework` (Rev. 34) & `BLAKE3` | Open/community specifications (not IEEE/IETF/ISO/ITU/ETSI/NIST/3GPP/TIA/GSMA) | Ambiguous under `§772.1`; treat conservatively |
+| `CPace` | `draft-irtf-cfrg-cpace-21` (IRTF Informational; published draft sent to RFC Editor as of Dec 2026) | Published specification; counsel confirmation pending ([#1011](https://github.com/totaldrop-app/totaldrop/issues/1011)) |
+| `Noise Protocol Framework` (Rev. 34) & `BLAKE3` | Publicly published open specifications (not IEEE/IETF/ISO/ITU/ETSI/3GPP/TIA/GSMA) | Published specifications; counsel confirmation pending ([#1011](https://github.com/totaldrop-app/totaldrop/issues/1011)) |
 
 ### Notification & Recordkeeping Decision
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Courtesy one-time `§742.15(b)(2)` notification (`crypt@bis.doc.gov`, `enc@nsa.gov`) | Sent on `2026-12-29` | Zero-cost notification (no approval wait) covering `https://github.com/totaldrop-app/totaldrop`, `totaldrop-core`, `totaldrop-ios-tvos`, and the `totaldrop-app` org URL; eliminates `CPace`/`Noise`/`BLAKE3` ambiguity. Updates at the same URL require no re-notification. Receipt (date, sender, and message ID) archived outside git (`>= 10 years`). |
+| Precautionary one-time `§742.15(b)(2)` notification (`crypt@bis.doc.gov`, `enc@nsa.gov`) | Sent on `2026-12-29` | Zero-cost precautionary notification (no approval wait) covering `https://github.com/totaldrop-app/totaldrop`, `totaldrop-core`, `totaldrop-ios-tvos`, and the `totaldrop-app` org URL; whether notification was legally required for published specifications is a question for external counsel ([#1011](https://github.com/totaldrop-app/totaldrop/issues/1011)). Updates at the same URL require no re-notification. Receipt (date, sender, and message ID) archived outside git (`>= 10 years`). |
 | Annual self-classification report (`§740.17(e)`) | Not applicable for `§742.15(b)` publicly available source | Re-evaluate if proprietary/non-public binaries are shipped |
 | U.S. nexus & sanctions (`EAR` / `OFAC`) | Keep default store exclusions active | GitHub, Cloudflare, Apple, Google, and Microsoft are U.S.-nexus platforms; retain default exclusions for comprehensively sanctioned jurisdictions (`Cuba`, `Iran`, `North Korea`, `Crimea`, `DPR/LNR`) and Russia/Belarus restrictions (`15 CFR §746.8`). |
 | Recordkeeping (`31 CFR §501.601`) | Retain `>= 10 years` | Effective March 12, 2025 (`89 FR 74832`), OFAC transaction/compliance recordkeeping doubled from 5 to **10 years** (EAR remains 5 years under `15 CFR §762.6`). |
@@ -39,14 +39,14 @@ Open-source / zero-cost distribution does **not** automatically waive France's `
 
 ## 4. EU Cyber Resilience Act (`(EU) 2024/2847`)
 
-Vulnerability-reporting duties began **11 September 2026**, and full CE/SBOM requirements apply **11 December 2027**. Pure non-commercial open-source software supplied outside a commercial activity — including accepting voluntary donations without a profit motive — is exempt from CRA manufacturer and steward obligations. Re-evaluate before launching any paid commercial tier or monetized app-store listing.
+Vulnerability-reporting duties began **11 September 2026**, and full CE/SBOM requirements apply **11 December 2027**. **Maintainers' working assumption, pending external counsel review ([#1011](https://github.com/totaldrop-app/totaldrop/issues/1011)):** pure non-commercial open-source software supplied outside a commercial activity — including accepting voluntary donations without a profit motive — falls outside CRA manufacturer and steward obligations. Re-evaluate before launching any paid commercial tier or monetized app-store listing.
 
 ## 5. Apple `ITSAppUsesNonExemptEncryption` Checklist
 
 | Repository / Target | Key Present | Value |
 | --- | --- | --- |
 | `totaldrop-ios-tvos` (`target-ios-arm64/Info.plist`, `target-tvos-arm64/Info.plist`) | Yes | `true` |
-| `totaldrop-ios` (`totaldrop-ios#11`) | Tracked in PR `#11` | `true` |
+| `totaldrop-ios` (`totaldrop-ios#11`, merged 29 December 2026; `target-ios-arm64/Info.plist`) | Yes | `true` |
 | `totaldrop-ipados` (`totaldrop-ipados#20`, open issue) | Pending | `true` |
 | `totaldrop-tvos` (`totaldrop-tvos#19`, open issue) | Pending | `true` |
 | `totaldrop-macos` (Direct Developer ID + Homebrew Cask only) | Omitted (not MAS/TestFlight) | Review before any future MAS/TestFlight submission |

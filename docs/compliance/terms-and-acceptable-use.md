@@ -7,8 +7,8 @@ This document governs use of the official hosted TotalDrop coordination and rela
 ## 1. Current Service Scope (Ephemeral Zero-Knowledge Transit)
 
 - Official hosted infrastructure provides **short-lived, end-to-end encrypted rendezvous and relay transit** (`<= 6 hours` / `32 GiB` server hard cap; current client pre-flight wire-size limit is `2 GiB`, while `HOSTED_RELAY_MAX_SECS` (`2 hours`) is defined in `crates/totaldrop-proto/src/lib.rs` and not yet enforced at runtime).
-- TotalDrop servers cannot decrypt transfer codes, filenames, file contents, or session keys and do **not** offer persistent cloud file hosting, public indexing, or user accounts today.
-- Because the hosted relay performs transitory digital network routing of encrypted streams at the direction of users without modifying or permanently storing content, service-provider notice obligations are evaluated under transitory-conduit principles (such as `17 U.S.C. §512(a)` in the United States).
+- TotalDrop servers never see the transfer code's secret words, filenames, file contents, or session keys (the rendezvous server sees the numeric nameplate prefix only to pair sockets) and do **not** offer persistent cloud file hosting, public indexing, or user accounts today.
+- **Maintainers' working assumption, pending external counsel review ([#1011](https://github.com/totaldrop-app/totaldrop/issues/1011)):** because the hosted relay performs transitory digital network routing of encrypted streams at the direction of users without modifying or permanently storing content, service-provider notice obligations are evaluated under transitory-conduit principles (such as `17 U.S.C. §512(a)` in the United States).
 
 ## 2. Acceptable Use Rules
 
@@ -26,7 +26,7 @@ Operators may block abusive IP addresses at the edge (`Cloudflare WAF` / rate li
 
 1. **U.S. DMCA `17 U.S.C. §512(c)`:** Register a designated agent online with the U.S. Copyright Office (`$6` fee, valid 3 years), publish agent contact details (including physical mailing address and phone number), maintain a repeat-infringer policy, and implement encrypted-object takedown by opaque container ID.
 2. **EU Digital Services Act (DSA, Regulation `(EU) 2022/2065`):** Note that micro/small enterprise exemptions (`Arts. 15(2), 19, 29`) exempt transparency reporting and online-platform duties only — **they do NOT exempt hosting services from `Arts. 11, 12, 16, and 17`** (points of contact, electronic notice-and-action reporting, and statement-of-reasons workflows).
-3. **Turkish Law No. 5651 (as amended by `Law No. 7590`, 24 July 2026):** Complete hosting-provider (`yer sağlayıcı`) notification with the **Presidency of Cyber Security (`Siber Güvenlik Başkanlığı`)**, publish contact details, maintain takedown workflows, and resolve the statutory 1–2 year traffic-log retention tension against zero-knowledge logging.
+3. **Turkish Law No. 5651 (as amended by `Law No. 7590`, adopted 24 July 2026; published in Resmî Gazete No. 33326 on 31 July 2026, when most provisions took effect):** Complete hosting-provider (`yer sağlayıcı`) notification with the **Presidency of Cyber Security (`Siber Güvenlik Başkanlığı`)**, publish contact details, maintain takedown workflows, and resolve the statutory 1–2 year traffic-log retention tension against zero-knowledge logging.
 4. **Technical, Privacy & Cost Blockers (`#756` Dec 16 review):** Resolve the pending-PUT R2 key collision race (`discardBlobKey`), disclose or remove the per-container keyed reporter-IP hash in the DO `reports` table, clear `cargo-deny` (`yanked serde 1.0.229`) and merge conflicts, and confirm donation funding covers recurring R2 / Workers Paid costs.
 5. **Public ToS / Privacy Update:** Publish finalized operator details, governing law, dispute/contact addresses, and updated Privacy Policy disclosures before traffic hits any persistent store.
 
