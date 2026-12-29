@@ -862,16 +862,26 @@ export function extractReferencedIssues(repoName, pr) {
 
 const TRUSTED_ASSOCIATIONS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 
-export function isTrustedPrAuthor(pr) {
-  if (!pr || (pr.user && pr.user.type === "Bot")) return false;
+export function isTrustedPrAuthor(pr, expectedRepoFullName = "") {
+  if (!pr || typeof pr !== "object") return false;
+  const user = pr.user;
+  if (!user || typeof user !== "object") return false;
+  const userType = typeof user.type === "string" ? user.type.trim().toLowerCase() : "";
+  const login = typeof user.login === "string" ? user.login.trim().toLowerCase() : "";
+  if (userType === "bot" || login.endsWith("[bot]") || login.startsWith("app/")) return false;
+  const assoc = typeof pr.author_association === "string" ? pr.author_association.trim().toUpperCase() : "";
+  if (TRUSTED_ASSOCIATIONS.has(assoc)) {
+    return userType === "user" && Boolean(login);
+  }
   const headFull = pr.head && pr.head.repo && typeof pr.head.repo.full_name === "string"
     ? pr.head.repo.full_name.toLowerCase()
     : "";
   const baseFull = pr.base && pr.base.repo && typeof pr.base.repo.full_name === "string"
     ? pr.base.repo.full_name.toLowerCase()
     : "";
-  if (headFull && baseFull && headFull === baseFull) return true;
-  return typeof pr.author_association === "string" && TRUSTED_ASSOCIATIONS.has(pr.author_association);
+  const expected = expectedRepoFullName ? expectedRepoFullName.toLowerCase() : "";
+  const sameRepo = Boolean(headFull && baseFull && headFull === baseFull && (!expected || baseFull === expected));
+  return sameRepo && userType === "user" && Boolean(login);
 }
 
 export function deriveItemStatus(itemCfg, issues, prs) {
@@ -926,11 +936,12 @@ export async function fetchSnapshot(config, existingSnapshot = null) {
     const repoPrList = [];
     const repoAllowed = allowedRepos.has(r.name);
     for (const pr of prs) {
+      if (!isTrustedPrAuthor(pr, `${org}/${r.name}`)) continue;
       const st = pr.draft ? "draft" : "ready";
       if (st === "draft") orgDraft++;
       else orgReady++;
       rCount++;
-      if (!isTrustedPrAuthor(pr) || !repoAllowed) continue;
+      if (!repoAllowed) continue;
       const entry = { repo: r.name, n: pr.number, state: st };
       repoPrList.push(entry);
       for (const key of extractReferencedIssues(r.name, pr)) {
@@ -944,7 +955,10 @@ export async function fetchSnapshot(config, existingSnapshot = null) {
     prsByRepo.set(r.name, repoPrList);
     repoPrCounts.set(r.name, rCount);
     // GitHub's open_issues_count includes open PRs; subtract total open PRs.
-    repoOpenIssues.set(r.name, Math.max(0, (Number(r.open_issues_count) || 0) - prs.length));
+    const rawOpenIssues = Number.isInteger(r.open_issues_count) && r.open_issues_count >= 0
+      ? r.open_issues_count
+      : 0;
+    repoOpenIssues.set(r.name, Math.max(0, rawOpenIssues - prs.length));
   }
 
   // 3. Tracked issue states for timeline cards

@@ -10,6 +10,7 @@ import {
   applyHomeSummary,
   deriveItemStatus,
   extractReferencedIssues,
+  fetchSnapshot,
   ghPaginatedJson,
   isTrustedPrAuthor,
   renderRoadmapPage,
@@ -143,19 +144,39 @@ test("extractReferencedIssues handles multi-issue parentheticals and isTrustedPr
     ["totaldrop#32"]
   );
 
-  assert.equal(isTrustedPrAuthor({ user: { type: "Bot" }, author_association: "MEMBER" }), false);
-  assert.equal(isTrustedPrAuthor({ user: { type: "User" }, author_association: "" }), false);
-  assert.equal(isTrustedPrAuthor({ user: { type: "User" } }), false);
-  assert.equal(isTrustedPrAuthor({ user: { type: "User" }, author_association: "CONTRIBUTOR" }), false);
-  assert.equal(isTrustedPrAuthor({ user: { type: "User" }, author_association: "MEMBER" }), true);
+  assert.equal(isTrustedPrAuthor({ user: { type: "Bot", login: "dependabot[bot]" }, author_association: "MEMBER" }), false);
+  assert.equal(isTrustedPrAuthor({ user: { type: "bot", login: "ci-helper" }, author_association: "MEMBER" }), false);
+  assert.equal(isTrustedPrAuthor({ user: { type: "User", login: "dependabot[bot]" }, author_association: "MEMBER" }), false);
+  assert.equal(isTrustedPrAuthor({ user: { type: "User", login: "app/dependabot" }, author_association: "MEMBER" }), false);
+  assert.equal(isTrustedPrAuthor({ user: null, author_association: "MEMBER" }), false);
+  assert.equal(isTrustedPrAuthor({ user: "bot", author_association: "MEMBER" }), false);
+  assert.equal(isTrustedPrAuthor({ user: { type: "User", login: "alice" }, author_association: "" }), false);
+  assert.equal(isTrustedPrAuthor({ user: { type: "User", login: "alice" } }), false);
+  assert.equal(isTrustedPrAuthor({ user: { type: "User", login: "alice" }, author_association: "CONTRIBUTOR" }), false);
+  assert.equal(isTrustedPrAuthor({ user: { type: "User", login: "ozdil" }, author_association: "MEMBER" }), true);
   assert.equal(
-    isTrustedPrAuthor({
-      user: { type: "User" },
-      author_association: "NONE",
-      head: { repo: { full_name: "totaldrop-app/totaldrop" } },
-      base: { repo: { full_name: "totaldrop-app/totaldrop" } },
-    }),
+    isTrustedPrAuthor(
+      {
+        user: { type: "User", login: "ozdil" },
+        author_association: "NONE",
+        head: { repo: { full_name: "totaldrop-app/totaldrop" } },
+        base: { repo: { full_name: "totaldrop-app/totaldrop" } },
+      },
+      "totaldrop-app/totaldrop"
+    ),
     true
+  );
+  assert.equal(
+    isTrustedPrAuthor(
+      {
+        user: { type: "User", login: "evil" },
+        author_association: "NONE",
+        head: { repo: { full_name: "evil/totaldrop" } },
+        base: { repo: { full_name: "evil/totaldrop" } },
+      },
+      "totaldrop-app/totaldrop"
+    ),
+    false
   );
 });
 
@@ -324,4 +345,110 @@ test("Pages Function /roadmap/live.json re-serializes whitelisted fields, prefer
   });
   assert.equal(postRes.status, 405);
   assert.equal(postRes.headers.get("Allow"), "GET, HEAD");
+});
+
+test("fetchSnapshot excludes bot and untrusted PRs from org_prs and platform counts (#1013)", async () => {
+  const origFetch = globalThis.fetch;
+  const savedEnv = {
+    GITHUB_TOKEN: process.env.GITHUB_TOKEN,
+    GH_TOKEN: process.env.GH_TOKEN,
+    PROJECT_BOARD_DISPATCH_TOKEN: process.env.PROJECT_BOARD_DISPATCH_TOKEN,
+    ORG_PROJECT_READ_TOKEN: process.env.ORG_PROJECT_READ_TOKEN,
+  };
+  process.env.GITHUB_TOKEN = "test-token";
+  process.env.PROJECT_BOARD_DISPATCH_TOKEN = "test-project-token";
+  const mainRepo = config.main_repo;
+  const coreRepo = "totaldrop-core";
+  const org = config.org;
+
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    const jsonResp = (body) => new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+    if (u.includes("/graphql")) {
+      return jsonResp({
+        data: {
+          organization: {
+            projectV2: {
+              items: {
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes: [
+                  { isArchived: false, statusField: { name: "Done" } },
+                  { isArchived: false, statusField: { name: "In review" } },
+                ],
+              },
+            },
+          },
+        },
+      });
+    }
+    if (u.includes(`/repos/${org}/${mainRepo}/milestones`)) {
+      return jsonResp([
+        { number: 1, open_issues: 1, closed_issues: 1 },
+        { number: 2, open_issues: 1, closed_issues: 1 },
+        { number: 3, open_issues: 1, closed_issues: 1 },
+        { number: 4, open_issues: 1, closed_issues: 1 },
+      ]);
+    }
+    if (u.includes(`/orgs/${org}/repos`)) {
+      return jsonResp([
+        { name: mainRepo, archived: false, open_issues_count: 1 },
+        { name: coreRepo, archived: false, open_issues_count: 6 },
+      ]);
+    }
+    if (u.includes(`/repos/${org}/${mainRepo}/pulls`)) {
+      return jsonResp([
+        { number: 1, draft: false, user: { type: "User", login: "ozdil" }, author_association: "MEMBER", title: "main ready", body: "" },
+      ]);
+    }
+    if (u.includes(`/repos/${org}/${coreRepo}/pulls`)) {
+      return jsonResp([
+        { number: 10, draft: false, user: { type: "User", login: "ozdil" }, author_association: "MEMBER", title: "trusted ready", body: "" },
+        {
+          number: 11,
+          draft: true,
+          user: { type: "User", login: "sadikkuzu" },
+          author_association: "NONE",
+          head: { repo: { full_name: `${org}/${coreRepo}` } },
+          base: { repo: { full_name: `${org}/${coreRepo}` } },
+          title: "same-repo human draft",
+          body: "",
+        },
+        { number: 12, draft: false, user: { type: "Bot", login: "dependabot[bot]" }, author_association: "MEMBER", title: "dependabot bump", body: "" },
+        { number: 13, draft: true, user: { type: "User", login: "dependabot[bot]" }, author_association: "NONE", title: "bot login draft", body: "" },
+        {
+          number: 14,
+          draft: false,
+          user: { type: "User", login: "external" },
+          author_association: "CONTRIBUTOR",
+          head: { repo: { full_name: "external/totaldrop-core" } },
+          base: { repo: { full_name: `${org}/${coreRepo}` } },
+          title: "untrusted fork ready",
+          body: "",
+        },
+      ]);
+    }
+    if (u.includes(`/repos/${org}/`) && u.includes("/issues/")) {
+      return jsonResp({ state: "open" });
+    }
+    throw new Error(`Unexpected mocked fetch URL: ${u} (${init?.method || "GET"})`);
+  };
+
+  try {
+    const snap = await fetchSnapshot(config);
+    assert.deepEqual(snap.org_prs, { ready: 2, draft: 1 });
+    const corePlat = snap.platforms.find((p) => p.repo === coreRepo);
+    assert.ok(corePlat, `expected ${coreRepo} in config.platforms`);
+    assert.equal(corePlat.open_prs, 2);
+    // open_issues_count=6 minus all 5 open PRs (incl. bot/untrusted) = 1 open issue.
+    assert.equal(corePlat.open_issues, 1);
+  } finally {
+    globalThis.fetch = origFetch;
+    for (const [k, v] of Object.entries(savedEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
 });
