@@ -2038,12 +2038,11 @@ fn place_no_clobber(tmp: &Path, dir: &Path, name: &str) -> Result<PathBuf> {
 }
 
 fn hard_link_unsupported(e: &std::io::Error) -> bool {
-    #[cfg(unix)]
-    if e.kind() == std::io::ErrorKind::PermissionDenied {
-        // On Unix/Android, FAT/exFAT/FUSE mounts without hard links return
-        // EPERM (1), whereas directory permission denials return EACCES (13).
-        return e.raw_os_error() == Some(1);
-    }
+    // Include PermissionDenied on Unix/Android: FAT/exFAT return EPERM (1),
+    // and Android AOSP SELinux policies deny link(2) on FUSE/shared storage
+    // with EACCES (13). Falling back to checked rename preserves directory
+    // write-permission enforcement on rename(2) (with best-effort no-clobber
+    // via symlink_metadata), so real permission denials still fail with EACCES.
     matches!(
         e.kind(),
         std::io::ErrorKind::Unsupported
@@ -2126,6 +2125,8 @@ where
                     continue;
                 }
                 Err(meta_err) if meta_err.kind() == std::io::ErrorKind::NotFound => {
+                    // Best-effort no-clobber on filesystems without hard links
+                    // (e.g. Android FUSE/FAT) under unsafe_code = "forbid".
                     std::fs::rename(tmp, &candidate)?;
                     return Ok(candidate);
                 }
@@ -4647,34 +4648,66 @@ mod tests {
         assert!(ro_tmp.exists());
         assert!(!dir.path().join("ro.txt").exists());
 
-        // On Unix, EACCES (13) is a real permission denial, not a missing hard-link feature.
+        // On Unix, EACCES (13) from link(2) falls back to checked rename, so a
+        // genuinely unwritable directory still fails with PermissionDenied and
+        // leaves the temp file intact.
         #[cfg(unix)]
         {
-            let eacces_tmp = dir.path().join(".tmp-eacces");
-            std::fs::write(&eacces_tmp, b"payload").unwrap();
-            let eacces_err = place_no_clobber_with(
-                &eacces_tmp,
-                dir.path(),
-                "eacces.txt",
-                |_, _| Err(std::io::Error::from_raw_os_error(13)),
-                |p| std::fs::remove_file(p),
-                |p| std::fs::symlink_metadata(p),
-            )
-            .unwrap_err();
-            assert!(
-                matches!(eacces_err, Error::Io(ref e) if e.kind() == std::io::ErrorKind::PermissionDenied),
-                "unexpected error for EACCES: {eacces_err:?}"
-            );
-            assert!(eacces_tmp.exists());
-            assert!(!dir.path().join("eacces.txt").exists());
+            use std::os::unix::fs::PermissionsExt as _;
+            struct RestoreMode<'a>(&'a Path);
+            impl Drop for RestoreMode<'_> {
+                fn drop(&mut self) {
+                    let _ =
+                        std::fs::set_permissions(self.0, std::fs::Permissions::from_mode(0o700));
+                }
+            }
+            let ro_dir = tempfile::tempdir().unwrap();
+            let ro_tmp = ro_dir.path().join(".tmp-ro-dir");
+            std::fs::write(&ro_tmp, b"payload").unwrap();
+            std::fs::set_permissions(ro_dir.path(), std::fs::Permissions::from_mode(0o555))
+                .unwrap();
+            let _restore = RestoreMode(ro_dir.path());
+            let probe = ro_dir.path().join(".root-probe");
+            let unprivileged = std::fs::File::create(&probe).is_err();
+            if !unprivileged {
+                let _ = std::fs::remove_file(&probe);
+            }
+            if unprivileged {
+                let ro_dir_err = place_no_clobber_with(
+                    &ro_tmp,
+                    ro_dir.path(),
+                    "denied.txt",
+                    |_, _| Err(std::io::Error::from_raw_os_error(13)),
+                    |p| std::fs::remove_file(p),
+                    |p| std::fs::symlink_metadata(p),
+                )
+                .unwrap_err();
+                assert!(
+                    matches!(ro_dir_err, Error::Io(ref e) if e.kind() == std::io::ErrorKind::PermissionDenied),
+                    "unexpected error for read-only dir EACCES: {ro_dir_err:?}"
+                );
+                assert!(ro_tmp.exists());
+                assert!(!ro_dir.path().join("denied.txt").exists());
+            }
         }
 
-        // Fallback errors (Unsupported, CrossesDevices, InvalidInput, and EPERM on Unix)
-        // must never overwrite an existing or racing target.
-        let make_perm_fallback = || {
+        // Fallback errors (Unsupported, CrossesDevices, InvalidInput, EPERM,
+        // and Android SELinux EACCES on Unix) must never overwrite an existing
+        // or racing target.
+        let make_eperm = || {
             #[cfg(unix)]
             {
                 std::io::Error::from_raw_os_error(1)
+            }
+            #[cfg(not(unix))]
+            {
+                std::io::Error::from(std::io::ErrorKind::PermissionDenied)
+            }
+        };
+        let make_eacces = || {
+            #[cfg(unix)]
+            {
+                std::io::Error::from_raw_os_error(13)
             }
             #[cfg(not(unix))]
             {
@@ -4694,7 +4727,8 @@ mod tests {
                 "einval",
                 std::io::Error::from(std::io::ErrorKind::InvalidInput),
             ),
-            ("eperm", make_perm_fallback()),
+            ("eperm", make_eperm()),
+            ("eacces", make_eacces()),
         ];
         for (label, err_template) in cases {
             let sub = tempfile::tempdir().unwrap();
