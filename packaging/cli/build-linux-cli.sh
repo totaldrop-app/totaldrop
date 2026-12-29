@@ -159,11 +159,15 @@ docker run --rm -u "$(id -u):$(id -g)" \
           exit 1
         fi ;;
     esac
+    if ! printf "%s\n" "$phdrs" | grep -Eq "^[[:space:]]*GNU_RELRO[[:space:]]"; then
+      echo "missing GNU_RELRO in $bin" >&2
+      printf "%s\n" "$phdrs" >&2
+      exit 1
+    fi
     if [ "$has_dynamic" -eq 1 ]; then
       dyn=$(LC_ALL=C readelf -d "$bin")
-      if ! printf "%s\n" "$phdrs" | grep -Eq "^[[:space:]]*GNU_RELRO[[:space:]]" || \
-         ! printf "%s\n" "$dyn" | grep -Eq "\(BIND_NOW\)|\(FLAGS\)[[:space:]].*[[:space:]]BIND_NOW([[:space:]]|$)|\(FLAGS_1\)[[:space:]].*[[:space:]]NOW([[:space:]]|$)"; then
-        echo "missing Full RELRO (GNU_RELRO + BIND_NOW) in $bin" >&2
+      if ! printf "%s\n" "$dyn" | grep -Eq "\(BIND_NOW\)|\(FLAGS\)[[:space:]].*[[:space:]]BIND_NOW([[:space:]]|$)|\(FLAGS_1\)[[:space:]].*[[:space:]]NOW([[:space:]]|$)"; then
+        echo "missing BIND_NOW (Full RELRO) in $bin" >&2
         printf "%s\n%s\n" "$phdrs" "$dyn" >&2
         exit 1
       fi
