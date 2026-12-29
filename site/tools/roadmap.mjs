@@ -559,7 +559,7 @@ export function renderRoadmapPage(config, snapshot, enDict, refs = null) {
     </a>
     <nav class="top-nav" aria-label="${esc(txt(enDict, "nav.label"))}" data-i18n-label="nav.label">
       <div class="top-links">
-        <a href="https://totaldrop.app/#security" data-i18n="nav.security">${esc(txt(enDict, "nav.security"))}</a>
+        <a href="https://totaldrop.app/security/" data-i18n="nav.security">${esc(txt(enDict, "nav.security"))}</a>
         <a href="https://totaldrop.app/roadmap/" aria-current="page" data-i18n="foot.roadmap">${esc(txt(enDict, "foot.roadmap"))}</a>
         <a href="https://totaldrop.app/team/" data-i18n="foot.team">${esc(txt(enDict, "foot.team"))}</a>
         <a href="https://totaldrop.app/donate/" data-i18n="foot.donate">${esc(txt(enDict, "foot.donate"))}</a>
@@ -572,7 +572,7 @@ export function renderRoadmapPage(config, snapshot, enDict, refs = null) {
       <details class="nav-menu">
         <summary class="nav-menu-btn" aria-label="${esc(txt(enDict, "nav.label"))}" data-i18n-label="nav.label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
         <div class="nav-menu-panel">
-          <a href="https://totaldrop.app/#security" data-i18n="nav.security">${esc(txt(enDict, "nav.security"))}</a>
+          <a href="https://totaldrop.app/security/" data-i18n="nav.security">${esc(txt(enDict, "nav.security"))}</a>
           <a href="https://totaldrop.app/roadmap/" aria-current="page" data-i18n="foot.roadmap">${esc(txt(enDict, "foot.roadmap"))}</a>
           <a href="https://totaldrop.app/team/" data-i18n="foot.team">${esc(txt(enDict, "foot.team"))}</a>
           <a href="https://totaldrop.app/donate/" data-i18n="foot.donate">${esc(txt(enDict, "foot.donate"))}</a>
@@ -699,7 +699,7 @@ ${[...new Set([...ALLOWED_ITEM_STATUSES, ...ALLOWED_PLATFORM_STATUSES])].map((st
       </div>
       <ul class="foot-col" role="list">
         <li><a href="https://download.totaldrop.app/" data-i18n="nav.download">${esc(txt(enDict, "nav.download"))}</a></li>
-        <li><a href="https://totaldrop.app/#security" data-i18n="nav.security">${esc(txt(enDict, "nav.security"))}</a></li>
+        <li><a href="https://totaldrop.app/security/" data-i18n="nav.security">${esc(txt(enDict, "nav.security"))}</a></li>
         <li><a href="https://totaldrop.app/roadmap/" data-i18n="foot.roadmap" aria-current="page">${esc(txt(enDict, "foot.roadmap"))}</a></li>
         <li><a href="https://github.com/totaldrop-app/totaldrop/releases.atom" data-i18n="foot.rss">${esc(txt(enDict, "foot.rss"))}</a></li>
       </ul>
