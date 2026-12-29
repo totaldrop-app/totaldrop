@@ -12,6 +12,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkConflictMarkers } from "./check-conflict-markers.mjs";
 
 const AGENT_FILE_PATTERNS = [
   /(^|\/)(CLAUDE(\.local)?\.md|AGENTS\.md|GEMINI\.md|\.cursorrules|\.clinerules|\.roomodes|\.mcp\.json)$/i,
@@ -107,13 +108,23 @@ export function checkFiles(root, files) {
 
 function main() {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-  const { matched, errors } = checkFiles(root, trackedFiles(root));
+  const files = trackedFiles(root);
+  const { matched, errors } = checkFiles(root, files);
+  const conflicts = checkConflictMarkers(root, files);
   if (errors.length > 0) {
     console.error("Hidden or bidirectional Unicode found in agent instruction files (#680):");
     for (const e of errors) console.error(`  ${e}`);
+  }
+  if (conflicts.errors.length > 0) {
+    console.error("Git merge conflict markers found in tracked files (#969):");
+    for (const e of conflicts.errors) console.error(`  ${e}`);
+  }
+  if (errors.length > 0 || conflicts.errors.length > 0) {
     process.exit(1);
   }
-  console.log(`agent instructions ok: ${matched.length} files checked`);
+  console.log(
+    `agent instructions ok: ${matched.length} files checked; conflict markers ok: ${conflicts.scanned} text files checked`,
+  );
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
