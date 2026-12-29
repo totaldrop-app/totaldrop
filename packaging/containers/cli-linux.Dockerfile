@@ -7,7 +7,7 @@
 #   i686-unknown-linux-musl, armv7-unknown-linux-musleabihf,
 #   riscv64gc-unknown-linux-musl, powerpc64le-unknown-linux-musl,
 #   loongarch64-unknown-linux-musl, s390x-unknown-linux-gnu.
-FROM debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+FROM debian:trixie@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c
 ARG RUST_TARGET=x86_64-unknown-linux-musl
 RUN set -eu; \
     extra=""; \

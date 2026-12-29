@@ -4,7 +4,7 @@
 # Cross-build environment for multi-architecture Debian 13 (Qt 6.8) .deb
 # packages: runs 64-bit host rustc and native Qt host tools (moc, rcc,
 # qmlcachegen) against a foreign Debian multiarch Qt 6 sysroot (#727).
-FROM debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+FROM debian:trixie@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c
 ARG DEB_ARCH=armhf
 RUN set -eu; \
     case "$DEB_ARCH" in \
