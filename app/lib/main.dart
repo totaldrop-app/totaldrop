@@ -28,11 +28,11 @@ import 'ui/send/send_view_model.dart';
 import 'ui/settings/settings_view.dart';
 import 'ui/setup/background_reminder.dart';
 
+/// Shown in Settings; kept in step with pubspec.yaml by the release script.
 const appVersion = String.fromEnvironment(
   'TOTALDROP_VERSION',
   defaultValue: '0.4.0-beta.1',
 );
-// Shown in Settings; kept in step with pubspec.yaml by the release script.
 
 bool _fontLicensesRegistered = false;
 

@@ -62,7 +62,7 @@
     "static const _serverKey = 'rendezvous_server';",
     "static const _skippedKey = 'background_skipped';"
   ],
-  "app/lib/main.dart:31-32": [
+  "app/lib/main.dart:32-33": [
     "const appVersion = String.fromEnvironment(",
     "'TOTALDROP_VERSION',"
   ],
@@ -431,14 +431,14 @@
   "crates/totaldrop-proto/src/lib.rs:114": [
     "pub struct SafePath(Vec<String>);"
   ],
-  "crates/totaldrop-proto/src/lib.rs:149": [
-    "pub fn validate_path<S: AsRef<str>>(segments: &[S]) -> Result<SafePath, PathError> {"
-  ],
   "crates/totaldrop-proto/src/lib.rs:17-50": [
     "pub mod limits {",
     "}"
   ],
-  "crates/totaldrop-proto/src/lib.rs:231": [
+  "crates/totaldrop-proto/src/lib.rs:178": [
+    "pub fn validate_path<S: AsRef<str>>(segments: &[S]) -> Result<SafePath, PathError> {"
+  ],
+  "crates/totaldrop-proto/src/lib.rs:260": [
     "pub struct TransferCode {"
   ],
   "crates/totaldrop-proto/src/relay.rs:157": [

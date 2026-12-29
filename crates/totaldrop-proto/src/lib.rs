@@ -130,9 +130,38 @@ impl SafePath {
     }
 }
 
-const RESERVED: [&str; 22] = [
-    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
-    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+const RESERVED: [&str; 31] = [
+    "CON",
+    "PRN",
+    "AUX",
+    "NUL",
+    "CONIN$",
+    "CONOUT$",
+    "CLOCK$",
+    "COM1",
+    "COM2",
+    "COM3",
+    "COM4",
+    "COM5",
+    "COM6",
+    "COM7",
+    "COM8",
+    "COM9",
+    "COM\u{00B9}",
+    "COM\u{00B2}",
+    "COM\u{00B3}",
+    "LPT1",
+    "LPT2",
+    "LPT3",
+    "LPT4",
+    "LPT5",
+    "LPT6",
+    "LPT7",
+    "LPT8",
+    "LPT9",
+    "LPT\u{00B9}",
+    "LPT\u{00B2}",
+    "LPT\u{00B3}",
 ];
 
 /// Characters no segment may contain on any platform. Besides the path
@@ -142,7 +171,7 @@ const RESERVED: [&str; 22] = [
 const FORBIDDEN: [char; 10] = ['/', '\\', '\0', ':', '<', '>', '"', '|', '?', '*'];
 
 fn is_bidi_control(c: char) -> bool {
-    is_bidi_mark(c)
+    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
 /// Validate and normalize a path received in an `offer` or a container.
@@ -172,7 +201,7 @@ pub fn validate_path<S: AsRef<str>>(segments: &[S]) -> Result<SafePath, PathErro
             .unwrap_or("")
             .trim_end()
             .to_ascii_uppercase();
-        if is_reserved_stem(&stem) {
+        if RESERVED.contains(&stem.as_str()) {
             return Err(PathError::ReservedName(i));
         }
         if seg.ends_with('.') || seg.ends_with(' ') {
@@ -609,29 +638,6 @@ pub fn english_word(index: u16) -> Option<&'static str> {
         .copied()
 }
 
-const EXTRA_RESERVED: [&str; 9] = [
-    "CONIN$",
-    "CONOUT$",
-    "CLOCK$",
-    "COM\u{00B9}",
-    "COM\u{00B2}",
-    "COM\u{00B3}",
-    "LPT\u{00B9}",
-    "LPT\u{00B2}",
-    "LPT\u{00B3}",
-];
-
-fn is_reserved_stem(stem: &str) -> bool {
-    RESERVED.contains(&stem) || EXTRA_RESERVED.contains(&stem)
-}
-
-fn is_bidi_mark(c: char) -> bool {
-    matches!(
-        c,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-    )
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
@@ -847,17 +853,25 @@ mod tests {
         assert_eq!(validate_path(&["a/b"]), Err(PathError::ForbiddenChar(0)));
         assert_eq!(validate_path(&["a\\b"]), Err(PathError::ForbiddenChar(0)));
         assert_eq!(validate_path(&["a\nb"]), Err(PathError::ForbiddenChar(0)));
-        assert_eq!(
-            validate_path(&["fatura\u{202E}fdp.exe"]),
-            Err(PathError::BidiControl(0))
-        );
-        for mark in ['\u{061C}', '\u{200E}', '\u{200F}'] {
-            let name = format!("doc{mark}.txt");
+        for ctl in [
+            '\u{202A}', '\u{202B}', '\u{202C}', '\u{202D}', '\u{202E}', '\u{2066}', '\u{2067}',
+            '\u{2068}', '\u{2069}',
+        ] {
+            let name = format!("fatura{ctl}fdp.exe");
             assert_eq!(
                 validate_path(&[name.as_str()]),
                 Err(PathError::BidiControl(0)),
                 "{name:?}"
             );
+        }
+        // Implicit directional marks (ALM, LRM, RLM) occur in legitimate RTL
+        // filenames and do not reverse Latin characters, so they stay allowed.
+        for name in [
+            "تقرير\u{200F}2026.pdf",
+            "דוח\u{200E}1.txt",
+            "ملف\u{061C}1.txt",
+        ] {
+            assert!(validate_path(&[name]).is_ok(), "{name:?}");
         }
         assert_eq!(validate_path(&["con.txt"]), Err(PathError::ReservedName(0)));
         assert_eq!(validate_path(&["LPT9"]), Err(PathError::ReservedName(0)));
