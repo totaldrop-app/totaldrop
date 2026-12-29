@@ -165,9 +165,14 @@ if [ "$(grep -v '^[[:space:]]*#' "$here/cli/build-linux-cli.sh" | grep -cF -- '-
   echo "FAIL: cli/build-linux-cli.sh must pass raw -z relro -z now flags to rust-lld" >&2
   exit 1
 fi
-if ! grep -v '^[[:space:]]*#' "$here/cli/build-linux-cli.sh" | grep -F -- 'missing Full RELRO (GNU_RELRO + BIND_NOW)' >/dev/null || \
+if ! grep -v '^[[:space:]]*#' "$here/cli/build-linux-cli.sh" | grep -F -- 'missing GNU_RELRO in' >/dev/null || \
+   ! grep -v '^[[:space:]]*#' "$here/cli/build-linux-cli.sh" | grep -F -- 'missing BIND_NOW (Full RELRO) in' >/dev/null || \
    ! grep -v '^[[:space:]]*#' "$here/cli/build-linux-cli.sh" | grep -F -- 'expected DYNAMIC segment in glibc binary' >/dev/null; then
-  echo "FAIL: cli/build-linux-cli.sh must verify GNU_RELRO + BIND_NOW and glibc DYNAMIC segment" >&2
+  echo "FAIL: cli/build-linux-cli.sh must verify unconditional GNU_RELRO, DYNAMIC BIND_NOW, and glibc DYNAMIC segment" >&2
+  exit 1
+fi
+if [ "$(grep -v '^[[:space:]]*#' "$here/build.sh" | grep -cF -- '-fstack-clash-protection' || true)" -lt 4 ]; then
+  echo "FAIL: build.sh Alpine cross and native CFLAGS/CXXFLAGS must preserve -fstack-clash-protection" >&2
   exit 1
 fi
 for cfile in appimage/build.sh build.sh; do
