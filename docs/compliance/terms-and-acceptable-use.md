@@ -20,14 +20,15 @@ Users must not use official hosted TotalDrop infrastructure to:
 
 Operators may block abusive IP addresses at the edge (`Cloudflare WAF` / rate limiting) or terminate active relay sessions that breach service limits without decrypting user traffic.
 
-## 3. Mandatory Pre-Launch Hard Gate for Persistent Storage (`store.totaldrop.app`, `#36`)
+## 3. Mandatory Pre-Launch Hard Gate for Persistent Storage (`store.totaldrop.app`, `#36`, Draft PR `#756`)
 
-**Do NOT deploy or publicly enable any persistent 7-day encrypted blob storage (`store.totaldrop.app` or equivalent) until ALL of the following are completed and approved by counsel:**
+**Status (2026-12-29):** Hosted `store.totaldrop.app` (Draft PR `#756`, `L-03`) remains **strictly parked in Draft** (only the self-hosted path in `#754`/`#755` proceeds). **Do NOT deploy or publicly enable any persistent 7-day encrypted blob storage (`store.totaldrop.app` or equivalent) until ALL of the following are completed:**
 
-1. **U.S. DMCA `17 U.S.C. §512(c)`:** Designate and register a DMCA agent with the U.S. Copyright Office, publish takedown instructions, and implement encrypted-object deletion by mailbox/object ID plus repeat-infringer handling.
-2. **EU Digital Services Act (DSA, Regulation `(EU) 2022/2065` Art. 16):** Publish a clear electronic notice-and-action reporting mechanism, single point of contact, and statement-of-reasons workflow for unlawful content notices.
-3. **Turkish Law No. 5651 (Hosting Provider Obligations):** Complete applicable hosting-provider (`yer sağlayıcı`) compliance review, contact publication, and takedown response procedures with Turkish legal counsel.
-4. **Public ToS / Privacy Update:** Publish finalized legal-entity/operator details, governing law, dispute/contact addresses, and updated Privacy Policy disclosures before traffic hits the persistent store.
+1. **U.S. DMCA `17 U.S.C. §512(c)`:** Register a designated agent online with the U.S. Copyright Office (`$6` fee, valid 3 years), publish agent contact details (including physical mailing address and phone number), maintain a repeat-infringer policy, and implement encrypted-object takedown by opaque container ID.
+2. **EU Digital Services Act (DSA, Regulation `(EU) 2022/2065`):** Note that micro/small enterprise exemptions (`Arts. 15(2), 19, 29`) exempt transparency reporting and online-platform duties only — **they do NOT exempt hosting services from `Arts. 11, 12, 16, and 17`** (points of contact, electronic notice-and-action reporting, and statement-of-reasons workflows).
+3. **Turkish Law No. 5651 (as amended by `Law No. 7590`, 24 July 2026):** Complete hosting-provider (`yer sağlayıcı`) notification with the **Presidency of Cyber Security (`Siber Güvenlik Başkanlığı`)**, publish contact details, maintain takedown workflows, and resolve the statutory 1–2 year traffic-log retention tension against zero-knowledge logging.
+4. **Technical, Privacy & Cost Blockers (`#756` Dec 16 review):** Resolve the pending-PUT R2 key collision race (`discardBlobKey`), disclose or remove the per-container keyed reporter-IP hash in the DO `reports` table, clear `cargo-deny` (`yanked serde 1.0.229`) and merge conflicts, and confirm donation funding covers recurring R2 / Workers Paid costs.
+5. **Public ToS / Privacy Update:** Publish finalized operator details, governing law, dispute/contact addresses, and updated Privacy Policy disclosures before traffic hits any persistent store.
 
 ## 4. Warranty & Liability
 

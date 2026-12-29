@@ -1,39 +1,52 @@
 # Cryptography Export Control Record
 
-> **Operational record only — not legal advice.** Consult qualified export-control counsel before public app-store submission or commercial distribution.
+> **Operational compliance record — not licensed legal advice.** This record is grounded in primary regulatory texts (`eCFR`, `EUR-Lex`, `IETF Datatracker`, `ANSSI`) reviewed on 2026-12-29. Re-evaluate before commercial distribution, paid tiers, or entity incorporation.
 
 TotalDrop ships strong end-to-end encryption (`CPace`, `Noise XXpsk3`, `X25519`, `ML-KEM-768`, `ChaCha20-Poly1305`, `Ed25519`, `BLAKE3`) across open-source binaries published under `https://github.com/totaldrop-app`. FIPS 204 `ML-DSA-65` (`ml-dsa`) is also compiled in `totaldrop`, `totaldrop-core`, `totaldrop-android`, and `totaldrop-windows` (`Cargo.lock` resolves `0.1.3`), though it is inactive on the live v0 wire (`pairing::VERSIONS = [0]`).
 
-## 1. United States — EAR (`15 CFR §742.15(b)`, ECCN `5D002`)
+## 1. United States — EAR (`15 CFR §742.15(b)`, `§772.1`, ECCN `5D002`)
 
-Publicly available encryption source code released at zero cost qualifies for self-classification under `15 CFR §742.15(b)` once the required one-time email notification containing the repository URL (or source updates when the location changes) is sent to:
+Under the March 29, 2021 BIS rule (`86 FR 16488`), publicly available encryption source code (`15 CFR §734.3(b)(3)`) classified under `ECCN 5D002` is **not subject to the EAR**. One-time email notification to BIS (`crypt@bis.doc.gov`) and the ENC Encryption Request Coordinator (`enc@nsa.gov`) under **`15 CFR §742.15(b)(2)`** is required **only** when the source code provides or performs **`"non-standard cryptography"`** as defined in `15 CFR §772.1` (cryptography incorporating unpublished or proprietary algorithms/protocols, or published standards not accepted by designated international/national standards bodies).
 
-- `crypt@bis.doc.gov` (U.S. Bureau of Industry and Security)
-- `enc@nsa.gov` (U.S. National Security Agency)
+### Algorithm Classification Snapshot
 
-### Notification Checklist
+| Primitive / Construction | Standard Status | EAR `§742.15(b)(2)` Assessment |
+| --- | --- | --- |
+| `ChaCha20-Poly1305`, `X25519`, `Ed25519`, `HMAC`, `SHA-2` | RFC 8439 / 7748 / 8032 / 2104, FIPS 180-4 / 198-1 | Standard cryptography (no notification needed by itself) |
+| `ML-KEM-768` (active on v0), `ML-DSA-65` (compiled-inactive) | NIST FIPS 203 / FIPS 204 (August 2024) | Published NIST standards (not proprietary/secret) |
+| `CPace` | `draft-irtf-cfrg-cpace-21` (IRTF Informational; sent to RFC Editor as of Dec 2026) | Ambiguous until finalized RFC; treat conservatively |
+| `Noise Protocol Framework` (Rev. 34) & `BLAKE3` | Open/community specifications (not IEEE/IETF/ISO/ITU/ETSI/NIST/3GPP/TIA/GSMA) | Ambiguous under `§772.1`; treat conservatively |
+
+### Notification & Recordkeeping Decision
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Primary repository URL (`https://github.com/totaldrop-app/totaldrop`) | Pending verification | Record date, sender, and message ID outside git before store release |
-| Modular core URL (`https://github.com/totaldrop-app/totaldrop-core`) | Pending verification | Include alongside `totaldrop-android`, `totaldrop-android-tv`, `totaldrop-wearos`, `totaldrop-linux`, `totaldrop-windows`, `totaldrop-macos`, `totaldrop-ios`, `totaldrop-ipados`, `totaldrop-tvos`, `totaldrop-ios-tvos`, `totaldrop-cli-bsd`, and `totaldrop-formal-fuzz` as cutover completes |
-| Annual self-classification report (`§740.17(e)`) | Not applicable for `§742.15(b)` publicly available source | Re-evaluate with counsel if proprietary/non-public binaries are shipped |
-| U.S. nexus & sanctions screening (`EAR` / `OFAC` `E:1`/`E:2`) | Pending counsel review | Confirm platform-store country availability and U.S.-origin dependency/hosting implications prior to public release |
+| Courtesy one-time `§742.15(b)(2)` notification (`crypt@bis.doc.gov`, `enc@nsa.gov`) | Pending manual send by `@ozdil` | Zero-cost notification (no approval wait) covering `https://github.com/totaldrop-app/totaldrop`, `totaldrop-core`, and the `totaldrop-app` org URL; eliminates `CPace`/`Noise`/`BLAKE3` ambiguity. Updates at the same URL require no re-notification. Record date, sender, and message ID outside git. |
+| Annual self-classification report (`§740.17(e)`) | Not applicable for `§742.15(b)` publicly available source | Re-evaluate if proprietary/non-public binaries are shipped |
+| U.S. nexus & sanctions (`EAR` / `OFAC`) | Keep default store exclusions active | GitHub, Cloudflare, Apple, Google, and Microsoft are U.S.-nexus platforms; retain default exclusions for comprehensively sanctioned jurisdictions (`Cuba`, `Iran`, `North Korea`, `Crimea`, `DPR/LNR`) and Russia/Belarus restrictions (`15 CFR §746.8`). |
+| Recordkeeping (`31 CFR §501.601`) | Retain `>= 10 years` | Effective March 12, 2025 (`89 FR 74832`), OFAC transaction/compliance recordkeeping doubled from 5 to **10 years** (EAR remains 5 years under `15 CFR §762.6`). |
 
 ## 2. European Union — Dual-Use Regulation `(EU) 2021/821`
 
-Confirm with EU export-control counsel that public open-source software exemptions under Regulation `(EU) 2021/821` Annex I Category 5 Part 2 apply to all distributed binaries and updates.
+Under the consolidated EU Dual-Use Regulation `(EU) 2021/821` (consolidated through `2026-09-21`), Annex I's **General Software Note (GSN)** excludes software *"in the public domain"* (available without restriction upon further dissemination; copyright/open-source licenses do not remove public-domain status). Commission Delegated Regulation `(EU) 2025/2003` (effective 15 November 2025) added quantum computers and cryogenic hardware, **not** open-source post-quantum cryptographic software such as `ML-KEM-768` or `ML-DSA-65`. EU country-specific sanctions still apply.
 
-## 3. France — ANSSI Cryptography Declaration
+## 3. France — ANSSI Cryptography Declaration (`LCEN Art. 30`)
 
-Apple App Store distribution into France requires either a French ANSSI authorization/declaration for non-exempt cryptography or confirming exemption eligibility. Because TotalDrop includes encryption beyond operating-system defaults, retain counsel confirmation and any ANSSI receipt number before enabling France availability on the App Store.
+Open-source / zero-cost distribution does **not** automatically waive France's `déclaration préalable` (`Décret n° 2007-663`) for confidentiality encryption distributed into France.
 
-## 4. Apple `ITSAppUsesNonExemptEncryption` Checklist
+- **Maintainer decision (2026-12-29):** **Exclude France on initial Apple App Store Connect release** (zero cost, zero delay; remaining EU storefronts stay enabled). Revisit and file the free online ANSSI declaration (`cyber.gouv.fr`) before enabling France availability later.
+- Direct macOS Developer ID + Homebrew Cask distribution is not gated by App Store Connect's France toggle.
+
+## 4. EU Cyber Resilience Act (`(EU) 2024/2847`)
+
+Vulnerability-reporting duties began **11 September 2026**, and full CE/SBOM requirements apply **11 December 2027**. Pure non-commercial open-source software supplied outside a commercial activity — including accepting voluntary donations without a profit motive — is exempt from CRA manufacturer and steward obligations. Re-evaluate before launching any paid commercial tier or monetized app-store listing.
+
+## 5. Apple `ITSAppUsesNonExemptEncryption` Checklist
 
 | Repository / Target | Key Present | Value |
 | --- | --- | --- |
 | `totaldrop-ios-tvos` (`target-ios-arm64/Info.plist`, `target-tvos-arm64/Info.plist`) | Yes | `true` |
-| `totaldrop-ipados` (`target-ipados-arm64/Info.plist`) | Pending PR merge | `true` |
-| `totaldrop-tvos` (`target-tvos-arm64/Info.plist`) | Pending PR merge | `true` |
-| `totaldrop-ios` (pending PR `#11` merge) | Tracked in `totaldrop-ios#11` | `true` |
-| `totaldrop-macos` (direct Developer ID; App Store plist review before submission) | Review prior to MAS | Verify before Mac App Store submission |
+| `totaldrop-ios` (`totaldrop-ios#11`) | Tracked in PR `#11` | `true` |
+| `totaldrop-ipados` (`totaldrop-ipados#20`, open issue) | Pending | `true` |
+| `totaldrop-tvos` (`totaldrop-tvos#19`, open issue) | Pending | `true` |
+| `totaldrop-macos` (Direct Developer ID + Homebrew Cask only) | Omitted (not MAS/TestFlight) | Review before any future MAS/TestFlight submission |
