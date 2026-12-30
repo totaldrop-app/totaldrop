@@ -15,7 +15,7 @@ RUN set -eu; \
         rpm-build cpio gcc-c++ lld pkgconf pkgconf-pkg-config curl git tar gzip findutils \
         ca-certificates ca-certificates-mozilla \
         qt6-macros qt6-base-devel qt6-declarative-devel qt6-quickcontrols2-devel \
-        qt6-declarative-tools desktop-file-utils appstream-glib && break; \
+        qt6-declarative-tools libxcb-devel desktop-file-utils appstream-glib && break; \
       [ "$attempt" -lt 3 ] || exit 1; \
       sleep 5; \
     done; \

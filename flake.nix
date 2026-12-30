@@ -127,6 +127,7 @@
               pkgs.qt6.qtdeclarative
               pkgs.qt6.qtwayland
               pkgs.qt6.qtsvg
+              pkgs.libxcb
             ];
 
             nativeCheckInputs = [
@@ -302,6 +303,7 @@
               pkgs.qt6.qtdeclarative
               pkgs.qt6.qtwayland
               pkgs.qt6.qtsvg
+              pkgs.libxcb
             ];
 
             shellHook = ''

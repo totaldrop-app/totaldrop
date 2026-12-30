@@ -146,6 +146,7 @@ parts:
       cp -a "$CRAFT_PROJECT_DIR/packaging/linux" packaging/
     build-packages:
       - build-essential
+      - libxcb1-dev
       - pkg-config
     build-environment:
       - PATH: "$CRAFT_STAGE/opt/rust/bin:/snap/kde-qt6-core24-sdk/current/usr/bin/qt6:${PATH}"

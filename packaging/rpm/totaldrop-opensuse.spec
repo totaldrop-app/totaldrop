@@ -23,6 +23,7 @@ BuildRequires:  gcc-c++
 BuildRequires:  lld
 BuildRequires:  pkgconf
 BuildRequires:  pkgconf-pkg-config
+BuildRequires:  libxcb-devel
 BuildRequires:  cmake(Qt6Core)
 BuildRequires:  cmake(Qt6Gui)
 BuildRequires:  cmake(Qt6Qml)
