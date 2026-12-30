@@ -38,7 +38,7 @@ export const ENGLISH_COPY = {
   "stores.attribution":
     "Store names and marks belong to their respective owners. TotalDrop is not affiliated with Valve, Apple, Google, or Microsoft.",
   "stores.cat.apple.d":
-    "Requires a paid Apple Developer account (99 USD a year) to sign, notarise and publish.",
+    "Planned native iPhone, iPad and Mac apps (Apple TV later), to be signed (and notarised for direct macOS builds) under our active Apple Developer Program account.",
   "stores.cat.apple.t": "Apple",
   "stores.cat.bsd.cta": "Open command-line instructions",
   "stores.cat.bsd.d":
@@ -83,7 +83,7 @@ export const ENGLISH_COPY = {
   "stores.title": "Every store and package channel",
   "stores.trust.alpine": "Alpine builders (testing)",
   "stores.trust.appimage": "CI .AppImage · SHA-256 · Sigstore",
-  "stores.trust.apple": "Apple Developer (99 USD/yr required)",
+  "stores.trust.apple": "Apple Developer Program (active)",
   "stores.trust.apt": "CI .deb · GPG InRelease",
   "stores.trust.archRepo": "CI .pkg.tar.zst · GPG db.sig",
   "stores.trust.aur": "Source or CI binary · SHA-256",
@@ -94,7 +94,7 @@ export const ENGLISH_COPY = {
   "stores.trust.freebsd": "Ports bootstrap (totaldrop-freebsd)",
   "stores.trust.github": "GitHub Actions · SHA-256 · Sigstore",
   "stores.trust.homebrew": "CI cli-v* archives",
-  "stores.trust.mac": "Apple notarized (same 99 USD/yr account)",
+  "stores.trust.mac": "Apple Developer Program (active)",
   "stores.trust.msstore": "Microsoft Store-signed",
   "stores.trust.nixpkgs": "Hydra or local source build",
   "stores.trust.obs": "OBS build farm · SHA-256",
