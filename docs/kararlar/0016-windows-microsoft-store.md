@@ -66,20 +66,23 @@
   csbindgen) is chosen in step 2; the criteria are maintenance of the
   dependency and thread safety of cancellation and progress events. The UI
   thread never blocks on the core.
-- **Step 2 decision (runtime distribution):** The Windows App SDK 1.8
-  runtime is pulled as a framework-dependent MSIX / Microsoft Store
-  dependency (`WindowsAppSDKSelfContained=false`) rather than bundled
-  self-contained.
+- **Step 2 decision (runtime distribution):** The Windows App SDK 2.x
+  runtime (`Microsoft.WindowsAppRuntime.2`) is pulled as a framework-dependent
+  MSIX / Microsoft Store dependency (`WindowsAppSDKSelfContained=false`) rather
+  than bundled self-contained. (Amended from the initial 1.8 note per
+  `totaldrop-windows#46` / `#49`.)
 - Targets are x86-64 and ARM64 from day one (#86), both in a single
   `.msixbundle`.
-- **Step 2 decision (minimum Windows version):** **Windows 11 (x86-64 &
-  ARM64)** across all editions (Home, Pro, Enterprise, Education). Windows
-  10 reached end of general support in October 2025 and lacks Mica and the
-  Windows 11 File Explorer `IExplorerCommand` context-menu model; when
-  transparency effects are disabled, the app falls back from `MicaBackdrop`
-  to `DesktopAcrylicBackdrop` and then to the Fluent 2 solid system surface
-  brush (recorded under planned/sibling-repository platforms in
-  `tasarim.md` and in `totaldrop-core/docs/design.md`).
+- **Step 2 decision (minimum Windows version):** **Windows 11 24H2 (build
+  `10.0.26100.0`) or later (x86-64 & ARM64)** across all editions (Home, Pro,
+  Enterprise, Education). Windows 10 reached end of general support in October
+  2025 and lacks Mica and the Windows 11 File Explorer `IExplorerCommand`
+  context-menu model; Windows 11 21H2, 22H2, and 23H2 are also excluded by the
+  `10.0.26100.0` baseline (amended per `totaldrop-windows#46` / `#49`). When
+  transparency effects are disabled, the app falls back from `MicaBackdrop` to
+  `DesktopAcrylicBackdrop` and then to the Fluent 2 solid system surface brush
+  (recorded under planned/sibling-repository platforms in `tasarim.md` and in
+  `totaldrop-core/docs/design.md`).
 - Languages: 35 languages from a single source
   ([0008](0008-diller-ve-bolgeler.md)). The ARB source is converted to
   `.resw` during the build; plurals and numbers use ICU (Windows ships ICU
