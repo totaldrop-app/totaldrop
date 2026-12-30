@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,7 @@ import {
   isAgentInstructionFile,
   trackedFiles,
 } from "./check-agent-instructions.mjs";
+import { checkConflictMarkers, decodeTextBuffer, findConflictMarkers } from "./check-conflict-markers.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -136,5 +137,109 @@ test("checkFiles fails closed when zero files match and reports poisoned files",
 test("the repository's own tracked agent instruction files are clean", () => {
   const res = checkFiles(root, trackedFiles(root));
   assert.ok(res.matched.length >= 1, "expected tracked agent instruction files");
+  assert.deepEqual(res.errors, []);
+});
+
+test("findConflictMarkers catches standard, diff3, nested, bare-CR, and UTF-8 BOM markers (#969)", () => {
+  const OPEN = "<".repeat(7);
+  const DIFF3 = "|".repeat(7);
+  const SEP = "=".repeat(7);
+  const CLOSE = ">".repeat(7);
+
+  const nested = [
+    "top",
+    `${OPEN} HEAD`,
+    `${OPEN} inner`,
+    SEP,
+    "inner-b",
+    `${CLOSE} inner-ref`,
+    SEP,
+    "outer-b",
+    `${CLOSE} outer-ref`,
+  ].join("\n");
+  assert.deepEqual(findConflictMarkers(nested), [
+    { line: 2, kind: "conflict-start" },
+    { line: 3, kind: "conflict-start" },
+    { line: 4, kind: "conflict-separator" },
+    { line: 6, kind: "conflict-end" },
+    { line: 7, kind: "conflict-separator" },
+    { line: 9, kind: "conflict-end" },
+  ]);
+
+  const bomAndBareCr = `\uFEFF${OPEN}\tHEAD\r${DIFF3} base\r${SEP}  \r${CLOSE} main\r`;
+  assert.deepEqual(findConflictMarkers(bomAndBareCr), [
+    { line: 1, kind: "conflict-start" },
+    { line: 2, kind: "conflict-base" },
+    { line: 3, kind: "conflict-separator" },
+    { line: 4, kind: "conflict-end" },
+  ]);
+
+  const clean = [
+    "Title",
+    SEP,
+    "-------------------------------- MODULE Demo --------------------------------",
+    "=".repeat(77),
+    `${OPEN}< not a conflict marker`,
+    `prefix ${OPEN} HEAD`,
+  ].join("\n");
+  assert.deepEqual(findConflictMarkers(clean), []);
+});
+
+test("checkConflictMarkers handles UTF-16LE, late NUL, symlinks, dirs, duplicates, and traversal (#969)", () => {
+  const OPEN = "<".repeat(7);
+  const SEP = "=".repeat(7);
+  const CLOSE = ">".repeat(7);
+  const dir = mkdtempSync(join(tmpdir(), "td-conflict-check-"));
+  try {
+    mkdirSync(join(dir, "subdir"), { recursive: true });
+    writeFileSync(join(dir, "clean.md"), `Heading\n${SEP}\nBody\n`);
+    writeFileSync(join(dir, "broken.txt"), `a\n${OPEN} HEAD\n${SEP}\nb\n${CLOSE} main\n`);
+    // Late NUL past 8 KiB must still scan text prefix and catch the conflict marker.
+    const lateNul = Buffer.concat([
+      Buffer.from(`${OPEN} HEAD\n${SEP}\n${CLOSE} main\n`),
+      Buffer.alloc(9000, 0x61),
+      Buffer.from([0x00]),
+    ]);
+    writeFileSync(join(dir, "late-nul.txt"), lateNul);
+    // Binary NUL within first 8 KiB is skipped.
+    writeFileSync(join(dir, "bin.dat"), Buffer.from([0x00, ...Buffer.from(`${OPEN} HEAD\n`)]));
+    // UTF-16LE BOM file is decoded rather than skipped as binary.
+    const utf16Text = `${OPEN} HEAD\n${SEP}\n${CLOSE} main\n`;
+    writeFileSync(join(dir, "utf16.txt"), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(utf16Text, "utf16le")]));
+    symlinkSync(join(dir, "broken.txt"), join(dir, "sym.txt"));
+
+    assert.equal(decodeTextBuffer(Buffer.from([0x00, 0x41])), null);
+    const res = checkConflictMarkers(dir, [
+      "clean.md",
+      "broken.txt",
+      "broken.txt",
+      "late-nul.txt",
+      "bin.dat",
+      "utf16.txt",
+      "subdir",
+      "sym.txt",
+      "../escape.txt",
+    ]);
+    assert.equal(res.scanned, 4);
+    assert.deepEqual(res.errors, [
+      "broken.txt:2: conflict-start",
+      "broken.txt:3: conflict-separator",
+      "broken.txt:5: conflict-end",
+      "late-nul.txt:1: conflict-start",
+      "late-nul.txt:2: conflict-separator",
+      "late-nul.txt:3: conflict-end",
+      "utf16.txt:1: conflict-start",
+      "utf16.txt:2: conflict-separator",
+      "utf16.txt:3: conflict-end",
+      "../escape.txt: unsafe path outside repository root",
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the repository's own tracked files have no git conflict markers (#969)", () => {
+  const res = checkConflictMarkers(root, trackedFiles(root));
+  assert.ok(res.scanned >= 10, "expected tracked text files to be scanned");
   assert.deepEqual(res.errors, []);
 });
