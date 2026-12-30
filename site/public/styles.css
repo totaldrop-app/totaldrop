@@ -1204,7 +1204,7 @@ pre.cmd {
 .bk-grid { display: grid; gap: var(--s24); list-style: none; margin: 0; padding: 0; }
 .bk-grid-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
 .bk-grid-3 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
-.bk-grid-4 { grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr)); }
+.bk-grid-4 { grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); }
 .bk-fig { margin: 0; display: flex; flex-direction: column; gap: var(--s16); min-width: 0; }
 .bk-fig figcaption, .bk-fig > p { display: flex; flex-direction: column; gap: 0.25rem; color: var(--text-2); font-size: 0.95rem; }
 .bk-fig > p { margin: 0; }
@@ -1242,6 +1242,7 @@ pre.cmd {
   .bk-stage { min-height: 8rem; padding: var(--s16); }
   .bk-donts .bk-stage { min-height: 6.5rem; }
   .bk-grid { gap: var(--s16); }
+  .bk-grid-4 { grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr)); }
   #files .bk-files { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr)); gap: var(--s16); }
   #files .bk-files .platform h3 { font-size: 1.15rem; }
   #files .bk-files .btn { padding-inline: 0.85rem; }
@@ -1831,7 +1832,6 @@ pre.cmd {
 @media (pointer: coarse) {
   .store-more > summary { min-block-size: 44px; padding-block: 0.55rem; }
 }
-.store-more > summary > bdi { min-width: 0; }
 .store-more > summary::-webkit-details-marker { display: none; }
 .store-more > summary::before {
   content: "";
