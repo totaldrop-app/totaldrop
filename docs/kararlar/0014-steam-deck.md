@@ -155,6 +155,12 @@
     granted), and `O_NONBLOCK` prevents blocking on a FIFO though a stalled
     network mount under `~/.config` can still hold the `spawn_blocking`
     thread.
+    *(Update, 2026-12: #299 dropped `--filesystem=xdg-config/kdeglobals:ro`
+    and moved KDE colour/animation reading to `org.freedesktop.portal.Settings`
+    under `org.kde.kdeglobals.*`, while searching `XDG_DATA_DIRS` for
+    `org.gtk.Gtk3theme.*` runtime themes. Note: `org.kde.Platform/6.11` itself
+    declares `filesystems=xdg-config/kdeglobals:ro`, so `flatpak info` still
+    shows it merged from the runtime.)*
   - Asking for permanent access to the Steam folders or to `/run/media`
     (`--filesystem=home`, `--filesystem=/run/media`) would be convenient,
     but needs a justification in the Flathub review and goes against the

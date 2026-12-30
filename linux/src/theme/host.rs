@@ -4,12 +4,12 @@
 //! Where the desktop keeps its theme files.
 //!
 //! Inside Flatpak the XDG base directories point into the app's own
-//! `~/.var/app/app.totaldrop.TotalDrop/`, but the desktop's theme files
-//! (`kdeglobals`, Omarchy's theme folder, GTK's settings) stay in the
-//! person's own folders. The Flatpak manifest (`packaging/flatpak`) exposes
-//! exactly those read-only, at the same paths as on the host. Flatpak passes
-//! the host's own `XDG_*_HOME` on as `HOST_XDG_*_HOME` when the host set
-//! them; otherwise they are the XDG defaults under `$HOME`.
+//! `~/.var/app/app.totaldrop.TotalDrop/`, while the desktop's theme files
+//! (Omarchy's theme folder, GTK settings and themes) stay in the person's
+//! folders and are exposed read-only by `packaging/flatpak` (KDE globals
+//! arrive live via the Settings portal, #299). Flatpak passes the host's
+//! own `XDG_*_HOME` on as `HOST_XDG_*_HOME` when the host set them;
+//! otherwise they are the XDG defaults under `$HOME`.
 //!
 //! Inside Snap, `snapd` redirects `HOME` to `$SNAP_USER_DATA` and exposes the
 //! user's real home directory in `SNAP_REAL_HOME`; read-only `personal-files`
@@ -33,6 +33,8 @@ pub struct Env {
     pub host_xdg_config_home: Option<OsString>,
     /// `HOST_XDG_DATA_HOME` passed by Flatpak.
     pub host_xdg_data_home: Option<OsString>,
+    /// `XDG_DATA_DIRS` for Flatpak GTK theme extensions (#299, #770).
+    pub xdg_data_dirs: Option<OsString>,
     /// `XDG_RUNTIME_DIR`.
     pub xdg_runtime_dir: Option<OsString>,
     /// `HYPRLAND_INSTANCE_SIGNATURE`.
@@ -70,6 +72,7 @@ impl Env {
         Self {
             host_xdg_config_home: std::env::var_os("HOST_XDG_CONFIG_HOME"),
             host_xdg_data_home: std::env::var_os("HOST_XDG_DATA_HOME"),
+            xdg_data_dirs: std::env::var_os("XDG_DATA_DIRS"),
             xdg_runtime_dir: std::env::var_os("XDG_RUNTIME_DIR"),
             hyprland_instance_signature: std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE"),
             totaldrop_theme: std::env::var("TOTALDROP_THEME")

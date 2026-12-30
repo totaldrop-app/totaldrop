@@ -2135,7 +2135,6 @@ mod tests {
                 "--socket=fallback-x11",
                 "--device=dri",
                 "--filesystem=xdg-download/TotalDrop:create",
-                "--filesystem=xdg-config/kdeglobals:ro",
                 "--filesystem=xdg-config/omarchy:ro",
                 "--filesystem=xdg-data/omarchy:ro",
                 "--filesystem=~/.local/state/omarchy:ro",
