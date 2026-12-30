@@ -31,12 +31,14 @@ transfers), 0011 (Material 3 Expressive) and 0023 (QR camera scanner) in
 
 - Minimum Android 15 (`minSdk 35`); target the newest SDK the build uses.
 - Background: a user-initiated job keeps process and network alive while a
-  transfer runs, with a notification and a Stop button (decision 0010).
+  transfer runs, with a notification, a Stop button, a `WifiLock` and a
+  bounded `PARTIAL_WAKE_LOCK` (60 min max, 60 s offline wait; decision 0010,
+  #340, pending API 35 screen-locked measurement).
   Permissions for it: `RUN_USER_INITIATED_JOBS`, `POST_NOTIFICATIONS` (asked
   at the first transfer; the transfer works without it),
-  `ACCESS_NETWORK_STATE`; scanning QR codes on Receive adds optional `CAMERA`
-  (`android:required="false"`, asked only inside `QrScanActivity`, decision
-  0023); the app as a whole also needs `INTERNET`
+  `ACCESS_NETWORK_STATE`, `WAKE_LOCK`; scanning QR codes on Receive adds
+  optional `CAMERA` (`android:required="false"`, asked only inside
+  `QrScanActivity`, decision 0023); the app as a whole also needs `INTERNET`
   (`app/android/app/src/main/AndroidManifest.xml`). `NetworkBridge` uses
   `ConnectivityManager.registerDefaultNetworkCallback` over
   `ACCESS_NETWORK_STATE` to pass the active network's unicast IPv4 gateway

@@ -15,16 +15,23 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.wifi.WifiManager
+import android.os.Handler
+import android.os.Looper
 import android.os.PersistableBundle
+import android.os.PowerManager
+import android.util.Log
 
 /**
  * Keeps a send or a receive alive while TotalDrop is in the background
- * (#194). Android cuts the network of an app that is not visible, which
- * drops the code at the rendezvous server. A user-initiated data transfer
- * job (Android 14+) tells the system the person started this transfer: the
- * process keeps its network and shows an ongoing notification with a Stop
- * action. The transfer itself still runs in the Rust core; the job only
- * holds the process up until [end] is called.
+ * (#194, #340). Android cuts the network of an app that is not visible,
+ * which drops the code at the rendezvous server. A user-initiated data
+ * transfer job (Android 14+) tells the system the person started this
+ * transfer so the process keeps its network and shows an ongoing
+ * notification with a Stop action; alongside it, [Locks] holds a bounded
+ * Wi-Fi lock and a bounded partial CPU wake lock (60 min max, 60 s offline
+ * wait; pending API 35 screen-locked measurement to confirm whether UIDT
+ * alone is sufficient). The transfer itself still runs in the Rust core.
  *
  * Everything here runs on the main thread.
  */
@@ -32,7 +39,24 @@ object TransferJob {
     private const val JOB_ID = 194
     private const val NOTIFICATION_ID = 194
     private const val CHANNEL_ID = "transfers"
+    private const val LOCK_TAG = "TotalDrop:transfer"
     const val ACTION_STOP = "app.totaldrop.totaldrop.STOP_TRANSFER"
+
+    /** Upper bound on both the partial wake lock and the Wi-Fi lock
+     * (60 minutes, well below Android Vitals' 2 h / 24 h excessive wake-lock
+     * threshold) so a wedged session never holds CPU or radio awake (#340). */
+    internal const val MAX_LOCK_MS = 60L * 60 * 1000
+
+    /** Upper bound on holding locks across a transient connectivity drop
+     * (`STOP_REASON_CONSTRAINT_CONNECTIVITY`): longer than QUIC's 30 s idle
+     * timeout (#185), but short enough to avoid draining battery while
+     * offline (#340). */
+    internal const val OFFLINE_LOCK_MS = 60L * 1000
+
+    internal interface Locks {
+        fun acquire(timeoutMs: Long)
+        fun release()
+    }
 
     /** What the notification says, in the person's language (from Dart). */
     data class Notice(
@@ -70,6 +94,7 @@ object TransferJob {
     private var running: RunningJob? = null
     private var pendingDownloadBytes: Long = UNKNOWN_BYTES
     private var pendingUploadBytes: Long = UNKNOWN_BYTES
+    internal var locks: Locks? = null
 
     /** Which transfer a job belongs to. The system hands each callback its
      * own JobParameters, so they cannot be compared by identity. */
@@ -89,19 +114,37 @@ object TransferJob {
         downloadBytes: Long? = null,
         uploadBytes: Long? = null,
     ): Boolean {
-        val generation = prepare(notice)
         val app = context.applicationContext
-        val scheduler = app.getSystemService(JobScheduler::class.java) ?: return false
+        if (locks == null) locks = AndroidLocks(app)
         val dl = networkBytes(downloadBytes)
         val ul = networkBytes(uploadBytes)
-        val builder = JobInfo.Builder(JOB_ID, ComponentName(app, TransferJobService::class.java))
-            .setUserInitiated(true)
-            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-            .setExtras(PersistableBundle().apply { putLong(GENERATION, generation) })
-        if (dl != UNKNOWN_BYTES || ul != UNKNOWN_BYTES) {
-            builder.setEstimatedNetworkBytes(dl, ul)
+        return beginWithScheduler(notice) { generation ->
+            val scheduler = app.getSystemService(JobScheduler::class.java) ?: return@beginWithScheduler false
+            val builder = JobInfo.Builder(JOB_ID, ComponentName(app, TransferJobService::class.java))
+                .setUserInitiated(true)
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setExtras(PersistableBundle().apply { putLong(GENERATION, generation) })
+            if (dl != UNKNOWN_BYTES || ul != UNKNOWN_BYTES) {
+                builder.setEstimatedNetworkBytes(dl, ul)
+            }
+            scheduler.schedule(builder.build()) == JobScheduler.RESULT_SUCCESS
         }
-        return scheduler.schedule(builder.build()) == JobScheduler.RESULT_SUCCESS
+    }
+
+    /** Prepare [notice] and acquire locks only after [schedule] succeeds;
+     * on failure, clears active state so neither [notice] nor locks linger. */
+    internal fun beginWithScheduler(
+        notice: Notice,
+        schedule: (Long) -> Boolean,
+    ): Boolean {
+        val generation = prepare(notice)
+        val scheduled = schedule(generation)
+        if (!scheduled) {
+            clearActive()
+            return false
+        }
+        locks?.acquire(MAX_LOCK_MS)
+        return true
     }
 
     /**
@@ -125,8 +168,9 @@ object TransferJob {
         return true
     }
 
-    /** Make [notice]'s transfer the one under way, and return its
-     * generation. */
+    /** Make [notice]'s transfer the one under way and return its generation.
+     * Radio/CPU locks are acquired only once scheduling succeeds in
+     * [beginWithScheduler] (or re-armed in [attachStarted]). */
     internal fun prepare(notice: Notice): Long {
         // A job still running from the transfer before ends quietly:
         // replacing it would stop it, and that reads as a stop of this one.
@@ -143,7 +187,8 @@ object TransferJob {
     internal fun accepts(generation: Long): Boolean =
         notice != null && generation == this.generation
 
-    /** Clears the active transfer state and returns the running job, if any. */
+    /** Clears the active transfer state and releases radio/CPU locks, returning
+     * the running job, if any. */
     internal fun clearActive(): RunningJob? {
         notice = null
         generation += 1
@@ -151,10 +196,11 @@ object TransferJob {
         pendingUploadBytes = UNKNOWN_BYTES
         val r = running
         running = null
+        locks?.release()
         return r
     }
 
-    /** The transfer ended: drop the job and its notification. */
+    /** The transfer ended: drop the job, its locks, and its notification. */
     fun end(context: Context) {
         val r = clearActive()
         val app = context.applicationContext
@@ -168,11 +214,13 @@ object TransferJob {
         app.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
     }
 
-    /** Records a started job for [generation] and applies any estimate update
-     * that arrived before `onStartJob`. */
+    /** Records a started job for [generation], re-arms locks with
+     * [MAX_LOCK_MS], and applies any estimate update that arrived before
+     * `onStartJob`. */
     internal fun attachStarted(generation: Long, job: RunningJob): Boolean {
         if (!accepts(generation)) return false
         running = job
+        locks?.acquire(MAX_LOCK_MS)
         if (pendingDownloadBytes != UNKNOWN_BYTES || pendingUploadBytes != UNKNOWN_BYTES) {
             job.updateEstimatedNetworkBytes(pendingDownloadBytes, pendingUploadBytes)
         }
@@ -215,14 +263,16 @@ object TransferJob {
         if (stopReason == JobParameters.STOP_REASON_CONSTRAINT_CONNECTIVITY) {
             // The network went away (airplane mode, a tunnel, a Wi-Fi that
             // drops): the transfer goes on, and the core can ride out a gap
-            // shorter than QUIC's 30-second idle timeout (#185). The same
-            // job runs again once there is a network (#260).
+            // shorter than QUIC's 30-second idle timeout (#185). Cap locks to
+            // [OFFLINE_LOCK_MS] so an offline wait never drains battery (#340).
+            locks?.acquire(OFFLINE_LOCK_MS)
             return true
         }
         notice = null
         pendingDownloadBytes = UNKNOWN_BYTES
         pendingUploadBytes = UNKNOWN_BYTES
         this.generation += 1
+        locks?.release()
         onStop?.invoke()
         return false
     }
@@ -248,6 +298,63 @@ object TransferJob {
         val stop = onStop
         dismiss()
         stop?.invoke()
+    }
+
+    private class AndroidLocks(app: Context) : Locks {
+        private val handler = Handler(Looper.getMainLooper())
+        private val wifiTimeout = Runnable { releaseWifi() }
+
+        private val wakeLock: PowerManager.WakeLock? =
+            app.getSystemService(PowerManager::class.java)
+                ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, LOCK_TAG)
+                ?.apply { setReferenceCounted(false) }
+
+        // Note: on API 34+ (`minSdk 35`), Android maps WIFI_MODE_FULL_HIGH_PERF
+        // to WIFI_MODE_FULL_LOW_LATENCY, which may deactivate when the screen
+        // turns off. Kept here behind a bounded timer only until the live
+        // API 35 screen-locked measurement decides whether UIDT alone suffices (#340).
+        @Suppress("DEPRECATION")
+        private val wifiLock: WifiManager.WifiLock? =
+            app.getSystemService(WifiManager::class.java)
+                ?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, LOCK_TAG)
+                ?.apply { setReferenceCounted(false) }
+
+        override fun acquire(timeoutMs: Long) {
+            handler.removeCallbacks(wifiTimeout)
+            tryLock("wake acquire") { wakeLock?.acquire(timeoutMs) }
+            tryLock("wifi acquire") {
+                if (wifiLock?.isHeld == false) {
+                    wifiLock.acquire()
+                }
+            }
+            handler.postDelayed(wifiTimeout, timeoutMs)
+        }
+
+        override fun release() {
+            handler.removeCallbacks(wifiTimeout)
+            releaseWifi()
+            tryLock("wake release") {
+                if (wakeLock?.isHeld == true) {
+                    wakeLock.release()
+                }
+            }
+        }
+
+        private fun releaseWifi() {
+            tryLock("wifi release") {
+                if (wifiLock?.isHeld == true) {
+                    wifiLock.release()
+                }
+            }
+        }
+
+        private inline fun tryLock(action: String, block: () -> Unit) {
+            try {
+                block()
+            } catch (e: Exception) {
+                Log.w("TotalDrop", "transfer lock $action failed: ${e.javaClass.simpleName}")
+            }
+        }
     }
 
     private fun build(context: Context, n: Notice): Notification {

@@ -28,9 +28,13 @@
   use, is deleted from the server after 15 minutes if unused, and the
   verification words are compared.
 - **Consequences:**
-  - New permissions: `RUN_USER_INITIATED_JOBS`, `POST_NOTIFICATIONS` (asked
+  - Permissions: `RUN_USER_INITIATED_JOBS`, `POST_NOTIFICATIONS` (asked
     on the first transfer; if refused, the transfer still continues, only
-    without a notification) and `ACCESS_NETWORK_STATE`.
+    without a notification), `ACCESS_NETWORK_STATE`, and `WAKE_LOCK`
+    (`TransferJob` holds a bounded `WifiLock` and `PARTIAL_WAKE_LOCK` —
+    60 min max, 60 s offline wait — acquired only after scheduling
+    succeeds; retained behind Draft #543 pending live API 35 screen-locked
+    measurement to decide whether UIDT alone suffices, #340).
   - The notification texts are in `l10n/app/`, in 35 languages.
   - If the system stops the job, or the person stops it from the task
     manager, the transfer stops too.
