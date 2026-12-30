@@ -23,10 +23,14 @@ BuildRequires:  cmake(Qt6Gui)
 BuildRequires:  cmake(Qt6Qml)
 BuildRequires:  cmake(Qt6Quick)
 BuildRequires:  cmake(Qt6QuickControls2)
+BuildRequires:  qt6-qtbase-private-devel
+BuildRequires:  wayland-devel
+BuildRequires:  wayland-protocols-devel
 BuildRequires:  desktop-file-utils
 BuildRequires:  libappstream-glib
 
 Requires:       qt6-qtbase
+%{?_qt6:Requires: %{_qt6}%{?_isa} = %{_qt6_version}}
 Requires:       qt6-qtdeclarative
 Requires:       qt6-qtwayland
 Requires:       qt6-qtsvg

@@ -36,8 +36,9 @@ RUN set -eu; \
       zypper --non-interactive install --no-recommends -y \
         rpm-build cpio gcc-c++ clang lld llvm pkgconf pkgconf-pkg-config curl gpg2 git tar gzip findutils file \
         ca-certificates ca-certificates-mozilla qemu-linux-user \
-        qt6-macros qt6-base-devel qt6-declarative-devel qt6-quickcontrols2-devel \
-        qt6-declarative-tools desktop-file-utils appstream-glib && break; \
+        qt6-macros qt6-base-devel qt6-core-private-devel qt6-gui-private-devel \
+        qt6-declarative-devel qt6-quickcontrols2-devel qt6-declarative-tools \
+        wayland-devel wayland-protocols-devel desktop-file-utils appstream-glib && break; \
       [ "$attempt" -lt 3 ] || exit 1; \
       sleep 5; \
     done; \
@@ -93,8 +94,9 @@ RUN set -eu; \
       rm -rf "$S/var/cache/zypp/packages"; \
       ZYPP_CONF="$S/etc/zypp/zypp.conf" zypper --root "$S" --non-interactive refresh && \
       ZYPP_CONF="$S/etc/zypp/zypp.conf" zypper --root "$S" --non-interactive install --no-recommends --download-only -y \
-        glibc-devel libstdc++-devel gcc-c++ qt6-base-devel qt6-declarative-devel \
-        qt6-quickcontrols2-devel qt6-declarative-tools "$libz_cap" && break; \
+        glibc-devel libstdc++-devel gcc-c++ qt6-base-devel qt6-core-private-devel \
+        qt6-gui-private-devel qt6-declarative-devel qt6-quickcontrols2-devel \
+        qt6-declarative-tools wayland-devel wayland-protocols-devel "$libz_cap" && break; \
       [ "$attempt" -lt 3 ] || exit 1; \
       sleep 5; \
     done; \
