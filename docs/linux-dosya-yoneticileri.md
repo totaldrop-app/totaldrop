@@ -144,8 +144,11 @@ files do not match the ARB files. The Nautilus extension's logic is
 written by hand; only the text table between the `GENERATED` lines is
 generated.
 
-On every PR that touches the Linux area and on every release, CI checks in
-every package it builds (Arch; .deb and .rpm for x86-64 and ARM64) that the
+On every PR that touches the Linux area, CI checks the core smoke packages
+(Arch x86-64, `.deb` x86-64/ARM64, `.rpm` x86-64, and Flatpak x86-64); on PRs
+touching deferred recipes or shared packaging scripts, on pushes to `main`,
+on `merge_group`, and on every release tag, it checks the full matrix
+(including ARM64 `.rpm`, `#976`) to confirm that the
 three menu files are in place, that Nautilus's Python bindings
 (`nautilus-python` on Arch and Fedora, `python3-nautilus` on Debian) are
 written as only recommended, not required, and that the Flatpak has no menus
