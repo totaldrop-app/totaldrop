@@ -34,4 +34,3 @@
   - Native Android and Linux builds remain unaffected during Phase 1 and migrate cleanly together in Phase 2 (#840).
 
 - **Amendment (26 December 2026, #985):** The one-shot website `Phone ↓ PC` fluid-physics drop animation (`[data-drop-sim]` on `/` and `/brand/#motion`, ~350 lines in `site/public/app.js`, and its associated CSS/i18n keys) was retired to keep the homepage hero tone aligned with TotalDrop's serious cryptographic positioning and to leave the Mineral v2 transfer-code card clean and uncluttered. The static **Monochrome Ink Beam Drop** mark, all favicons/brand downloads/social assets, and the native app **Beam Pulse** animation remain unchanged.
-
