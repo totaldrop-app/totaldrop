@@ -271,7 +271,7 @@ Step by step:
    generates the code on the device, and claims the mailbox
    (`crates/totaldrop-core/src/lib.rs:589-600`;
    `crates/totaldrop-core/src/rendezvous.rs:242` `allocate`, `crates/totaldrop-core/src/rendezvous.rs:279`
-   `Mailbox::claim`; `crates/totaldrop-proto/src/lib.rs:231`
+   `Mailbox::claim`; `crates/totaldrop-proto/src/lib.rs:260`
    `TransferCode`).
 4. `run_with` (`crates/totaldrop-core/src/lib.rs:649`):
    - UDP socket (`crates/totaldrop-core/src/transport.rs:309`
@@ -403,9 +403,9 @@ The Rust servers are the second implementation of the same protocol:
 
 | Structure | Location | What it holds |
 | --- | --- | --- |
-| `TransferCode` | `crates/totaldrop-proto/src/lib.rs:231` | Nameplate + words; parsing and canonical form |
+| `TransferCode` | `crates/totaldrop-proto/src/lib.rs:260` | Nameplate + words; parsing and canonical form |
 | `limits` | `crates/totaldrop-proto/src/lib.rs:17-50` | 100,000 entries, 16 MiB manifest, depth 64, 1 MiB chunk, 10 s rendezvous I/O timeout |
-| `SafePath` | `crates/totaldrop-proto/src/lib.rs:114`, `crates/totaldrop-proto/src/lib.rs:149` `validate_path` | Validated relative path |
+| `SafePath` | `crates/totaldrop-proto/src/lib.rs:114`, `crates/totaldrop-proto/src/lib.rs:178` `validate_path` | Validated relative path |
 | `ClientMessage` / `ServerMessage` | `crates/totaldrop-proto/src/wire.rs:86`, `crates/totaldrop-proto/src/wire.rs:200` | Rendezvous wire messages (CBOR) |
 | `Certificate`, `Hints` | `crates/totaldrop-proto/src/wire.rs:344`, `crates/totaldrop-proto/src/wire.rs:536` | Device certificate; addresses, endpoint key, relay URL |
 | `Manifest`, `Entry`, `Control`, `DataHeader` | `crates/totaldrop-proto/src/wire.rs:789`, `crates/totaldrop-proto/src/wire.rs:658`, `crates/totaldrop-proto/src/wire.rs:916`, `crates/totaldrop-proto/src/wire.rs:1230` | Offer, entries, control messages, data stream header |
@@ -495,7 +495,7 @@ not counted.
 | `RATE_BURST`, `RATE_INTERVAL_MS` | Rendezvous Worker vars (`server/rendezvous-worker/src/directory.ts:50`) | Per-client rate limit; unset in production, defaults live in `limit.ts`; CI passes low values via `--var` (`.github/workflows/server.yml:93`, `.github/workflows/server.yml:97`) |
 | `WAYLAND_DISPLAY`, `DISPLAY`, `QT_QPA_PLATFORMTHEME`, `QT_QUICK_CONTROLS_STYLE` | Linux startup (`linux/src/main.rs:56-59`, `linux/src/main.rs:84`) | If a display is present and no theme plugin is set, **sets** `QT_QPA_PLATFORMTHEME=gtk3`; sets the controls style if unset |
 | `XDG_RUNTIME_DIR` | Linux Hyprland detection (`linux/src/theme/host.rs:73`) | Locates the Hyprland socket |
-| `TOTALDROP_VERSION` | Dart compile-time define (`app/lib/main.dart:31-32`) | Version shown in Settings |
+| `TOTALDROP_VERSION` | Dart compile-time define (`app/lib/main.dart:32-33`) | Version shown in Settings |
 | `TOTALDROP_TRUSTED_PROXIES` | Rust rendezvous server (`server/totaldrop-rendezvous/src/main.rs:25`) | Comma-separated reverse-proxy peer IPs trusted for `X-Forwarded-For` rate limiting (off by default; merged with `--trusted-proxy`; `X-Real-IP` and RFC 7239 `Forwarded` ignored) |
 | `GITHUB_TOKEN` | Site tool (`site/tools/team.mjs:245`) | Higher API rate limit for `--fetch`; never printed |
 
@@ -546,7 +546,7 @@ Timeouts and limits come from the in-code defaults of `Config`
 There are **no** compile-time feature flags: no `Cargo.toml` defines a
 `[features]` table, and Android has no product flavors (checked with
 grep). The only compile-time define in Dart is `TOTALDROP_VERSION`
-(`app/lib/main.dart:31-32`); it is only the version shown in Settings and
+(`app/lib/main.dart:32-33`); it is only the version shown in Settings and
 does not change behaviour. Options that change behaviour are all at run
 time:
 

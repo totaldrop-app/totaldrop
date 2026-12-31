@@ -67,6 +67,19 @@ object SharedFiles {
     /** Room left on the disk after the copy, so the phone does not fill up. */
     const val SPARE_BYTES = 256L shl 20
 
+    /** Sums reported provider file sizes without signed [Long] overflow.
+     * Negative values are treated as unknown (`0L`); overflow saturates at
+     * [Long.MAX_VALUE] so pre-flight checks fail closed. */
+    internal fun saturatingTotalBytes(sizes: Iterable<Long?>): Long {
+        var total = 0L
+        for (raw in sizes) {
+            val size = raw ?: 0L
+            if (size <= 0L) continue
+            total = if (Long.MAX_VALUE - total < size) Long.MAX_VALUE else total + size
+        }
+        return total
+    }
+
     /** Thin adapter over Android [Intent] so host-JVM tests can inject
      * malformed-extra `RuntimeException`s (such as `BadParcelableException`)
      * without Robolectric (#769). */
@@ -517,13 +530,17 @@ internal class ShareCopyEngine<U>(
         // A folder of the same number from an earlier run goes first.
         dir.deleteRecursively()
         if (!dir.mkdirs()) throw IOException("cannot create the share folder")
-        // Known sizes must fit with room to spare; an unknown size is
-        // found out while copying, and a full disk fails the copy.
-        val known = meta.sumOf { it.second ?: 0L }
-        if (known > dir.usableSpace - SharedFiles.SPARE_BYTES) throw IOException("no space")
+        val buffer = ByteArray(1 shl 20)
+        // Known sizes must fit with room to spare (including the copy buffer
+        // reserved by copyStream); an unknown size is caught while copying.
+        val reserve = SharedFiles.SPARE_BYTES + buffer.size
+        val known = SharedFiles.saturatingTotalBytes(meta.map { it.second })
+        val usableSpace = dir.usableSpace
+        if (usableSpace < reserve || known > usableSpace - reserve) {
+            throw IOException("no space")
+        }
         val items = ArrayList<SharedFiles.Item>()
         var skipped = uris.size - usable.size
-        val buffer = ByteArray(1 shl 20)
         for ((uri, name) in usable.zip(names)) {
             if (isCancelled(id, gen)) throw SharedFiles.Stopped(noSpace = false)
             val target = File(dir, name)

@@ -148,6 +148,9 @@ test("security@ and privacy@ fail closed without forwarding (#768)", async () =>
     "SECURITY@TotalDrop.App",
     "security+cve@totaldrop.app",
     "privacy+gdpr@totaldrop.app",
+    "<security@totaldrop.app>",
+    " <privacy+tag@totaldrop.app.> ",
+    "security@totaldrop.app.",
   ]) {
     const m = { ...message(), from: "researcher@example.net", to };
     await assert.rejects(
@@ -164,6 +167,7 @@ test("automated replies and empty-sender bounces are dropped without fan-out (#7
     { from: "", to: "hello@totaldrop.app", headers: new Headers() },
     { from: "bot@example.net", to: "hello@totaldrop.app", headers: new Headers({ "Auto-Submitted": "auto-replied" }) },
     { from: "bot@example.net", to: "hello@totaldrop.app", headers: new Headers({ Precedence: "auto_reply" }) },
+    { from: "bot@example.net", to: "hello@totaldrop.app", headers: new Headers({ Precedence: "junk" }) },
     { from: "bot@example.net", to: "hello@totaldrop.app", headers: new Headers({ "X-Autoreply": "yes" }) },
   ];
   for (const c of cases) {
@@ -174,13 +178,16 @@ test("automated replies and empty-sender bounces are dropped without fan-out (#7
     assert.deepEqual(lines, []);
   }
 
-  // `Auto-Submitted: no` is a normal human message and must still be forwarded.
-  const human = {
-    ...message(),
-    from: "user@example.net",
-    to: "hello@totaldrop.app",
-    headers: new Headers({ "Auto-Submitted": "no" }),
-  };
-  await handle(human, "a@example.com,b@example.org", () => {});
-  assert.deepEqual(human.sent.sort(), ["a@example.com", "b@example.org"]);
+  // Normal human mail (including M365/Exchange and mailing-list headers) must still be forwarded.
+  for (const headers of [
+    new Headers({ "Auto-Submitted": "no" }),
+    new Headers({ Precedence: "bulk" }),
+    new Headers({ Precedence: "list" }),
+    new Headers({ "X-Auto-Response-Suppress": "None" }),
+    new Headers({ "X-Auto-Response-Suppress": "All" }),
+  ]) {
+    const human = { ...message(), from: "user@example.net", to: "hello@totaldrop.app", headers };
+    await handle(human, "a@example.com,b@example.org", () => {});
+    assert.deepEqual(human.sent.sort(), ["a@example.com", "b@example.org"]);
+  }
 });

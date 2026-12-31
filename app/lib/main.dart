@@ -4,6 +4,7 @@
 import 'dart:io';
 
 import 'package:dynamic_color/dynamic_color.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -33,8 +34,28 @@ const appVersion = String.fromEnvironment(
   defaultValue: '0.4.0-beta.1',
 );
 
+bool _fontLicensesRegistered = false;
+
+/// Registers the full SIL OFL 1.1 texts for bundled fonts (OFL condition 2).
+void registerBundledFontLicenses([AssetBundle? bundle]) {
+  if (_fontLicensesRegistered) return;
+  _fontLicensesRegistered = true;
+  final assets = bundle ?? rootBundle;
+  const fonts = <String, String>{
+    'AtkinsonHyperlegible': 'assets/fonts/OFL-AtkinsonHyperlegible.txt',
+    'BricolageGrotesque': 'assets/fonts/OFL-BricolageGrotesque.txt',
+  };
+  for (final entry in fonts.entries) {
+    LicenseRegistry.addLicense(() async* {
+      final text = await assets.loadString(entry.value);
+      yield LicenseEntryWithLineBreaks([entry.key], text);
+    });
+  }
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerBundledFontLicenses();
   if (Platform.isAndroid) {
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }

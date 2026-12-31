@@ -130,9 +130,38 @@ impl SafePath {
     }
 }
 
-const RESERVED: [&str; 22] = [
-    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
-    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+const RESERVED: [&str; 31] = [
+    "CON",
+    "PRN",
+    "AUX",
+    "NUL",
+    "CONIN$",
+    "CONOUT$",
+    "CLOCK$",
+    "COM1",
+    "COM2",
+    "COM3",
+    "COM4",
+    "COM5",
+    "COM6",
+    "COM7",
+    "COM8",
+    "COM9",
+    "COM\u{00B9}",
+    "COM\u{00B2}",
+    "COM\u{00B3}",
+    "LPT1",
+    "LPT2",
+    "LPT3",
+    "LPT4",
+    "LPT5",
+    "LPT6",
+    "LPT7",
+    "LPT8",
+    "LPT9",
+    "LPT\u{00B9}",
+    "LPT\u{00B2}",
+    "LPT\u{00B3}",
 ];
 
 /// Characters no segment may contain on any platform. Besides the path
@@ -824,12 +853,45 @@ mod tests {
         assert_eq!(validate_path(&["a/b"]), Err(PathError::ForbiddenChar(0)));
         assert_eq!(validate_path(&["a\\b"]), Err(PathError::ForbiddenChar(0)));
         assert_eq!(validate_path(&["a\nb"]), Err(PathError::ForbiddenChar(0)));
-        assert_eq!(
-            validate_path(&["fatura\u{202E}fdp.exe"]),
-            Err(PathError::BidiControl(0))
-        );
+        for ctl in [
+            '\u{202A}', '\u{202B}', '\u{202C}', '\u{202D}', '\u{202E}', '\u{2066}', '\u{2067}',
+            '\u{2068}', '\u{2069}',
+        ] {
+            let name = format!("fatura{ctl}fdp.exe");
+            assert_eq!(
+                validate_path(&[name.as_str()]),
+                Err(PathError::BidiControl(0)),
+                "{name:?}"
+            );
+        }
+        // Implicit directional marks (ALM, LRM, RLM) occur in legitimate RTL
+        // filenames and do not reverse Latin characters, so they stay allowed.
+        for name in [
+            "تقرير\u{200F}2026.pdf",
+            "דוח\u{200E}1.txt",
+            "ملف\u{061C}1.txt",
+        ] {
+            assert!(validate_path(&[name]).is_ok(), "{name:?}");
+        }
         assert_eq!(validate_path(&["con.txt"]), Err(PathError::ReservedName(0)));
         assert_eq!(validate_path(&["LPT9"]), Err(PathError::ReservedName(0)));
+        for reserved in [
+            "CONIN$",
+            "conout$.log",
+            "clock$.txt",
+            "com\u{00B9}.txt",
+            "COM\u{00B2}",
+            "com\u{00B3}",
+            "lpt\u{00B9}.log",
+            "LPT\u{00B2}",
+            "LPT\u{00B3}",
+        ] {
+            assert_eq!(
+                validate_path(&[reserved]),
+                Err(PathError::ReservedName(0)),
+                "{reserved:?}"
+            );
+        }
         assert_eq!(
             validate_path(&["notes."]),
             Err(PathError::TrailingDotOrSpace(0))
