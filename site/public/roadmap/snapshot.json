@@ -1,0 +1,698 @@
+{
+  "schema": 1,
+  "generated_at": "2026-12-29T15:16:41Z",
+  "versions": {
+    "core": "0.2.0-beta.6",
+    "android": "0.4.0-beta.1",
+    "android_build": 15,
+    "linux": "0.3.0-beta.7",
+    "server": "0.1.0-beta.1"
+  },
+  "kanban": {
+    "total": 612,
+    "done": 398,
+    "in_review": 88,
+    "in_progress": 12,
+    "backlog": 114
+  },
+  "org_prs": {
+    "ready": 88,
+    "draft": 12
+  },
+  "milestones": {
+    "1": {
+      "open": 3,
+      "closed": 11,
+      "pct": 79
+    },
+    "2": {
+      "open": 3,
+      "closed": 1,
+      "pct": 25
+    },
+    "3": {
+      "open": 5,
+      "closed": 2,
+      "pct": 29
+    },
+    "4": {
+      "open": 2,
+      "closed": 2,
+      "pct": 50
+    }
+  },
+  "items": {
+    "rm.d1": {
+      "status": "done",
+      "issues": [],
+      "prs": []
+    },
+    "rm.n1": {
+      "status": "done",
+      "issues": [],
+      "prs": []
+    },
+    "rm.d4": {
+      "status": "done",
+      "issues": [],
+      "prs": []
+    },
+    "rm.d3": {
+      "status": "done",
+      "issues": [],
+      "prs": []
+    },
+    "rm.d2": {
+      "status": "done",
+      "issues": [],
+      "prs": []
+    },
+    "rm.d5": {
+      "status": "done",
+      "issues": [],
+      "prs": []
+    },
+    "rm.n2": {
+      "status": "done",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 68,
+          "state": "closed"
+        }
+      ],
+      "prs": []
+    },
+    "rm.x7": {
+      "status": "done",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 124,
+          "state": "closed"
+        }
+      ],
+      "prs": []
+    },
+    "rm.x8": {
+      "status": "done",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 86,
+          "state": "open"
+        }
+      ],
+      "prs": []
+    },
+    "rm.x9": {
+      "status": "done",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 52,
+          "state": "closed"
+        },
+        {
+          "repo": "totaldrop",
+          "n": 127,
+          "state": "closed"
+        }
+      ],
+      "prs": []
+    },
+    "rm.d6": {
+      "status": "done",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 313,
+          "state": "closed"
+        },
+        {
+          "repo": "totaldrop",
+          "n": 326,
+          "state": "closed"
+        }
+      ],
+      "prs": []
+    },
+    "rm.s1": {
+      "status": "in_progress",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 340,
+          "state": "open"
+        },
+        {
+          "repo": "totaldrop",
+          "n": 185,
+          "state": "open"
+        }
+      ],
+      "prs": [
+        {
+          "repo": "totaldrop",
+          "n": 543,
+          "state": "draft"
+        }
+      ]
+    },
+    "rm.d8": {
+      "status": "done",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 403,
+          "state": "closed"
+        },
+        {
+          "repo": "totaldrop",
+          "n": 406,
+          "state": "closed"
+        }
+      ],
+      "prs": []
+    },
+    "rm.f1": {
+      "status": "in_review",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 53,
+          "state": "open"
+        },
+        {
+          "repo": "totaldrop",
+          "n": 54,
+          "state": "open"
+        }
+      ],
+      "prs": []
+    },
+    "rm.x1": {
+      "status": "done",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 29,
+          "state": "closed"
+        }
+      ],
+      "prs": []
+    },
+    "rm.x3": {
+      "status": "in_progress",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 31,
+          "state": "open"
+        }
+      ],
+      "prs": [
+        {
+          "repo": "totaldrop",
+          "n": 499,
+          "state": "draft"
+        }
+      ]
+    },
+    "rm.x4": {
+      "status": "in_review",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 32,
+          "state": "open"
+        }
+      ],
+      "prs": [
+        {
+          "repo": "totaldrop",
+          "n": 816,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop",
+          "n": 817,
+          "state": "ready"
+        }
+      ]
+    },
+    "rm.c1": {
+      "status": "done",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 47,
+          "state": "closed"
+        }
+      ],
+      "prs": []
+    },
+    "rm.f2": {
+      "status": "in_progress",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 295,
+          "state": "closed"
+        }
+      ],
+      "prs": []
+    },
+    "rm.x6": {
+      "status": "in_review",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 34,
+          "state": "open"
+        },
+        {
+          "repo": "totaldrop",
+          "n": 344,
+          "state": "closed"
+        }
+      ],
+      "prs": []
+    },
+    "rm.l3": {
+      "status": "planned",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 37,
+          "state": "open"
+        },
+        {
+          "repo": "totaldrop",
+          "n": 251,
+          "state": "closed"
+        }
+      ],
+      "prs": []
+    },
+    "rm.l4": {
+      "status": "in_progress",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 38,
+          "state": "open"
+        }
+      ],
+      "prs": [
+        {
+          "repo": "totaldrop",
+          "n": 747,
+          "state": "draft"
+        }
+      ]
+    },
+    "rm.x5": {
+      "status": "in_review",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 33,
+          "state": "open"
+        },
+        {
+          "repo": "totaldrop-windows",
+          "n": 18,
+          "state": "open"
+        }
+      ],
+      "prs": [
+        {
+          "repo": "totaldrop-windows",
+          "n": 48,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-windows",
+          "n": 49,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-windows",
+          "n": 50,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-windows",
+          "n": 53,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-windows",
+          "n": 55,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-windows",
+          "n": 56,
+          "state": "ready"
+        }
+      ]
+    },
+    "rm.l1": {
+      "status": "in_review",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 35,
+          "state": "open"
+        },
+        {
+          "repo": "totaldrop-macos",
+          "n": 15,
+          "state": "open"
+        },
+        {
+          "repo": "totaldrop-ios-tvos",
+          "n": 22,
+          "state": "closed"
+        }
+      ],
+      "prs": [
+        {
+          "repo": "totaldrop-macos",
+          "n": 43,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-macos",
+          "n": 49,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-macos",
+          "n": 53,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-macos",
+          "n": 54,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-macos",
+          "n": 55,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-macos",
+          "n": 57,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-macos",
+          "n": 59,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-macos",
+          "n": 61,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-macos",
+          "n": 64,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-macos",
+          "n": 65,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-macos",
+          "n": 67,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-macos",
+          "n": 69,
+          "state": "ready"
+        },
+        {
+          "repo": "totaldrop-macos",
+          "n": 71,
+          "state": "ready"
+        }
+      ]
+    },
+    "rm.l2": {
+      "status": "in_progress",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 36,
+          "state": "closed"
+        }
+      ],
+      "prs": [
+        {
+          "repo": "totaldrop",
+          "n": 755,
+          "state": "draft"
+        },
+        {
+          "repo": "totaldrop",
+          "n": 756,
+          "state": "draft"
+        }
+      ]
+    },
+    "rm.c2": {
+      "status": "planned",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 401,
+          "state": "closed"
+        }
+      ],
+      "prs": []
+    },
+    "rm.l5": {
+      "status": "in_review",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 39,
+          "state": "open"
+        }
+      ],
+      "prs": [
+        {
+          "repo": "totaldrop",
+          "n": 744,
+          "state": "ready"
+        }
+      ]
+    },
+    "rm.v1": {
+      "status": "planned",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 40,
+          "state": "open"
+        }
+      ],
+      "prs": []
+    },
+    "rm.v2": {
+      "status": "done",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 41,
+          "state": "closed"
+        }
+      ],
+      "prs": []
+    },
+    "rm.v3": {
+      "status": "in_progress",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 42,
+          "state": "open"
+        }
+      ],
+      "prs": []
+    },
+    "rm.v4": {
+      "status": "in_progress",
+      "issues": [
+        {
+          "repo": "totaldrop",
+          "n": 43,
+          "state": "closed"
+        }
+      ],
+      "prs": []
+    }
+  },
+  "platforms": [
+    {
+      "id": "core",
+      "repo": "totaldrop-core",
+      "status": "beta",
+      "release": "0.2.0-beta.6",
+      "open_prs": 8,
+      "open_issues": 10
+    },
+    {
+      "id": "servers",
+      "repo": "totaldrop-servers",
+      "status": "prod",
+      "release": "0.1.0-beta.1",
+      "open_prs": 0,
+      "open_issues": 2
+    },
+    {
+      "id": "formal",
+      "repo": "totaldrop-formal",
+      "status": "split",
+      "release": null,
+      "open_prs": 0,
+      "open_issues": 1
+    },
+    {
+      "id": "fuzz",
+      "repo": "totaldrop-fuzz",
+      "status": "split",
+      "release": null,
+      "open_prs": 0,
+      "open_issues": 1
+    },
+    {
+      "id": "site",
+      "repo": "totaldrop-site",
+      "status": "prod",
+      "release": null,
+      "open_prs": 0,
+      "open_issues": 1
+    },
+    {
+      "id": "linux",
+      "repo": "totaldrop-linux",
+      "status": "beta",
+      "release": "0.3.0-beta.7",
+      "open_prs": 3,
+      "open_issues": 7
+    },
+    {
+      "id": "windows",
+      "repo": "totaldrop-windows",
+      "status": "in_review",
+      "release": null,
+      "open_prs": 6,
+      "open_issues": 13
+    },
+    {
+      "id": "macos",
+      "repo": "totaldrop-macos",
+      "status": "in_review",
+      "release": null,
+      "open_prs": 13,
+      "open_issues": 21
+    },
+    {
+      "id": "cli",
+      "repo": "totaldrop-cli",
+      "status": "beta",
+      "release": null,
+      "open_prs": 0,
+      "open_issues": 1
+    },
+    {
+      "id": "freebsd",
+      "repo": "totaldrop-freebsd",
+      "status": "split",
+      "release": null,
+      "open_prs": 0,
+      "open_issues": 1
+    },
+    {
+      "id": "openbsd",
+      "repo": "totaldrop-openbsd",
+      "status": "split",
+      "release": null,
+      "open_prs": 0,
+      "open_issues": 1
+    },
+    {
+      "id": "android",
+      "repo": "totaldrop-android",
+      "status": "closed_beta",
+      "release": "0.4.0-beta.1",
+      "open_prs": 4,
+      "open_issues": 9
+    },
+    {
+      "id": "ios",
+      "repo": "totaldrop-ios",
+      "status": "in_review",
+      "release": null,
+      "open_prs": 6,
+      "open_issues": 8
+    },
+    {
+      "id": "ipados",
+      "repo": "totaldrop-ipados",
+      "status": "in_review",
+      "release": null,
+      "open_prs": 4,
+      "open_issues": 8
+    },
+    {
+      "id": "wearos",
+      "repo": "totaldrop-wearos",
+      "status": "in_progress",
+      "release": null,
+      "open_prs": 2,
+      "open_issues": 6
+    },
+    {
+      "id": "tvos",
+      "repo": "totaldrop-tvos",
+      "status": "in_progress",
+      "release": null,
+      "open_prs": 5,
+      "open_issues": 8
+    },
+    {
+      "id": "android-tv",
+      "repo": "totaldrop-android-tv",
+      "status": "split",
+      "release": null,
+      "open_prs": 6,
+      "open_issues": 14
+    },
+    {
+      "id": "watchos",
+      "repo": "totaldrop-watchos",
+      "status": "planned",
+      "release": null,
+      "open_prs": 0,
+      "open_issues": 1
+    },
+    {
+      "id": "visionos",
+      "repo": "totaldrop-visionos",
+      "status": "planned",
+      "release": null,
+      "open_prs": 0,
+      "open_issues": 1
+    }
+  ]
+}
