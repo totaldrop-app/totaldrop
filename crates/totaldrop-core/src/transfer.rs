@@ -2038,11 +2038,37 @@ fn place_no_clobber(tmp: &Path, dir: &Path, name: &str) -> Result<PathBuf> {
 }
 
 fn hard_link_unsupported(e: &std::io::Error) -> bool {
-    // Include PermissionDenied on Unix/Android: FAT/exFAT return EPERM (1),
-    // and Android AOSP SELinux policies deny link(2) on FUSE/shared storage
-    // with EACCES (13). Falling back to checked rename preserves directory
-    // write-permission enforcement on rename(2) (with best-effort no-clobber
-    // via symlink_metadata), so real permission denials still fail with EACCES.
+    // Filesystems without hard links report different errors per OS:
+    // FAT/exFAT return EPERM (1) on Linux; ENOTSUP (45, mapped to
+    // ErrorKind::Uncategorized on Rust 1.99.1; EOPNOTSUPP is 102) on Apple;
+    // EOPNOTSUPP (45) on FreeBSD/DragonFly/OpenBSD/NetBSD (ENOTSUP is also 45
+    // on FreeBSD/DragonFly, 91 on OpenBSD, and 86 on NetBSD); Android AOSP
+    // SELinux policies deny link(2) on FUSE/shared storage with EACCES (13);
+    // Windows returns ERROR_INVALID_FUNCTION (1) on FAT32/exFAT and
+    // ERROR_NOT_SUPPORTED (50) on network drives (also unmapped in Rust 1.99.1).
+    // Falling back to checked rename preserves directory write-permission and
+    // filesystem error checks (with best-effort no-clobber via symlink_metadata),
+    // so real failures still surface.
+    #[cfg(any(
+        target_vendor = "apple",
+        target_os = "freebsd",
+        target_os = "dragonfly"
+    ))]
+    if e.raw_os_error() == Some(45) {
+        return true;
+    }
+    #[cfg(target_os = "openbsd")]
+    if matches!(e.raw_os_error(), Some(45 | 91)) {
+        return true;
+    }
+    #[cfg(target_os = "netbsd")]
+    if matches!(e.raw_os_error(), Some(45 | 86)) {
+        return true;
+    }
+    #[cfg(windows)]
+    if matches!(e.raw_os_error(), Some(1 | 50)) {
+        return true;
+    }
     matches!(
         e.kind(),
         std::io::ErrorKind::Unsupported
@@ -4714,7 +4740,7 @@ mod tests {
                 std::io::Error::from(std::io::ErrorKind::PermissionDenied)
             }
         };
-        let cases = [
+        let cases = vec![
             (
                 "unsupported",
                 std::io::Error::from(std::io::ErrorKind::Unsupported),
@@ -4729,6 +4755,30 @@ mod tests {
             ),
             ("eperm", make_eperm()),
             ("eacces", make_eacces()),
+            #[cfg(any(
+                target_vendor = "apple",
+                target_os = "freebsd",
+                target_os = "dragonfly"
+            ))]
+            ("enotsup-45", std::io::Error::from_raw_os_error(45)),
+            #[cfg(target_os = "openbsd")]
+            ("eopnotsupp-45", std::io::Error::from_raw_os_error(45)),
+            #[cfg(target_os = "openbsd")]
+            ("enotsup-91", std::io::Error::from_raw_os_error(91)),
+            #[cfg(target_os = "netbsd")]
+            ("eopnotsupp-45", std::io::Error::from_raw_os_error(45)),
+            #[cfg(target_os = "netbsd")]
+            ("enotsup-86", std::io::Error::from_raw_os_error(86)),
+            #[cfg(windows)]
+            (
+                "win-invalid-function-1",
+                std::io::Error::from_raw_os_error(1),
+            ),
+            #[cfg(windows)]
+            (
+                "win-not-supported-50",
+                std::io::Error::from_raw_os_error(50),
+            ),
         ];
         for (label, err_template) in cases {
             let sub = tempfile::tempdir().unwrap();

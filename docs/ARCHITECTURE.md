@@ -336,15 +336,15 @@ Step by step:
    (`crates/totaldrop-core/src/transfer.rs:1881`): the manifest is
    validated and nothing is written to disk.
 5. Once the user accepts, `accept_with` (`crates/totaldrop-cli/src/main.rs:840` → `crates/totaldrop-core/src/lib.rs:982`) →
-   `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:2738`).
-   Write path: `check_beneath` (`crates/totaldrop-core/src/transfer.rs:2144`),
-   `make_dir` which does not follow symlinks (`crates/totaldrop-core/src/transfer.rs:2161`),
+   `transfer::accept` (`crates/totaldrop-core/src/transfer.rs:2764`).
+   Write path: `check_beneath` (`crates/totaldrop-core/src/transfer.rs:2170`),
+   `make_dir` which does not follow symlinks (`crates/totaldrop-core/src/transfer.rs:2187`),
    and `place_no_clobber` which refuses to overwrite (`crates/totaldrop-core/src/transfer.rs:2029`).
    On Unix, staging `.part` files are created exclusively with owner-only
    permissions (`0o600`), and placed files inherit that inode mode via
    `hard_link`/`rename` so multi-user hosts do not expose received files
    to other local accounts by default.
-   For text, `accept_text` (`crates/totaldrop-core/src/transfer.rs:2594`);
+   For text, `accept_text` (`crates/totaldrop-core/src/transfer.rs:2620`);
    for declining, `decline` (`crates/totaldrop-core/src/transfer.rs:1951`).
 
 ### 2.3 The same flow in the apps
