@@ -105,3 +105,10 @@ path = "fuzz_targets/quic_short_header.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "quic_migrate_codec"
+path = "fuzz_targets/quic_migrate_codec.rs"
+test = false
+doc = false
+bench = false
