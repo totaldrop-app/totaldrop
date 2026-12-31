@@ -6,6 +6,7 @@
 
 mod cbor;
 pub mod portmap;
+pub mod proxy;
 pub mod quic;
 pub mod relay;
 pub mod relay_directory;

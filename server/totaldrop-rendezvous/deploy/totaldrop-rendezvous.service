@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+[Unit]
+Description=TotalDrop rendezvous server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Plain WebSocket on loopback behind a TLS 1.3 reverse proxy or Tor hidden service.
+ExecStart=/usr/local/bin/totaldrop-rendezvous 127.0.0.1:4000
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
+# Nothing about clients is logged; stderr only says where the server listens.
+LimitNOFILE=65536
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
