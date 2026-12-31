@@ -26,39 +26,143 @@ use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QQuickStyle, QString, Q
 pub const APP_ID: &str = "app.totaldrop.TotalDrop";
 
 /// Where distributions install Qt 6 QML modules.
-const QML_DIRS: [&str; 4] = [
+const QML_DIRS: [&str; 10] = [
     "/usr/lib/qt6/qml",
     "/usr/lib64/qt6/qml",
+    "/usr/lib/qml", // Flatpak runtime
     "/usr/lib/x86_64-linux-gnu/qt6/qml",
     "/usr/lib/aarch64-linux-gnu/qt6/qml",
+    "/usr/lib/riscv64-linux-gnu/qt6/qml",
+    "/usr/lib/arm-linux-gnueabihf/qt6/qml",
+    "/usr/lib/powerpc64le-linux-gnu/qt6/qml",
+    "/usr/lib/s390x-linux-gnu/qt6/qml",
+    "/usr/lib/loongarch64-linux-gnu/qt6/qml",
+];
+
+/// Known locations for Qt 6 plugins (platform themes, Wayland decorations).
+const QT_PLUGIN_DIRS: [&str; 11] = [
+    "/usr/lib/x86_64-linux-gnu/qt6/plugins",
+    "/usr/lib/aarch64-linux-gnu/qt6/plugins",
+    "/usr/lib64/qt6/plugins",
+    "/usr/lib/qt6/plugins",
+    "/app/lib/qt6/plugins", // Flatpak
+    "/usr/lib/plugins",
+    "/usr/lib/riscv64-linux-gnu/qt6/plugins",
+    "/usr/lib/arm-linux-gnueabihf/qt6/plugins",
+    "/usr/lib/powerpc64le-linux-gnu/qt6/plugins",
+    "/usr/lib/s390x-linux-gnu/qt6/plugins",
+    "/usr/lib/loongarch64-linux-gnu/qt6/plugins",
 ];
 
 fn has_qml_module(rel: &str) -> bool {
-    QML_DIRS
-        .iter()
-        .any(|d| std::path::Path::new(d).join(rel).join("qmldir").is_file())
+    let check_dir = |dir: &std::path::Path| dir.join(rel).join("qmldir").is_file();
+
+    for var in ["QML_IMPORT_PATH", "QML2_IMPORT_PATH"] {
+        if let Some(paths) = std::env::var_os(var) {
+            for path in std::env::split_paths(&paths) {
+                if check_dir(&path) {
+                    return true;
+                }
+            }
+        }
+    }
+
+    QML_DIRS.iter().any(|d| check_dir(std::path::Path::new(d)))
+}
+
+fn has_wayland_decoration(filename: &str) -> bool {
+    if let Some(plugin_paths) = std::env::var_os("QT_PLUGIN_PATH") {
+        for base in std::env::split_paths(&plugin_paths) {
+            if base
+                .join("wayland-decoration-client")
+                .join(filename)
+                .is_file()
+            {
+                return true;
+            }
+        }
+    }
+    QT_PLUGIN_DIRS.iter().any(|d| {
+        std::path::Path::new(d)
+            .join("wayland-decoration-client")
+            .join(filename)
+            .is_file()
+    })
+}
+
+fn has_gtk3_platformtheme() -> bool {
+    if let Some(plugin_paths) = std::env::var_os("QT_PLUGIN_PATH") {
+        for base in std::env::split_paths(&plugin_paths) {
+            if base.join("platformthemes").join("libqgtk3.so").is_file() {
+                return true;
+            }
+        }
+    }
+    QT_PLUGIN_DIRS.iter().any(|d| {
+        std::path::Path::new(d)
+            .join("platformthemes")
+            .join("libqgtk3.so")
+            .is_file()
+    })
 }
 
 /// Pick the Qt platform theme and control style before Qt starts.
 ///
 /// - Plasma: its own platform theme (Qt loads it by itself) and the
 ///   `org.kde.desktop` controls, so buttons and fields are Breeze.
+/// - LXQt / Deepin / UKUI: preserve native platform theme without forcing GTK3.
+/// - GNOME Wayland: automatically set `QT_WAYLAND_DECORATION=adwaita` when
+///   `libqadwaitadecorations.so` is installed and not overridden.
+/// - COSMIC or minimalist sessions without `libqgtk3.so`: use `xdgdesktopportal`
+///   without generating missing-plugin stderr warnings.
 /// - Everywhere else, unless the person chose a platform theme: GTK's, so
 ///   Qt follows the desktop's icon theme, font and colour scheme. Controls
 ///   are Fusion, coloured from the desktop theme by the QML side.
-fn choose_style(is_kde: bool) -> &'static str {
+fn choose_style(desktop: &str) -> &'static str {
+    let has_display =
+        std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_some();
+
+    let is_gnome = desktop.split(':').any(|d| d.eq_ignore_ascii_case("gnome"))
+        && !desktop.split(':').any(|d| d.eq_ignore_ascii_case("budgie"));
+
+    let is_kde = desktop.split(':').any(|d| d.eq_ignore_ascii_case("kde"));
+    let is_lxqt = desktop.split(':').any(|d| d.eq_ignore_ascii_case("lxqt"));
+    let is_deepin = desktop
+        .split(':')
+        .any(|d| d.eq_ignore_ascii_case("deepin") || d.eq_ignore_ascii_case("dde"));
+    let is_ukui = desktop.split(':').any(|d| d.eq_ignore_ascii_case("ukui"));
+    let is_cosmic = desktop.split(':').any(|d| d.eq_ignore_ascii_case("cosmic"));
+
+    if has_display {
+        if std::env::var_os("WAYLAND_DISPLAY").is_some()
+            && std::env::var_os("QT_WAYLAND_DECORATION").is_none()
+            && is_gnome
+            && has_wayland_decoration("libqadwaitadecorations.so")
+        {
+            // SAFETY: no other thread exists yet.
+            unsafe { std::env::set_var("QT_WAYLAND_DECORATION", "adwaita") };
+        }
+
+        if std::env::var_os("QT_QPA_PLATFORMTHEME").is_none() {
+            if is_kde || is_lxqt || is_deepin || is_ukui {
+                // Preserve native Qt platform plugin; do not force gtk3.
+            } else if is_cosmic || !has_gtk3_platformtheme() {
+                // SAFETY: no other thread exists yet.
+                unsafe { std::env::set_var("QT_QPA_PLATFORMTHEME", "xdgdesktopportal") };
+            } else {
+                // SAFETY: no other thread exists yet.
+                unsafe { std::env::set_var("QT_QPA_PLATFORMTHEME", "gtk3") };
+            }
+        }
+    }
+
     if is_kde {
         if has_qml_module("org/kde/desktop") {
             return "org.kde.desktop";
         }
         return "Fusion";
     }
-    let has_display =
-        std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_some();
-    if has_display && std::env::var_os("QT_QPA_PLATFORMTHEME").is_none() {
-        // SAFETY: no other thread exists yet.
-        unsafe { std::env::set_var("QT_QPA_PLATFORMTHEME", "gtk3") };
-    }
+
     "Fusion"
 }
 
@@ -77,11 +181,8 @@ fn main() {
         }
         return;
     }
-    let is_kde = std::env::var("XDG_CURRENT_DESKTOP")
-        .unwrap_or_default()
-        .split(':')
-        .any(|d| d.eq_ignore_ascii_case("kde"));
-    let style = choose_style(is_kde);
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    let style = choose_style(&desktop);
     if std::env::var_os("QT_QUICK_CONTROLS_STYLE").is_none() {
         QQuickStyle::set_style(&QString::from(style));
     }

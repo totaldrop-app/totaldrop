@@ -18,21 +18,36 @@ QtObject {
 
     function luma(c) { return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b }
 
-    readonly property color background: system ? sys.window : SystemTheme.background
-    readonly property color raised: system ? sys.button : SystemTheme.raised
-    readonly property color ink: system ? sys.windowText : SystemTheme.ink
-    readonly property color muted: system ? sys.placeholderText : SystemTheme.muted
-    readonly property color rule: system ? Qt.tint(sys.window, Qt.alpha(sys.windowText, 0.16)) : SystemTheme.rule
-    readonly property color accent: system ? (sys.accent !== undefined ? sys.accent : sys.highlight) : SystemTheme.accent
-    readonly property color accentText: system ? sys.highlightedText : SystemTheme.accentText
+    readonly property color rawRule: Qt.tint(sys.window, Qt.alpha(sys.windowText, 0.16))
+    readonly property color rawAccent: sys.accent !== undefined ? sys.accent : sys.highlight
+    readonly property bool sysHc: system && highContrast
+    readonly property color background: sysHc
+        ? SystemTheme.hcBackground(sys.window, sys.button, sys.windowText, sys.placeholderText, rawRule, rawAccent, sys.highlightedText)
+        : (system ? sys.window : SystemTheme.background)
+    readonly property color raised: sysHc
+        ? SystemTheme.hcRaised(sys.window, sys.button, sys.windowText, sys.placeholderText, rawRule, rawAccent, sys.highlightedText)
+        : (system ? sys.button : SystemTheme.raised)
+    readonly property color ink: sysHc
+        ? SystemTheme.hcInk(sys.window, sys.button, sys.windowText, sys.placeholderText, rawRule, rawAccent, sys.highlightedText)
+        : (system ? sys.windowText : SystemTheme.ink)
+    readonly property color muted: sysHc
+        ? SystemTheme.hcMuted(sys.window, sys.button, sys.windowText, sys.placeholderText, rawRule, rawAccent, sys.highlightedText)
+        : (system ? sys.placeholderText : SystemTheme.muted)
+    readonly property color rule: sysHc
+        ? SystemTheme.hcRule(sys.window, sys.button, sys.windowText, sys.placeholderText, rawRule, rawAccent, sys.highlightedText)
+        : (system ? rawRule : SystemTheme.rule)
+    readonly property color accent: system ? rawAccent : SystemTheme.accent
+    readonly property color accentText: sysHc
+        ? SystemTheme.hcAccentText(sys.window, sys.button, sys.windowText, sys.placeholderText, rawRule, rawAccent, sys.highlightedText)
+        : (system ? sys.highlightedText : SystemTheme.accentText)
     readonly property color success: SystemTheme.success
     readonly property color error: SystemTheme.error
-    readonly property bool dark: system ? luma(sys.window) < 0.5 : SystemTheme.dark
+    readonly property bool dark: system ? luma(background) < 0.5 : SystemTheme.dark
 
     readonly property int radius: SystemTheme.radius
-    // Buttons and fields: GTK rounds them less than its cards (6 px in
-    // libadwaita), and never more than the desktop rounds.
-    readonly property int controlRadius: Math.min(radius, 6)
+    readonly property int controlRadius: SystemTheme.controlRadius
+    readonly property bool highContrast: SystemTheme.highContrast
+    readonly property int borderWidth: highContrast ? 2 : 1
     readonly property bool reducedMotion: SystemTheme.reducedMotion
 
     // A freedesktop icon name in the form that takes the text colour:

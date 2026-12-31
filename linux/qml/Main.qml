@@ -25,8 +25,17 @@ ApplicationWindow {
     // colours from the desktop theme through the window palette, re-applied
     // whenever the theme changes. Under those, the Qt palette already is the
     // desktop theme: it is left alone.
+    property bool paletteOverridden: false
     function applyPalette() {
-        if (Theme.system) return
+        if (Theme.system && !Theme.highContrast) {
+            if (!win.paletteOverridden) return
+            // Clear the palette resolve mask (QQuickWindow::resetPalette) so
+            // Active, Inactive, and Disabled groups resume inheriting live
+            // system palette updates instead of freezing copied Active colors.
+            win.palette = undefined
+            win.paletteOverridden = false
+            return
+        }
         const p = win.palette
         p.window = Theme.background
         p.windowText = Theme.ink
@@ -54,9 +63,10 @@ ApplicationWindow {
         p.disabled.buttonText = Theme.muted
         p.disabled.highlight = Theme.rule
         p.disabled.highlightedText = Theme.muted
+        win.paletteOverridden = true
     }
     readonly property string paletteKey: [Theme.system, Theme.background, Theme.raised, Theme.ink,
-        Theme.muted, Theme.rule, Theme.accent, Theme.accentText].join()
+        Theme.muted, Theme.rule, Theme.accent, Theme.accentText, Theme.highContrast].join()
     onPaletteKeyChanged: applyPalette()
     Component.onCompleted: applyPalette()
 

@@ -22,6 +22,8 @@ QtObject {
     readonly property bool dark: false
     readonly property int radius: 8
     readonly property int controlRadius: 6
+    readonly property bool highContrast: false
+    readonly property int borderWidth: highContrast ? 2 : 1
     property bool reducedMotion: true
     readonly property bool breeze: true
     function icon(name, kdeName) { return kdeName || name }

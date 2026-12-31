@@ -108,11 +108,12 @@ else
 fi
 
 # 5. Parentheses inside quoted optdepends descriptions do not truncate the array.
-sed "s/in the Nautilus menu')/in the Nautilus (GNOME Files) menu')/" "$real_pb" > "$tmp/paren.PKGBUILD"
+sed "s/in the Nautilus menu'/in the Nautilus (GNOME Files) menu'/" "$real_pb" > "$tmp/paren.PKGBUILD"
 out4="$tmp/out4"
 if sh "$prep" --pkgbuild "$tmp/paren.PKGBUILD" --tag "linux-v$ver" \
   --source-sha256 "$src_sha" --bin-sha256 "$bin_sha" --out "$out4" --no-srcinfo > /dev/null 2>&1 &&
-  grep -qF "in the Nautilus (GNOME Files) menu')" "$out4/totaldrop-bin/PKGBUILD"; then
+  grep -qF "in the Nautilus (GNOME Files) menu'" "$out4/totaldrop-bin/PKGBUILD" &&
+  grep -qF "qadwaitadecorations-qt6:" "$out4/totaldrop-bin/PKGBUILD"; then
   pass_msg "quoted parentheses in optdepends preserved"
 else
   fail_msg "quoted parentheses in optdepends" "array truncated"
