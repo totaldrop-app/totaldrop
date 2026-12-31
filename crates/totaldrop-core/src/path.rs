@@ -356,7 +356,6 @@ impl MainDcids {
         self.ids.get(..usize::from(self.len)).unwrap_or_default()
     }
 
-    #[allow(dead_code, reason = "Used by #32 part 2/3")]
     pub(crate) fn is_empty(&self) -> bool {
         self.len == 0
     }
@@ -411,13 +410,11 @@ enum PathState {
     /// Started direct at `peer`; moved onto the relay after silence (#185).
     DirectOnRelay(SocketAddr),
     /// Started on `RELAY_PEER`; watching for a direct path to open (#32).
-    #[allow(dead_code, reason = "Constructed by #32 part 2/3")]
     Relay,
     /// Started on `RELAY_PEER`; this side verified a direct probe with `peer`
     /// and rewrites incoming `main_conn` short-header packets carrying `dcids`
     /// from `peer` to `RELAY_PEER` while keeping outgoing `RELAY_PEER`
     /// datagrams on the relay until the commit handshake completes (#32).
-    #[allow(dead_code, reason = "Constructed by #32 part 2/3")]
     RelayAcceptingDirect { peer: SocketAddr, dcids: MainDcids },
     /// Started on `RELAY_PEER` and migrated to `peer` (#32): outgoing
     /// `RELAY_PEER` datagrams go directly to `peer`, incoming `main_conn`
@@ -540,7 +537,6 @@ struct FallbackState {
     /// Server configuration with QUIC peer migration disabled (`migration(false)`)
     /// used exclusively for direct migration probes so an active probe cannot
     /// be migrated onto `RELAY_PEER` or a spoofed address (#32).
-    #[allow(dead_code, reason = "Used by #32 part 2/3")]
     probe_server: OnceLock<Arc<quinn::ServerConfig>>,
     /// Stateless-reset tokens issued by the QUIC endpoint on this socket.
     reset_tokens: Option<Arc<ResetTokens>>,
@@ -603,14 +599,12 @@ impl Fallback {
 
     /// Attach the endpoint's `migration(false)` server config for `#32` direct
     /// probes.
-    #[allow(dead_code, reason = "Used by #32 part 2/3")]
     pub(crate) fn set_probe_server(&self, server: Arc<quinn::ServerConfig>) {
         let _ = self.0.probe_server.set(server);
     }
 
     /// Return the endpoint's `migration(false)` server config for `#32` direct
     /// probes.
-    #[allow(dead_code, reason = "Used by #32 part 2/3")]
     pub(crate) fn probe_server(&self) -> Option<Arc<quinn::ServerConfig>> {
         self.0.probe_server.get().cloned()
     }
@@ -969,7 +963,6 @@ impl Fallback {
     /// Lock the socket into privacy mode (`relay_only`): only `RELAY_PEER`
     /// traffic is sent or received; direct UDP sends and receives are dropped
     /// silently so the device emits zero direct UDP packets (T6).
-    #[allow(dead_code, reason = "Used by #32 parts 2/3 & 3/3")]
     pub(crate) fn set_relay_only(&self) {
         if let Ok(mut r) = self.0.routing.write() {
             r.state = PathState::RelayOnly;
@@ -977,7 +970,6 @@ impl Fallback {
     }
 
     /// Mark a relayed connection as watching for a direct path to open (#32).
-    #[allow(dead_code, reason = "Used by #32 part 2/3")]
     pub(crate) fn start_relay(&self) {
         if let Ok(mut r) = self.0.routing.write()
             && r.state == PathState::Initial
@@ -990,7 +982,6 @@ impl Fallback {
     /// (received over the Ed25519-pinned TLS 1.3 direct probe) from `peer` as
     /// `RELAY_PEER` while keeping outgoing `RELAY_PEER` packets on the relay
     /// until the commit handshake finishes (#32).
-    #[allow(dead_code, reason = "Used by #32 part 2/3")]
     pub(crate) fn accept_direct_upgrade(&self, peer: SocketAddr, dcids: MainDcids) -> bool {
         let peer = canonical(peer);
         if is_relay(peer) || dcids.is_empty() {
@@ -1007,7 +998,6 @@ impl Fallback {
 
     /// Revert [`Self::accept_direct_upgrade`] if the probe commit handshake
     /// fails, times out, or is cancelled before completing (#32).
-    #[allow(dead_code, reason = "Used by #32 part 2/3")]
     pub(crate) fn revert_direct_upgrade(&self, peer: SocketAddr) {
         let peer = canonical(peer);
         if let Ok(mut r) = self.0.routing.write()
@@ -1020,7 +1010,6 @@ impl Fallback {
     /// Complete `#32` migration onto `peer`: outgoing `RELAY_PEER` traffic
     /// goes directly to `peer`, and incoming `main_conn` short-header packets
     /// from `peer` carrying its authenticated `dcids` appear as `RELAY_PEER`.
-    #[allow(dead_code, reason = "Used by #32 part 2/3")]
     pub(crate) fn finish_direct_upgrade(&self, peer: SocketAddr) -> bool {
         let peer = canonical(peer);
         let upgraded = if let Ok(mut r) = self.0.routing.write()
@@ -1101,7 +1090,6 @@ impl Fallback {
 
     /// Return the non-evicting set of outgoing 1-RTT destination CIDs this
     /// endpoint stamped onto packets addressed to `RELAY_PEER` (#32).
-    #[allow(dead_code, reason = "Used by #32 part 2/3")]
     pub(crate) fn relay_tx_dcids(&self) -> Option<MainDcids> {
         let r = self.0.routing.read().ok()?;
         (!r.relay_tx_dcids.is_empty()).then_some(r.relay_tx_dcids)
@@ -1693,7 +1681,6 @@ impl Watch {
     }
 
     /// Wrap a background migration/watch task handle so it aborts on drop.
-    #[allow(dead_code, reason = "Used by #32 parts 2/3 & 3/3")]
     pub(crate) fn from_handle(handle: tokio::task::JoinHandle<()>) -> Self {
         Self(handle)
     }
@@ -1742,7 +1729,6 @@ impl PathSocket {
         Self::build(inner, Some(reset_tokens), false)
     }
 
-    #[allow(dead_code, reason = "Used by #32 part 2/3")]
     pub(crate) fn with_options(
         inner: Arc<dyn AsyncUdpSocket>,
         reset_tokens: Arc<ResetTokens>,
@@ -1964,6 +1950,118 @@ impl AsyncUdpSocket for PathSocket {
 
     fn may_fragment(&self) -> bool {
         self.inner.may_fragment()
+    }
+}
+
+/// Internal hooks for `fuzz/fuzz_targets/path_migration.rs` (#844).
+///
+/// Gated behind the non-default `fuzzing` feature so the production API and
+/// default coverage footprint stay unchanged.
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+#[allow(
+    missing_docs,
+    reason = "Feature-gated fuzz hooks, not public API (#844)."
+)]
+pub mod fuzzing {
+    use super::*;
+
+    pub use quinn::udp::{EcnCodepoint, RecvMeta};
+
+    /// Mirror of `PathState` for driving `Fallback::on_inner_recv` across all
+    /// routing states from an external fuzz harness.
+    #[derive(Debug, Clone)]
+    pub enum FuzzPathState {
+        Initial,
+        RelayOnly,
+        Direct(SocketAddr),
+        DirectOnRelay(SocketAddr),
+        Relay,
+        RelayAcceptingDirect {
+            peer: SocketAddr,
+            dcids: Vec<[u8; QUIC_CID_LEN]>,
+        },
+        UpgradedDirect {
+            peer: SocketAddr,
+            dcids: Vec<[u8; QUIC_CID_LEN]>,
+        },
+        UpgradedOnRelay {
+            peer: SocketAddr,
+            dcids: Vec<[u8; QUIC_CID_LEN]>,
+        },
+    }
+
+    /// Build a bounded non-evicting `MainDcids` set from `slice` and return its
+    /// retained entries so the harness can assert exact DCID-matching invariants.
+    pub fn build_main_dcids(slice: &[[u8; QUIC_CID_LEN]]) -> Vec<[u8; QUIC_CID_LEN]> {
+        let mut set = MainDcids::empty();
+        for &id in slice {
+            let was_present = set.contains(&id);
+            let was_full = set.is_full();
+            let inserted = set.insert(id);
+            if was_present || was_full {
+                debug_assert!(!inserted);
+            } else {
+                debug_assert!(inserted);
+                debug_assert!(set.contains(&id));
+            }
+        }
+        set.as_slice().to_vec()
+    }
+
+    /// Run `Fallback::on_inner_recv` in `state` and return `(out_count, heard,
+    /// accepted_dcids)` so the fuzz target can assert all routing and privacy
+    /// invariants.
+    pub fn run_on_inner_recv(
+        state: FuzzPathState,
+        bufs: &mut [IoSliceMut<'_>],
+        meta: &mut [RecvMeta],
+        count: usize,
+        ipv6: bool,
+    ) -> (usize, bool, Vec<[u8; QUIC_CID_LEN]>) {
+        let (tx, _rx) = mpsc::channel(1);
+        let relay_only = matches!(state, FuzzPathState::RelayOnly);
+        let fb = Fallback::with_options(tx, None, relay_only);
+
+        let build_dcids = |ids: &[[u8; QUIC_CID_LEN]]| -> MainDcids {
+            let mut set = MainDcids::empty();
+            for &id in ids {
+                set.insert(id);
+            }
+            set
+        };
+
+        let mut accepted = Vec::new();
+        let target_state = match state {
+            FuzzPathState::Initial => PathState::Initial,
+            FuzzPathState::RelayOnly => PathState::RelayOnly,
+            FuzzPathState::Direct(peer) => PathState::Direct(peer),
+            FuzzPathState::DirectOnRelay(peer) => PathState::DirectOnRelay(peer),
+            FuzzPathState::Relay => PathState::Relay,
+            FuzzPathState::RelayAcceptingDirect { peer, dcids } => {
+                let set = build_dcids(&dcids);
+                accepted = set.as_slice().to_vec();
+                PathState::RelayAcceptingDirect { peer, dcids: set }
+            }
+            FuzzPathState::UpgradedDirect { peer, dcids } => {
+                let set = build_dcids(&dcids);
+                accepted = set.as_slice().to_vec();
+                PathState::UpgradedDirect { peer, dcids: set }
+            }
+            FuzzPathState::UpgradedOnRelay { peer, dcids } => {
+                let set = build_dcids(&dcids);
+                accepted = set.as_slice().to_vec();
+                PathState::UpgradedOnRelay { peer, dcids: set }
+            }
+        };
+
+        if let Ok(mut r) = fb.0.routing.write() {
+            r.state = target_state;
+        }
+        fb.0.heard.store(u64::MAX, Ordering::Release);
+        let out = fb.on_inner_recv(bufs, meta, count, ipv6);
+        let heard = fb.0.heard.load(Ordering::Acquire) != u64::MAX;
+        (out, heard, accepted)
     }
 }
 
@@ -3341,10 +3439,7 @@ mod tests {
     /// `keep_src_ip: false` and replays them directly to the upgraded `peer`
     /// upon returning to `UpgradedDirect`.
     #[tokio::test]
-    #[allow(
-        clippy::unwrap_used,
-        reason = "test setup for ephemeral loopback sockets and mpsc channel"
-    )]
+    #[allow(clippy::unwrap_used, reason = "unit test fixture setup")]
     async fn upgraded_on_relay_replays_rerouted_datagrams_to_peer() {
         let peer = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
         peer.set_read_timeout(Some(Duration::from_millis(300)))

@@ -494,10 +494,9 @@ fn endpoint_on(
     let server_crypto = Arc::new(
         QuicServerConfig::try_from(server_tls).map_err(|e| Error::Connect(e.to_string()))?,
     );
-    let mut server = quinn::ServerConfig::with_crypto(server_crypto.clone());
+    let mut server = quinn::ServerConfig::with_crypto(server_crypto);
     server.transport_config(transport_config());
-    let mut probe_server = quinn::ServerConfig::with_crypto(server_crypto);
-    probe_server.transport_config(transport_config());
+    let mut probe_server = server.clone();
     probe_server.migration(false);
 
     let mut client_tls = rustls::ClientConfig::builder_with_provider(provider.clone())
@@ -813,7 +812,6 @@ async fn keep_dialling(endpoint: &quinn::Endpoint, addr: SocketAddr) -> Result<q
     }
 }
 
-#[allow(dead_code)] // Wired by lib.rs in #32 part 3/3.
 mod migration {
     use super::SERVER_NAME;
     use std::net::SocketAddr;
@@ -971,6 +969,7 @@ mod migration {
         pub(crate) role: MigrateRole,
         pub(crate) schedule: MigrateSchedule,
         pub(crate) silence: Duration,
+        pub(crate) network_change: Option<crate::path::NetworkChange>,
     }
 
     /// Probe for a direct path on a relayed connection and, once migrated, watch
@@ -1002,6 +1001,7 @@ mod migration {
                 role,
                 schedule,
                 silence,
+                network_change,
             } = m;
             let ctx = MigrateContext {
                 endpoint: &endpoint,
@@ -1014,7 +1014,11 @@ mod migration {
             let migrated = migrate_to_direct(&ctx, role).await;
             endpoint.set_server_config(None);
             if migrated.is_some() && conn.close_reason().is_none() {
-                fallback.watch(conn, gate, silence).await;
+                // Subscribe only after migration commits so an earlier network
+                // change signal cannot move the newly established path.
+                fallback
+                    .watch_with(conn, gate, silence, network_change)
+                    .await;
             }
         })
     }
@@ -1099,8 +1103,10 @@ mod migration {
     /// completed direct QUIC connections (pinned to the peer's single-use endpoint
     /// key by `endpoint`) over `tx`. Incoming probes are accepted explicitly with
     /// `probe_server` (`migration(false)`) so an active probe can never be
-    /// migrated onto `RELAY_PEER` or a spoofed address, and `RELAY_PEER` is
-    /// filtered out of `direct` before dialing (#32).
+    /// migrated onto `RELAY_PEER` or a spoofed address, unvalidated probes are
+    /// answered with a stateless QUIC Retry before allocating an `in_flight`
+    /// slot (#920), and `RELAY_PEER` is filtered out of `direct` before dialing
+    /// (#32).
     pub(super) fn spawn_direct_sources(
         sources: &mut tokio::task::JoinSet<()>,
         endpoint: &quinn::Endpoint,
@@ -1128,6 +1134,12 @@ mod migration {
                                 incoming.refuse();
                                 continue;
                             };
+                            if !incoming.remote_address_validated() {
+                                if let Err(err) = incoming.retry() {
+                                    err.into_incoming().refuse();
+                                }
+                                continue;
+                            }
                             let handshake = schedule.handshake;
                             in_flight.spawn(async move {
                                 let connecting = incoming.accept_with(server).ok()?;
@@ -1490,14 +1502,33 @@ mod migration {
 
 #[cfg(test)]
 use migration::{
-    MIGRATE_ACK, MIGRATE_BINDING_LEN, MIGRATE_GO, MIGRATE_HEADER_LEN, MIGRATE_OK, MIGRATE_REQ,
-    decode_migrate_dcids_body, decode_migrate_dcids_header, encode_migrate_dcids, migrate_binding,
-    read_migrate_dcids, spawn_direct_sources,
+    MAX_OPEN_PROBES, MIGRATE_ACK, MIGRATE_BINDING_LEN, MIGRATE_GO, MIGRATE_HEADER_LEN, MIGRATE_OK,
+    MIGRATE_REQ, MigrateSchedule, decode_migrate_dcids_body, decode_migrate_dcids_header,
+    encode_migrate_dcids, migrate_binding, read_migrate_dcids, spawn_direct_sources,
 };
-#[allow(unused_imports, reason = "Wired by lib.rs in #32 part 3/3")]
-pub(crate) use migration::{
-    MIGRATE_SCHEDULE, MigrateRole, MigrateSchedule, Migration, spawn_migration,
-};
+pub(crate) use migration::{MIGRATE_SCHEDULE, MigrateRole, Migration, spawn_migration};
+
+/// Internal hook for fuzzing constant-time exporter binding verification on
+/// `#32` Part 2/3 migration headers (`fuzz/fuzz_targets/path_migration.rs`,
+/// #844); wire framing itself lives in `totaldrop-proto::quic`.
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+#[allow(
+    missing_docs,
+    reason = "Feature-gated fuzz hooks, not public API (#844)."
+)]
+pub mod fuzzing {
+    use super::migration;
+    use totaldrop_proto::quic::{MIGRATE_BINDING_LEN, MIGRATE_HEADER_LEN};
+
+    pub fn verify_migrate_dcids_header(
+        hdr: &[u8; MIGRATE_HEADER_LEN],
+        expected_tag: [u8; 4],
+        expected_binding: &[u8; MIGRATE_BINDING_LEN],
+    ) -> Option<usize> {
+        migration::decode_migrate_dcids_header(hdr, expected_tag, expected_binding)
+    }
+}
 
 /// Connections for tests in other modules.
 #[cfg(test)]
@@ -3386,6 +3417,7 @@ mod tests {
                 role: MigrateRole::Responder,
                 schedule: FAST_MIGRATE,
                 silence,
+                network_change: None,
             }));
             let receiver_watch = crate::path::Watch::from_handle(spawn_migration(Migration {
                 endpoint: self.receiver_ep.clone(),
@@ -3398,6 +3430,7 @@ mod tests {
                 role: MigrateRole::Initiator,
                 schedule: FAST_MIGRATE,
                 silence,
+                network_change: None,
             }));
             (sender_watch, receiver_watch)
         }
@@ -3574,6 +3607,7 @@ mod tests {
             role: MigrateRole::Responder,
             schedule: FAST_MIGRATE,
             silence: crate::path::FALLBACK_SILENCE,
+            network_change: None,
         }));
         let _receiver_watch = crate::path::Watch::from_handle(spawn_migration(Migration {
             endpoint: receiver_ep.clone(),
@@ -3586,6 +3620,7 @@ mod tests {
             role: MigrateRole::Initiator,
             schedule: FAST_MIGRATE,
             silence: crate::path::FALLBACK_SILENCE,
+            network_change: None,
         }));
 
         let first: Vec<u8> = (0..1024 * 1024u32).map(|i| (i % 251) as u8).collect();
@@ -3724,6 +3759,7 @@ mod tests {
             role: MigrateRole::Responder,
             schedule: FAST_MIGRATE,
             silence: Duration::from_secs(1),
+            network_change: None,
         }));
         let _receiver_watch = crate::path::Watch::from_handle(spawn_migration(Migration {
             endpoint: receiver_ep.clone(),
@@ -3736,6 +3772,7 @@ mod tests {
             role: MigrateRole::Initiator,
             schedule: FAST_MIGRATE,
             silence: Duration::from_secs(30),
+            network_change: None,
         }));
 
         // 1. Relay phase.
@@ -3821,12 +3858,13 @@ mod tests {
         let _out = writer.await.unwrap();
         assert_eq!(got3, part3);
         assert!(
-            wait_until(Duration::from_secs(5), || !sender_fallback.moved()).await,
-            "sender did not return to UpgradedDirect"
-        );
-        assert!(
-            sender_fallback.replayed() > 0,
-            "expected #435 replay after returning from UpgradedOnRelay"
+            wait_until(Duration::from_secs(5), || {
+                !sender_fallback.moved() && sender_fallback.replayed() > 0
+            })
+            .await,
+            "sender did not return to UpgradedDirect with #435 replay (moved={}, replayed={})",
+            sender_fallback.moved(),
+            sender_fallback.replayed()
         );
     }
 
@@ -4083,6 +4121,7 @@ mod tests {
                 role: MigrateRole::Responder,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
             let _receiver_watch = crate::path::Watch::from_handle(spawn_migration(Migration {
                 endpoint: r.receiver_ep.clone(),
@@ -4095,6 +4134,7 @@ mod tests {
                 role: MigrateRole::Initiator,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
 
             let (privacy_cut, peer_cut) = if receiver_private {
@@ -4175,6 +4215,7 @@ mod tests {
                     role: MigrateRole::Initiator,
                     schedule: short_sync,
                     silence: crate::path::FALLBACK_SILENCE,
+                    network_change: None,
                 }))
             } else {
                 crate::path::Watch::from_handle(spawn_migration(Migration {
@@ -4188,6 +4229,7 @@ mod tests {
                     role: MigrateRole::Responder,
                     schedule: short_sync,
                     silence: crate::path::FALLBACK_SILENCE,
+                    network_change: None,
                 }))
             };
 
@@ -4337,6 +4379,7 @@ mod tests {
                 ..FAST_MIGRATE
             },
             silence: crate::path::FALLBACK_SILENCE,
+            network_change: None,
         }));
 
         r.sender_cut.set(false, false);
@@ -4456,6 +4499,7 @@ mod tests {
             role: MigrateRole::Initiator,
             schedule: FAST_MIGRATE,
             silence: crate::path::FALLBACK_SILENCE,
+            network_change: None,
         }));
         assert!(
             wait_until(Duration::from_secs(10), || {
@@ -4551,6 +4595,7 @@ mod tests {
             role: MigrateRole::Initiator,
             schedule: FAST_MIGRATE,
             silence: crate::path::FALLBACK_SILENCE,
+            network_change: None,
         }));
 
         sender_cut.set(false, false);
@@ -4692,6 +4737,7 @@ mod tests {
             role: MigrateRole::Responder,
             schedule: FAST_MIGRATE,
             silence: crate::path::FALLBACK_SILENCE,
+            network_change: None,
         }));
         assert!(
             wait_until(Duration::from_secs(10), || {
@@ -4794,6 +4840,7 @@ mod tests {
                 role: MigrateRole::Initiator,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
 
             sender_cut.set(false, false);
@@ -4941,6 +4988,7 @@ mod tests {
                 role: MigrateRole::Responder,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
 
             sender_cut.set(false, false);
@@ -5095,6 +5143,7 @@ mod tests {
             role: MigrateRole::Responder,
             schedule,
             silence,
+            network_change: None,
         }));
 
         sender_cut.set(false, false);
@@ -5650,6 +5699,7 @@ mod tests {
                 role: MigrateRole::Responder,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
 
             r.sender_cut.set(false, false);
@@ -5726,6 +5776,7 @@ mod tests {
                 role: MigrateRole::Initiator,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
             assert!(
                 wait_until(Duration::from_secs(5), || {
@@ -5807,6 +5858,7 @@ mod tests {
                 role: MigrateRole::Initiator,
                 schedule: FAST_MIGRATE,
                 silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
             }));
 
             sender_cut.set(false, false);
@@ -5856,5 +5908,343 @@ mod tests {
                 assert_eq!(ws_relay.active.load(std::sync::atomic::Ordering::SeqCst), 2);
             }
         }
+    }
+
+    /// #32: a probe exporter binding derived from a *different* relayed
+    /// transfer's `main_conn` (even when paired with the live `probe`) must be
+    /// rejected with `ApplicationClosed("unexpected")` in both responder
+    /// (`TDM0`) and initiator (`TDA0`) directions without committing migration.
+    #[tokio::test]
+    async fn migration_rejects_cross_transfer_exporter_binding() {
+        let other = relayed_on(Kind::V4, Duration::ZERO).await;
+
+        // Part A: Responder rejects a `TDM0` binding derived from `other.receiver`
+        // (a separate transfer's `main_conn`) paired with the live `probe`.
+        {
+            let r = relayed_on(Kind::V4, Duration::ZERO).await;
+            let _sender_watch = crate::path::Watch::from_handle(spawn_migration(Migration {
+                endpoint: r.sender_ep.clone(),
+                conn: r.sender.clone(),
+                direct: Vec::new(),
+                relay_only: false,
+                fallback: r.sender_fallback.clone(),
+                parker: None,
+                gate: r.send_gate.clone(),
+                role: MigrateRole::Responder,
+                schedule: FAST_MIGRATE,
+                silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
+            }));
+
+            r.sender_cut.set(false, false);
+            r.receiver_cut.set(false, false);
+
+            let receiver_dcids = r
+                .receiver_fallback
+                .relay_tx_dcids()
+                .expect("receiver has outgoing relay 1-RTT DCIDs");
+
+            let bad_probe = r
+                .receiver_ep
+                .connect(r.sender_addr, SERVER_NAME)
+                .unwrap()
+                .await
+                .unwrap();
+            let cross_transfer_binding = migrate_binding(
+                &other.receiver,
+                &bad_probe,
+                totaldrop_crypto::Purpose::MigrateReq,
+            )
+            .unwrap();
+            let (mut send, _recv) = bad_probe.open_bi().await.unwrap();
+            let req = encode_migrate_dcids(MIGRATE_REQ, &cross_transfer_binding, &receiver_dcids)
+                .unwrap();
+            send.write_all(&req).await.unwrap();
+            let _ = send.finish();
+            let closed = tokio::time::timeout(Duration::from_secs(5), bad_probe.closed())
+                .await
+                .expect("responder did not close probe with cross-transfer binding");
+            assert!(
+                matches!(
+                    closed,
+                    quinn::ConnectionError::ApplicationClosed(ref close)
+                        if close.reason.as_ref() == b"unexpected"
+                ),
+                "responder: expected ApplicationClosed(\"unexpected\"), got {closed:?}"
+            );
+            assert!(r.sender_fallback.upgraded_peer().is_none());
+        }
+
+        // Part B: Initiator rejects a `TDA0` binding derived from `other.sender`
+        // (a separate transfer's `main_conn`) paired with the live `probe`.
+        {
+            let r = relayed_on(Kind::V4, Duration::ZERO).await;
+            let _receiver_watch = crate::path::Watch::from_handle(spawn_migration(Migration {
+                endpoint: r.receiver_ep.clone(),
+                conn: r.receiver.clone(),
+                direct: vec![r.sender_addr],
+                relay_only: false,
+                fallback: r.receiver_fallback.clone(),
+                parker: None,
+                gate: r.recv_gate.clone(),
+                role: MigrateRole::Initiator,
+                schedule: FAST_MIGRATE,
+                silence: crate::path::FALLBACK_SILENCE,
+                network_change: None,
+            }));
+
+            r.sender_cut.set(false, false);
+            r.receiver_cut.set(false, false);
+
+            let sender_dcids = r
+                .sender_fallback
+                .relay_tx_dcids()
+                .expect("sender has outgoing relay 1-RTT DCIDs");
+
+            let p = tokio::time::timeout(Duration::from_secs(5), r.sender_ep.accept())
+                .await
+                .expect("initiator did not dial probe")
+                .unwrap()
+                .await
+                .unwrap();
+            let (mut p_send, mut p_recv) = p.accept_bi().await.unwrap();
+            let req_binding =
+                migrate_binding(&r.sender, &p, totaldrop_crypto::Purpose::MigrateReq).unwrap();
+            read_migrate_dcids(&mut p_recv, MIGRATE_REQ, &req_binding, b"failed")
+                .await
+                .unwrap();
+            let cross_transfer_ack =
+                migrate_binding(&other.sender, &p, totaldrop_crypto::Purpose::MigrateAck).unwrap();
+            let bad_ack =
+                encode_migrate_dcids(MIGRATE_ACK, &cross_transfer_ack, &sender_dcids).unwrap();
+            p_send.write_all(&bad_ack).await.unwrap();
+            let closed = tokio::time::timeout(Duration::from_secs(5), p.closed())
+                .await
+                .expect("initiator did not close probe after cross-transfer TDA0 binding");
+            assert!(
+                matches!(
+                    closed,
+                    quinn::ConnectionError::ApplicationClosed(ref close)
+                        if close.reason.as_ref() == b"unexpected"
+                ),
+                "initiator: expected ApplicationClosed(\"unexpected\"), got {closed:?}"
+            );
+            assert!(r.receiver_fallback.upgraded_peer().is_none());
+        }
+    }
+
+    fn is_quic_v1_retry(pkt: &[u8]) -> bool {
+        pkt.first().is_some_and(|b| b & 0xF0 == 0xF0) && pkt.get(1..5) == Some(&[0, 0, 0, 1])
+    }
+
+    /// #920: unvalidated direct probes must receive a stateless QUIC Retry and
+    /// must not consume an `in_flight` slot, so spoofed Initials cannot stall
+    /// legitimate incoming direct-path migration probes.
+    #[tokio::test]
+    async fn direct_probe_issues_quic_retry_before_allocating_in_flight_slot() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let (ka, kb, ks) = (
+            EndpointKey::generate().unwrap(),
+            EndpointKey::generate().unwrap(),
+            EndpointKey::generate().unwrap(),
+        );
+        let sa = UdpSocket::bind(SocketAddr::from(([127, 0, 0, 1], 0))).unwrap();
+        let sender_addr = sa.local_addr().unwrap();
+        let sb = UdpSocket::bind(SocketAddr::from(([127, 0, 0, 1], 0))).unwrap();
+        let ss = UdpSocket::bind(SocketAddr::from(([127, 0, 0, 1], 0))).unwrap();
+        let (sender_ep, _sender_pipes, sender_fallback) = endpoint(sa, &ka, &kb.public()).unwrap();
+        let (receiver_ep, _receiver_pipes, _receiver_fallback) =
+            endpoint(sb, &kb, &ka.public()).unwrap();
+        let (spoof_ep, _spoof_pipes, _spoof_fallback) = endpoint(ss, &ks, &ka.public()).unwrap();
+
+        sender_fallback.start_relay();
+        let probe_server = sender_fallback
+            .probe_server()
+            .expect("endpoint_on sets probe_server");
+        sender_ep.set_server_config(Some(probe_server.as_ref().clone()));
+
+        let long_schedule = MigrateSchedule {
+            handshake: Duration::from_secs(30),
+            ..FAST_MIGRATE
+        };
+        let (tx, mut rx) = tokio::sync::mpsc::channel(MAX_OPEN_PROBES);
+        let mut sources = tokio::task::JoinSet::new();
+        spawn_direct_sources(
+            &mut sources,
+            &sender_ep,
+            Some(probe_server),
+            &[],
+            long_schedule,
+            tx,
+        );
+
+        let spoof_count = MAX_OPEN_PROBES + 4;
+        let (retried_tx, mut retried_rx) = tokio::sync::mpsc::channel(spoof_count);
+        let mut proxies = tokio::task::JoinSet::new();
+        let mut spoof_connecting = Vec::with_capacity(spoof_count);
+        for _ in 0..spoof_count {
+            let proxy = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+            let proxy_addr = proxy.local_addr().unwrap();
+            let retried_tx = retried_tx.clone();
+            proxies.spawn(async move {
+                let mut buf = vec![0u8; 2048];
+                let (n, _client_addr) = proxy.recv_from(&mut buf).await.unwrap();
+                let first_pkt = buf.get(..n).unwrap_or_default();
+                proxy.send_to(first_pkt, sender_addr).await.unwrap();
+                loop {
+                    let (n, from) = proxy.recv_from(&mut buf).await.unwrap();
+                    if from == sender_addr {
+                        let reply = buf.get(..n).unwrap_or_default();
+                        assert!(
+                            is_quic_v1_retry(reply),
+                            "expected QUIC v1 Retry for unvalidated probe, got header {:?}",
+                            reply.get(..5)
+                        );
+                        let _ = retried_tx.send(()).await;
+                        // Drop the Retry so the spoofed probe never validates its address.
+                        break;
+                    }
+                }
+            });
+            spoof_connecting.push(spoof_ep.connect(proxy_addr, SERVER_NAME).unwrap());
+        }
+        drop(retried_tx);
+
+        tokio::time::timeout(Duration::from_secs(5), async {
+            for _ in 0..spoof_count {
+                retried_rx
+                    .recv()
+                    .await
+                    .expect("drop-proxy exited before observing Retry");
+            }
+        })
+        .await
+        .expect("timed out waiting for QUIC Retry replies to spoofed probes");
+
+        assert_eq!(sender_ep.stats().accepted_handshakes, 0);
+
+        // Transparent observer proxy for the legitimate receiver probe.
+        let observer = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let observer_addr = observer.local_addr().unwrap();
+        let legit_saw_retry = Arc::new(AtomicBool::new(false));
+        let saw_retry_bg = legit_saw_retry.clone();
+        proxies.spawn(async move {
+            let mut client_addr: Option<SocketAddr> = None;
+            let mut buf = vec![0u8; 2048];
+            loop {
+                let (n, from) = observer.recv_from(&mut buf).await.unwrap();
+                let pkt = buf.get(..n).unwrap_or_default();
+                if from == sender_addr {
+                    if is_quic_v1_retry(pkt) {
+                        saw_retry_bg.store(true, Ordering::Release);
+                    }
+                    if let Some(c) = client_addr {
+                        let _ = observer.send_to(pkt, c).await;
+                    }
+                } else {
+                    client_addr = Some(from);
+                    let _ = observer.send_to(pkt, sender_addr).await;
+                }
+            }
+        });
+
+        let (client_res, server_res) = tokio::join!(
+            tokio::time::timeout(Duration::from_secs(5), async {
+                receiver_ep
+                    .connect(observer_addr, SERVER_NAME)
+                    .unwrap()
+                    .await
+            }),
+            tokio::time::timeout(Duration::from_secs(5), rx.recv()),
+        );
+        let _client_probe = client_res
+            .expect("legitimate probe timed out despite Retry freeing in_flight slots")
+            .expect("legitimate probe failed");
+        let server_probe = server_res
+            .expect("server did not deliver validated probe within timeout")
+            .expect("probe channel closed");
+
+        assert!(
+            legit_saw_retry.load(Ordering::Acquire),
+            "legitimate probe did not observe a QUIC v1 Retry"
+        );
+        assert_eq!(server_probe.remote_address(), observer_addr);
+        assert_eq!(sender_ep.stats().accepted_handshakes, 1);
+
+        drop(spoof_connecting);
+        sources.abort_all();
+        proxies.abort_all();
+        sender_ep.close(0u32.into(), b"done");
+        receiver_ep.close(0u32.into(), b"done");
+        spoof_ep.close(0u32.into(), b"done");
+    }
+
+    /// #920: when `probe_server` is absent, incoming direct probes must be
+    /// refused immediately without emitting a QUIC Retry packet.
+    #[tokio::test]
+    async fn direct_probe_refuses_without_retry_when_probe_server_missing() {
+        let (ka, kb) = (
+            EndpointKey::generate().unwrap(),
+            EndpointKey::generate().unwrap(),
+        );
+        let sa = UdpSocket::bind(SocketAddr::from(([127, 0, 0, 1], 0))).unwrap();
+        let sender_addr = sa.local_addr().unwrap();
+        let sb = UdpSocket::bind(SocketAddr::from(([127, 0, 0, 1], 0))).unwrap();
+        let (sender_ep, _sender_pipes, sender_fallback) = endpoint(sa, &ka, &kb.public()).unwrap();
+        let (receiver_ep, _receiver_pipes, _receiver_fallback) =
+            endpoint(sb, &kb, &ka.public()).unwrap();
+
+        sender_fallback.start_relay();
+        let probe_server = sender_fallback
+            .probe_server()
+            .expect("endpoint_on sets probe_server");
+        sender_ep.set_server_config(Some(probe_server.as_ref().clone()));
+
+        let (tx, _rx) = tokio::sync::mpsc::channel(MAX_OPEN_PROBES);
+        let mut sources = tokio::task::JoinSet::new();
+        spawn_direct_sources(&mut sources, &sender_ep, None, &[], FAST_MIGRATE, tx);
+
+        let observer = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let observer_addr = observer.local_addr().unwrap();
+        let (reply_tx, reply_rx) = tokio::sync::oneshot::channel::<Vec<u8>>();
+        let proxy_task = tokio::spawn(async move {
+            let mut client_addr: Option<SocketAddr> = None;
+            let mut reply_tx = Some(reply_tx);
+            let mut buf = vec![0u8; 2048];
+            loop {
+                let (n, from) = observer.recv_from(&mut buf).await.unwrap();
+                let pkt = buf.get(..n).unwrap_or_default().to_vec();
+                if from == sender_addr {
+                    if let Some(tx) = reply_tx.take() {
+                        let _ = tx.send(pkt.clone());
+                    }
+                    if let Some(c) = client_addr {
+                        let _ = observer.send_to(&pkt, c).await;
+                    }
+                } else {
+                    client_addr = Some(from);
+                    let _ = observer.send_to(&pkt, sender_addr).await;
+                }
+            }
+        });
+
+        let _connecting = receiver_ep.connect(observer_addr, SERVER_NAME).unwrap();
+        let reply = tokio::time::timeout(Duration::from_secs(5), reply_rx)
+            .await
+            .expect("timed out waiting for probe refusal response")
+            .expect("observer proxy exited before receiving reply");
+
+        assert!(
+            !is_quic_v1_retry(&reply),
+            "unexpected QUIC v1 Retry when probe_server is missing"
+        );
+        assert!(sender_ep.stats().refused_handshakes >= 1);
+        assert_eq!(sender_ep.stats().accepted_handshakes, 0);
+
+        sources.abort_all();
+        proxy_task.abort();
+        sender_ep.close(0u32.into(), b"done");
+        receiver_ep.close(0u32.into(), b"done");
     }
 }
