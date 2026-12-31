@@ -358,8 +358,11 @@ together.
 - Channels that build on their own infrastructure and distribute binaries
   are exceptions: Flathub (0014), later homebrew-core, and COPR and OBS if
   chosen. Each builds only from the tagged source. If the recipe is in our
-  repository (Flathub, COPR, OBS), the same recipe is also built in our CI
-  on every PR. If the recipe is in the channel's repository
+  repository (Flathub, COPR, OBS), the same recipe is built in our CI on PRs
+  that touch the recipe or shared packaging scripts, on pushes to `main`
+  touching Linux, on `merge_group`, and on every `linux-v*` release tag
+  (amended with Ozan's approval in `#976` so unrelated PRs run the core smoke
+  matrix). If the recipe is in the channel's repository
   (homebrew-core), a mirror of it is built on every PR, and the fact that
   the user trusts the channel is written into the threat model.
 - **Changing the rule needs Ozan's approval.** `CLAUDE.md` and `surec.md`

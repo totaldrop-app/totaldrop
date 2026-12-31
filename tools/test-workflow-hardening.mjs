@@ -214,3 +214,94 @@ test("Android workflows use local SHA-256-pinned setup-flutter action instead of
     assert.match(wf, /flutter-sha256:\s*[0-9a-f]{64}/);
   }
 });
+
+test("linux.yml gates deferred packaging jobs behind full_matrix defaulting to true (#976)", () => {
+  const linux = read(".github/workflows/linux.yml");
+  const linuxJobs = parseJobs(linux);
+
+  // Fail-safe defaults on both workflow_call and workflow_dispatch.
+  const onBlock = linux.slice(linux.search(/^on:\s*$/m), linux.search(/^permissions:\s*$/m));
+  for (const trigger of ["workflow_call", "workflow_dispatch"]) {
+    const m = new RegExp(`^  ${trigger}:\\n([\\s\\S]*?)(?=^  [a-z_]+:|(?![\\s\\S]))`, "m").exec(onBlock);
+    assert.ok(m, `linux.yml must declare ${trigger}`);
+    assert.match(m[1], /full_matrix:[\s\S]*?default:\s*true/);
+  }
+
+  // Matrix selection uses env (no direct ${{ }} inside run:) and fails safe on unset.
+  const scriptsJob = linuxJobs.get("scripts");
+  assert.ok(scriptsJob, "linux.yml must define scripts job");
+  assert.match(scriptsJob, /outputs:\s*\n\s+package:\s*\$\{\{\s*steps\.matrices\.outputs\.package\s*\}\}/);
+  assert.match(scriptsJob, /FULL_MATRIX:\s*\$\{\{\s*inputs\.full_matrix\s*\}\}/);
+  assert.match(scriptsJob, /process\.env\.FULL_MATRIX\s*!==\s*"false"/);
+
+  // Full matrix counts remain intact (30 active package builds — arch/riscv64
+  // deferred in #999 — plus 8 CLI targets and 2 Flatpak arches).
+  const pkgEntries = scriptsJob.match(/\{\s*format:\s*"(arch|deb|rpm|alpine|opensuse|appimage)"/g) || [];
+  assert.equal(pkgEntries.length, 30, "full Linux package matrix must retain all 30 active targets (arch/riscv64 deferred in #999)");
+  const allCliMatch = /const allCli = \[([\s\S]*?)\];/.exec(scriptsJob);
+  assert.ok(allCliMatch, "linux.yml must declare allCli array");
+  const cliTargets = allCliMatch[1].match(/"[a-z0-9_]+-unknown-linux-(musl[a-z]*|gnu)"/g) || [];
+  assert.equal(cliTargets.length, 8, "allCli must retain all 8 Linux CLI targets");
+  assert.equal(new Set(cliTargets).size, 8, "allCli targets must be unique");
+  assert.match(allCliMatch[1], /x86_64-unknown-linux-musl/);
+  assert.match(allCliMatch[1], /loongarch64-unknown-linux-musl/);
+
+  for (const name of ["package", "cli", "flatpak"]) {
+    const body = stripComments(linuxJobs.get(name) || "");
+    assert.ok(body, `linux.yml must define ${name} job`);
+    assert.match(body, /^\s*needs:\s*\[check,\s*scripts\]/m);
+    assert.match(body, /fail-fast:\s*false/);
+    assert.match(body, /fromJSON\(needs\.scripts\.outputs\./);
+  }
+  for (const name of ["nix", "snap"]) {
+    const body = stripComments(linuxJobs.get(name) || "");
+    assert.ok(body, `linux.yml must define ${name} job`);
+    assert.match(body, /^\s*needs:\s*\[check,\s*scripts\]/m);
+    assert.match(body, /^\s*if:\s*\$\{\{\s*format\('\{0\}',\s*inputs\.full_matrix\)\s*!=\s*'false'\s*\}\}/m);
+  }
+
+  // Release tags explicitly opt into full_matrix: true.
+  const release = stripComments(read(".github/workflows/linux-release.yml"));
+  const verifyJob = parseJobs(release).get("verify");
+  assert.ok(verifyJob, "linux-release.yml must define verify job");
+  assert.match(verifyJob, /full_matrix:\s*true/);
+
+  // ci.yml enables full_matrix outside PRs or when deferred recipes / shared scripts change.
+  const ci = stripComments(read(".github/workflows/ci.yml"));
+  assert.match(ci, /linux_full:\s*\$\{\{\s*steps\.areas\.outputs\.linux_full\s*\}\}/);
+  const fullMatch = /\[linux_full\]="([^"]+)"/.exec(ci);
+  assert.ok(fullMatch, "ci.yml must define linux_full pattern");
+  const fullRe = new RegExp(fullMatch[1]);
+  for (const p of [
+    "packaging/linux/install.sh",
+    "packaging/debian/rules",
+    "packaging/debian/control",
+    "packaging/rpm/totaldrop.spec",
+    "packaging/rpm/totaldrop-opensuse.spec",
+    "packaging/arch/PKGBUILD",
+    "packaging/alpine/APKBUILD",
+    "packaging/appimage/build.sh",
+    "packaging/cli/build.sh",
+    "packaging/containers/debian.Dockerfile",
+    "packaging/flatpak/app.totaldrop.TotalDrop.yml",
+    "packaging/snap/snapcraft.yaml",
+    "packaging/smoke-package.sh",
+    "flake.nix",
+    ".github/workflows/linux.yml",
+  ]) {
+    assert.match(p, fullRe, `linux_full must match ${p}`);
+  }
+  for (const p of [
+    "crates/totaldrop-core/src/lib.rs",
+    "linux/src/main.rs",
+    "l10n/en.arb",
+  ]) {
+    assert.doesNotMatch(p, fullRe, `linux_full should stay smoke-only for ${p}`);
+  }
+  const ciLinux = parseJobs(ci).get("linux");
+  assert.ok(ciLinux, "ci.yml must define linux job");
+  assert.match(
+    ciLinux,
+    /full_matrix:\s*\$\{\{\s*github\.event_name\s*!=\s*'pull_request'\s*\|\|\s*needs\.changes\.outputs\.linux_full\s*==\s*'true'\s*\}\}/,
+  );
+});

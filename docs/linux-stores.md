@@ -22,7 +22,9 @@ submissions for every major Linux software store and package repository
   (`omacom/omarchy-pkgs`), Fedora COPR, openSUSE Build Service (OBS), and
   Alpine `aports` build from our exact tagged GitHub release archive on their
   own infrastructure and sign with their own repository keys. Every such
-  recipe is also built or linted in our own CI on every PR.
+  recipe is built or linted in our own CI whenever those recipes or shared
+  packaging scripts change, on pushes to `main` touching Linux, on
+  `merge_group`, and on every `linux-v*` release tag (`#976`).
 
 ## Store and Repository Matrix
 
