@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "Tamarin में TotalDrop के पोस्ट-क्वांटम हाइब्रिड हैंडशेक का प्रमाण",
   "news.post.linuxBeta7.summary": "Linux 0.3.0-beta.7 और CLI 0.2.0-beta.6 2026-11-28 को सीधे IPv6 पथ, राउटर पोर्ट मैपिंग और Fedora 44 पैकेज के साथ जारी हुए; इसके बाद स्ट्रीमिंग CBOR (#47) अगले रिलीज़ के लिए main में आया, जो 100,000 प्रविष्टियों के मैनिफ़ेस्ट को 200 MiB से कम रखता है।",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, राउटर पोर्ट मैपिंग और बिना DOM वाला स्ट्रीमिंग CBOR",
-  "news.post.mineralDesign.summary": "Mineral सतहें (ADR 0022), सेल्फ-होस्टेड IBM Plex Mono व बिना कुकी थीम स्विचिंग (#774), और Monochrome Ink Beam Drop चिह्न (ADR 0030) 3.55 सेकंड के फ्लुइड-फ़िज़िक्स हीरो के साथ totaldrop.app को एकीकृत करते हैं।",
+  "news.post.mineralDesign.summary": "Mineral सतहें (ADR 0022), सेल्फ-होस्टेड IBM Plex Mono व बिना कुकी थीम स्विचिंग (#774), और Monochrome Ink Beam Drop चिह्न (ADR 0030) totaldrop.app को एकीकृत करते हैं (#839 में पेश किया गया 3.55 सेकंड का हीरो ड्रॉप बाद में #986 में बंद कर दिया गया)।",
   "news.post.mineralDesign.title": "Mineral और Beam Drop: मोनोक्रोम सटीकता, शून्य ट्रैकर और शून्य FOUC",
   "news.read": "लेख पढ़ें (अंग्रेज़ी)",
   "news.releases": "GitHub रिलीज़",

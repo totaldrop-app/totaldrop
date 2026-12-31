@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "A TotalDrop posztkvantum hibrid kézfogásának bizonyítása Tamarinban",
   "news.post.linuxBeta7.summary": "A Linux 0.3.0-beta.7 és a CLI 0.2.0-beta.6 2026-11-28-án jelent meg közvetlen IPv6-útvonalakkal, router-portkiosztással és Fedora 44 csomagokkal; a streamelt CBOR (#47) ezután a következő kiadáshoz a main ágra került, 200 MiB alatt tartva a 100 000 bejegyzéses jegyzéket.",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, router-porttovábbítás és DOM nélküli streamelt CBOR",
-  "news.post.mineralDesign.summary": "A Mineral felületek (ADR 0022), a saját hosztolású IBM Plex Mono és a süti nélküli témaváltás (#774), valamint a Monochrome Ink Beam Drop jelvény (ADR 0030) 3,55 s folyadékfizikával egységesíti a totaldrop.app oldalt.",
+  "news.post.mineralDesign.summary": "A Mineral felületek (ADR 0022), a saját hosztolású IBM Plex Mono és a süti nélküli témaváltás (#774), valamint a Monochrome Ink Beam Drop jelvény (ADR 0030) egységesíti a totaldrop.app oldalt (a #839-ben bevezetett 3,55 s hero cseppanimációt később a #986-ban kivezették).",
   "news.post.mineralDesign.title": "Mineral és Beam Drop: monokróm precizitás, nulla követő és nulla FOUC",
   "news.read": "Cikk olvasása (angolul)",
   "news.releases": "GitHub-kiadások",

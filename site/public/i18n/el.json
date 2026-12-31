@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "Απόδειξη της μετα-κβαντικής υβριδικής χειραψίας του TotalDrop στο Tamarin",
   "news.post.linuxBeta7.summary": "Τα Linux 0.3.0-beta.7 και CLI 0.2.0-beta.6 κυκλοφόρησαν στις 2026-11-28 με απευθείας διαδρομές IPv6, αντιστοίχιση θυρών δρομολογητή και πακέτα Fedora 44· το streaming CBOR (#47) προστέθηκε κατόπιν στο main για την επόμενη έκδοση, κρατώντας δηλωτικό 100.000 καταχωρίσεων κάτω από 200 MiB.",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, αντιστοίχιση θυρών δρομολογητή και streaming CBOR χωρίς DOM",
-  "news.post.mineralDesign.summary": "Οι επιφάνειες Mineral (ADR 0022), η αυτοφιλοξενούμενη IBM Plex Mono και η αλλαγή θέματος χωρίς cookies (#774), καθώς και το σήμα Monochrome Ink Beam Drop (ADR 0030) ενοποιούν το totaldrop.app με φυσική ρευστών 3,55 s.",
+  "news.post.mineralDesign.summary": "Οι επιφάνειες Mineral (ADR 0022), η αυτοφιλοξενούμενη IBM Plex Mono και η αλλαγή θέματος χωρίς cookies (#774), καθώς και το σήμα Monochrome Ink Beam Drop (ADR 0030) ενοποιούν το totaldrop.app (το κεντρικό εφέ σταγόνας 3,55 s που εισήχθη στο #839 αποσύρθηκε αργότερα στο #986).",
   "news.post.mineralDesign.title": "Mineral και Beam Drop: μονόχρωμη ακρίβεια, μηδέν ιχνηλάτες και χωρίς FOUC",
   "news.read": "Ανάγνωση άρθρου (Αγγλικά)",
   "news.releases": "Εκδόσεις στο GitHub",

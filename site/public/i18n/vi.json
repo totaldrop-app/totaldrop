@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "Chứng minh bắt tay lai hậu lượng tử của TotalDrop bằng Tamarin",
   "news.post.linuxBeta7.summary": "Linux 0.3.0-beta.7 và CLI 0.2.0-beta.6 phát hành ngày 2026-11-28 với đường truyền IPv6 trực tiếp, ánh xạ cổng bộ định tuyến và gói Fedora 44; CBOR luồng (#47) sau đó vào nhánh main cho bản phát hành kế tiếp, giữ bản kê 100.000 mục dưới 200 MiB.",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, ánh xạ cổng bộ định tuyến và CBOR luồng không DOM",
-  "news.post.mineralDesign.summary": "Bề mặt Mineral (ADR 0022), IBM Plex Mono tự lưu trữ cùng chuyển giao diện không cookie (#774), và biểu trưng Monochrome Ink Beam Drop (ADR 0030) thống nhất totaldrop.app với hiệu ứng vật lý chất lỏng 3,55 giây.",
+  "news.post.mineralDesign.summary": "Bề mặt Mineral (ADR 0022), IBM Plex Mono tự lưu trữ cùng chuyển giao diện không cookie (#774), và biểu trưng Monochrome Ink Beam Drop (ADR 0030) thống nhất totaldrop.app (hiệu ứng giọt rơi 3,55 giây ở phần hero được giới thiệu trong #839 sau đó đã ngừng sử dụng trong #986).",
   "news.post.mineralDesign.title": "Mineral và Beam Drop: độ chính xác đơn sắc, không trình theo dõi, không FOUC",
   "news.read": "Đọc bài viết (tiếng Anh)",
   "news.releases": "Bản phát hành GitHub",

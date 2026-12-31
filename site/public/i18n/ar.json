@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "إثبات المصافحة الهجينة ما بعد الكم في TotalDrop عبر Tamarin",
   "news.post.linuxBeta7.summary": "صدر Linux 0.3.0-beta.7 وCLI 0.2.0-beta.6 في 2026-11-28 بمسارات IPv6 مباشرة وتعيين لمنافذ الموجّه وحزم Fedora 44؛ ثم وصل CBOR المتدفق (#47) إلى main للإصدار القادم، مبقيًا ذاكرة بيان 100,000 عنصر دون 200 MiB.",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7 وتعيين منافذ الموجّه وCBOR المتدفق بلا DOM",
-  "news.post.mineralDesign.summary": "توحّد أسطح Mineral (ADR 0022) وخط IBM Plex Mono المستضاف ذاتيًا وتبديل السمة بلا ملفات تعريف ارتباط (#774) وعلامة Monochrome Ink Beam Drop (ADR 0030) موقع totaldrop.app مع حركة فيزيائية للسوائل مدتها 3.55 ثانية.",
+  "news.post.mineralDesign.summary": "توحّد أسطح Mineral (ADR 0022) وخط IBM Plex Mono المستضاف ذاتيًا وتبديل السمة بلا ملفات تعريف ارتباط (#774) وعلامة Monochrome Ink Beam Drop (ADR 0030) موقع totaldrop.app (حركة الهبوط الرئيسية البالغة 3.55 ثانية التي قُدّمت في #839 أُوقفت لاحقًا في #986).",
   "news.post.mineralDesign.title": "Mineral وBeam Drop: دقة أحادية اللون، بلا متتبعات وبلا FOUC",
   "news.read": "اقرأ المقال (بالإنجليزية)",
   "news.releases": "إصدارات GitHub",

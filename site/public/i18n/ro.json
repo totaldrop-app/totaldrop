@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "Demonstrarea handshake-ului hibrid post-cuantic TotalDrop în Tamarin",
   "news.post.linuxBeta7.summary": "Linux 0.3.0-beta.7 și CLI 0.2.0-beta.6 au apărut pe 2026-11-28 cu căi IPv6 directe, maparea porturilor pe router și pachete Fedora 44; CBOR în flux (#47) a ajuns apoi pe main pentru următoarea versiune, menținând un manifest cu 100.000 de intrări sub 200 MiB.",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, mapare porturi router și CBOR în flux fără DOM",
-  "news.post.mineralDesign.summary": "Suprafețele Mineral (ADR 0022), fontul IBM Plex Mono găzduit local și schimbarea temei fără cookie-uri (#774), plus marca Monochrome Ink Beam Drop (ADR 0030) unifică totaldrop.app cu o animație fluidă de 3,55 s.",
+  "news.post.mineralDesign.summary": "Suprafețele Mineral (ADR 0022), fontul IBM Plex Mono găzduit local și schimbarea temei fără cookie-uri (#774), plus marca Monochrome Ink Beam Drop (ADR 0030) unifică totaldrop.app (picătura de 3,55 s din secțiunea hero introdusă în #839 a fost retrasă ulterior în #986).",
   "news.post.mineralDesign.title": "Mineral și Beam Drop: precizie monocromă, zero trackere și zero FOUC",
   "news.read": "Citește articolul (engleză)",
   "news.releases": "Versiuni pe GitHub",

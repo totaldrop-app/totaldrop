@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "Membuktikan jabat tangan hibrida pascakuantum TotalDrop di Tamarin",
   "news.post.linuxBeta7.summary": "Linux 0.3.0-beta.7 dan CLI 0.2.0-beta.6 dirilis pada 2026-11-28 dengan jalur IPv6 langsung, pemetaan port router, dan paket Fedora 44; CBOR streaming (#47) lalu masuk ke main untuk rilis berikutnya dan menjaga manifes 100.000 entri di bawah 200 MiB.",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, pemetaan port router, dan CBOR streaming tanpa DOM",
-  "news.post.mineralDesign.summary": "Permukaan Mineral (ADR 0022), IBM Plex Mono yang dihosting sendiri dan pergantian tema tanpa cookie (#774), serta tanda Monochrome Ink Beam Drop (ADR 0030) menyatukan totaldrop.app dengan animasi fisika fluida 3,55 dtk.",
+  "news.post.mineralDesign.summary": "Permukaan Mineral (ADR 0022), IBM Plex Mono yang dihosting sendiri dan pergantian tema tanpa cookie (#774), serta tanda Monochrome Ink Beam Drop (ADR 0030) menyatukan totaldrop.app (animasi tetesan hero 3,55 dtk yang diperkenalkan di #839 kemudian dipensiunkan di #986).",
   "news.post.mineralDesign.title": "Mineral dan Beam Drop: presisi monokrom, nol pelacak, dan nol FOUC",
   "news.read": "Baca artikel (bahasa Inggris)",
   "news.releases": "Rilis GitHub",

@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "Dowód postkwantowego hybrydowego uzgadniania TotalDrop w Tamarinie",
   "news.post.linuxBeta7.summary": "Linux 0.3.0-beta.7 i CLI 0.2.0-beta.6 ukazały się 2026-11-28 z bezpośrednimi ścieżkami IPv6, mapowaniem portów routera i pakietami Fedora 44; strumieniowy CBOR (#47) trafił potem na main do kolejnego wydania, utrzymując manifest 100 000 wpisów poniżej 200 MiB.",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, mapowanie portów routera i strumieniowy CBOR bez DOM",
-  "news.post.mineralDesign.summary": "Powierzchnie Mineral (ADR 0022), własny font IBM Plex Mono i zmiana motywu bez plików cookie (#774) oraz znak Monochrome Ink Beam Drop (ADR 0030) ujednolicają totaldrop.app z 3,55 s fizyką płynów.",
+  "news.post.mineralDesign.summary": "Powierzchnie Mineral (ADR 0022), własny font IBM Plex Mono i zmiana motywu bez plików cookie (#774) oraz znak Monochrome Ink Beam Drop (ADR 0030) ujednolicają totaldrop.app (kropla w sekcji hero trwająca 3,55 s, wprowadzona w #839, została później wycofana w #986).",
   "news.post.mineralDesign.title": "Mineral i Beam Drop: monochromatyczna precyzja, zero trackerów i zero FOUC",
   "news.read": "Czytaj artykuł (po angielsku)",
   "news.releases": "Wydania w GitHub",

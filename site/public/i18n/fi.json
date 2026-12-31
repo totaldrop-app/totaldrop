@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "TotalDropin kvanttiturvallisen hybridikättelyn todistaminen Tamarinilla",
   "news.post.linuxBeta7.summary": "Linux 0.3.0-beta.7 ja CLI 0.2.0-beta.6 julkaistiin 2026-11-28 suorilla IPv6-yhteyksillä, reitittimen porttikartoituksella ja Fedora 44 -paketeilla; suoratoisto-CBOR (#47) yhdistettiin sitten main-haaraan seuraavaa julkaisua varten pitäen 100 000 merkinnän luettelon alle 200 MiB:ssä.",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, reitittimen porttikartoitus ja DOM-vapaa suoratoisto-CBOR",
-  "news.post.mineralDesign.summary": "Mineral-pinnat (ADR 0022), itse isännöity IBM Plex Mono ja evästeetön teemanvaihto (#774) sekä Monochrome Ink Beam Drop -merkki (ADR 0030) yhtenäistävät totaldrop.app sivuston 3,55 s nestefysiikka-animaatiolla.",
+  "news.post.mineralDesign.summary": "Mineral-pinnat (ADR 0022), itse isännöity IBM Plex Mono ja evästeetön teemanvaihto (#774) sekä Monochrome Ink Beam Drop -merkki (ADR 0030) yhtenäistävät totaldrop.app sivuston (#839:ssä käyttöönotettu 3,55 s hero-pudotus poistettiin myöhemmin käytöstä #986:ssa).",
   "news.post.mineralDesign.title": "Mineral ja Beam Drop: yksivärinen tarkkuus, nolla seurainta eikä FOUC:ia",
   "news.read": "Lue artikkeli (englanniksi)",
   "news.releases": "GitHub-julkaisut",

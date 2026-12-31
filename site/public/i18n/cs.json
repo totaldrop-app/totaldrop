@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "Ověření postkvantového hybridního handshake TotalDrop v Tamarinu",
   "news.post.linuxBeta7.summary": "Linux 0.3.0-beta.7 a CLI 0.2.0-beta.6 vyšly 2026-11-28 s přímými cestami IPv6, mapováním portů routeru a balíčky pro Fedoru 44; proudový CBOR (#47) poté přibyl do main pro příští vydání a drží manifest se 100 000 položkami pod 200 MiB.",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, mapování portů routeru a proudový CBOR bez DOM",
-  "news.post.mineralDesign.summary": "Plochy Mineral (ADR 0022), vlastní písmo IBM Plex Mono a přepínání motivu bez cookies (#774) i značka Monochrome Ink Beam Drop (ADR 0030) sjednocují totaldrop.app s 3,55 s kapalinovou animací.",
+  "news.post.mineralDesign.summary": "Plochy Mineral (ADR 0022), vlastní písmo IBM Plex Mono a přepínání motivu bez cookies (#774) i značka Monochrome Ink Beam Drop (ADR 0030) sjednocují totaldrop.app (úvodní 3,55 s animace kapky zavedená v #839 byla později vyřazena v #986).",
   "news.post.mineralDesign.title": "Mineral a Beam Drop: monochromatická preciznost, nula sledovačů a žádný FOUC",
   "news.read": "Číst článek (anglicky)",
   "news.releases": "Vydání na GitHubu",

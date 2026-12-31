@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "הוכחת לחיצת היד ההיברידית הפוסט-קוונטית של TotalDrop ב-Tamarin",
   "news.post.linuxBeta7.summary": "Linux 0.3.0-beta.7 ו-CLI 0.2.0-beta.6 שוחררו ב-2026-11-28 עם נתיבי IPv6 ישירים, מיפוי פורטים בנתב וחבילות Fedora 44; לאחר מכן CBOR זורם (#47) ממוזג אל main למהדורה הבאה ושומר מניפסט של 100,000 רשומות מתחת ל-200 MiB.",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, מיפוי פורטים בנתב ו-CBOR זורם ללא DOM",
-  "news.post.mineralDesign.summary": "משטחי Mineral (ADR 0022), גופן IBM Plex Mono באירוח עצמי והחלפת ערכת נושא ללא עוגיות (#774), וסמל Monochrome Ink Beam Drop (ADR 0030) מאחדים את אתר totaldrop.app עם הנפשת נוזלים של 3.55 שניות.",
+  "news.post.mineralDesign.summary": "משטחי Mineral (ADR 0022), גופן IBM Plex Mono באירוח עצמי והחלפת ערכת נושא ללא עוגיות (#774), וסמל Monochrome Ink Beam Drop (ADR 0030) מאחדים את אתר totaldrop.app (הנפשת הטיפה הראשית של 3.55 שניות שהוצגה ב-#839 הוצאה משימוש מאוחר יותר ב-#986).",
   "news.post.mineralDesign.title": "Mineral ו-Beam Drop: דיוק מונוכרומטי, אפס מעקבים ואפס FOUC",
   "news.read": "קריאת המאמר (אנגלית)",
   "news.releases": "גרסאות ב-GitHub",

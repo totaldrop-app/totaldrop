@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "Dimostrare l’handshake ibrido post-quantistico di TotalDrop in Tamarin",
   "news.post.linuxBeta7.summary": "Linux 0.3.0-beta.7 e CLI 0.2.0-beta.6 sono usciti il 2026-11-28 con percorsi IPv6 diretti, mappatura delle porte del router e pacchetti Fedora 44; il CBOR in streaming (#47) è poi arrivato su main per il prossimo rilascio, mantenendo sotto i 200 MiB un manifesto da 100.000 voci.",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, mappatura porte del router e CBOR in streaming senza DOM",
-  "news.post.mineralDesign.summary": "Le superfici Mineral (ADR 0022), IBM Plex Mono self-hosted e il cambio tema senza cookie (#774), e il marchio Monochrome Ink Beam Drop (ADR 0030) unificano totaldrop.app con un'animazione fluida da 3,55 s.",
+  "news.post.mineralDesign.summary": "Le superfici Mineral (ADR 0022), IBM Plex Mono self-hosted e il cambio tema senza cookie (#774), e il marchio Monochrome Ink Beam Drop (ADR 0030) unificano totaldrop.app (l'animazione della goccia hero da 3,55 s introdotta in #839 è stata poi ritirata in #986).",
   "news.post.mineralDesign.title": "Mineral e Beam Drop: precisione monocromatica, zero tracciamento e zero FOUC",
   "news.read": "Leggi articolo (inglese)",
   "news.releases": "Release su GitHub",

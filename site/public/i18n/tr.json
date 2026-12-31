@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "TotalDrop'un kuantum sonrası hibrit el sıkışmasını Tamarin ile kanıtlamak",
   "news.post.linuxBeta7.summary": "Linux 0.3.0-beta.7 ve CLI 0.2.0-beta.6, 2026-11-28 tarihinde doğrudan IPv6 yolları, yönlendirici port eşleme ve Fedora 44 paketleriyle yayımlandı; ardından akışlı CBOR (#47) sonraki sürüm için main dalına girerek 100.000 girdilik bildirim belleğini 200 MiB altında tutuyor.",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, yönlendirici port eşleme ve DOM'suz akışlı CBOR",
-  "news.post.mineralDesign.summary": "Mineral yüzeyler (ADR 0022), yerel barındırılan IBM Plex Mono ile çerezsiz tema geçişi (#774) ve Monochrome Ink Beam Drop işareti (ADR 0030), totaldrop.app sitesini 3,55 sn akışkan fizikli açılışla birleştiriyor.",
+  "news.post.mineralDesign.summary": "Mineral yüzeyler (ADR 0022), yerel barındırılan IBM Plex Mono ile çerezsiz tema geçişi (#774) ve Monochrome Ink Beam Drop işareti (ADR 0030), totaldrop.app sitesini birleştiriyor (#839 ile eklenen 3,55 sn'lik açılış damlası daha sonra #986 ile kaldırıldı).",
   "news.post.mineralDesign.title": "Mineral ve Beam Drop: monokrom hassasiyet, sıfır izleyici ve sıfır FOUC",
   "news.read": "Makaleyi oku (İngilizce)",
   "news.releases": "GitHub sürümleri",

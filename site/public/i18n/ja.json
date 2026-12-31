@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "Tamarin で TotalDrop の耐量子ハイブリッドハンドシェイクを証明",
   "news.post.linuxBeta7.summary": "Linux 0.3.0-beta.7 と CLI 0.2.0-beta.6 は 2026-11-28 に直接 IPv6 経路、ルーターポートマッピング、Fedora 44 パッケージ付きで公開され、その後ストリーミング CBOR（#47）が次期リリース向けに main へ入り、100,000 件マニフェストのメモリを 200 MiB 未満に抑えます。",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7、ルーターポートマッピング、DOM レスのストリーミング CBOR",
-  "news.post.mineralDesign.summary": "Mineral サーフェス（ADR 0022）、自社ホストの IBM Plex Mono と Cookie を使わないテーマ切替（#774）、そして Monochrome Ink Beam Drop マーク（ADR 0030）により、totaldrop.app は 3.55 秒の流体物理ヒーローで統一されました。",
+  "news.post.mineralDesign.summary": "Mineral サーフェス（ADR 0022）、自社ホストの IBM Plex Mono と Cookie を使わないテーマ切替（#774）、そして Monochrome Ink Beam Drop マーク（ADR 0030）により totaldrop.app が統一されました（#839 で導入された 3.55 秒のヒーロードロップは後に #986 で廃止されました）。",
   "news.post.mineralDesign.title": "Mineral と Beam Drop：モノクロームの精度、トラッカーゼロ、FOUC ゼロ",
   "news.read": "記事を読む（英語）",
   "news.releases": "GitHub リリース",

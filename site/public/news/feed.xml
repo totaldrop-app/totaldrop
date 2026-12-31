@@ -18,7 +18,7 @@
     <updated>2026-12-11T00:00:00Z</updated>
     <published>2026-12-11T00:00:00Z</published>
     <category term="engineering" label="Engineering"/>
-    <summary type="text">Mineral surfaces (ADR 0022), self-hosted IBM Plex Mono and zero-cookie theme switching (#774), and the Monochrome Ink Beam Drop mark (ADR 0030) unify totaldrop.app with a 3.55 s fluid-physics hero.</summary>
+    <summary type="text">Mineral surfaces (ADR 0022), self-hosted IBM Plex Mono and zero-cookie theme switching (#774), and the Monochrome Ink Beam Drop mark (ADR 0030) unify totaldrop.app (the 3.55 s hero drop introduced in #839 was later retired in #986).</summary>
   </entry>
   <entry>
     <id>https://totaldrop.app/news/2026-12-06-hybrid-handshake-tamarin/</id>

@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "Kuthibitisha mkono mseto wa baada ya kwanta wa TotalDrop katika Tamarin",
   "news.post.linuxBeta7.summary": "Linux 0.3.0-beta.7 na CLI 0.2.0-beta.6 zilitolewa 2026-11-28 zikiwa na njia za moja kwa moja za IPv6, ufunguaji wa bandari za ruta na vifurushi vya Fedora 44; kisha CBOR mtiririko (#47) iliingia main kwa toleo lijalo, ikiweka orodha ya vipengee 100,000 chini ya 200 MiB.",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, ufunguaji wa bandari za ruta na CBOR mtiririko bila DOM",
-  "news.post.mineralDesign.summary": "Nyuso za Mineral (ADR 0022), IBM Plex Mono inayopangishwa ndani na kubadili mandhari bila vidakuzi (#774), pamoja na alama ya Monochrome Ink Beam Drop (ADR 0030) huunganisha totaldrop.app na fizikia ya maji ya sekunde 3.55.",
+  "news.post.mineralDesign.summary": "Nyuso za Mineral (ADR 0022), IBM Plex Mono inayopangishwa ndani na kubadili mandhari bila vidakuzi (#774), pamoja na alama ya Monochrome Ink Beam Drop (ADR 0030) huunganisha totaldrop.app (tone la hero la sekunde 3.55 lililoanzishwa katika #839 liliondolewa baadaye katika #986).",
   "news.post.mineralDesign.title": "Mineral na Beam Drop: usahihi wa rangi moja, bila vifuatiliaji na bila FOUC",
   "news.read": "Soma makala (Kiingereza)",
   "news.releases": "Matoleo ya GitHub",

@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "การพิสูจน์การจับมือแบบผสมหลังควอนตัมของ TotalDrop ด้วย Tamarin",
   "news.post.linuxBeta7.summary": "Linux 0.3.0-beta.7 และ CLI 0.2.0-beta.6 ออกเมื่อ 2026-11-28 พร้อมเส้นทาง IPv6 โดยตรง การแมปพอร์ตเราเตอร์ และแพ็กเกจ Fedora 44 จากนั้น CBOR แบบสตรีม (#47) ถูกรวมเข้า main สำหรับรุ่นถัดไป โดยคุมรายการ 100,000 รายการให้ต่ำกว่า 200 MiB",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7 การแมปพอร์ตเราเตอร์ และ CBOR แบบสตรีมไร้ DOM",
-  "news.post.mineralDesign.summary": "พื้นผิว Mineral (ADR 0022) ฟอนต์ IBM Plex Mono ที่โฮสต์เองพร้อมการสลับธีมไร้คุกกี้ (#774) และสัญลักษณ์ Monochrome Ink Beam Drop (ADR 0030) ผสาน totaldrop.app เข้ากับแอนิเมชันฟิสิกส์ของเหลว 3.55 วินาที",
+  "news.post.mineralDesign.summary": "พื้นผิว Mineral (ADR 0022) ฟอนต์ IBM Plex Mono ที่โฮสต์เองพร้อมการสลับธีมไร้คุกกี้ (#774) และสัญลักษณ์ Monochrome Ink Beam Drop (ADR 0030) ผสาน totaldrop.app ให้เป็นหนึ่งเดียว (แอนิเมชันหยดน้ำส่วน hero 3.55 วินาทีที่เพิ่มเข้ามาใน #839 ถูกเลิกใช้ในภายหลังใน #986)",
   "news.post.mineralDesign.title": "Mineral และ Beam Drop: ความแม่นยำโทนขาวดำ ไร้ตัวติดตาม และไร้ FOUC",
   "news.read": "อ่านบทความ (ภาษาอังกฤษ)",
   "news.releases": "รุ่นเผยแพร่บน GitHub",

@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "Bevis for TotalDrops post-kvante hybrid-handshake i Tamarin",
   "news.post.linuxBeta7.summary": "Linux 0.3.0-beta.7 og CLI 0.2.0-beta.6 udkom 2026-11-28 med direkte IPv6-stier, router-portmapping og Fedora 44-pakker; streaming-CBOR (#47) landede derefter på main til næste udgivelse og holder 100.000-posters manifest under 200 MiB.",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, router-portmapping og DOM-fri streaming-CBOR",
-  "news.post.mineralDesign.summary": "Mineral-flader (ADR 0022), selvhostet IBM Plex Mono og cookiefrit temaskift (#774) samt Monochrome Ink Beam Drop-mærket (ADR 0030) samler totaldrop.app med en 3,55 s væskefysik-hero.",
+  "news.post.mineralDesign.summary": "Mineral-flader (ADR 0022), selvhostet IBM Plex Mono og cookiefrit temaskift (#774) samt Monochrome Ink Beam Drop-mærket (ADR 0030) samler totaldrop.app (det 3,55 s hero-drop, der blev introduceret i #839, blev senere udfaset i #986).",
   "news.post.mineralDesign.title": "Mineral og Beam Drop: monokrom præcision, nul trackere og ingen FOUC",
   "news.read": "Læs artikel (engelsk)",
   "news.releases": "GitHub-udgivelser",

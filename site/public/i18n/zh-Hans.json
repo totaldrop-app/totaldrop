@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "在 Tamarin 中证明 TotalDrop 的后量子混合握手",
   "news.post.linuxBeta7.summary": "Linux 0.3.0-beta.7 与 CLI 0.2.0-beta.6 于 2026-11-28 发布，带来直接 IPv6 路径、路由器端口映射和 Fedora 44 软件包；随后流式 CBOR（#47）进入 main 以备下次发布，将 100,000 条清单内存控制在 200 MiB 以内。",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7、路由器端口映射与无 DOM 流式 CBOR",
-  "news.post.mineralDesign.summary": "Mineral 表面（ADR 0022）、自托管 IBM Plex Mono 与无 Cookie 主题切换（#774），以及 Monochrome Ink Beam Drop 标志（ADR 0030），以 3.55 秒流体物理动画统一了 totaldrop.app。",
+  "news.post.mineralDesign.summary": "Mineral 表面（ADR 0022）、自托管 IBM Plex Mono 与无 Cookie 主题切换（#774），以及 Monochrome Ink Beam Drop 标志（ADR 0030）统一了 totaldrop.app（#839 引入的 3.55 秒首屏水滴动画后于 #986 退役）。",
   "news.post.mineralDesign.title": "Mineral 与 Beam Drop：单色精准、零追踪、零 FOUC",
   "news.read": "阅读文章（英文）",
   "news.releases": "GitHub 发布页",

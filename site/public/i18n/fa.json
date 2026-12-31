@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "اثبات دست‌دهی ترکیبی پساکوانتومی TotalDrop در Tamarin",
   "news.post.linuxBeta7.summary": "نسخه‌های Linux 0.3.0-beta.7 و CLI 0.2.0-beta.6 در 2026-11-28 با مسیرهای مستقیم IPv6، نگاشت پورت روتر و بسته‌های Fedora 44 منتشر شدند؛ سپس CBOR جریانی (#47) برای انتشار بعدی وارد main شد و حافظه مانیفست ۱۰۰٬۰۰۰ مدخلی را زیر ۲۰۰ MiB نگه می‌دارد.",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7، نگاشت پورت روتر و CBOR جریانی بدون DOM",
-  "news.post.mineralDesign.summary": "سطوح Mineral (ADR 0022)، فونت خودمیزبان IBM Plex Mono و تغییر پوسته بدون کوکی (#774)، و نشان Monochrome Ink Beam Drop (ADR 0030) وب‌سایت totaldrop.app را با انیمیشن ۳٫۵۵ ثانیه‌ای فیزیک سیالات یکپارچه می‌کنند.",
+  "news.post.mineralDesign.summary": "سطوح Mineral (ADR 0022)، فونت خودمیزبان IBM Plex Mono و تغییر پوسته بدون کوکی (#774)، و نشان Monochrome Ink Beam Drop (ADR 0030) وب‌سایت totaldrop.app را یکپارچه می‌کنند (انیمیشن ۳٫۵۵ ثانیه‌ای قطره بخش اصلی که در #839 معرفی شد، بعداً در #986 کنار گذاشته شد).",
   "news.post.mineralDesign.title": "Mineral و Beam Drop: دقت تک‌رنگ، بدون ردیاب و بدون FOUC",
   "news.read": "خواندن مقاله (انگلیسی)",
   "news.releases": "نسخه‌های GitHub",

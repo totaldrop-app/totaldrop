@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "Tamarin으로 TotalDrop 양자 내성 하이브리드 핸드셰이크 증명",
   "news.post.linuxBeta7.summary": "Linux 0.3.0-beta.7과 CLI 0.2.0-beta.6은 2026-11-28에 직접 IPv6 경로, 라우터 포트 매핑, Fedora 44 패키지와 함께 출시되었으며, 이후 스트리밍 CBOR(#47)가 다음 릴리스를 위해 main에 반영되어 100,000개 항목 매니페스트 메모리를 200 MiB 미만으로 유지합니다.",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, 라우터 포트 매핑, DOM 없는 스트리밍 CBOR",
-  "news.post.mineralDesign.summary": "Mineral 표면(ADR 0022), 자체 호스팅 IBM Plex Mono와 쿠키 없는 테마 전환(#774), 그리고 Monochrome Ink Beam Drop 마크(ADR 0030)가 3.55초 유체 물리 히어로와 함께 totaldrop.app 웹사이트를 통일합니다.",
+  "news.post.mineralDesign.summary": "Mineral 표면(ADR 0022), 자체 호스팅 IBM Plex Mono와 쿠키 없는 테마 전환(#774), 그리고 Monochrome Ink Beam Drop 마크(ADR 0030)가 totaldrop.app 웹사이트를 통일합니다(#839에서 도입된 3.55초 히어로 드롭은 이후 #986에서 종료되었습니다).",
   "news.post.mineralDesign.title": "Mineral과 Beam Drop: 모노크롬 정밀함, 추적기 제로, FOUC 제로",
   "news.read": "글 읽기(영어)",
   "news.releases": "GitHub 릴리스",

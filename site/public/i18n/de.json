@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "Formales Beweisen des Post-Quanten-Hybrid-Handshakes in Tamarin",
   "news.post.linuxBeta7.summary": "Linux 0.3.0-beta.7 und CLI 0.2.0-beta.6 erschienen am 2026-11-28 mit direkten IPv6-Pfaden, Router-Portmapping und Fedora-44-Paketen; Streaming-CBOR (#47) landete danach für das nächste Release auf main und hält 100.000-Einträge-Manifeste unter 200 MiB.",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, Router-Portmapping und DOM-freies Streaming-CBOR",
-  "news.post.mineralDesign.summary": "Mineral-Flächen (ADR 0022), selbst gehostete IBM Plex Mono und cookie-freier Designwechsel (#774) sowie das Monochrome Ink Beam Drop-Zeichen (ADR 0030) vereinen totaldrop.app mit einer 3,55 s Flüssigkeitsphysik-Animation.",
+  "news.post.mineralDesign.summary": "Mineral-Flächen (ADR 0022), selbst gehostete IBM Plex Mono und cookie-freier Designwechsel (#774) sowie das Monochrome Ink Beam Drop-Zeichen (ADR 0030) vereinen totaldrop.app (die in #839 eingeführte 3,55 s Hero-Drop-Animation wurde später in #986 eingestellt).",
   "news.post.mineralDesign.title": "Mineral und Beam Drop: monochrome Präzision, null Tracker und kein FOUC",
   "news.read": "Artikel lesen (Englisch)",
   "news.releases": "GitHub-Releases",

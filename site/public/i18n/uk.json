@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "Доведення постквантового гібридного рукостискання TotalDrop у Tamarin",
   "news.post.linuxBeta7.summary": "Linux 0.3.0-beta.7 і CLI 0.2.0-beta.6 вийшли 2026-11-28 із прямими маршрутами IPv6, прокиданням портів роутера й пакунками Fedora 44; згодом потоковий CBOR (#47) потрапив до main для наступного релізу, утримуючи маніфест на 100 000 записів нижче 200 MiB.",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7, переадресація портів роутера та потоковий CBOR без DOM",
-  "news.post.mineralDesign.summary": "Поверхні Mineral (ADR 0022), локальний IBM Plex Mono і перемикання теми без cookie (#774), а також знак Monochrome Ink Beam Drop (ADR 0030) об’єднують totaldrop.app із 3,55-секундною фізикою рідини.",
+  "news.post.mineralDesign.summary": "Поверхні Mineral (ADR 0022), локальний IBM Plex Mono і перемикання теми без cookie (#774), а також знак Monochrome Ink Beam Drop (ADR 0030) об’єднують totaldrop.app (3,55-секундну краплю в hero-блоці, додану в #839, згодом прибрали в #986).",
   "news.post.mineralDesign.title": "Mineral і Beam Drop: монохромна точність, нуль трекерів і нуль FOUC",
   "news.read": "Читати статтю (англійською)",
   "news.releases": "Випуски на GitHub",

@@ -5,14 +5,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mineral and Beam Drop: monochrome precision, zero trackers, and zero FOUC — TotalDrop News</title>
-  <meta name="description" content="Mineral surfaces (ADR 0022), self-hosted IBM Plex Mono and zero-cookie theme switching (#774), and the Monochrome Ink Beam Drop mark (ADR 0030) unify totaldrop.app with a 3.55 s fluid-physics hero.">
+  <meta name="description" content="Mineral surfaces (ADR 0022), self-hosted IBM Plex Mono and zero-cookie theme switching (#774), and the Monochrome Ink Beam Drop mark (ADR 0030) unify totaldrop.app (the 3.55 s hero drop introduced in #839 was later retired in #986).">
   <meta name="color-scheme" content="light dark">
   <meta name="text-scale" content="scale">
   <meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0F1116" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://totaldrop.app/news/2026-12-11-mineral-and-beam-drop/">
   <meta property="og:title" content="Mineral and Beam Drop: monochrome precision, zero trackers, and zero FOUC — TotalDrop News">
-  <meta property="og:description" content="Mineral surfaces (ADR 0022), self-hosted IBM Plex Mono and zero-cookie theme switching (#774), and the Monochrome Ink Beam Drop mark (ADR 0030) unify totaldrop.app with a 3.55 s fluid-physics hero.">
+  <meta property="og:description" content="Mineral surfaces (ADR 0022), self-hosted IBM Plex Mono and zero-cookie theme switching (#774), and the Monochrome Ink Beam Drop mark (ADR 0030) unify totaldrop.app (the 3.55 s hero drop introduced in #839 was later retired in #986).">
   <meta property="og:url" content="https://totaldrop.app/news/2026-12-11-mineral-and-beam-drop/">
   <meta property="og:type" content="article">
   <meta property="article:published_time" content="2026-12-11T00:00:00Z">
@@ -27,7 +27,7 @@
   <link rel="alternate" type="application/atom+xml" title="TotalDrop News" href="https://totaldrop.app/news/feed.xml">
   <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" fetchpriority="low" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=d2e00fca53">
+  <link rel="stylesheet" href="/styles.css?v=4617f39473">
   <script src="/lang.js?v=6503e31f8f"></script>
 </head>
 <body data-page="news-post">
@@ -77,7 +77,7 @@
           <span class="post-reading">3 min read</span>
         </div>
         <h1>Mineral and Beam Drop: monochrome precision, zero trackers, and zero FOUC</h1>
-        <p class="lead">Mineral surfaces (ADR 0022), self-hosted IBM Plex Mono and zero-cookie theme switching (#774), and the Monochrome Ink Beam Drop mark (ADR 0030) unify totaldrop.app with a 3.55 s fluid-physics hero.</p>
+        <p class="lead">Mineral surfaces (ADR 0022), self-hosted IBM Plex Mono and zero-cookie theme switching (#774), and the Monochrome Ink Beam Drop mark (ADR 0030) unify totaldrop.app (the 3.55 s hero drop introduced in #839 was later retired in #986).</p>
         <p class="post-issues">Related GitHub issues: <a href="https://github.com/totaldrop-app/totaldrop/issues/529">#529</a> · <a href="https://github.com/totaldrop-app/totaldrop/issues/774">#774</a> · <a href="https://github.com/totaldrop-app/totaldrop/issues/839">#839</a></p>
       </header>
       <p>TotalDrop's desktop and mobile apps follow the operating system they run on: neutral surfaces, crisp hairlines, and calm system accents. In <a href="https://github.com/totaldrop-app/totaldrop/blob/main/docs/kararlar/0022-mineral-web-design-system.md">ADR 0022</a> (<code>#529</code>), <code>#774</code>, and <a href="https://github.com/totaldrop-app/totaldrop/blob/main/docs/kararlar/0030-monochrome-beam-drop-mark.md">ADR 0030</a> (<code>#839</code>), we unified <code>totaldrop.app</code> around <strong>Mineral</strong> surfaces and the <strong>Monochrome Ink Beam Drop</strong> identity while keeping every privacy, accessibility, and strict CSP guarantee intact.</p>
@@ -98,10 +98,10 @@
         <li>Toggling back to match your OS preference removes the <code>localStorage</code> entry cleanly, and when JavaScript is disabled (<code>@media (scripting: none)</code>), the toggle stays hidden and the browser follows <code>prefers-color-scheme</code> natively.</li>
       </ul>
       <h2>Monochrome Ink Beam Drop and direct fluid physics</h2>
-      <p>In <a href="https://github.com/totaldrop-app/totaldrop/blob/main/docs/kararlar/0030-monochrome-beam-drop-mark.md">ADR 0030</a> (<code>#839</code>), we introduced the <strong>Beam Drop</strong> mark—an upright geometric droplet cleanly bisected by a 45° diagonal negative-space beam—and replaced the endlessly rotating homepage emblem with a 3.55-second one-shot <code>Phone ↓ PC</code> fluid-physics drop driven purely by SVG attributes in <code>site/public/app.js</code>.</p>
+      <p>In <a href="https://github.com/totaldrop-app/totaldrop/blob/main/docs/kararlar/0030-monochrome-beam-drop-mark.md">ADR 0030</a> (<code>#839</code>), we introduced the <strong>Beam Drop</strong> mark—an upright geometric droplet cleanly bisected by a 45° diagonal negative-space beam—and initially replaced the endlessly rotating homepage emblem with a 3.55-second one-shot <code>Phone ↓ PC</code> fluid-physics drop driven purely by SVG attributes in <code>site/public/app.js</code> (later retired in <code>#986</code> in favor of the static Beam Drop mark).</p>
       <ul>
-        <li>Once the droplet lands and sculpts into the centered Beam Drop mark, <code>requestAnimationFrame</code> stops completely (<code>0%</code> idle CPU), with a keyboard-accessible replay button.</li>
-        <li>Under <code>prefers-reduced-motion: reduce</code> or with JavaScript off, the motionless Beam Drop mark renders immediately with zero layout shift.</li>
+        <li>Once the droplet landed and sculpted into the centered Beam Drop mark, <code>requestAnimationFrame</code> stopped completely (<code>0%</code> idle CPU), with a keyboard-accessible replay button.</li>
+        <li>Under <code>prefers-reduced-motion: reduce</code>, with JavaScript off, and now by default after <code>#986</code>, the motionless Beam Drop mark renders immediately with zero layout shift.</li>
         <li>Downloadable monochrome SVGs, PNGs, and social/press assets are published on the <a href="/brand/">Brand page</a>.</li>
       </ul>
       <h2>Tested across 35 languages at 320 px</h2>

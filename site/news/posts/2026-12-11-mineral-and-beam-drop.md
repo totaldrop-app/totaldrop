@@ -5,7 +5,7 @@ date: 2026-12-11
 category: engineering
 i18nKey: mineralDesign
 issues: 529, 774, 839
-summary: Mineral surfaces (ADR 0022), self-hosted IBM Plex Mono and zero-cookie theme switching (#774), and the Monochrome Ink Beam Drop mark (ADR 0030) unify totaldrop.app with a 3.55 s fluid-physics hero.
+summary: Mineral surfaces (ADR 0022), self-hosted IBM Plex Mono and zero-cookie theme switching (#774), and the Monochrome Ink Beam Drop mark (ADR 0030) unify totaldrop.app (the 3.55 s hero drop introduced in #839 was later retired in #986).
 ---
 
 TotalDrop's desktop and mobile apps follow the operating system they run on: neutral surfaces, crisp hairlines, and calm system accents. In [ADR 0022](https://github.com/totaldrop-app/totaldrop/blob/main/docs/kararlar/0022-mineral-web-design-system.md) (`#529`), `#774`, and [ADR 0030](https://github.com/totaldrop-app/totaldrop/blob/main/docs/kararlar/0030-monochrome-beam-drop-mark.md) (`#839`), we unified `totaldrop.app` around **Mineral** surfaces and the **Monochrome Ink Beam Drop** identity while keeping every privacy, accessibility, and strict CSP guarantee intact.
@@ -32,10 +32,10 @@ For visitors who want to flip between light and dark mode without changing their
 
 ## Monochrome Ink Beam Drop and direct fluid physics
 
-In [ADR 0030](https://github.com/totaldrop-app/totaldrop/blob/main/docs/kararlar/0030-monochrome-beam-drop-mark.md) (`#839`), we introduced the **Beam Drop** mark—an upright geometric droplet cleanly bisected by a 45° diagonal negative-space beam—and replaced the endlessly rotating homepage emblem with a 3.55-second one-shot `Phone ↓ PC` fluid-physics drop driven purely by SVG attributes in `site/public/app.js`.
+In [ADR 0030](https://github.com/totaldrop-app/totaldrop/blob/main/docs/kararlar/0030-monochrome-beam-drop-mark.md) (`#839`), we introduced the **Beam Drop** mark—an upright geometric droplet cleanly bisected by a 45° diagonal negative-space beam—and initially replaced the endlessly rotating homepage emblem with a 3.55-second one-shot `Phone ↓ PC` fluid-physics drop driven purely by SVG attributes in `site/public/app.js` (later retired in `#986` in favor of the static Beam Drop mark).
 
-- Once the droplet lands and sculpts into the centered Beam Drop mark, `requestAnimationFrame` stops completely (`0%` idle CPU), with a keyboard-accessible replay button.
-- Under `prefers-reduced-motion: reduce` or with JavaScript off, the motionless Beam Drop mark renders immediately with zero layout shift.
+- Once the droplet landed and sculpted into the centered Beam Drop mark, `requestAnimationFrame` stopped completely (`0%` idle CPU), with a keyboard-accessible replay button.
+- Under `prefers-reduced-motion: reduce`, with JavaScript off, and now by default after `#986`, the motionless Beam Drop mark renders immediately with zero layout shift.
 - Downloadable monochrome SVGs, PNGs, and social/press assets are published on the [Brand page](/brand/).
 
 ## Tested across 35 languages at 320 px

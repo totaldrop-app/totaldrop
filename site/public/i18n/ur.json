@@ -480,7 +480,7 @@
   "news.post.hybridHandshake.title": "Tamarin میں TotalDrop کے پوسٹ کوانٹم ہائبرڈ ہینڈ شیک کا ثبوت",
   "news.post.linuxBeta7.summary": "Linux 0.3.0-beta.7 اور CLI 0.2.0-beta.6 2026-11-28 کو براہِ راست IPv6 راستوں، راؤٹر پورٹ میپنگ اور Fedora 44 پیکجز کے ساتھ جاری ہوئے؛ پھر اسٹریمنگ CBOR (#47) اگلی ریلیز کے لیے main میں شامل ہوا جو 100,000 اندراجات کی فہرست کو 200 MiB سے کم رکھتا ہے۔",
   "news.post.linuxBeta7.title": "Linux 0.3.0-beta.7، راؤٹر پورٹ میپنگ اور DOM کے بغیر اسٹریمنگ CBOR",
-  "news.post.mineralDesign.summary": "Mineral سطحیں (ADR 0022)، خود میزبان IBM Plex Mono اور بغیر کوکی تھیم تبدیلی (#774)، اور Monochrome Ink Beam Drop علامت (ADR 0030) ویب سائٹ totaldrop.app کو 3.55 سیکنڈ کی سیال طبیعیات کے ساتھ یکجا کرتی ہیں۔",
+  "news.post.mineralDesign.summary": "Mineral سطحیں (ADR 0022)، خود میزبان IBM Plex Mono اور بغیر کوکی تھیم تبدیلی (#774)، اور Monochrome Ink Beam Drop علامت (ADR 0030) ویب سائٹ totaldrop.app کو یکجا کرتی ہیں (#839 میں متعارف کرایا گیا 3.55 سیکنڈ کا ہیرو ڈراپ بعد میں #986 میں ہٹا دیا گیا)۔",
   "news.post.mineralDesign.title": "Mineral اور Beam Drop: یک رنگی درستگی، صفر ٹریکرز اور صفر FOUC",
   "news.read": "مضمون پڑھیں (انگریزی)",
   "news.releases": "GitHub ریلیزز",
