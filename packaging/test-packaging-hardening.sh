@@ -199,11 +199,18 @@ for wf in "$here/../.github/workflows/linux.yml" "$here/../.github/workflows/lin
     exit 1
   fi
 done
-gen_line=$(grep -nv '^[[:space:]]*#' "$here/../.github/workflows/linux-release.yml" | grep -F -- 'sha256sum -- * > SHA256SUMS' | cut -d: -f1 | head -1 || true)
+gen_line=$(grep -nv '^[[:space:]]*#' "$here/../.github/workflows/linux-release.yml" | grep -E 'sha256sum -- \* > (\.\./)?SHA256SUMS' | cut -d: -f1 | head -1 || true)
+move_line=$(grep -nv '^[[:space:]]*#' "$here/../.github/workflows/linux-release.yml" | grep -E 'mv \.\./SHA256SUMS( \.\./SHA512SUMS)? \.' | cut -d: -f1 | head -1 || true)
 att_line=$(grep -nv '^[[:space:]]*#' "$here/../.github/workflows/linux-release.yml" | grep -E '^[0-9]+:[[:space:]]*subject-path:.*packages/SHA256SUMS' | cut -d: -f1 | head -1 || true)
 if [ -z "$gen_line" ] || [ -z "$att_line" ] || [ "$gen_line" -ge "$att_line" ]; then
   echo "FAIL: linux-release.yml must generate SHA256SUMS before attesting packages/SHA256SUMS" >&2
   exit 1
+fi
+if grep -nv '^[[:space:]]*#' "$here/../.github/workflows/linux-release.yml" | grep -F -- 'sha256sum -- * > ../SHA256SUMS' >/dev/null; then
+  if [ -z "$move_line" ] || [ "$move_line" -le "$gen_line" ] || [ "$move_line" -ge "$att_line" ]; then
+    echo "FAIL: linux-release.yml must move ../SHA256SUMS into . before attesting packages/SHA256SUMS" >&2
+    exit 1
+  fi
 fi
 
 if [ "$(grep -v '^[[:space:]]*#' "$here/rpm/totaldrop-opensuse.spec" | grep -cF -- 'export RUSTFLAGS="$base_a64_rustflags"' || true)" -lt 2 ]; then
