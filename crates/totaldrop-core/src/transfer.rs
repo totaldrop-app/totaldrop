@@ -2027,12 +2027,115 @@ fn free_name(dir: &Path, name: &str, taken: &HashSet<String>) -> Result<String> 
 /// temporary name is removed. Filesystems without hard links fall back to a
 /// checked rename.
 fn place_no_clobber(tmp: &Path, dir: &Path, name: &str) -> Result<PathBuf> {
+    place_no_clobber_with(
+        tmp,
+        dir,
+        name,
+        |src, dst| std::fs::hard_link(src, dst),
+        |p| std::fs::remove_file(p),
+        |p| std::fs::symlink_metadata(p),
+    )
+}
+
+fn hard_link_unsupported(e: &std::io::Error) -> bool {
+    // Filesystems without hard links report different errors per OS:
+    // FAT/exFAT return EPERM (1) on Linux; ENOTSUP (45, mapped to
+    // ErrorKind::Uncategorized on Rust 1.99.1; EOPNOTSUPP is 102) on Apple;
+    // EOPNOTSUPP (45) on FreeBSD/DragonFly/OpenBSD/NetBSD (ENOTSUP is also 45
+    // on FreeBSD/DragonFly, 91 on OpenBSD, and 86 on NetBSD); Android AOSP
+    // SELinux policies deny link(2) on FUSE/shared storage with EACCES (13);
+    // Windows returns ERROR_INVALID_FUNCTION (1) on FAT32/exFAT and
+    // ERROR_NOT_SUPPORTED (50) on network drives (also unmapped in Rust 1.99.1).
+    // Falling back to checked rename preserves directory write-permission and
+    // filesystem error checks (with best-effort no-clobber via symlink_metadata),
+    // so real failures still surface.
+    #[cfg(any(
+        target_vendor = "apple",
+        target_os = "freebsd",
+        target_os = "dragonfly"
+    ))]
+    if e.raw_os_error() == Some(45) {
+        return true;
+    }
+    #[cfg(target_os = "openbsd")]
+    if matches!(e.raw_os_error(), Some(45 | 91)) {
+        return true;
+    }
+    #[cfg(target_os = "netbsd")]
+    if matches!(e.raw_os_error(), Some(45 | 86)) {
+        return true;
+    }
+    #[cfg(windows)]
+    if matches!(e.raw_os_error(), Some(1 | 50)) {
+        return true;
+    }
+    matches!(
+        e.kind(),
+        std::io::ErrorKind::Unsupported
+            | std::io::ErrorKind::CrossesDevices
+            | std::io::ErrorKind::PermissionDenied
+            | std::io::ErrorKind::InvalidInput
+    )
+}
+
+fn same_file_identity(a: &Path, b: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        let (Ok(ma), Ok(mb)) = (std::fs::symlink_metadata(a), std::fs::symlink_metadata(b)) else {
+            return false;
+        };
+        (ma.dev(), ma.ino()) == (mb.dev(), mb.ino())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (a, b);
+        true
+    }
+}
+
+/// Create a new file exclusively (`create_new`), enforcing mode `0o600` on Unix.
+/// Because `hard_link` and `rename` preserve the inode's mode, received files
+/// intentionally remain owner-only (`0o600`) after placement as well.
+fn open_private_new(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opts.mode(0o600);
+    }
+    opts.open(path)
+}
+
+fn place_no_clobber_with<L, U, M>(
+    tmp: &Path,
+    dir: &Path,
+    name: &str,
+    mut link_fn: L,
+    mut unlink_fn: U,
+    mut meta_fn: M,
+) -> Result<PathBuf>
+where
+    L: FnMut(&Path, &Path) -> std::io::Result<()>,
+    U: FnMut(&Path) -> std::io::Result<()>,
+    M: FnMut(&Path) -> std::io::Result<std::fs::Metadata>,
+{
     let mut taken = HashSet::new();
     for _ in 0..10_000 {
         let candidate = dir.join(free_name(dir, name, &taken)?);
-        match std::fs::hard_link(tmp, &candidate) {
+        match link_fn(tmp, &candidate) {
             Ok(()) => {
-                unlink_probe_with_retry(tmp, |p| std::fs::remove_file(p), std::thread::sleep)?;
+                if let Err(e) = unlink_probe_with_retry(tmp, &mut unlink_fn, std::thread::sleep) {
+                    // Narrow the replacement window by only unlinking the
+                    // candidate while it still shares the temp file's inode
+                    // (best-effort rollback under unsafe_code = "forbid").
+                    if same_file_identity(tmp, &candidate) {
+                        let _ =
+                            unlink_probe_with_retry(&candidate, &mut unlink_fn, std::thread::sleep);
+                    }
+                    return Err(e);
+                }
                 return Ok(candidate);
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
@@ -2040,16 +2143,22 @@ fn place_no_clobber(tmp: &Path, dir: &Path, name: &str) -> Result<PathBuf> {
                     taken.insert(n.to_lowercase());
                 }
             }
-            Err(_) => {
-                if std::fs::symlink_metadata(&candidate).is_ok() {
+            Err(e) if hard_link_unsupported(&e) => match meta_fn(&candidate) {
+                Ok(_) => {
                     if let Some(n) = candidate.file_name().and_then(|n| n.to_str()) {
                         taken.insert(n.to_lowercase());
                     }
                     continue;
                 }
-                std::fs::rename(tmp, &candidate)?;
-                return Ok(candidate);
-            }
+                Err(meta_err) if meta_err.kind() == std::io::ErrorKind::NotFound => {
+                    // Best-effort no-clobber on filesystems without hard links
+                    // (e.g. Android FUSE/FAT) under unsafe_code = "forbid".
+                    std::fs::rename(tmp, &candidate)?;
+                    return Ok(candidate);
+                }
+                Err(meta_err) => return Err(Error::Io(meta_err)),
+            },
+            Err(e) => return Err(Error::Io(e)),
         }
     }
     Err(Error::Io(std::io::Error::other("no free name")))
@@ -2220,10 +2329,7 @@ async fn receive_stream(
         if st.abandoned || gate.is_halted() {
             return Err(Error::Stopped);
         }
-        let f = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp_path)?;
+        let f = open_private_new(&tmp_path)?;
         st.parts.insert(tmp_path.clone());
         f
     };
@@ -2485,10 +2591,7 @@ where
         ".totaldrop-check-{}",
         tag.iter().map(|b| format!("{b:02x}")).collect::<String>()
     ));
-    let file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&probe)?;
+    let file = open_private_new(&probe)?;
     drop(file);
     unlink_probe_with_retry(&probe, unlink, sleep)
 }
@@ -4499,6 +4602,298 @@ mod tests {
         assert_eq!(std::fs::read(&placed).unwrap(), b"new");
         assert!(!dir.join(".tmp1").exists());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn open_private_new_enforces_owner_only_0600_mode() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let dir = tempfile::tempdir().unwrap();
+        let part = dir.path().join(".totaldrop-test.part");
+        let file = open_private_new(&part).unwrap();
+        drop(file);
+        let mode = std::fs::symlink_metadata(&part)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600, "staging file mode must be 0o600");
+
+        let mut observed_mode = None;
+        probe_destination_with_retry(
+            dir.path(),
+            |probe| {
+                observed_mode = Some(
+                    std::fs::symlink_metadata(probe)
+                        .unwrap()
+                        .permissions()
+                        .mode()
+                        & 0o777,
+                );
+                std::fs::remove_file(probe)
+            },
+            |_| {},
+        )
+        .unwrap();
+        assert_eq!(
+            observed_mode,
+            Some(0o600),
+            "destination probe mode must be 0o600"
+        );
+    }
+
+    #[test]
+    fn place_no_clobber_propagates_non_fallback_hard_link_errors_and_protects_fallback_targets() {
+        let dir = tempfile::tempdir().unwrap();
+
+        // Missing temporary source returns NotFound directly without renaming.
+        let missing =
+            place_no_clobber(&dir.path().join(".missing"), dir.path(), "a.txt").unwrap_err();
+        assert!(
+            matches!(missing, Error::Io(ref e) if e.kind() == std::io::ErrorKind::NotFound),
+            "unexpected error for missing tmp: {missing:?}"
+        );
+
+        // Non-fallback error (e.g. ReadOnlyFilesystem) must propagate without renaming tmp.
+        let ro_tmp = dir.path().join(".tmp-ro");
+        std::fs::write(&ro_tmp, b"payload").unwrap();
+        let ro_err = place_no_clobber_with(
+            &ro_tmp,
+            dir.path(),
+            "ro.txt",
+            |_, _| Err(std::io::Error::from(std::io::ErrorKind::ReadOnlyFilesystem)),
+            |p| std::fs::remove_file(p),
+            |p| std::fs::symlink_metadata(p),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(ro_err, Error::Io(ref e) if e.kind() == std::io::ErrorKind::ReadOnlyFilesystem),
+            "unexpected error for ReadOnlyFilesystem: {ro_err:?}"
+        );
+        assert!(ro_tmp.exists());
+        assert!(!dir.path().join("ro.txt").exists());
+
+        // On Unix, EACCES (13) from link(2) falls back to checked rename, so a
+        // genuinely unwritable directory still fails with PermissionDenied and
+        // leaves the temp file intact.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            struct RestoreMode<'a>(&'a Path);
+            impl Drop for RestoreMode<'_> {
+                fn drop(&mut self) {
+                    let _ =
+                        std::fs::set_permissions(self.0, std::fs::Permissions::from_mode(0o700));
+                }
+            }
+            let ro_dir = tempfile::tempdir().unwrap();
+            let ro_tmp = ro_dir.path().join(".tmp-ro-dir");
+            std::fs::write(&ro_tmp, b"payload").unwrap();
+            std::fs::set_permissions(ro_dir.path(), std::fs::Permissions::from_mode(0o555))
+                .unwrap();
+            let _restore = RestoreMode(ro_dir.path());
+            let probe = ro_dir.path().join(".root-probe");
+            let unprivileged = std::fs::File::create(&probe).is_err();
+            if !unprivileged {
+                let _ = std::fs::remove_file(&probe);
+            }
+            if unprivileged {
+                let ro_dir_err = place_no_clobber_with(
+                    &ro_tmp,
+                    ro_dir.path(),
+                    "denied.txt",
+                    |_, _| Err(std::io::Error::from_raw_os_error(13)),
+                    |p| std::fs::remove_file(p),
+                    |p| std::fs::symlink_metadata(p),
+                )
+                .unwrap_err();
+                assert!(
+                    matches!(ro_dir_err, Error::Io(ref e) if e.kind() == std::io::ErrorKind::PermissionDenied),
+                    "unexpected error for read-only dir EACCES: {ro_dir_err:?}"
+                );
+                assert!(ro_tmp.exists());
+                assert!(!ro_dir.path().join("denied.txt").exists());
+            }
+        }
+
+        // Fallback errors (Unsupported, CrossesDevices, InvalidInput, EPERM,
+        // and Android SELinux EACCES on Unix) must never overwrite an existing
+        // or racing target.
+        let make_eperm = || {
+            #[cfg(unix)]
+            {
+                std::io::Error::from_raw_os_error(1)
+            }
+            #[cfg(not(unix))]
+            {
+                std::io::Error::from(std::io::ErrorKind::PermissionDenied)
+            }
+        };
+        let make_eacces = || {
+            #[cfg(unix)]
+            {
+                std::io::Error::from_raw_os_error(13)
+            }
+            #[cfg(not(unix))]
+            {
+                std::io::Error::from(std::io::ErrorKind::PermissionDenied)
+            }
+        };
+        let cases = vec![
+            (
+                "unsupported",
+                std::io::Error::from(std::io::ErrorKind::Unsupported),
+            ),
+            (
+                "exdev",
+                std::io::Error::from(std::io::ErrorKind::CrossesDevices),
+            ),
+            (
+                "einval",
+                std::io::Error::from(std::io::ErrorKind::InvalidInput),
+            ),
+            ("eperm", make_eperm()),
+            ("eacces", make_eacces()),
+            #[cfg(any(
+                target_vendor = "apple",
+                target_os = "freebsd",
+                target_os = "dragonfly"
+            ))]
+            ("enotsup-45", std::io::Error::from_raw_os_error(45)),
+            #[cfg(target_os = "openbsd")]
+            ("eopnotsupp-45", std::io::Error::from_raw_os_error(45)),
+            #[cfg(target_os = "openbsd")]
+            ("enotsup-91", std::io::Error::from_raw_os_error(91)),
+            #[cfg(target_os = "netbsd")]
+            ("eopnotsupp-45", std::io::Error::from_raw_os_error(45)),
+            #[cfg(target_os = "netbsd")]
+            ("enotsup-86", std::io::Error::from_raw_os_error(86)),
+            #[cfg(windows)]
+            (
+                "win-invalid-function-1",
+                std::io::Error::from_raw_os_error(1),
+            ),
+            #[cfg(windows)]
+            (
+                "win-not-supported-50",
+                std::io::Error::from_raw_os_error(50),
+            ),
+        ];
+        for (label, err_template) in cases {
+            let sub = tempfile::tempdir().unwrap();
+            let tmp = sub.path().join(".tmp");
+            std::fs::write(&tmp, format!("new-{label}")).unwrap();
+            let mut raced = false;
+            let raw = err_template.raw_os_error();
+            let kind = err_template.kind();
+            let placed = place_no_clobber_with(
+                &tmp,
+                sub.path(),
+                "a.txt",
+                |_, dst| {
+                    if !raced {
+                        raced = true;
+                        // Simulate another writer creating a.txt before fallback metadata check.
+                        std::fs::write(dst, b"existing").unwrap();
+                    }
+                    Err(raw.map_or_else(
+                        || std::io::Error::from(kind),
+                        std::io::Error::from_raw_os_error,
+                    ))
+                },
+                |p| std::fs::remove_file(p),
+                |p| std::fs::symlink_metadata(p),
+            )
+            .unwrap();
+            assert_eq!(placed, sub.path().join("a (2).txt"), "{label}");
+            assert_eq!(
+                std::fs::read(sub.path().join("a.txt")).unwrap(),
+                b"existing"
+            );
+            assert_eq!(
+                std::fs::read(&placed).unwrap(),
+                format!("new-{label}").as_bytes()
+            );
+            assert!(!tmp.exists(), "{label}");
+        }
+
+        // Non-NotFound symlink_metadata errors during fallback propagate without renaming tmp.
+        let meta_tmp = dir.path().join(".tmp-meta");
+        std::fs::write(&meta_tmp, b"payload").unwrap();
+        let meta_err = place_no_clobber_with(
+            &meta_tmp,
+            dir.path(),
+            "meta.txt",
+            |_, _| Err(std::io::Error::from(std::io::ErrorKind::Unsupported)),
+            |p| std::fs::remove_file(p),
+            |_| Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(meta_err, Error::Io(ref e) if e.kind() == std::io::ErrorKind::PermissionDenied),
+            "unexpected error for metadata failure: {meta_err:?}"
+        );
+        assert!(meta_tmp.exists());
+        assert!(!dir.path().join("meta.txt").exists());
+
+        // Post-link temp unlink failure rolls back candidate sharing the same inode.
+        let rb_dir = tempfile::tempdir().unwrap();
+        let rb_tmp = rb_dir.path().join(".tmp-rb");
+        std::fs::write(&rb_tmp, b"rb-data").unwrap();
+        let rb_err = place_no_clobber_with(
+            &rb_tmp,
+            rb_dir.path(),
+            "rb.txt",
+            |s, d| std::fs::hard_link(s, d),
+            |p| {
+                if p == rb_tmp {
+                    Err(std::io::Error::from(std::io::ErrorKind::StorageFull))
+                } else {
+                    std::fs::remove_file(p)
+                }
+            },
+            |p| std::fs::symlink_metadata(p),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(rb_err, Error::Io(ref e) if e.kind() == std::io::ErrorKind::StorageFull),
+            "unexpected rollback error: {rb_err:?}"
+        );
+        assert!(rb_tmp.exists());
+        assert!(!rb_dir.path().join("rb.txt").exists());
+
+        // On Unix, rollback must not delete a candidate replaced by a different inode.
+        #[cfg(unix)]
+        {
+            let rep_dir = tempfile::tempdir().unwrap();
+            let rep_tmp = rep_dir.path().join(".tmp-rep");
+            let rep_dst = rep_dir.path().join("rep.txt");
+            std::fs::write(&rep_tmp, b"old-temp").unwrap();
+            let rep_err = place_no_clobber_with(
+                &rep_tmp,
+                rep_dir.path(),
+                "rep.txt",
+                |s, d| std::fs::hard_link(s, d),
+                |p| {
+                    if p == rep_tmp {
+                        let foreign = rep_dir.path().join(".foreign");
+                        std::fs::write(&foreign, b"foreign-owner").unwrap();
+                        std::fs::rename(&foreign, &rep_dst).unwrap();
+                        Err(std::io::Error::from(std::io::ErrorKind::StorageFull))
+                    } else {
+                        std::fs::remove_file(p)
+                    }
+                },
+                |p| std::fs::symlink_metadata(p),
+            )
+            .unwrap_err();
+            assert!(
+                matches!(rep_err, Error::Io(ref e) if e.kind() == std::io::ErrorKind::StorageFull),
+                "unexpected replaced-inode rollback error: {rep_err:?}"
+            );
+            assert_eq!(std::fs::read(&rep_dst).unwrap(), b"foreign-owner");
+        }
     }
 
     #[test]

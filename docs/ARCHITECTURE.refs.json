@@ -335,16 +335,16 @@
   "crates/totaldrop-core/src/transfer.rs:2029": [
     "fn place_no_clobber(tmp: &Path, dir: &Path, name: &str) -> Result<PathBuf> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:2061": [
+  "crates/totaldrop-core/src/transfer.rs:2170": [
     "fn check_beneath(dest: &Path, path: &Path) -> Result<()> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:2078": [
+  "crates/totaldrop-core/src/transfer.rs:2187": [
     "fn make_dir(path: &Path) -> Result<bool> {"
   ],
-  "crates/totaldrop-core/src/transfer.rs:2517": [
+  "crates/totaldrop-core/src/transfer.rs:2620": [
     "pub async fn accept_text("
   ],
-  "crates/totaldrop-core/src/transfer.rs:2661": [
+  "crates/totaldrop-core/src/transfer.rs:2764": [
     "pub async fn accept("
   ],
   "crates/totaldrop-core/src/transfer.rs:881": [
