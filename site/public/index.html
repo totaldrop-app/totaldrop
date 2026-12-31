@@ -25,7 +25,7 @@
   <link rel="alternate" type="application/atom+xml" title="TotalDrop releases" href="https://github.com/totaldrop-app/totaldrop/releases.atom">
   <link rel="preload" href="/fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" fetchpriority="low" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=5e65d8e1bc">
+  <link rel="stylesheet" href="/styles.css?v=c820109991">
   <script src="/lang.js?v=57a7ce214c" data-redirect></script>
 </head>
 <body>
@@ -72,7 +72,7 @@
           <a class="btn btn-primary" href="https://download.totaldrop.app/" data-i18n="hero.cta">Download the beta</a>
           <a class="btn btn-quiet" href="https://github.com/totaldrop-app/totaldrop" data-i18n="hero.source">Read the code</a>
         </div>
-        <p class="proto-badge">Protocol v0 · CPace · Noise XXpsk3 + ML-KEM-768 · QUIC</p>
+        <p class="proto-badge"><span>Protocol v0</span> · <span>CPace</span> · <span>Noise XXpsk3 + ML-KEM-768</span> · <span>QUIC</span></p>
         <ul class="hero-highlights" role="list">
           <li data-i18n="hero.h1">Android, Linux and CLI today</li>
           <li data-i18n="hero.h2">Post-quantum ML-KEM-768</li>
@@ -103,27 +103,6 @@
       </figure>
     </section>
 
-    <div class="hero-spec-band">
-      <dl class="spec-strip">
-        <div>
-          <dt data-i18n="spec.handshake">Handshake</dt>
-          <dd><code>CPace + ML-KEM-768</code></dd>
-        </div>
-        <div>
-          <dt data-i18n="spec.transport">Transport</dt>
-          <dd><code lang="en">QUIC · E2EE Relay</code></dd>
-        </div>
-        <div>
-          <dt data-i18n="spec.proof">Formal proof</dt>
-          <dd><code lang="en">100 Tamarin Lemmas</code></dd>
-        </div>
-        <div>
-          <dt data-i18n="spec.footprint">Footprint</dt>
-          <dd><code lang="en">0 Accounts · 35 Locales</code></dd>
-        </div>
-      </dl>
-    </div>
-
     <section class="block" id="apps" aria-labelledby="apps-title">
       <div class="block-head">
         <p class="eyebrow" data-i18n="apps.eyebrow">Native on every desktop and phone</p>
@@ -135,7 +114,7 @@
           <div class="app-body">
             <header>
               <h3 data-i18n="dl.android">Android</h3>
-              <span class="pill is-beta">0.3.0-beta.7</span>
+              <span class="pill is-beta is-version" dir="ltr">0.3.0-beta.7</span>
             </header>
             <p data-i18n="apps.android.d">Material You dynamic colours and Material 3 Expressive controls. Share files or selected text straight from any app, or hold the launcher icon to send your clipboard.</p>
             <ul class="app-tags" role="list">
@@ -152,7 +131,7 @@
           <div class="app-body">
             <header>
               <h3 data-i18n="dl.linux">Linux app</h3>
-              <span class="pill is-beta">0.3.0-beta.7</span>
+              <span class="pill is-beta is-version" dir="ltr">0.3.0-beta.7</span>
             </header>
             <p data-i18n="apps.linux.d">Native Qt 6 and QML for Wayland, following KDE Plasma, Hyprland, Omarchy and GNOME live. Right-click any file or folder in Dolphin, Files or Nemo to send at once.</p>
             <ul class="app-tags" role="list">
@@ -170,9 +149,10 @@
         <div class="app-cli-meta">
           <div class="app-cli-title">
             <h3 data-i18n="dl.cli">Command line</h3>
-            <span class="pill is-ready">0.2.0-beta.6</span>
+            <span class="pill is-ready is-version" dir="ltr">0.2.0-beta.6</span>
           </div>
           <code class="app-cli-cmd" tabindex="0">cargo install --locked --git https://github.com/totaldrop-app/totaldrop totaldrop-cli</code>
+          <button class="copy" type="button" data-copy="cargo install --locked --git https://github.com/totaldrop-app/totaldrop totaldrop-cli" data-i18n="dl.copy">Copy command</button>
         </div>
         <a class="btn btn-quiet" href="https://download.totaldrop.app/#cli" data-i18n="nav.download">Download</a>
       </div>
@@ -282,8 +262,8 @@
         <div role="tablist" aria-label="Protocol stages" data-i18n-label="pf.tabs">
           <button type="button" role="tab" id="pf-tab-1" aria-selected="true" tabindex="0" data-i18n="pf.s1.tab">01 · CPace PAKE</button>
           <button type="button" role="tab" id="pf-tab-2" aria-selected="false" tabindex="-1" data-i18n="pf.s2.tab">02 · Noise + ML-KEM-768</button>
-          <button type="button" role="tab" id="pf-tab-3" aria-selected="false" tabindex="-1" data-i18n="pf.s3.tab">03 · 4-Word SAS</button>
-          <button type="button" role="tab" id="pf-tab-4" aria-selected="false" tabindex="-1" data-i18n="pf.s4.tab">04 · Direct QUIC / Relay</button>
+          <button type="button" role="tab" id="pf-tab-3" aria-selected="false" tabindex="-1" data-i18n="pf.s3.tab">03 · 4-word SAS</button>
+          <button type="button" role="tab" id="pf-tab-4" aria-selected="false" tabindex="-1" data-i18n="pf.s4.tab">04 · Direct QUIC / relay</button>
         </div>
 
         <div role="tabpanel" aria-labelledby="pf-tab-1">
@@ -331,7 +311,7 @@
               <span class="dl-arch-label" id="pf-route-label" data-i18n="pf.route.label">Transport path</span>
               <div class="dl-arch-switch" role="radiogroup" data-pf-route aria-labelledby="pf-route-label">
                 <button type="button" role="radio" id="pf-route-direct" data-route="direct" aria-checked="true" tabindex="0" data-i18n="pf.route.direct">Direct P2P (QUIC)</button>
-                <button type="button" role="radio" id="pf-route-relay" data-route="relay" aria-checked="false" tabindex="-1" data-i18n="pf.route.relay">Privacy mode (Blind relay)</button>
+                <button type="button" role="radio" id="pf-route-relay" data-route="relay" aria-checked="false" tabindex="-1" data-i18n="pf.route.relay">Privacy mode (blind relay)</button>
               </div>
             </div>
             <div class="pf-visibility">
@@ -346,7 +326,7 @@
                   </div>
                   <div class="pf-route-slot" data-route-slot="relay" hidden="until-found">
                     <div class="pf-slot-inner">
-                      <p class="dl-nojs-arch" data-i18n="pf.route.relay">Privacy mode (Blind relay)</p>
+                      <p class="dl-nojs-arch" data-i18n="pf.route.relay">Privacy mode (blind relay)</p>
                       <p data-i18n="pf.relay.sees">Rendezvous and the relay see your IP address, the numeric prefix, and opaque encrypted stream bytes routed by random session tokens. Neither device learns the other's IP address.</p>
                     </div>
                   </div>
@@ -419,10 +399,6 @@
       <ol class="roadmap" role="list">
         <li class="is-done">
           <span class="road-state" data-i18n="road.done">Done</span>
-          <h3 data-i18n="road.p0">Open protocol, command-line client, Android beta and Linux app</h3>
-        </li>
-        <li class="is-done">
-          <span class="road-state" data-i18n="road.done">Done</span>
           <h3 data-i18n="road.p1">Relay, so devices on different networks can send to each other, and privacy mode in the apps</h3>
         </li>
         <li class="is-now">
@@ -432,14 +408,6 @@
         <li>
           <span class="road-state" data-i18n="road.next">Next</span>
           <h3 data-i18n="road.p3">Resuming interrupted transfers and switching from relay to direct</h3>
-        </li>
-        <li>
-          <span class="road-state" data-i18n="road.later">Later</span>
-          <h3 data-i18n="road.p4">An optional account the server never keeps, then Windows, iPhone, iPad and Mac</h3>
-        </li>
-        <li>
-          <span class="road-state" data-i18n="road.later">Later</span>
-          <h3 data-i18n="road.p5">Independent audit and version 1.0</h3>
         </li>
       </ol>
       <p class="note"><a href="/roadmap/" data-i18n="road.more">The full roadmap</a></p>

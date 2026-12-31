@@ -387,9 +387,6 @@ select.lang {
 /* On a phone the code card tightens its spacing so it follows the buttons cleanly. */
 @media (max-width: 40rem) { .hero-figure { gap: var(--s16); } .code-card { padding: var(--s16); } }
 
-/* Homepage architectural spec band right under the hero */
-.hero-spec-band { max-width: var(--wrap); margin: 0 auto; padding: 0 var(--gutter) clamp(2.5rem, 5vw, 4rem); }
-
 /* Content blocks */
 .block { max-width: var(--wrap); margin: 0 auto; padding: clamp(3rem, 6vw, 4.75rem) var(--gutter); border-top: 1px solid var(--rule); display: flex; flex-direction: column; gap: var(--s40); }
 .block-head { display: flex; flex-direction: column; gap: var(--s16); max-width: 44rem; }
@@ -413,6 +410,8 @@ select.lang {
   padding: var(--s24); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-card);
 }
 .app-cli-meta { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; flex: 1 1 16rem; }
+.app-cli-meta .copy { padding-block: 0; min-height: 36px; }
+@media (pointer: coarse) { .app-cli-meta .copy { min-height: 44px; } }
 .app-cli-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s8); }
 .app-cli-cmd {
   display: inline-block; max-width: 100%; overflow-x: auto; padding: 0.45rem 0.75rem;
@@ -605,6 +604,7 @@ select.lang {
 .pill::before { content: ""; width: 0.45rem; height: 0.45rem; border-radius: 50%; border: 1.5px solid currentColor; flex: none; }
 .pill.is-ready { color: var(--success); border-color: color-mix(in srgb, var(--success) 35%, var(--rule)); } .pill.is-ready::before { background: currentColor; }
 .pill.is-beta { color: var(--accent); background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, var(--rule)); } .pill.is-beta::before { background: currentColor; }
+.pill.is-version { text-transform: none; letter-spacing: 0.02em; }
 /* Long commands wrap inside their box instead of running out of it; the
    copy button copies the one-line form. */
 pre.cmd {
@@ -648,7 +648,7 @@ pre.cmd {
 .foot-brand .brand { font-size: 1.2rem; min-height: 0; }
 .foot-brand .mark { width: 1.5rem; height: 1.5rem; }
 .foot-col { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; min-width: 0; }
-.foot-col a { color: var(--text-2); text-decoration: none; display: inline-flex; align-items: center; min-height: 36px; overflow-wrap: break-word; }
+.foot-col a { color: var(--text-2); text-decoration: none; display: inline-flex; align-items: center; min-height: 36px; min-inline-size: 24px; overflow-wrap: break-word; }
 .foot-col a:hover { color: var(--text); text-decoration: underline; }
 .foot-col a[aria-current="page"] { color: var(--text); font-weight: 700; }
 .foot-links { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin-top: var(--s16); }
@@ -678,7 +678,9 @@ pre.cmd {
 .req.narrow { min-width: 0; }
 @media (max-width: 32rem) {
   .req.narrow { font-size: 0.875rem; }
-  .req.narrow th, .req.narrow td { padding-inline: 0 0.65rem; overflow-wrap: anywhere; }
+  /* break-word, not anywhere: anywhere shrinks each column's min-content to
+     one letter, so "November" and "USD" split mid-word on phones. */
+  .req.narrow th, .req.narrow td { padding-inline: 0 0.65rem; overflow-wrap: break-word; }
 }
 .req.stack td.cost { white-space: nowrap; }
 .req tfoot th, .req tfoot td { border-top: 1px solid var(--outline); border-bottom: 0; padding-top: var(--s16); color: var(--text); font-weight: 700; }
@@ -743,7 +745,7 @@ pre.cmd {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.75rem), 1fr)); gap: 0.15rem var(--s16);
 }
 .prose .lang-list { max-width: none; margin: 0; padding: var(--s24) 0 0; }
-.lang-list a { display: inline-flex; align-items: center; min-height: 36px; padding-block: 0.25rem; font-size: 0.9rem; color: var(--text-2); text-decoration: none; }
+.lang-list a { display: inline-flex; align-items: center; min-height: 36px; min-inline-size: 24px; padding-block: 0.25rem; font-size: 0.9rem; color: var(--text-2); text-decoration: none; }
 .lang-list a:hover { color: var(--text); text-decoration: underline; }
 .lang-list a[aria-current="page"] { color: var(--accent); font-weight: 700; text-decoration: none; }
 
@@ -1040,6 +1042,8 @@ pre.cmd {
   unicode-bidi: isolate;
   overflow-wrap: anywhere;
 }
+/* Wrap only at the " · " separators, never inside ML-KEM-768. */
+.proto-badge > span { white-space: nowrap; }
 .spec-strip dd.spec-sub {
   font-family: var(--body);
   font-weight: 400;
@@ -1232,6 +1236,17 @@ pre.cmd {
 /* What not to do: the mistakes, drawn. */
 .bk-donts .bk-stage { min-height: 9rem; }
 .bk-donts .bk-stage > svg { width: min(100%, 6rem); }
+/* Placed after base .bk-stage / .bk-donts .bk-stage so mobile sizes actually win,
+   and before .bk-social-prev so wide banner previews keep their aspect ratio. */
+@media (max-width: 40rem) {
+  .bk-stage { min-height: 8rem; padding: var(--s16); }
+  .bk-donts .bk-stage { min-height: 6.5rem; }
+  .bk-grid { gap: var(--s16); }
+  .bk-grid-4 { grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr)); }
+  #files .bk-files { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr)); gap: var(--s16); }
+  #files .bk-files .platform h3 { font-size: 1.15rem; }
+  #files .bk-files .btn { padding-inline: 0.85rem; }
+}
 .bk-no { color: var(--error) !important; font-weight: 700; flex-direction: row !important; align-items: center; gap: var(--s8) !important; }
 .bk-no::before { content: "\00D7"; display: inline-flex; align-items: center; justify-content: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; border: 1.5px solid currentColor; font-size: 0.875rem; line-height: 1; flex: none; }
 /* Using the name and mark: the "Don't" label as in the mistakes above. */
@@ -1737,10 +1752,10 @@ pre.cmd {
 @supports (grid-template-rows: subgrid) {
   .store-grid { row-gap: var(--s16); }
   .store-grid:has(> .store-card > footer) > .store-card {
-    display: grid;
-    grid-row: span 3;
-    grid-template-rows: subgrid;
-    align-content: start;
+    display: flex;
+    flex-direction: column;
+    grid-row: auto;
+    align-self: start;
   }
   .store-grid:not(:has(> .store-card > footer)) > .store-card {
     display: grid;
@@ -1797,6 +1812,53 @@ pre.cmd {
   border-color: var(--rule);
 }
 .pill.is-planned::before { border-style: dotted; }
+.store-more { min-width: 0; border-block-start: 1px solid var(--rule); }
+.store-more > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-block-size: 28px;
+  padding-block: 0.45rem 0.1rem;
+  font-family: var(--mono);
+  font-size-adjust: from-font;
+  font-weight: 600;
+  font-size: 0.8rem;
+  line-height: 1.3;
+  color: var(--text-2);
+  cursor: pointer;
+  border-radius: 6px;
+}
+@media (pointer: coarse) {
+  .store-more > summary { min-block-size: 44px; padding-block: 0.55rem; }
+}
+.store-more > summary::-webkit-details-marker { display: none; }
+.store-more > summary::before {
+  content: "";
+  flex: none;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+[dir="rtl"] .store-more > summary::before { transform: rotate(135deg); }
+.store-more[open] > summary::before,
+[dir="rtl"] .store-more[open] > summary::before { transform: rotate(45deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .store-more > summary::before { transition: transform 0.15s ease; }
+}
+.store-more > summary:hover { color: var(--text); }
+.store-more > summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.store-more::details-content { interpolate-size: allow-keywords; overflow: clip; contain: layout; }
+.store-more:not([open])::details-content { block-size: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .store-more::details-content {
+    transition: block-size 0.2s ease, content-visibility 0.2s ease;
+    transition-behavior: allow-discrete;
+  }
+}
+.store-more > .store-meta { padding-block-start: 0.55rem; }
 .store-meta {
   margin: 0;
   display: flex;
@@ -1883,7 +1945,7 @@ pre.cmd {
   .tech-tabs [role="tab"][aria-selected="true"]::after,
   .dl-os-tab[aria-selected="true"]::after { border-block-end-color: Highlight; }
   .dl-arch-switch [role="radio"][aria-checked="true"] { background: Highlight; color: HighlightText; border-color: Highlight; forced-color-adjust: none; }
-  .dl-disclosure > summary::before { border-color: CanvasText; }
+  .dl-disclosure > summary::before, .store-more > summary::before { border-color: CanvasText; }
   .share, .contrib-bar { display: none; }
   .area-table tbody th::before { forced-color-adjust: none; }
   .mk { fill: CanvasText; }

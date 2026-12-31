@@ -340,7 +340,8 @@ test("store CSS references only defined tokens, preserves sticky-header scroll o
   assert.doesNotMatch(block, /\.store-group\s*\{[^}]*scroll-margin-top:\s*var\(--s24\)/);
   assert.match(css, /\.dl-os-tab\s*\{[^}]*scroll-margin-block-start:\s*5rem/);
   assert.match(block, /\.pill\.is-prep\s*\{[^}]*background:\s*var\(--bg\)/);
-  assert.match(block, /\.store-grid:has\(>\s*\.store-card\s*>\s*footer\)\s*>\s*\.store-card/);
+  assert.match(block, /\.store-grid:has\(>\s*\.store-card\s*>\s*footer\)\s*>\s*\.store-card\s*\{[^}]*align-self:\s*start/);
+  assert.doesNotMatch(block, /\.store-grid:has\(>\s*\.store-card\s*>\s*footer\)\s*>\s*\.store-card\s*\{[^}]*grid-row:\s*span\s*3/);
   assert.match(block, /\.store-grid:not\(:has\(>\s*\.store-card\s*>\s*footer\)\)\s*>\s*\.store-card/);
 });
 
@@ -377,5 +378,41 @@ test("stores.trust.* strings omit internal ADR and threat-model row references i
         assert.doesNotMatch(v, /\bADR\s+\d{4}\b|\bT15\b/, `${file}: ${k} leaks internal reference: ${v}`);
       }
     }
+  }
+});
+
+test("unreleased store cards collapse metadata behind accessible details.store-more while live cards stay open (#1000)", () => {
+  const { catalog, simpleCatalogs, customIcons } = loadStoreData();
+  const dir = renderDirectoryBlock(catalog, buildIconMap(simpleCatalogs, customIcons));
+  const cards = [...dir.matchAll(/<article class="store-card (is-live|is-soon)" data-store="([^"]+)"[^>]*>([\s\S]*?)<\/article>/g)];
+  assert.equal(cards.length, 24);
+  let liveCount = 0;
+  let soonCount = 0;
+  for (const [, kind, id, body] of cards) {
+    if (kind === "is-live") {
+      liveCount++;
+      assert.doesNotMatch(body, /<details\b/i, `live store ${id} must stay open without <details>`);
+    } else {
+      soonCount++;
+      const nameId = `store-${id}-name`;
+      assert.ok(body.includes(`<h4 lang="en" id="${nameId}">`), `unreleased store ${id} defines h4 id ${nameId}`);
+      assert.ok(body.includes('<details class="store-more">'), `unreleased store ${id} wraps metadata in details.store-more`);
+      assert.ok(
+        body.includes(`<summary aria-describedby="${nameId}" data-i18n="stores.details">Details</summary>`),
+        `unreleased store ${id} summary references ${nameId} and translates stores.details`,
+      );
+      assert.doesNotMatch(body, /<a\b/i, `unreleased store ${id} must not contain links`);
+    }
+  }
+  assert.equal(liveCount, 2);
+  assert.equal(soonCount, 22);
+
+  const i18nDir = new URL("site/public/i18n/", root);
+  const files = readdirSync(i18nDir).filter((f) => f.endsWith(".json")).sort();
+  assert.equal(files.length, 35);
+  for (const file of files) {
+    const data = JSON.parse(readFileSync(new URL(file, i18nDir), "utf8"));
+    assert.equal(typeof data["stores.details"], "string", `${file}: missing stores.details`);
+    assert.ok(data["stores.details"].trim().length > 0, `${file}: empty stores.details`);
   }
 });
