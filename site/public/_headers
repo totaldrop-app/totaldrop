@@ -26,3 +26,7 @@
 /i18n/*
   X-Robots-Tag: noindex
 
+/news/feed.xml
+  ! Content-Type
+  Content-Type: application/atom+xml; charset=utf-8
+

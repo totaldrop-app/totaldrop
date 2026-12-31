@@ -70,7 +70,7 @@
 
   // A visitor on an English address whose language is another one, and who
   // has not chosen English, goes to that language's address. The part
-  // after "#" goes along and is never sent to the server. On the six
+  // after "#" goes along and is never sent to the server. On the seven
   // English addressed pages, lang.js already runs this check in <head>
   // before <body> is painted (#554); keeping it here handles fallback
   // loads and cleans ?lang= after staying on the page.

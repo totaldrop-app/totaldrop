@@ -40,7 +40,7 @@ for (const bad of vectors.invalid) {
 }
 
 // English from the pages: textContent of every data-i18n element.
-const pages = ["index.html", "download/index.html", "security/index.html", "donate/index.html", "roadmap/index.html", "brand/index.html", "team/index.html", "r/index.html", "404.html"];
+const pages = ["index.html", "download/index.html", "security/index.html", "news/index.html", "donate/index.html", "roadmap/index.html", "brand/index.html", "team/index.html", "r/index.html", "404.html"];
 const fromHtml = {};
 for (const page of pages) {
   const html = stripComments(read("site/public/" + page), (bad) => errors.push(`${page}: ${bad}`));

@@ -83,7 +83,7 @@
   const TAGS = LANGUAGES.map((l) => l[0]);
   // The pages that have those addresses, by their data-page name (the home
   // page has none). /r and the 404 page keep a single address.
-  const ADDRESSED = ["home", "download", "security", "roadmap", "donate", "team", "brand"];
+  const ADDRESSED = ["home", "download", "security", "news", "roadmap", "donate", "team", "brand"];
   // "/tr/roadmap/" is { tag: "tr", rest: "/roadmap/" }; "/roadmap/" is
   // English. A first part that is no language is part of the page's path.
   // Neither part ever starts with "//": as an address that would name

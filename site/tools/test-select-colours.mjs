@@ -61,7 +61,7 @@ test("every select on the site is a .lang select, so the rule reaches it", () =>
 test("the no-JS language jump link stays visible on narrow screens until hidden, and #languages styles its list outside .prose", () => {
   assert.equal(declarations(".lang-jump[hidden]")["display"], "none");
   assert.equal(declarations(".top-nav a.lang-jump:not([hidden])")["min-height"], "44px");
-  assert.match(css, /@media\s*\(max-width:\s*62rem\)\s*\{[^}]*\.top-links\s*\{\s*display:\s*none;?\s*\}[^}]*\.nav-menu\s*\{\s*display:\s*block;?\s*\}/);
+  assert.match(css, /@media\s*\(max-width:\s*64rem\)\s*\{[^}]*\.top-links\s*\{\s*display:\s*none;?\s*\}[^}]*\.nav-menu\s*\{\s*display:\s*block;?\s*\}/);
   assert.doesNotMatch(css, /\.top-nav a\.lang-jump\s*\{[^}]*display:\s*none/);
   for (const sel of [".lang-list ul", ".prose .lang-list ul"]) {
     const ul = declarations(sel);
