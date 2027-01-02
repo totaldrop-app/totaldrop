@@ -13,6 +13,8 @@ import { translate } from "./build.mjs";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (p) => readFileSync(join(root, p), "utf8");
 
+const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 test("/security/ preserves Beam Drop mark, translates SVG <text>, and matches formal/ and fuzz/ counts", () => {
   const html = read("site/public/security/index.html");
   const en = JSON.parse(read("site/public/i18n/en.json"));
@@ -35,7 +37,7 @@ test("/security/ preserves Beam Drop mark, translates SVG <text>, and matches fo
     const perModel = read(`formal/${model}`).split(/\r?\n/).filter((line) => /^\s*lemma\s+/.test(line)).length;
     assert.match(
       html,
-      new RegExp(`<code>${model.replace(/\./g, "\\.")}</code></a></td>\\s*<td>${perModel}</td>`),
+      new RegExp(`<code>${escapeRegExp(model)}</code></a></td>\\s*<td>${perModel}</td>`),
       `/security/ lemma count mismatch for formal/${model}`
     );
     lemmaCount += perModel;
@@ -102,4 +104,12 @@ test("RTL /security/ pages isolate crates/* and unsafe_code = \"forbid\" with <b
       assert.doesNotMatch(m[1], /<bdi\b/, `${tag}: SVG <text> must not contain HTML <bdi>: ${m[0]}`);
     }
   }
+});
+
+test("escapeRegExp escapes backslashes and all RegExp metacharacters", () => {
+  const literal = "a\\b.c+d*e?f^g$h(i)j[k]l{m}n|o";
+  const re = new RegExp(`^${escapeRegExp(literal)}$`);
+  assert.match(literal, re);
+  assert.doesNotMatch("a\\bXc+d*e?f^g$h(i)j[k]l{m}n|o", re);
+  assert.doesNotMatch("ab.c+d*e?f^g$h(i)j[k]l{m}n|o", re);
 });
