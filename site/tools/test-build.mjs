@@ -522,6 +522,32 @@ test("middleware redirects /privacy/en and non-canonical /privacy/<tag> variants
   }
 });
 
+test("middleware redirects /legal/en and non-canonical /legal/<tag> variants with 301 (#1021)", async () => {
+  const redirects = [
+    ["https://totaldrop.app/legal/", "https://totaldrop.app/legal"],
+    ["https://totaldrop.app/legal.html", "https://totaldrop.app/legal"],
+    ["https://totaldrop.app/legal/en", "https://totaldrop.app/legal"],
+    ["https://totaldrop.app/legal/TR/", "https://totaldrop.app/legal/tr"],
+    ["https://totaldrop.app/legal/pt-br.html", "https://totaldrop.app/legal/pt-BR"],
+    ["https://www.totaldrop.app/legal/en/", "https://totaldrop.app/legal"],
+  ];
+  for (const [from, to] of redirects) {
+    const { res } = await ask(from);
+    assert.equal(res.status, 301, `${from} status`);
+    assert.equal(res.headers.get("location"), to, `${from} -> ${to}`);
+  }
+  for (const url of [
+    "https://totaldrop.app/legal",
+    "https://totaldrop.app/legal/tr",
+    "https://totaldrop.app/legal/pt-BR",
+    "https://totaldrop.app/legal/nope",
+  ]) {
+    const { res, body } = await ask(url);
+    assert.equal(res.status, 200, `${url} falls through`);
+    assert.equal(body, "next", `${url} body`);
+  }
+});
+
 // app.js itself, with just enough of a browser around it to see where it
 // sends the visitor and what it asks the server for.
 function open(page, pathname, { hostname, languages = ["en-US"], saved = null, langJs = true, dataRedirect = false, search = "?a=1", hash = "", storageThrows = false, hrefs = [], langLinks = [] } = {}) {

@@ -1,0 +1,47 @@
+<p class="eyebrow">Legal notices · version 1 · 29 December 2026</p>
+<h1>Legal, regulatory, and licensing notices.</h1>
+<p class="lead">This page gathers the maintainer details, terms of use, acceptable use rules, data-protection notice summary, intermediary role, export-control record, open-source licenses, and security disclosure channels for TotalDrop in one place. For full technical details on data handling, read the <a href="/privacy">privacy policy</a>.</p>
+
+<h2>Maintainer and data controller</h2>
+<p>TotalDrop is a free, non-commercial open-source project maintained by Ozan Özdil in Türkiye, who acts as the data controller for the project and its hosted endpoints at <code>totaldrop.app</code>. No personal street address is published for this individual open-source project.</p>
+<ul>
+  <li>General inquiries and Android closed-beta access: <a href="mailto:hello@totaldrop.app">hello@totaldrop.app</a></li>
+  <li>Privacy, data-protection requests, and legal notices: <a href="mailto:privacy@totaldrop.app">privacy@totaldrop.app</a></li>
+  <li>Security vulnerabilities and coordinated disclosure: <a href="mailto:security@totaldrop.app">security@totaldrop.app</a></li>
+</ul>
+
+<h2>Terms of use and acceptable use</h2>
+<p>TotalDrop software and hosted endpoints are provided free of charge, "as is", without warranty of any kind to the maximum extent permitted by applicable law. No uptime commitment or commercial service-level agreement applies to the hosted rendezvous or relay servers.</p>
+<p>Clients apply a 2 GiB pre-flight limit on hosted relay transfers (<code>HOSTED_RELAY_MAX_BYTES</code>), and the hosted relay enforces a hard server cap of 32 GiB and 6 hours from the first connection. Anyone may run self-hosted rendezvous and relay servers under the <code>AGPL-3.0-or-later</code> license.</p>
+<p>You may not use hosted TotalDrop infrastructure to distribute malware, child sexual abuse material, infringing content, or unlawful material, nor to evade rate limits, conduct automated flooding, or disrupt availability for others. We may rate-limit or block abusive traffic without prior notice.</p>
+
+<h2>Privacy and data protection summary</h2>
+<p>The <a href="/privacy">privacy policy</a> explains in full what our servers, Cloudflare, and email routing process. TotalDrop has no accounts, analytics, advertising, or crash-reporting SDKs. The website sets no cookies and uses browser storage only locally when you choose a language (<code>td-lang</code>) or light/dark theme override (<code>totaldrop.theme</code>).</p>
+<ul>
+  <li>Legal bases and profiling: transfers, STUN lookup, and abuse protection rely on performance of a requested service and legitimate interest (GDPR Article 6(1)(b) and (f); KVKK Article 5(2)(c) and (f)); email, security reports, and data-rights requests rely on legitimate interest and legal obligation (GDPR Article 6(1)(c) and (f); KVKK Article 5(2)(ç) and (f)); Android closed-beta access relies on consent and requested access (GDPR Article 6(1)(a) and (b); KVKK Article 5(1) and (2)(c)). We use no automated decision-making or profiling.</li>
+  <li>Rights, notice, and retention: under GDPR Articles 15 to 22 and Turkish Law No. 6698 / KVKK Article 11, where applicable, you may request access, correction, deletion, restriction, or objection via <a href="mailto:privacy@totaldrop.app">privacy@totaldrop.app</a>; we respond within 30 days. This notice is an information notice, not a request for consent. Email correspondence is kept for at most 12 months after resolution, except for active security reports or active data-protection requests.</li>
+  <li>VERBİS status: as an individual non-commercial open-source maintainer (0 employees, 0 commercial balance sheet), the controller falls under Turkish KVKK Board VERBİS registration exemptions (Decisions 2023/1154, 2025/1572, and 2025/2393). VERBİS exemption does not waive notice, rights, security, or cross-border obligations.</li>
+  <li>Cross-border processors: Cloudflare, Inc. (United States) participates in the EU-U.S. Data Privacy Framework and consolidates customer and end-user privacy commitments into its Customer DPA effective 15 January 2027 (see Cloudflare's <a href="https://www.cloudflare.com/privacypolicy/">privacy policy</a>). Google LLC (United States) receives Android closed-beta emails voluntarily sent to <code>hello@totaldrop.app</code>, and maintainer mailboxes are hosted by external email providers under their own privacy policies. No Turkish KVKK adequacy decision or standalone Turkish Standard Contract is currently in place for free open-source tiers, so processed data is minimized.</li>
+</ul>
+
+<h2>Intermediary role and hosting notice</h2>
+<p>The hosted <code>rendezvous.totaldrop.app</code> and <code>relay.totaldrop.app</code> services act strictly as transitory encrypted conduits. They do not host persistent user files, public download links, user profiles, or social feeds, and TotalDrop does not currently operate persistent hosted storage (such as <code>store.totaldrop.app</code>).</p>
+<p>Under Turkish Law No. 5651 (as amended by Law No. 7590 of 24 July 2026, which transferred oversight to the Presidency of Cyber Security, <em>Siber Güvenlik Başkanlığı</em>), the EU Digital Services Act (EU) 2022/2065, and U.S. DMCA safe-harbor principles, we maintain no persistent user content on hosted servers. Abuse or legal notices concerning hosted endpoints may be sent to <a href="mailto:privacy@totaldrop.app">privacy@totaldrop.app</a> or <a href="mailto:security@totaldrop.app">security@totaldrop.app</a>.</p>
+
+<h2>Export control, sanctions, and cryptography</h2>
+<p>TotalDrop ships strong open-source end-to-end encryption (<code>CPace</code>, <code>Noise XXpsk3</code>, <code>X25519</code>, <code>ML-KEM-768</code>, <code>ChaCha20-Poly1305</code>, <code>Ed25519</code>, and <code>BLAKE3</code>) in public repositories under <a href="https://github.com/totaldrop-app/totaldrop">totaldrop-app/totaldrop</a> (potential <code>ECCN 5D002</code>; FIPS 204 <code>ML-DSA-65</code> is compiled-inactive on wire v0 in supported Rust clients).</p>
+<ul>
+  <li>United States EAR and OFAC: on 29 December 2026, a one-time zero-cost publicly available encryption source-code courtesy notification under 15 CFR §742.15(b)(2) was sent to BIS and NSA covering the project's public GitHub locations (receipt archived outside git for at least 10 years, covering 5-year EAR 15 CFR §762.6 and 10-year OFAC 31 CFR §501.601 recordkeeping). Default store exclusions remain active for comprehensively sanctioned jurisdictions and Russia/Belarus restrictions under 15 CFR §746.8.</li>
+  <li>European Union: open-source software available without restriction upon further dissemination ("in the public domain" under Annex I's General Software Note; copyright and open-source licenses do not remove this status) is excluded under Dual-Use Regulation (EU) 2021/821 ((EU) 2025/2003 does not restrict open-source post-quantum cryptographic software). Under the EU Cyber Resilience Act (EU) 2024/2847, non-commercial open-source software supplied outside a commercial activity (including voluntary donations without a profit motive) is exempt.</li>
+  <li>France: France is excluded from initial Apple App Store Connect availability until an ANSSI LCEN Article 30 declaration is filed.</li>
+</ul>
+
+<h2>Open-source licensing and trademarks</h2>
+<p>TotalDrop's core, cryptography, and protocol crates are licensed under <code>MIT OR Apache-2.0</code>, client applications and CLI under <code>GPL-3.0-or-later</code>, and server implementations under <code>AGPL-3.0-or-later</code>. Complete license texts, SPDX identifiers, and third-party attributions are published in <a href="https://github.com/totaldrop-app/totaldrop/blob/main/LICENSING.md">LICENSING.md</a>.</p>
+<p>TotalDrop is an independent open-source project and is not affiliated with, sponsored by, or endorsed by Apple, Google, Microsoft, Cloudflare, or any third-party platform or store mentioned on this site. All third-party product names and trademarks belong to their respective owners.</p>
+
+<h2>Security disclosure and audit status</h2>
+<p>Vulnerability reports may be sent to <a href="mailto:security@totaldrop.app">security@totaldrop.app</a> using the details published in <a href="/.well-known/security.txt">security.txt</a>. While TotalDrop maintains formal verification models and fuzzing harnesses in public repositories, its cryptographic implementation has not yet undergone an independent paid third-party security audit.</p>
+
+<h2>Disclaimer and authoritative text</h2>
+<p>These notices are provided as transparent informational disclosures for a free open-source project and do not constitute legal advice. Every published version is preserved in the project's public repository. The English text is authoritative where any translation differs.</p>

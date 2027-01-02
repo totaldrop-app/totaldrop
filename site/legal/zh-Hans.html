@@ -1,0 +1,48 @@
+<!-- Translated from en.html 0b2bbeaadcbb. -->
+<p class="eyebrow">法律声明 · 第 1 版 · 2026年12月29日</p>
+<h1>法律、监管与许可声明。</h1>
+<p class="lead">本页集中说明 TotalDrop 的维护者信息、使用条款、可接受使用规则、数据保护通知摘要、中介角色、出口管制记录、开源许可及安全漏洞披露渠道。有关数据处理的完整技术细节，请参阅<a href="/privacy">隐私政策</a>。</p>
+
+<h2>维护者与数据控制者</h2>
+<p>TotalDrop 是由位于土耳其（Türkiye）的 Ozan Özdil 维护的免费非商业开源项目，其作为本项目及其位于 <code>totaldrop.app</code> 的托管端点的数据控制者。对于这一个人开源项目，不公开个人街道地址。</p>
+<ul>
+  <li>一般咨询与 Android 封闭测试版访问：<a href="mailto:hello@totaldrop.app">hello@totaldrop.app</a></li>
+  <li>隐私、数据保护请求与法律声明：<a href="mailto:privacy@totaldrop.app">privacy@totaldrop.app</a></li>
+  <li>安全漏洞与协调披露：<a href="mailto:security@totaldrop.app">security@totaldrop.app</a></li>
+</ul>
+
+<h2>使用条款与可接受使用</h2>
+<p>在适用法律允许的最大范围内，TotalDrop 软件与托管端点均免费、“按原样”提供，不附带任何形式的保证。托管会合服务器或中继服务器不适用任何正常运行时间承诺或商业服务级别协议（SLA）。</p>
+<p>客户端对通过托管中继传输施加 2 GiB 的预检限制（<code>HOSTED_RELAY_MAX_BYTES</code>），托管中继则自首次连接起强制执行 32 GiB 和 6 小时的硬性服务器上限。任何人均可在 <code>AGPL-3.0-or-later</code> 许可证下自建会合与中继服务器。</p>
+<p>你不得使用 TotalDrop 托管基础设施分发恶意软件、儿童性虐待材料、侵权内容或违法材料，也不得规避速率限制、发起自动化泛洪攻击或破坏他人对服务的可用性。我们可能在未事先通知的情况下对滥用流量限速或封禁。</p>
+
+<h2>隐私与数据保护摘要</h2>
+<p><a href="/privacy">隐私政策</a>详细说明了我们的服务器、Cloudflare 以及电子邮件路由会处理哪些数据。TotalDrop 没有账号、分析统计、广告或崩溃报告 SDK。本网站不设置 Cookie，仅在你选择语言（<code>td-lang</code>）或覆盖浅色/深色主题（<code>totaldrop.theme</code>）时在浏览器本地使用存储。</p>
+<ul>
+  <li>法律依据与画像：传输、STUN 查询和滥用防护依据履行所请求服务及合法利益（GDPR 第 6(1)(b) 和 (f) 条；KVKK 第 5(2)(c) 和 (f) 条）；电子邮件、安全报告和数据权利请求依据合法利益及法定义务（GDPR 第 6(1)(c) 和 (f) 条；KVKK 第 5(2)(ç) 和 (f) 条）；Android 封闭测试版访问依据同意及所请求的访问（GDPR 第 6(1)(a) 和 (b) 条；KVKK 第 5(1) 和 (2)(c) 条）。我们不使用自动化决策或用户画像。</li>
+  <li>权利、通知与保留期：在适用的情况下，根据 GDPR 第 15 至 22 条及土耳其第 6698 号法律 / KVKK 第 11 条，你可通过 <a href="mailto:privacy@totaldrop.app">privacy@totaldrop.app</a> 请求访问、更正、删除、限制或提出反对；我们会在 30 天内回复。本声明属于告知声明，并非征求同意。除仍在处理的活跃安全报告或活跃数据保护请求外，电子邮件往来在解决后最多保留 12 个月。</li>
+  <li>VERBİS 状态：作为个人非商业开源维护者（0 名员工，0 商业资产负债表），控制者适用土耳其 KVKK 委员会关于免于 VERBİS 登记的豁免规定（第 2023/1154、2025/1572 和 2025/2393 号决定）。豁免 VERBİS 登记并不免除告知、权利、安全或跨境传输义务。</li>
+  <li>跨境处理者：Cloudflare, Inc.（美国）参与了 EU-U.S. Data Privacy Framework，并将其客户与终端用户隐私承诺整合至自 2027年1月15日生效的 Customer DPA 中（参阅 Cloudflare 的<a href="https://www.cloudflare.com/privacypolicy/">隐私政策</a>）。Google LLC（美国）接收用户自愿发送至 <code>hello@totaldrop.app</code> 的 Android 封闭测试版邮件，且维护者邮箱由外部电子邮件服务商根据其各自的隐私政策托管。目前尚无针对免费开源层级的土耳其 KVKK 充分性决定或独立土耳其标准合同，因此所处理的数据已最小化。</li>
+</ul>
+
+<h2>中介角色与托管声明</h2>
+<p>托管的 <code>rendezvous.totaldrop.app</code> 与 <code>relay.totaldrop.app</code> 服务严格作为临时加密传输通道运行。它们不托管持久用户文件、公开下载链接、用户资料或社交动态，且 TotalDrop 目前不运营持久托管存储（例如 <code>store.totaldrop.app</code>）。</p>
+<p>依据土耳其第 5651 号法律（经 2026年7月24日第 7590 号法律修订，监管职能移交至网络安全署，<em>Siber Güvenlik Başkanlığı</em>）、欧盟《数字服务法》(EU) 2022/2065 以及美国 DMCA 安全港原则，我们不在托管服务器上保存持久用户内容。有关托管端点的滥用或法律通知可发送至 <a href="mailto:privacy@totaldrop.app">privacy@totaldrop.app</a> 或 <a href="mailto:security@totaldrop.app">security@totaldrop.app</a>。</p>
+
+<h2>出口管制、制裁与密码学</h2>
+<p>TotalDrop 在 <a href="https://github.com/totaldrop-app/totaldrop">totaldrop-app/totaldrop</a> 下的公共仓库中发布强开源端到端加密（<code>CPace</code>、<code>Noise XXpsk3</code>、<code>X25519</code>、<code>ML-KEM-768</code>、<code>ChaCha20-Poly1305</code>、<code>Ed25519</code> 与 <code>BLAKE3</code>）（可能涉及 <code>ECCN 5D002</code>；FIPS 204 <code>ML-DSA-65</code> 在受支持的 Rust 客户端中已编译但于 wire v0 上处于非激活状态）。</p>
+<ul>
+  <li>美国 EAR 与 OFAC：2026年12月29日，项目依据 15 CFR §742.15(b)(2) 向 BIS 与 NSA 发送了一次性免费公开加密源代码礼节性通知，涵盖项目的公共 GitHub 仓库位置（回执在 git 之外归档至少 10 年，满足 EAR 的 5 年（15 CFR §762.6）及 OFAC 31 CFR §501.601 的 10 年记录保存要求）。针对全面制裁司法管辖区以及依据 15 CFR §746.8 的俄罗斯/白俄罗斯限制，默认应用商店排除规则保持启用。</li>
+  <li>欧盟：可不受进一步传播限制而获取的开源软件（即附件一《通用软件说明》所称的“公共领域”；著作权与开源许可证不改变此属性）依据两用物项条例 (EU) 2021/821 获得排除（(EU) 2025/2003 不限制开源后量子密码软件）。依据欧盟《网络弹性法案》(EU) 2024/2847，在商业活动之外提供的非商业开源软件（包括无营利动机的自愿捐赠）获得豁免。</li>
+  <li>法国：在提交符合 LCEN 第 30 条的 ANSSI 声明之前，法国暂不纳入 Apple App Store Connect 首批上架范围。</li>
+</ul>
+
+<h2>开源许可与商标</h2>
+<p>TotalDrop 的核心、密码学与协议 crate 采用 <code>MIT OR Apache-2.0</code> 许可，客户端应用与 CLI 采用 <code>GPL-3.0-or-later</code> 许可，服务端实现采用 <code>AGPL-3.0-or-later</code> 许可。完整许可证文本、SPDX 标识符及第三方致谢发布于 <a href="https://github.com/totaldrop-app/totaldrop/blob/main/LICENSING.md">LICENSING.md</a>。</p>
+<p>TotalDrop 是独立的开源项目，与 Apple、Google、Microsoft、Cloudflare 或本网站提及的任何第三方平台或商店均无关联，亦未获得其赞助或背书。所有第三方产品名称与商标均归其各自所有者所有。</p>
+
+<h2>安全披露与审计状态</h2>
+<p>漏洞报告可发送至 <a href="mailto:security@totaldrop.app">security@totaldrop.app</a>，具体细节请参阅 <a href="/.well-known/security.txt">security.txt</a>。虽然 TotalDrop 在公共仓库中维护了形式化验证模型与模糊测试（fuzzing）套件，但其密码学实现尚未接受独立的付费第三方安全审计。</p>
+
+<h2>免责声明与正式文本</h2>
+<p>本声明仅作为免费开源项目的透明信息披露提供，不构成法律意见。每个已发布版本均保留在项目的公共仓库中。如任何译文与英文版本存在差异，以英文文本为准。</p>

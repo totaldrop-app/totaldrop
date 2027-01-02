@@ -1,0 +1,48 @@
+<!-- Translated from en.html 0b2bbeaadcbb. -->
+<p class="eyebrow">Juridiske merknader · versjon 1 · 29. desember 2026</p>
+<h1>Juridiske merknader, regulering og lisensiering.</h1>
+<p class="lead">Denne siden samler opplysninger om vedlikeholder, bruksvilkår, regler for akseptabel bruk, sammendrag av personverninformasjon, formidlerrolle, eksportkontrollstatus, lisenser for åpen kildekode og kanaler for sikkerhetsvarsling for TotalDrop på ett sted. For fullstendige tekniske detaljer om databehandling, les <a href="/privacy">personvernerklæringen</a>.</p>
+
+<h2>Vedlikeholder og behandlingsansvarlig</h2>
+<p>TotalDrop er et gratis, ikke-kommersielt prosjekt med åpen kildekode som vedlikeholdes av Ozan Özdil i Türkiye, som opptrer som behandlingsansvarlig for prosjektet og dets vertstjente endepunkter på <code>totaldrop.app</code>. Ingen personlig gateadresse publiseres for dette individuelle åpen kildekode-prosjektet.</p>
+<ul>
+  <li>Generelle henvendelser og tilgang til lukket Android-beta: <a href="mailto:hello@totaldrop.app">hello@totaldrop.app</a></li>
+  <li>Personvern, forespørsler om databeskyttelse og juridiske meldinger: <a href="mailto:privacy@totaldrop.app">privacy@totaldrop.app</a></li>
+  <li>Sikkerhetssårbarheter og koordinert varsling: <a href="mailto:security@totaldrop.app">security@totaldrop.app</a></li>
+</ul>
+
+<h2>Bruksvilkår og akseptabel bruk</h2>
+<p>TotalDrop-programvaren og de vertstjente endepunktene tilbys gratis, «som de er», uten garantier av noe slag i den grad gjeldende lov tillater det. Ingen oppetidsgaranti eller kommersiell tjenestenivåavtale gjelder for de vertstjente møte- eller reléserverne.</p>
+<p>Klientene bruker en forhåndsgrense på 2 GiB for overføringer via vertstjent relé (<code>HOSTED_RELAY_MAX_BYTES</code>), og det vertstjente reléet håndhever en absolutt servergrense på 32 GiB og 6 timer fra første tilkobling. Hvem som helst kan kjøre egne møte- og reléservere under lisensen <code>AGPL-3.0-or-later</code>.</p>
+<p>Du kan ikke bruke vertstjent TotalDrop-infrastruktur til å distribuere skadelig programvare, materiale med seksuelle overgrep mot barn, materiale som krenker rettigheter eller ulovlig materiale, og heller ikke til å omgå hastighetsgrenser, utføre automatisert overbelastning eller forstyrre tilgjengeligheten for andre. Vi kan begrense hastigheten på eller blokkere skadelig trafikk uten forvarsel.</p>
+
+<h2>Sammendrag av personvern og databeskyttelse</h2>
+<p><a href="/privacy">Personvernerklæringen</a> forklarer i full detalj hva serverne våre, Cloudflare og e-postrutingen behandler. TotalDrop har ingen kontoer, ingen analyse, ingen reklame og ingen SDK-er for krasjrapportering. Nettstedet setter ingen informasjonskapsler og bruker bare lokal nettleserlagring når du velger språk (<code>td-lang</code>) eller overstyrer lyst/mørkt tema (<code>totaldrop.theme</code>).</p>
+<ul>
+  <li>Rettslig grunnlag og profilering: overføringer, STUN-oppslag og misbruksvern bygger på oppfyllelse av en forespurt tjeneste og berettiget interesse (GDPR artikkel 6(1)(b) og (f); KVKK artikkel 5(2)(c) og (f)); e-post, sikkerhetsrapporter og forespørsler om datarettigheter bygger på berettiget interesse og rettslig forpliktelse (GDPR artikkel 6(1)(c) og (f); KVKK artikkel 5(2)(ç) og (f)); tilgang til lukket Android-beta bygger på samtykke og forespurt tilgang (GDPR artikkel 6(1)(a) og (b); KVKK artikkel 5(1) og (2)(c)). Vi bruker ikke automatiserte avgjørelser eller profilering.</li>
+  <li>Rettigheter, informasjon og oppbevaring: etter GDPR artikkel 15 til 22 og lov nr. 6698 i Türkiye / KVKK artikkel 11, der det er aktuelt, kan du be om innsyn, retting, sletting, begrensning eller protestere via <a href="mailto:privacy@totaldrop.app">privacy@totaldrop.app</a>; vi svarer innen 30 dager. Denne merknaden er en informasjonsmelding, ikke en forespørsel om samtykke. E-postkorrespondanse oppbevares i høyst 12 måneder etter at saken er løst, bortsett fra aktive sikkerhetsrapporter eller aktive databeskyttelsesforespørsler.</li>
+  <li>VERBİS-status: som en individuell, ikke-kommersiell åpen kildekode-vedlikeholder (0 ansatte, 0 kommersiell balanse) omfattes den behandlingsansvarlige av det tyrkiske KVKK-styrets unntak fra VERBİS-registrering (vedtak 2023/1154, 2025/1572 og 2025/2393). VERBİS-unntak opphever ikke plikten til informasjon, rettigheter, sikkerhet eller regler om overføring over landegrenser.</li>
+  <li>Databehandlere over landegrenser: Cloudflare, Inc. (USA) deltar i EU-U.S. Data Privacy Framework og samler personvernforpliktelser for kunder og sluttbrukere i sin Customer DPA med virkning fra 15. januar 2027 (se Cloudflares <a href="https://www.cloudflare.com/privacypolicy/">personvernerklæring</a>). Google LLC (USA) mottar e-poster om lukket Android-beta som sendes frivillig til <code>hello@totaldrop.app</code>, og vedlikeholderens postkasser driftes av eksterne e-postleverandører under deres egne personvernerklæringer. Det finnes for øyeblikket ingen tyrkisk KVKK-beslutning om tilstrekkelig beskyttelsesnivå eller frittstående tyrkisk standardkontrakt for gratis åpen kildekode-nivåer, så dataene som behandles minimeres.</li>
+</ul>
+
+<h2>Formidlerrolle og vertsmerknad</h2>
+<p>De vertstjente tjenestene <code>rendezvous.totaldrop.app</code> og <code>relay.totaldrop.app</code> fungerer utelukkende som midlertidige krypterte forbindelsesledd. De lagrer ikke varige brukerfiler, offentlige nedlastingslenker, brukerprofiler eller sosiale strømmer, og TotalDrop driver for tiden ikke vedvarende vertslagring (som <code>store.totaldrop.app</code>).</p>
+<p>I henhold til lov nr. 5651 i Türkiye (som endret ved lov nr. 7590 av 24. juli 2026, som overførte tilsynet til presidentskapet for cybersikkerhet, <em>Siber Güvenlik Başkanlığı</em>), EUs forordning om digitale tjenester (EU) 2022/2065 og amerikanske DMCA safe-harbor-prinsipper lagrer vi ikke varig brukerinnhold på vertstjente servere. Varsler om misbruk eller juridiske merknader om vertstjente endepunkter kan sendes til <a href="mailto:privacy@totaldrop.app">privacy@totaldrop.app</a> eller <a href="mailto:security@totaldrop.app">security@totaldrop.app</a>.</p>
+
+<h2>Eksportkontroll, sanksjoner og kryptografi</h2>
+<p>TotalDrop leverer sterk åpen kildekode ende-til-ende-kryptering (<code>CPace</code>, <code>Noise XXpsk3</code>, <code>X25519</code>, <code>ML-KEM-768</code>, <code>ChaCha20-Poly1305</code>, <code>Ed25519</code> og <code>BLAKE3</code>) i offentlige arkiver under <a href="https://github.com/totaldrop-app/totaldrop">totaldrop-app/totaldrop</a> (mulig <code>ECCN 5D002</code>; FIPS 204 <code>ML-DSA-65</code> er kompilert inn som inaktiv på wire v0 i støttede Rust-klienter).</p>
+<ul>
+  <li>USAs EAR og OFAC: 29. desember 2026 ble et engangs vederlagsfritt høflighetsvarsel for offentlig tilgjengelig krypteringskildekode etter 15 CFR §742.15(b)(2) sendt til BIS og NSA for prosjektets offentlige GitHub-adresser (kvittering arkivert utenfor git i minst 10 år, som dekker 5-års oppbevaringsplikt under EAR 15 CFR §762.6 og 10-års oppbevaringsplikt under OFAC 31 CFR §501.601). Standard utelukkelser i appbutikker forblir aktive for omfattende sanksjonerte jurisdiksjoner samt Russland/Belarus-restriksjoner etter 15 CFR §746.8.</li>
+  <li>EU: åpen kildekode-programvare som er tilgjengelig uten restriksjoner på videre spredning («i det offentlige domene» under den generelle programvaremerknaden i vedlegg I; opphavsrett og åpen kildekode-lisenser fjerner ikke denne statusen) er unntatt under forordning om flerbruksvarer (EU) 2021/821 ((EU) 2025/2003 begrenser ikke postkvantekryptografisk åpen kildekode-programvare). Etter EUs Cyber Resilience Act (EU) 2024/2847 er ikke-kommersiell åpen kildekode-programvare levert utenfor kommersiell virksomhet (inkludert frivillige donasjoner uten profittmotiv) unntatt.</li>
+  <li>Frankrike: Frankrike er utelukket fra den første tilgjengeligheten i Apple App Store Connect inntil en ANSSI LCEN artikkel 30-erklæring er sendt inn.</li>
+</ul>
+
+<h2>Lisenser for åpen kildekode og varemerker</h2>
+<p>TotalDrops kjerne-, kryptografi- og protokollpakker er lisensiert under <code>MIT OR Apache-2.0</code>, klientapplikasjoner og CLI under <code>GPL-3.0-or-later</code>, og serverimplementasjoner under <code>AGPL-3.0-or-later</code>. Fullstendige lisenstekster, SPDX-identifikatorer og tredjepartsangivelser er publisert i <a href="https://github.com/totaldrop-app/totaldrop/blob/main/LICENSING.md">LICENSING.md</a>.</p>
+<p>TotalDrop er et uavhengig åpen kildekode-prosjekt og er ikke tilknyttet, sponset av eller anbefalt av Apple, Google, Microsoft, Cloudflare eller noen annen tredjepartsplattform eller butikk som nevnes på dette nettstedet. Alle tredjeparts produktnavn og varemerker tilhører sine respektive eiere.</p>
+
+<h2>Sikkerhetsvarsling og revisjonsstatus</h2>
+<p>Sårbarhetsrapporter kan sendes til <a href="mailto:security@totaldrop.app">security@totaldrop.app</a> ved å bruke detaljene publisert i <a href="/.well-known/security.txt">security.txt</a>. Selv om TotalDrop vedlikeholder formelle verifikasjonsmodeller og fuzzing-oppsett i offentlige arkiver, har kryptografiimplementeringen ennå ikke gjennomgått en uavhengig, betalt tredjeparts sikkerhetsrevisjon.</p>
+
+<h2>Ansvarsfraskrivelse og gjeldende tekst</h2>
+<p>Disse merknadene gis som åpen og gjennomsiktig informasjon for et gratis åpen kildekode-prosjekt og utgjør ikke juridisk rådgivning. Hver publiserte versjon bevares i prosjektets offentlige arkiv. Den engelske teksten er gjeldende der en oversettelse avviker.</p>
