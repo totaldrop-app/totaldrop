@@ -472,6 +472,10 @@ fn endpoint_on(
             rustls::server::AlwaysResolvesServerRawPublicKeys::new(own.certified(&provider)?),
         ));
     server_tls.alpn_protocols = vec![ALPN.to_vec()];
+    // No session tickets or server-side resumption cache: every connection is
+    // fresh and unlinkable (matches client `Resumption::disabled()`).
+    server_tls.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
+    server_tls.send_tls13_tickets = 0;
     let server_crypto =
         QuicServerConfig::try_from(server_tls).map_err(|e| Error::Connect(e.to_string()))?;
     let mut server = quinn::ServerConfig::with_crypto(Arc::new(server_crypto));
@@ -521,25 +525,63 @@ pub(crate) fn close_stopped(
     conn.close(0u32.into(), b"stopped");
 }
 
+/// Maximum accepted connections queued between accept/dial tasks and
+/// [`sender_connection`].
+const MAX_PENDING_CONNS: usize = 16;
+
+/// Maximum concurrently accepted connections awaiting the receiver's control stream.
+const MAX_AWAITING_STREAM: usize = 8;
+
+/// Maximum inbound QUIC handshakes progressing concurrently in [`accept_next`]
+/// so a stalled Initial packet cannot starve legitimate peers.
+const MAX_IN_FLIGHT_HANDSHAKES: usize = 8;
+
 /// The next incoming connection whose handshake completes; the pinned key
 /// check inside TLS turns away anyone else. With `relay_only`, a connection
 /// that did not come through the relay is closed too: in privacy mode this
 /// side announced no address, and a peer that dials one anyway must not get
 /// a direct path that confirms it.
-async fn accept_one(endpoint: &quinn::Endpoint, relay_only: bool) -> Result<quinn::Connection> {
+async fn accept_next(
+    endpoint: &quinn::Endpoint,
+    relay_only: bool,
+    in_flight: &mut tokio::task::JoinSet<Option<quinn::Connection>>,
+    accepting: &mut bool,
+) -> Result<quinn::Connection> {
     loop {
-        let incoming = endpoint
-            .accept()
-            .await
-            .ok_or(Error::Connect(crate::error::msg::ENDPOINT_CLOSED.into()))?;
-        if relay_only && !crate::path::is_relay(incoming.remote_address()) {
-            incoming.refuse();
-            continue;
-        }
-        if let Ok(conn) = incoming.await {
-            return Ok(conn);
+        tokio::select! {
+            incoming = endpoint.accept(), if *accepting => {
+                let Some(incoming) = incoming else {
+                    *accepting = false;
+                    continue;
+                };
+                if (relay_only && !crate::path::is_relay(incoming.remote_address()))
+                    || in_flight.len() >= MAX_IN_FLIGHT_HANDSHAKES
+                {
+                    incoming.refuse();
+                    continue;
+                }
+                in_flight.spawn(async move {
+                    tokio::time::timeout(HANDSHAKE, incoming).await.ok()?.ok()
+                });
+            }
+            done = in_flight.join_next(), if !in_flight.is_empty() => {
+                if let Some(Ok(Some(conn))) = done {
+                    return Ok(conn);
+                }
+            }
+            else => {
+                return Err(Error::Connect(crate::error::msg::ENDPOINT_CLOSED.into()));
+            }
         }
     }
+}
+
+async fn accept_one(endpoint: &quinn::Endpoint, relay_only: bool) -> Result<quinn::Connection> {
+    let mut in_flight = tokio::task::JoinSet::new();
+    let mut accepting = true;
+    let res = accept_next(endpoint, relay_only, &mut in_flight, &mut accepting).await;
+    in_flight.abort_all();
+    res
 }
 
 /// How long the side that normally waits holds back before it also dials,
@@ -609,7 +651,7 @@ pub async fn sender_connection(
     receiver: &Paths,
     wait: Duration,
 ) -> Result<(quinn::Connection, quinn::SendStream, quinn::RecvStream)> {
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<quinn::Connection>();
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<quinn::Connection>(MAX_PENDING_CONNS);
     let mut sources = tokio::task::JoinSet::new();
     let connected = Arc::new(std::sync::atomic::AtomicBool::new(false));
     // The relay link opens on the sender's own clock: at once with no direct
@@ -640,11 +682,25 @@ pub async fn sender_connection(
         let (endpoint, tx) = (endpoint.clone(), tx.clone());
         let relay_only = receiver.relay_only;
         sources.spawn(async move {
-            while let Ok(conn) = accept_one(&endpoint, relay_only).await {
-                if tx.send(conn).is_err() {
-                    break;
+            let mut in_flight = tokio::task::JoinSet::new();
+            let mut accepting = true;
+            while let Ok(conn) =
+                accept_next(&endpoint, relay_only, &mut in_flight, &mut accepting).await
+            {
+                if let Err(err) = tx.try_send(conn) {
+                    let full = matches!(err, tokio::sync::mpsc::error::TrySendError::Full(_));
+                    match err {
+                        tokio::sync::mpsc::error::TrySendError::Full(c)
+                        | tokio::sync::mpsc::error::TrySendError::Closed(c) => {
+                            c.close(0u32.into(), b"too many connections");
+                        }
+                    }
+                    if !full {
+                        break;
+                    }
                 }
             }
+            in_flight.abort_all();
         });
     }
     if !receiver.is_empty() {
@@ -652,7 +708,7 @@ pub async fn sender_connection(
         sources.spawn(async move {
             tokio::time::sleep(REVERSE_DELAY).await;
             if let Ok(conn) = connect_any(&endpoint, &dial).await {
-                let _ = tx.send(conn);
+                let _ = tx.send(conn).await;
             }
         });
     } else {
@@ -666,14 +722,22 @@ pub async fn sender_connection(
             tokio::select! {
                 Some(conn) = rx.recv() => {
                     connected.store(true, std::sync::atomic::Ordering::SeqCst);
+                    open.retain(|c| c.close_reason().is_none());
+                    if open.len() >= MAX_AWAITING_STREAM {
+                        conn.close(0u32.into(), b"too many connections");
+                        continue;
+                    }
                     open.push(conn.clone());
                     waiting.spawn(async move {
                         conn.accept_bi().await.map(|(s, r)| (conn, s, r))
                     });
                 }
                 Some(done) = waiting.join_next(), if !waiting.is_empty() => {
-                    if let Ok(Ok(found)) = done {
-                        return Some(found);
+                    match done {
+                        Ok(Ok(found)) => return Some(found),
+                        Ok(Err(_)) | Err(_) => {
+                            open.retain(|c| c.close_reason().is_none());
+                        }
                     }
                 }
                 else => return None,

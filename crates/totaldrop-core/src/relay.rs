@@ -126,9 +126,11 @@ const LIMITS: Limits = Limits {
     retry_max: RETRY_MAX,
 };
 
-/// Whether `url` names the project's default hosted relay (`relay.totaldrop.app`).
+/// Whether `url` names the project's default hosted relay (`relay.totaldrop.app`),
+/// failing closed on path, query, fragment, encoding, and userinfo variants.
 pub(crate) fn is_hosted_relay(url: &str) -> bool {
-    crate::same_relay(url, DEFAULT_RELAY)
+    crate::relay_host_key(url)
+        .is_some_and(|key| crate::relay_host_key(DEFAULT_RELAY).as_ref() == Some(&key))
 }
 
 fn limits_for_url(url: &str) -> Limits {
@@ -146,6 +148,9 @@ pub fn check_url(url: &str) -> Result<()> {
         .map_err(|_| Error::Connect(crate::error::msg::INVALID_RELAY.into()))
 }
 
+/// Maximum time allowed for STUN DNS resolution.
+const STUN_LOOKUP_TIMEOUT: Duration = Duration::from_secs(2);
+
 /// Ask the STUN server `server` (`host:port`) which public addresses
 /// `socket` has: over IPv4, and over IPv6 too when the socket is
 /// dual-stack (#403). Both requests go out from one handle on the socket
@@ -159,7 +164,9 @@ pub fn check_url(url: &str) -> Result<()> {
 /// announced address, so the hardware (EUI-64) address never reaches a
 /// STUN server.
 pub async fn discover(socket: &UdpSocket, server: &str) -> Vec<SocketAddr> {
-    let Ok(found) = tokio::net::lookup_host(server).await else {
+    let Ok(Ok(found)) =
+        tokio::time::timeout(STUN_LOOKUP_TIMEOUT, tokio::net::lookup_host(server)).await
+    else {
         return Vec::new();
     };
     let found: Vec<SocketAddr> = found.collect();
@@ -917,10 +924,10 @@ async fn run(url: &str, own: &EndpointKey, peer: [u8; 32], c: Conn<'_>) -> Resul
                     }
                 }
                 Some(Ok(Message::Binary(b))) => {
-                    unanswered = None;
                     if let Some((from, datagrams)) = wire::parse_frame(&b)
                         && from == peer
                     {
+                        unanswered = None;
                         *carried = true;
                         for d in datagrams {
                             let _ = pipes.incoming.try_send(d.to_vec());

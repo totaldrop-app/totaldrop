@@ -15,12 +15,57 @@ use tokio::sync::Notify;
 #[derive(Debug, Clone, Default)]
 pub struct Stop(Arc<Inner>);
 
+/// Summary of staging items that could not be removed by cleanup passes
+/// associated with a [`Stop`] handle.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CleanupOutcome {
+    /// Partial (`.part`) files that remain after cleanup attempts.
+    pub pending_parts: usize,
+    /// Empty created directories that remain after cleanup attempts.
+    pub pending_dirs: usize,
+}
+
+impl CleanupOutcome {
+    /// Whether every tracked partial file and empty created directory was removed.
+    pub fn is_clean(&self) -> bool {
+        self.pending_parts == 0 && self.pending_dirs == 0
+    }
+}
+
+#[derive(Debug, Default)]
+struct LeftoverCounts(std::sync::Mutex<(usize, usize)>);
+
+/// Per-operation cleanup outcome slot registered once with [`Stop`].
+///
+/// Replacing the counts on every cleanup pass avoids double-counting across
+/// synchronous drop cleanup and later retry passes, and the mutex ensures
+/// readers never observe a torn `(pending_parts, pending_dirs)` pair.
+#[derive(Debug, Clone)]
+pub(crate) struct CleanupSlot(Arc<LeftoverCounts>);
+
+impl CleanupSlot {
+    pub(crate) fn set(&self, pending_parts: usize, pending_dirs: usize) {
+        let mut counts = self
+            .0
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *counts = (pending_parts, pending_dirs);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn clear(&self) {
+        self.set(0, 0);
+    }
+}
+
 #[derive(Debug, Default)]
 struct Inner {
     notify: Notify,
     stopped: AtomicBool,
     cleanup_notify: Notify,
     active_cleanups: AtomicUsize,
+    cleanup_slots: std::sync::Mutex<Vec<Arc<LeftoverCounts>>>,
 }
 
 pub(crate) struct CleanupDec(Arc<Inner>);
@@ -71,8 +116,38 @@ impl Stop {
         CleanupDec(Arc::clone(&self.0))
     }
 
+    /// Registers a single leftover-count slot for one receive or cleanup worker.
+    ///
+    /// Drops any already-released single-owner slot whose counts are `(0, 0)` so
+    /// reusing a [`Stop`] handle cannot grow `cleanup_slots` monotonically while
+    /// preserving leftover counts from finished workers.
+    pub(crate) fn register_cleanup_slot(&self) -> CleanupSlot {
+        let slot = Arc::new(LeftoverCounts::default());
+        let mut slots = self
+            .0
+            .cleanup_slots
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        slots.retain(|existing| {
+            if Arc::strong_count(existing) > 1 {
+                return true;
+            }
+            let counts = existing
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            *counts != (0, 0)
+        });
+        slots.push(Arc::clone(&slot));
+        CleanupSlot(slot)
+    }
+
     /// Records a background cleanup task (such as aborted receive stream or
     /// placement shutdown) that must finish before teardown reports complete.
+    ///
+    /// Note: requires an active ambient Tokio runtime handle (`Handle::try_current`).
+    /// If called outside a Tokio runtime, the task handle cannot be spawned onto
+    /// a waiter here and is not tracked by [`Stop::wait_cleanup`].
     pub(crate) fn register_cleanup(&self, handle: tokio::task::JoinHandle<()>) {
         if handle.is_finished() {
             return;
@@ -106,6 +181,33 @@ impl Stop {
             }
             notified.await;
         }
+    }
+
+    /// Returns the total unremoved partial files and empty created directories
+    /// currently recorded across cleanup slots registered on this handle.
+    pub fn cleanup_outcome(&self) -> CleanupOutcome {
+        let slots = self
+            .0
+            .cleanup_slots
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut out = CleanupOutcome::default();
+        for slot in slots.iter() {
+            let (pending_parts, pending_dirs) = *slot
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            out.pending_parts = out.pending_parts.saturating_add(pending_parts);
+            out.pending_dirs = out.pending_dirs.saturating_add(pending_dirs);
+        }
+        out
+    }
+
+    /// Waits for every registered cleanup task and returns the resulting
+    /// leftover counts.
+    pub async fn wait_cleanup_outcome(&self) -> CleanupOutcome {
+        self.wait_cleanup().await;
+        self.cleanup_outcome()
     }
 }
 
@@ -239,5 +341,112 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
+    }
+
+    #[tokio::test]
+    async fn cleanup_outcome_tracks_leftovers_without_double_counting() {
+        let stop = Stop::new();
+        assert_eq!(stop.wait_cleanup_outcome().await, CleanupOutcome::default());
+        assert!(stop.cleanup_outcome().is_clean());
+
+        let slot_a = stop.register_cleanup_slot();
+        let slot_b = stop.register_cleanup_slot();
+        let guard = stop.begin_cleanup();
+
+        // Repeated updates replace slot counts instead of accumulating.
+        slot_a.set(2, 3);
+        slot_a.set(1, 2);
+        slot_b.set(0, 1);
+        assert_eq!(
+            stop.cleanup_outcome(),
+            CleanupOutcome {
+                pending_parts: 1,
+                pending_dirs: 3,
+            }
+        );
+        assert!(!stop.cleanup_outcome().is_clean());
+
+        let waiter = tokio::spawn({
+            let s = stop.clone();
+            async move { s.wait_cleanup_outcome().await }
+        });
+        assert!(!waiter.is_finished());
+
+        slot_a.set(1, 0);
+        drop(guard);
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(1), waiter)
+                .await
+                .unwrap()
+                .unwrap(),
+            CleanupOutcome {
+                pending_parts: 1,
+                pending_dirs: 1,
+            }
+        );
+
+        slot_a.clear();
+        slot_b.clear();
+        assert!(stop.wait_cleanup_outcome().await.is_clean());
+    }
+
+    #[test]
+    fn cleanup_outcome_reads_never_tear_across_concurrent_updates() {
+        let stop = Stop::new();
+        let slot = stop.register_cleanup_slot();
+        slot.set(1, 0);
+        let done = Arc::new(AtomicBool::new(false));
+        let done_reader = Arc::clone(&done);
+        let stop_reader = stop.clone();
+
+        let reader = std::thread::spawn(move || {
+            let mut polls = 0usize;
+            while !done_reader.load(Ordering::Acquire) {
+                let outcome = stop_reader.cleanup_outcome();
+                assert!(
+                    (outcome.pending_parts == 1 && outcome.pending_dirs == 0)
+                        || (outcome.pending_parts == 0 && outcome.pending_dirs == 1),
+                    "observed torn outcome: {outcome:?}"
+                );
+                polls = polls.saturating_add(1);
+            }
+            polls
+        });
+
+        for i in 0..100_000usize {
+            if i % 2 == 0 {
+                slot.set(0, 1);
+            } else {
+                slot.set(1, 0);
+            }
+        }
+        done.store(true, Ordering::Release);
+        let _polls = reader.join().unwrap();
+    }
+
+    #[test]
+    fn register_cleanup_slot_prunes_clean_dropped_slots_only() {
+        let stop = Stop::new();
+        let dropped_clean = stop.register_cleanup_slot();
+        dropped_clean.set(0, 0);
+        drop(dropped_clean);
+
+        let dropped_leftover = stop.register_cleanup_slot();
+        dropped_leftover.set(2, 1);
+        drop(dropped_leftover);
+
+        let live_clean = stop.register_cleanup_slot();
+        let _new_slot = stop.register_cleanup_slot();
+
+        // Only dropped_leftover, live_clean, and _new_slot remain.
+        assert_eq!(stop.0.cleanup_slots.lock().unwrap().len(), 3);
+        assert_eq!(
+            stop.cleanup_outcome(),
+            CleanupOutcome {
+                pending_parts: 2,
+                pending_dirs: 1,
+            }
+        );
+        drop(live_clean);
     }
 }
