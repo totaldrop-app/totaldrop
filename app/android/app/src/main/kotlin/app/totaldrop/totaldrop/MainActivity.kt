@@ -136,6 +136,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        activityToken = teardownGuard.claim()
         // Multi-window Drag & Drop (#632): cross-app drops route through the
         // same ShareCopier / SharedFiles trust boundary as Share intents.
         installDragDrop()
@@ -261,14 +262,17 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         // MainActivity uses an activity-scoped FlutterEngine and handles standard
         // configuration changes via android:configChanges. Tear down active
-        // transfers and staged copies only on a real exit (isFinishing);
-        // non-finishing destruction preserves both while cleanUpFlutterEngine()
-        // detaches this engine's TransferJob.onStop callback.
+        // transfers and staged copies only on a real exit (isFinishing) and only
+        // when this instance still holds the process-wide current-activity token;
+        // a stale finishing onDestroy() delivered after a replacement activity's
+        // onCreate() must leave the replacement's job and shared/ intact (#1038).
         if (isFinishing) {
             if (TransferJob.onStop === transferStop) TransferJob.onStop = null
             transferStop = null
-            TransferJob.end(this)
-            copier.clearAll()
+            teardownGuard.teardownIfCurrent(activityToken, isFinishing = true) {
+                TransferJob.end(this)
+                copier.clearAll()
+            }
         }
         super.onDestroy()
     }
@@ -341,6 +345,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private var askedForNotifications = false
+    private var activityToken: Long = 0L
     private var transferStop: (() -> Unit)? = null
     private var pendingQrScan: MethodChannel.Result? = null
     private var networkBridge: NetworkBridge? = null
@@ -352,6 +357,7 @@ class MainActivity : FlutterActivity() {
         // One for the process: a copy of an activity that went away still
         // runs on its thread, before the next activity's clear-up.
         private var sharedCopier: ShareCopier? = null
+        internal val teardownGuard = ActivityTeardownGuard()
         private val nextShare = AtomicLong()
         private const val REQUEST_QR_SCAN = 2901
 
@@ -384,5 +390,35 @@ class MainActivity : FlutterActivity() {
         const val ACTION_SHORTCUT_SEND = Launches.ACTION_SHORTCUT_SEND
         const val ACTION_SHORTCUT_RECEIVE = Launches.ACTION_SHORTCUT_RECEIVE
         const val ACTION_SHORTCUT_CLIPBOARD = Launches.ACTION_SHORTCUT_CLIPBOARD
+    }
+}
+
+/** Tracks the process-wide current [MainActivity] instance so a delayed
+ * finishing `onDestroy()` from a replaced activity cannot tear down the
+ * replacement's transfer job or staged share directory (#1038). */
+internal class ActivityTeardownGuard {
+    private val nextToken = AtomicLong(0L)
+    private val currentToken = AtomicLong(0L)
+
+    /** Claims process-wide ownership for a newly created activity and returns
+     * its positive, monotonically increasing token. */
+    fun claim(): Long {
+        val token = nextToken.incrementAndGet()
+        currentToken.set(token)
+        return token
+    }
+
+    /** Runs [teardown] only when [isFinishing] is true and [token] still owns
+     * the process-wide active slot, clearing the slot atomically so stale or
+     * duplicate calls cannot tear down a replacement activity. */
+    fun teardownIfCurrent(
+        token: Long,
+        isFinishing: Boolean,
+        teardown: () -> Unit,
+    ): Boolean {
+        if (!isFinishing || token <= 0L) return false
+        if (!currentToken.compareAndSet(token, 0L)) return false
+        teardown()
+        return true
     }
 }
