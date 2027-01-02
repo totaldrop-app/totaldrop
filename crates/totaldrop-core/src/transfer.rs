@@ -261,9 +261,36 @@ struct ReceiveState {
     cleaned: bool,
     parts: HashSet<PathBuf>,
     dirs: Vec<PathBuf>,
+    placed_dirs: HashSet<PathBuf>,
+    cleanup_slot: Option<crate::stop::CleanupSlot>,
 }
 
 impl ReceiveState {
+    fn pending_dir_count(&self) -> usize {
+        self.dirs
+            .iter()
+            .filter(|dir| !self.placed_dirs.contains(*dir))
+            .count()
+    }
+
+    fn mark_placed_dir(&mut self, dir: &Path) {
+        for created in &self.dirs {
+            if dir.starts_with(created) {
+                self.placed_dirs.insert(created.clone());
+            }
+        }
+    }
+
+    fn sync_cleanup_slot(&self) {
+        if let Some(slot) = &self.cleanup_slot {
+            if self.cleaned {
+                slot.set(self.parts.len(), self.pending_dir_count());
+            } else {
+                slot.set(0, 0);
+            }
+        }
+    }
+
     fn clean_now(&mut self) {
         self.abandoned = true;
         self.cleaned = true;
@@ -273,7 +300,10 @@ impl ReceiveState {
                 self.parts.insert(part);
             }
         }
-        let dirs = std::mem::take(&mut self.dirs);
+        let dirs: Vec<PathBuf> = std::mem::take(&mut self.dirs)
+            .into_iter()
+            .filter(|d| !self.placed_dirs.contains(d))
+            .collect();
         // Retry briefly on transient Windows delete-pending / AV locks
         // so empty created folders are not left behind (#92).
         remove_created_dirs(&dirs);
@@ -281,6 +311,7 @@ impl ReceiveState {
             .into_iter()
             .filter(|d| std::fs::symlink_metadata(d).is_ok())
             .collect();
+        self.sync_cleanup_slot();
     }
 }
 
@@ -347,10 +378,13 @@ impl Drop for PartFile {
                 if std::fs::remove_file(&path).is_ok() || std::fs::symlink_metadata(&path).is_err()
                 {
                     st.parts.remove(&path);
+                    st.sync_cleanup_slot();
                 }
             }
         } else {
-            self.state.lock().parts.remove(&path);
+            let mut st = self.state.lock();
+            st.parts.remove(&path);
+            st.sync_cleanup_slot();
         }
     }
 }
@@ -474,6 +508,7 @@ impl ReceiveCleanup {
         stop: Stop,
         progress: Arc<ProgressGate>,
     ) -> Self {
+        state.lock().cleanup_slot = Some(stop.register_cleanup_slot());
         Self {
             state,
             gate: Some(gate),
@@ -712,6 +747,7 @@ impl PlacementGate {
                 if std::fs::remove_file(&path).is_ok() || std::fs::symlink_metadata(&path).is_err()
                 {
                     st.parts.remove(&path);
+                    st.sync_cleanup_slot();
                 }
             });
             return;
@@ -719,6 +755,7 @@ impl PlacementGate {
         let mut st = state.lock();
         if std::fs::remove_file(&path).is_ok() || std::fs::symlink_metadata(&path).is_err() {
             st.parts.remove(&path);
+            st.sync_cleanup_slot();
         }
     }
 
@@ -744,6 +781,7 @@ impl PlacementGate {
                         || std::fs::symlink_metadata(&path).is_err()
                     {
                         st.parts.remove(&path);
+                        st.sync_cleanup_slot();
                     }
                     let _ = tx.send(());
                 });
@@ -754,6 +792,7 @@ impl PlacementGate {
                 if std::fs::remove_file(&path).is_ok() || std::fs::symlink_metadata(&path).is_err()
                 {
                     st.parts.remove(&path);
+                    st.sync_cleanup_slot();
                 }
                 None
             }
@@ -858,9 +897,13 @@ impl PlacementGate {
                     return Err(Error::Stopped);
                 }
                 let r = place_no_clobber(&part.path, &dir, &name);
-                if r.is_ok() && !part.path.exists() {
-                    st.parts.remove(&part.path);
-                    part.keep = true;
+                if r.is_ok() {
+                    if !part.path.exists() {
+                        st.parts.remove(&part.path);
+                        st.sync_cleanup_slot();
+                        part.keep = true;
+                    }
+                    st.mark_placed_dir(&dir);
                 }
                 r
             });
@@ -3357,25 +3400,47 @@ where
         }
     }
     if !failed_dir_roots.is_empty() {
-        let dirs_to_remove: Vec<PathBuf> = state
-            .lock()
-            .dirs
-            .iter()
-            .filter(|dir| {
-                dir.strip_prefix(&canonical_dir)
+        // Drain failed-root dirs out of `state.dirs` under the lock so
+        // `dirs_slot` is their sole owner; if `accept()` is aborted while
+        // awaiting `spawn_blocking`, `ReceiveCleanup::drop` will not re-clean
+        // or double-count the same paths (#1043).
+        let dirs_to_remove: Vec<PathBuf> = {
+            let mut st = state.lock();
+            let mut remove = Vec::new();
+            let mut keep = Vec::with_capacity(st.dirs.len());
+            for dir in std::mem::take(&mut st.dirs) {
+                let is_failed_root = dir
+                    .strip_prefix(&canonical_dir)
                     .ok()
                     .and_then(|rel| rel.components().next())
                     .and_then(|c| match c {
                         std::path::Component::Normal(name) => Some(name),
                         _ => None,
                     })
-                    .is_some_and(|name| failed_dir_roots.contains(name))
-            })
-            .cloned()
-            .collect();
+                    .is_some_and(|name| failed_dir_roots.contains(name));
+                if is_failed_root {
+                    remove.push(dir);
+                } else {
+                    keep.push(dir);
+                }
+            }
+            st.dirs = keep;
+            st.sync_cleanup_slot();
+            remove
+        };
         if !dirs_to_remove.is_empty() {
+            let cleanup_guard = stop.begin_cleanup();
+            let dirs_slot = stop.register_cleanup_slot();
+            // Fail closed if the worker panics before `remove_created_dirs` finishes.
+            dirs_slot.set(0, dirs_to_remove.len());
             let _ = tokio::task::spawn_blocking(move || {
+                let _cleanup = cleanup_guard;
                 remove_created_dirs(&dirs_to_remove);
+                let remaining = dirs_to_remove
+                    .iter()
+                    .filter(|d| std::fs::symlink_metadata(d).is_ok())
+                    .count();
+                dirs_slot.set(0, remaining);
             })
             .await;
         }
@@ -8827,5 +8892,47 @@ mod tests {
     #[tokio::test]
     async fn stop_wait_cleanup_waits_for_blocked_writer_on_abort() {
         run_blocked_writer_wait_cleanup_case(true).await;
+    }
+
+    #[test]
+    fn receive_state_cleanup_outcome_excludes_placed_dirs_and_counts_leftovers() {
+        let base = temp_test_dir("cleanup-outcome");
+        let root = base.join("folder");
+        let placed = root.join("placed");
+        let empty = root.join("empty");
+        std::fs::create_dir_all(&placed).unwrap();
+        std::fs::create_dir_all(&empty).unwrap();
+        std::fs::write(placed.join("saved.txt"), b"saved").unwrap();
+        let lingering_part = base.join("nonempty.part");
+        // Create a directory at the `.part` path so `remove_file` fails on
+        // POSIX (`EISDIR`/`EPERM`) and keeps the entry in `state.parts`.
+        std::fs::create_dir_all(&lingering_part).unwrap();
+
+        let stop = Stop::new();
+        let slot = stop.register_cleanup_slot();
+        let mut state = ReceiveState {
+            cleanup_slot: Some(slot),
+            dirs: vec![root.clone(), placed.clone(), empty.clone()],
+            ..ReceiveState::default()
+        };
+        state.parts.insert(lingering_part.clone());
+        state.mark_placed_dir(&placed);
+        state.clean_now();
+
+        assert!(!empty.exists(), "empty unplaced dir should be removed");
+        assert!(placed.exists(), "placed dir must be skipped by clean_now");
+        assert!(
+            root.exists(),
+            "ancestor of placed dir must be skipped by clean_now"
+        );
+        assert_eq!(
+            stop.cleanup_outcome(),
+            crate::CleanupOutcome {
+                pending_parts: 1,
+                pending_dirs: 0,
+            }
+        );
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
