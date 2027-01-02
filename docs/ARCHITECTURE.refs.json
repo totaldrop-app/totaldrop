@@ -681,39 +681,39 @@
   "server/rendezvous-worker/src/limit.ts:114": [
     "export class RateLimiter {"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:208": [
+  "server/rendezvous-worker/src/mailbox.ts:218": [
     "async fetch(request: Request): Promise<Response> {"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:303": [
+  "server/rendezvous-worker/src/mailbox.ts:313": [
     "async webSocketMessage(ws: WebSocket, data: ArrayBuffer | string): Promise<void> {"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:438": [
+  "server/rendezvous-worker/src/mailbox.ts:448": [
     "if (scary || allClosed) sql.exec(\"DELETE FROM pending\");"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:506": [
+  "server/rendezvous-worker/src/mailbox.ts:517": [
     "async webSocketClose(ws: WebSocket): Promise<void> {"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:516": [
+  "server/rendezvous-worker/src/mailbox.ts:527": [
     "async alarm(): Promise<void> {"
   ],
-  "server/rendezvous-worker/src/mailbox.ts:81-112": [
+  "server/rendezvous-worker/src/mailbox.ts:85-117": [
     "private schema(): void {",
     "`);"
   ],
   "server/totaldrop-relay/Cargo.toml:18": [
     "totaldrop-proto = { version = \"0.2.0-beta.6\", path = \"../../crates/totaldrop-proto\" }"
   ],
-  "server/totaldrop-relay/src/lib.rs:213-225": [
+  "server/totaldrop-relay/src/lib.rs:213-229": [
     "struct State {",
     "}"
   ],
-  "server/totaldrop-relay/src/lib.rs:560": [
+  "server/totaldrop-relay/src/lib.rs:619": [
     "pub async fn serve(self, listener: TcpListener) {"
   ],
   "server/totaldrop-relay/src/lib.rs:65": [
     "pub struct Config {"
   ],
-  "server/totaldrop-relay/src/lib.rs:776-777": [
+  "server/totaldrop-relay/src/lib.rs:835-836": [
     "if ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, key)",
     ".verify(&wire::signed_bytes(&challenge), &signature)"
   ],
