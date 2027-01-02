@@ -520,3 +520,221 @@ test("ended guard ignores pipelined frames after shut() while socket lingers (#7
   await mb.webSocketMessage(s0, addFrame("extra2", new Uint8Array([8, 8, 8])));
   assert.equal(c1.received.length, c1CountAfterClose);
 });
+
+test("scary retirement failing near mailboxTtl retries within RETIRE_RETRY_BUDGET and wipes on recovery (#1044)", async () => {
+  const h = makeHarness();
+  const realNow = Date.now;
+  let clock = 1_700_000_000_000;
+  Date.now = () => clock;
+  try {
+    const created = clock;
+    const mb = h.newIsolate();
+    const { server: s0 } = await openSocket(mb, created);
+    const { server: s1 } = await openSocket(mb, created);
+    await mb.webSocketMessage(s0, claimFrame(7, TOKEN_BYTES));
+    await mb.webSocketMessage(s1, claimFrame(7));
+    await mb.webSocketMessage(s0, addFrame("pake", new Uint8Array([1])));
+    await mb.webSocketMessage(s1, addFrame("pake", new Uint8Array([2])));
+
+    // Advance close to mailboxTtl so retirement retries cross tomb.until.
+    clock = created + 60 * 60_000 - 10_000;
+    h.directory.failRelease = true;
+    await mb.webSocketMessage(s0, closeFrame("scary"));
+    await mb.webSocketMessage(s1, closeFrame("lonely"));
+    const tomb = h.sql
+      .exec<{ until: number; retire: number; retire_until: number | null }>(
+        "SELECT until, retire, retire_until FROM tombstone WHERE id = 0",
+      )
+      .one();
+    assert.equal(tomb.until, created + 60 * 60_000);
+    assert.equal(tomb.retire, 1);
+    assert.equal(tomb.retire_until, clock + 10 * 60_000);
+    assert.equal(h.storage.alarm, clock + 30_000);
+
+    // Past tomb.until, Directory is still failing: keep retrying within budget.
+    clock += 30_000;
+    assert.ok(clock > tomb.until);
+    await mb.alarm();
+    assert.equal(h.storage.alarm, clock + 30_000);
+
+    // Directory recovers past tomb.until: retire succeeds and DO wipes immediately.
+    h.directory.failRelease = false;
+    clock += 30_000;
+    await mb.alarm();
+    const tables = h.sql
+      .exec<{ name: string }>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+      )
+      .toArray();
+    assert.deepEqual(tables, []);
+    assert.equal(h.storage.alarm, null);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test("permanent Directory failure stops retrying after RETIRE_RETRY_BUDGET and wipes DO (#1044)", async () => {
+  const h = makeHarness();
+  const realNow = Date.now;
+  let clock = 1_700_000_000_000;
+  Date.now = () => clock;
+  try {
+    const created = clock;
+    const mb = h.newIsolate();
+    const { server: s0 } = await openSocket(mb, created);
+    const { server: s1 } = await openSocket(mb, created);
+    await mb.webSocketMessage(s0, claimFrame(7, TOKEN_BYTES));
+    await mb.webSocketMessage(s1, claimFrame(7));
+    await mb.webSocketMessage(s0, addFrame("pake", new Uint8Array([1])));
+    await mb.webSocketMessage(s1, addFrame("pake", new Uint8Array([2])));
+
+    // Permanent failure when mailbox ends right at mailboxTtl.
+    clock = created + 60 * 60_000;
+    h.directory.failRelease = true;
+    await mb.webSocketMessage(s0, closeFrame("scary"));
+    await mb.webSocketMessage(s1, closeFrame("lonely"));
+    const retireUntil = clock + 10 * 60_000;
+    assert.equal(h.storage.alarm, clock + 30_000);
+
+    // Retry before deadline stays scheduled.
+    clock = retireUntil - 10_000;
+    await mb.alarm();
+    assert.equal(h.storage.alarm, retireUntil);
+
+    // Once RETIRE_RETRY_BUDGET expires, DO stops retrying and wipes completely.
+    clock = retireUntil;
+    await mb.alarm();
+    const tables = h.sql
+      .exec<{ name: string }>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+      )
+      .toArray();
+    assert.deepEqual(tables, []);
+    assert.equal(h.storage.alarm, null);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test("legacy tombstone migrates retire_until and falls back to tomb.until when NULL (#1044)", async () => {
+  const h = makeHarness();
+  const realNow = Date.now;
+  let clock = 1_700_000_000_000;
+  Date.now = () => clock;
+  try {
+    // Seed a pre-retire_until tombstone schema (with nameplate, mailbox, retire).
+    h.sql.exec(`
+      CREATE TABLE tombstone (
+        id INTEGER PRIMARY KEY CHECK (id = 0),
+        until INTEGER NOT NULL,
+        nameplate INTEGER,
+        mailbox TEXT,
+        retire INTEGER NOT NULL DEFAULT 0
+      );
+    `);
+    const until = clock + 5 * 60_000;
+    h.sql.exec(
+      "INSERT INTO tombstone (id, until, nameplate, mailbox, retire) VALUES (0, ?, ?, ?, 1)",
+      until,
+      7,
+      MAILBOX_HEX,
+    );
+
+    const mb = h.newIsolate();
+    const cols = new Set(
+      h.sql
+        .exec<{ name: string }>("PRAGMA table_info(tombstone)")
+        .toArray()
+        .map((c) => c.name),
+    );
+    assert.ok(cols.has("retire_until"));
+    assert.equal(
+      h.sql
+        .exec<{ retire_until: number | null }>("SELECT retire_until FROM tombstone WHERE id = 0")
+        .one().retire_until,
+      null,
+    );
+
+    // While Directory fails before tomb.until, retries continue against tomb.until fallback.
+    h.directory.failRelease = true;
+    await mb.alarm();
+    assert.equal(h.directory.releaseCalls.length, 1);
+    assert.equal(h.storage.alarm, clock + 30_000);
+
+    // Once tomb.until arrives, NULL retire_until falls back to tomb.until and wipes DO.
+    clock = until;
+    await mb.alarm();
+    assert.equal(h.directory.releaseCalls.length, 2);
+    const tables = h.sql
+      .exec<{ name: string }>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+      )
+      .toArray();
+    assert.deepEqual(tables, []);
+    assert.equal(h.storage.alarm, null);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test("retry-budget exhaustion before tomb.until clears retirement metadata while keeping tombstone (#1044)", async () => {
+  const h = makeHarness();
+  const realNow = Date.now;
+  let clock = 1_700_000_000_000;
+  Date.now = () => clock;
+  try {
+    const created = clock;
+    const mb = h.newIsolate();
+    const { server: s0 } = await openSocket(mb, created);
+    const { server: s1 } = await openSocket(mb, created);
+    await mb.webSocketMessage(s0, claimFrame(7, TOKEN_BYTES));
+    await mb.webSocketMessage(s1, claimFrame(7));
+    await mb.webSocketMessage(s0, addFrame("pake", new Uint8Array([1])));
+    await mb.webSocketMessage(s1, addFrame("pake", new Uint8Array([2])));
+
+    // Fail scary retirement early so retire_until expires long before tomb.until.
+    clock = created + 60_000;
+    h.directory.failRelease = true;
+    await mb.webSocketMessage(s0, closeFrame("scary"));
+    await mb.webSocketMessage(s1, closeFrame("lonely"));
+    const tombBefore = h.sql
+      .exec<{ until: number; retire: number; retire_until: number | null }>(
+        "SELECT until, retire, retire_until FROM tombstone WHERE id = 0",
+      )
+      .one();
+    assert.equal(tombBefore.retire, 1);
+    assert.ok(tombBefore.retire_until !== null && tombBefore.retire_until < tombBefore.until);
+
+    clock = tombBefore.retire_until!;
+    await mb.alarm();
+
+    const tombAfter = h.sql
+      .exec<{
+        until: number;
+        nameplate: number | null;
+        mailbox: string | null;
+        retire: number;
+        retire_until: number | null;
+      }>("SELECT until, nameplate, mailbox, retire, retire_until FROM tombstone WHERE id = 0")
+      .one();
+    assert.equal(tombAfter.until, tombBefore.until);
+    assert.equal(tombAfter.nameplate, null);
+    assert.equal(tombAfter.mailbox, null);
+    assert.equal(tombAfter.retire, 0);
+    assert.equal(tombAfter.retire_until, null);
+    assert.equal(h.storage.alarm, tombBefore.until);
+
+    // Tombstone still wipes completely once tomb.until passes.
+    clock = tombBefore.until;
+    await mb.alarm();
+    const tables = h.sql
+      .exec<{ name: string }>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+      )
+      .toArray();
+    assert.deepEqual(tables, []);
+    assert.equal(h.storage.alarm, null);
+  } finally {
+    Date.now = realNow;
+  }
+});

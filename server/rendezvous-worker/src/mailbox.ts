@@ -41,6 +41,9 @@ const CLAIM_TIMEOUT = 10_000;
 /** Retry interval when a scary retirement could not reach Directory during
  * finish() (typically during an attack wave; #768). */
 const RETIRE_RETRY_DELAY = 30_000;
+/** Upper bound on retrying a failed scary retirement after finish() (#1044),
+ * so a permanent Directory failure cannot keep a tombstone DO alive forever. */
+const RETIRE_RETRY_BUDGET = 10 * 60_000;
 
 /** Most messages one side may post. */
 const MAX_MESSAGES_PER_SIDE = 32;
@@ -61,6 +64,7 @@ type Tombstone = {
   nameplate: number | null;
   mailbox: string | null;
   retire: number;
+  retire_until: number | null;
 };
 
 class Refusal extends Error {}
@@ -107,7 +111,8 @@ export class Mailbox extends DurableObject<Env> {
           until INTEGER NOT NULL,
           nameplate INTEGER,
           mailbox TEXT,
-          retire INTEGER NOT NULL DEFAULT 0
+          retire INTEGER NOT NULL DEFAULT 0,
+          retire_until INTEGER
         );
       `);
     // Upgrade live DOs that created meta/tombstone before these columns existed.
@@ -135,6 +140,9 @@ export class Mailbox extends DurableObject<Env> {
     if (!tombCols.has("retire")) {
       sql.exec("ALTER TABLE tombstone ADD COLUMN retire INTEGER NOT NULL DEFAULT 0");
     }
+    if (!tombCols.has("retire_until")) {
+      sql.exec("ALTER TABLE tombstone ADD COLUMN retire_until INTEGER");
+    }
   }
 
   private meta(): Meta | null {
@@ -150,7 +158,9 @@ export class Mailbox extends DurableObject<Env> {
     if (this.wiped) return null;
     return (
       this.ctx.storage.sql
-        .exec<Tombstone>("SELECT until, nameplate, mailbox, retire FROM tombstone WHERE id = 0")
+        .exec<Tombstone>(
+          "SELECT until, nameplate, mailbox, retire, retire_until FROM tombstone WHERE id = 0",
+        )
         .toArray()[0] ?? null
     );
   }
@@ -487,16 +497,17 @@ export class Mailbox extends DurableObject<Env> {
     const until = meta.created + LIMITS.mailboxTtl;
     if (now < until || retryRetire) {
       this.schema();
-      const tombUntil = Math.max(until, retryRetire ? now + RETIRE_RETRY_DELAY : until);
+      const retireUntil = retryRetire ? now + RETIRE_RETRY_BUDGET : null;
       this.ctx.storage.sql.exec(
-        "INSERT INTO tombstone (id, until, nameplate, mailbox, retire) VALUES (0, ?, ?, ?, ?)",
-        tombUntil,
+        "INSERT INTO tombstone (id, until, nameplate, mailbox, retire, retire_until) VALUES (0, ?, ?, ?, ?, ?)",
+        until,
         retryRetire ? meta.nameplate : null,
         retryRetire ? meta.mailbox : null,
         retryRetire ? 1 : 0,
+        retireUntil,
       );
       await this.ctx.storage.setAlarm(
-        retryRetire ? Math.min(tombUntil, now + RETIRE_RETRY_DELAY) : tombUntil,
+        retireUntil !== null ? Math.min(retireUntil, now + RETIRE_RETRY_DELAY) : until,
       );
     } else {
       this.wiped = true;
@@ -521,14 +532,19 @@ export class Mailbox extends DurableObject<Env> {
       if (!tomb) return;
       if (tomb.retire === 1 && tomb.nameplate !== null && tomb.mailbox !== null) {
         const { nameplate, mailbox } = tomb;
+        const retireDeadline = tomb.retire_until ?? tomb.until;
         const outcome = await withRetry(() => this.directory().release(nameplate, mailbox, true));
         if (outcome.ok) {
           this.ctx.storage.sql.exec(
-            "UPDATE tombstone SET nameplate = NULL, mailbox = NULL, retire = 0 WHERE id = 0",
+            "UPDATE tombstone SET nameplate = NULL, mailbox = NULL, retire = 0, retire_until = NULL WHERE id = 0",
           );
-        } else if (now < tomb.until) {
-          await this.ctx.storage.setAlarm(Math.min(tomb.until, now + RETIRE_RETRY_DELAY));
+        } else if (now < retireDeadline) {
+          await this.ctx.storage.setAlarm(Math.min(retireDeadline, now + RETIRE_RETRY_DELAY));
           return;
+        } else if (now < tomb.until) {
+          this.ctx.storage.sql.exec(
+            "UPDATE tombstone SET nameplate = NULL, mailbox = NULL, retire = 0, retire_until = NULL WHERE id = 0",
+          );
         }
       }
       if (now >= tomb.until) {

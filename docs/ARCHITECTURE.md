@@ -377,10 +377,10 @@ into their own UI state: Qt properties on Linux
    Worker (`server/rendezvous-worker/src/index.ts:146-151`).
 4. Mailbox object: `MAILBOX.getByName(record.mailbox).fetch`
    (`server/rendezvous-worker/src/index.ts:159`) → `Mailbox.fetch`
-   (`server/rendezvous-worker/src/mailbox.ts:208`) → messages in
-   `webSocketMessage` (`server/rendezvous-worker/src/mailbox.ts:303`),
-   closing and expiry in `webSocketClose` (`server/rendezvous-worker/src/mailbox.ts:506`)
-   and `alarm` (`server/rendezvous-worker/src/mailbox.ts:516`). Retries
+   (`server/rendezvous-worker/src/mailbox.ts:218`) → messages in
+   `webSocketMessage` (`server/rendezvous-worker/src/mailbox.ts:313`),
+   closing and expiry in `webSocketClose` (`server/rendezvous-worker/src/mailbox.ts:517`)
+   and `alarm` (`server/rendezvous-worker/src/mailbox.ts:527`). Retries
    for occasional platform "internal error" responses live in `withRetry`
    (`server/rendezvous-worker/src/retry.ts`, #119).
 5. The relay Worker follows the same pattern:
@@ -395,7 +395,7 @@ into their own UI state: Qt properties on Linux
 
 The Rust servers are the second implementation of the same protocol:
 `server/totaldrop-rendezvous/src/lib.rs:540` `serve`,
-`server/totaldrop-relay/src/lib.rs:560` `serve`.
+`server/totaldrop-relay/src/lib.rs:619` `serve`.
 
 ## 3. Data model and state
 
@@ -434,20 +434,22 @@ There is no database on the client.
 | `state` | `id = 0`, `high`, `active` | Highest nameplate and active count (single row) |
 
 **`Mailbox`** (rendezvous; one instance per code):
-`server/rendezvous-worker/src/mailbox.ts:81-112`
+`server/rendezvous-worker/src/mailbox.ts:85-117`
 
 | Table | Columns | Purpose |
 | --- | --- | --- |
 | `meta` | `id = 0`, `nameplate`, `mailbox`, `token`, `created`, `released`, `scared` | The mailbox itself |
 | `sides` | `side` PK, `conn`, `posted`, `closed` | Connections of the two sides |
 | `pending` | `id`, `from_side`, `phase`, `body` | **Encrypted** messages waiting until the peer arrives |
-| `tombstone` | `id = 0`, `until`, `nameplate`, `mailbox`, `retire` | Blocks zombie re-init until `mailboxTtl` and retries failed scary retirements |
+| `tombstone` | `id = 0`, `until`, `nameplate`, `mailbox`, `retire`, `retire_until` | Blocks zombie re-init until `mailboxTtl` and retries failed scary retirements up to `retire_until` |
 
 Lifetimes: unclaimed mailbox 15 min, mailbox at most 60 min
 (`server/rendezvous-worker/src/directory.ts:16`,
-`server/rendezvous-worker/src/directory.ts:18`). `pending` is deleted once
+`server/rendezvous-worker/src/directory.ts:18`); if a scary retirement fails
+near expiry, the tombstone retries for up to 10 min past finish (at most
+70 min total). `pending` is deleted once
 both sides close or on a wrong code
-(`server/rendezvous-worker/src/mailbox.ts:438`).
+(`server/rendezvous-worker/src/mailbox.ts:448`).
 
 **`Pair`** (relay; one instance per key pair): no custom SQL tables. Per-socket
 state is kept as a WebSocket attachment (`Attachment`,
@@ -466,9 +468,9 @@ not appear in `pair.ts`, `pair-core.ts`, or `totals.ts` (checked with grep).
 | Client engine | In memory for the transfer: keys (`zeroize`), connection, `Fallback`, port mapping | Dropped when the transfer ends; no persistent keys |
 | Linux | `~/.config/totaldrop/settings.toml`: server and privacy mode (`linux/src/settings.rs:4`, `linux/src/settings.rs:17-22`); UI stage in `Stage`/`Role` types (`linux/src/bridge/stage.rs:18`, `linux/src/bridge/stage.rs:101`) | Settings persistent, stage in memory |
 | Android | `SharedPreferencesWithCache`: `rendezvous_server`, `privacy_mode`, background-permission flags (`app/lib/data/settings_repository.dart:13-17`); stages `SendStage`, `ReceiveStage` (`app/lib/ui/send/send_view_model.dart:21`, `app/lib/ui/receive/receive_view_model.dart:27`) | Settings persistent, stage in memory |
-| Rendezvous Worker | The SQLite tables above; rate-limit counters in memory (`server/rendezvous-worker/src/limit.ts:114` `RateLimiter`) | Mailbox at most 60 min; counters drop when the object sleeps |
+| Rendezvous Worker | The SQLite tables above; rate-limit counters in memory (`server/rendezvous-worker/src/limit.ts:114` `RateLimiter`) | Mailbox at most 60 min (up to 70 min with scary-retirement retries); counters drop when the object sleeps |
 | Relay Worker | WebSocket attachments + per-pair `"totals"` in DO KV + alarm | Pair window at most 6 hours, then `deleteAll()` |
-| Rust servers | In memory only: `HashMap` (`server/totaldrop-rendezvous/src/lib.rs:349-352`, `server/totaldrop-relay/src/lib.rs:213-225`) | Pair totals swept after 6 hours; dropped on process restart |
+| Rust servers | In memory only: `HashMap` (`server/totaldrop-rendezvous/src/lib.rs:349-352`, `server/totaldrop-relay/src/lib.rs:213-229`) | Pair totals swept after 6 hours; dropped on process restart |
 
 ## 4. Configuration
 
@@ -689,7 +691,7 @@ affairs; if work is needed, an issue is opened.
    Worker side.
 3. **Servers do not link client cryptography.** Server crates link only
    `proto`; the relay server checks the challenge signature itself with
-   `ring` (`server/totaldrop-relay/src/lib.rs:776-777`), and the Worker
+   `ring` (`server/totaldrop-relay/src/lib.rs:835-836`), and the Worker
    with Web Crypto (`server/relay-worker/src/pair-core.ts:189-191`). That rule
    is not what guarantees "the server cannot decrypt contents": that
    guarantee comes from keys never leaving the two devices (CPace and

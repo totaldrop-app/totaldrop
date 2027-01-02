@@ -215,9 +215,13 @@ struct State {
     pairs: HashMap<Tag, PairRecord>,
     /// Pairs in creation order, so expired entries sit at the front.
     order: VecDeque<OrderEntry>,
-    /// Inactive pairs (`live == 0`) in FIFO disconnect order for amortized
-    /// `O(1)` eviction without scanning `order` (#190).
+    /// Inactive non-`over` pairs (`live == 0 && !over`) in FIFO disconnect
+    /// order for amortized `O(1)` eviction without scanning `order` (#190, #1044).
     inactive: VecDeque<(Tag, u64, u64)>,
+    /// Inactive `over`-limit pairs (`live == 0 && over`), evicted only after
+    /// `inactive` is empty so reconnect rate limits survive pressure while
+    /// never refusing new legitimate transfers (#1044).
+    inactive_over: VecDeque<(Tag, u64, u64)>,
     /// Which pair each single-use key signed in on: `(pair_tag, gen, started)`.
     key_pair: HashMap<Tag, (Tag, u64, Instant)>,
     next_gen: u64,
@@ -247,18 +251,37 @@ impl State {
     fn note_inactive(&mut self, ptag: Tag) {
         self.inactive_seq = self.inactive_seq.wrapping_add(1).max(1);
         let stamp = self.inactive_seq;
-        if let Some(rec) = self.pairs.get_mut(&ptag)
+        let is_over = if let Some(rec) = self.pairs.get_mut(&ptag)
             && rec.live == 0
         {
             rec.inactive_stamp = stamp;
-            self.inactive.push_back((ptag, rec.generation, stamp));
-        }
-        if self.inactive.len() > self.pairs.len().saturating_mul(2).max(64) {
+            let entry = (ptag, rec.generation, stamp);
+            if rec.over {
+                self.inactive_over.push_back(entry);
+                true
+            } else {
+                self.inactive.push_back(entry);
+                false
+            }
+        } else {
+            return;
+        };
+        let cap = self.pairs.len().saturating_mul(2).max(64);
+        if is_over {
+            if self.inactive_over.len() > cap {
+                let pairs = &self.pairs;
+                self.inactive_over.retain(|&(pt, g, st)| {
+                    pairs.get(&pt).is_some_and(|r| {
+                        r.generation == g && r.live == 0 && r.inactive_stamp == st && r.over
+                    })
+                });
+            }
+        } else if self.inactive.len() > cap {
             let pairs = &self.pairs;
             self.inactive.retain(|&(pt, g, st)| {
-                pairs
-                    .get(&pt)
-                    .is_some_and(|r| r.generation == g && r.live == 0 && r.inactive_stamp == st)
+                pairs.get(&pt).is_some_and(|r| {
+                    r.generation == g && r.live == 0 && r.inactive_stamp == st && !r.over
+                })
             });
         }
     }
@@ -266,12 +289,21 @@ impl State {
     fn trim_stale_inactive(&mut self) {
         while let Some(&(ptag, generation, stamp)) = self.inactive.front() {
             let valid = self.pairs.get(&ptag).is_some_and(|r| {
-                r.generation == generation && r.live == 0 && r.inactive_stamp == stamp
+                r.generation == generation && r.live == 0 && r.inactive_stamp == stamp && !r.over
             });
             if valid {
                 break;
             }
             self.inactive.pop_front();
+        }
+        while let Some(&(ptag, generation, stamp)) = self.inactive_over.front() {
+            let valid = self.pairs.get(&ptag).is_some_and(|r| {
+                r.generation == generation && r.live == 0 && r.inactive_stamp == stamp && r.over
+            });
+            if valid {
+                break;
+            }
+            self.inactive_over.pop_front();
         }
     }
 
@@ -287,15 +319,22 @@ impl State {
         self.trim_stale_inactive();
     }
 
+    /// Free inactive pair slots when `pairs.len() >= max_pairs` (#190, #1044).
+    /// Reconnect rate limiting is best-effort once the table is full: non-`over`
+    /// inactive pairs are evicted first, falling back to `over`-limit inactive
+    /// pairs so new legitimate transfers are never locked out while any inactive
+    /// slot exists.
     fn make_room(&mut self, max_pairs: usize) {
         while self.pairs.len() >= max_pairs {
-            let Some((ptag, generation, stamp)) = self.inactive.pop_front() else {
+            let next = if let Some(entry) = self.pop_valid_inactive(false) {
+                entry
+            } else if let Some(entry) = self.pop_valid_inactive(true) {
+                entry
+            } else {
                 break;
             };
-            let evict = self.pairs.get(&ptag).is_some_and(|r| {
-                r.generation == generation && r.live == 0 && r.inactive_stamp == stamp
-            });
-            if evict && let Some(rec) = self.pairs.remove(&ptag) {
+            let (ptag, generation) = next;
+            if let Some(rec) = self.pairs.remove(&ptag) {
                 for kt in [rec.keys.0, rec.keys.1] {
                     if self
                         .key_pair
@@ -312,6 +351,26 @@ impl State {
             self.order
                 .retain(|&(pt, g, _, _)| pairs.get(&pt).is_some_and(|r| r.generation == g));
         }
+    }
+
+    fn pop_valid_inactive(&mut self, want_over: bool) -> Option<(Tag, u64)> {
+        let queue = if want_over {
+            &mut self.inactive_over
+        } else {
+            &mut self.inactive
+        };
+        while let Some((ptag, generation, stamp)) = queue.pop_front() {
+            let valid = self.pairs.get(&ptag).is_some_and(|r| {
+                r.generation == generation
+                    && r.live == 0
+                    && r.inactive_stamp == stamp
+                    && r.over == want_over
+            });
+            if valid {
+                return Some((ptag, generation));
+            }
+        }
+        None
     }
 }
 
@@ -1051,7 +1110,7 @@ impl Relay {
             // Charge the sender's allowance and look up the peer's outbox
             // under a single state lock (#190).
             let Some(target) =
-                self.spend_and_lookup(&ptag, pair_gen, second_side, size, &to, &pair)
+                self.spend_and_lookup(&key, id, &ptag, pair_gen, second_side, size, &to, &pair)
             else {
                 session_over = Instant::now() >= deadline;
                 break;
@@ -1115,10 +1174,14 @@ impl Relay {
     }
 
     /// Charge `size` bytes to `ptag`/`pair_gen` and resolve `to`'s outbox
-    /// under one lock acquisition (#190). Returns `None` once the byte limit
-    /// is exceeded (or the pair record has expired).
+    /// under one lock acquisition (#190). Returns `None` once the caller is no
+    /// longer the active connection for `key`, the byte limit is exceeded, or
+    /// the pair record has expired.
+    #[expect(clippy::too_many_arguments)]
     fn spend_and_lookup(
         &self,
+        key: &[u8; 32],
+        id: u64,
         ptag: &Tag,
         pair_gen: u64,
         second_side: bool,
@@ -1127,18 +1190,41 @@ impl Relay {
         pair: &Pair,
     ) -> Option<Option<Outbox>> {
         let mut state = lock_state(&self.state);
-        let rec = state
-            .pairs
-            .get_mut(ptag)
-            .filter(|r| r.generation == pair_gen)?;
-        let slot = if second_side {
-            &mut rec.sent.1
-        } else {
-            &mut rec.sent.0
+        // A replaced or departed socket must never mutate pair totals or flip
+        // `over` on an inactive record that already sits in `state.inactive`
+        // (#1044).
+        if !state.clients.get(key).is_some_and(|c| c.id == id) {
+            return None;
+        }
+        let mut need_requeue = false;
+        let over = {
+            let rec = state
+                .pairs
+                .get_mut(ptag)
+                .filter(|r| r.generation == pair_gen)?;
+            let was_over = rec.over;
+            let slot = if second_side {
+                &mut rec.sent.1
+            } else {
+                &mut rec.sent.0
+            };
+            *slot = slot.saturating_add(size);
+            if *slot > self.config.session_bytes || rec.over {
+                rec.over = true;
+                if !was_over && rec.live == 0 {
+                    need_requeue = true;
+                }
+                true
+            } else {
+                false
+            }
         };
-        *slot = slot.saturating_add(size);
-        if *slot > self.config.session_bytes || rec.over {
-            rec.over = true;
+        if over {
+            // Defense-in-depth: keep `inactive`/`inactive_over` consistent if
+            // `over` ever flips while `live == 0`.
+            if need_requeue {
+                state.note_inactive(*ptag);
+            }
             return None;
         }
         // The target must have signed in on this same pair: a key that is
@@ -2762,5 +2848,149 @@ mod tests {
         }
         assert!(guard.promote_auth(ka));
         assert_eq!(guard.auth_key, Some(ka));
+    }
+
+    #[test]
+    fn make_room_prefers_evicting_non_over_inactive_pairs_first() {
+        let now = Instant::now();
+        let mut state = State::default();
+        let p_over = [1u8; 32];
+        let p_normal = [2u8; 32];
+        let k_over = ([11u8; 32], [12u8; 32]);
+        let k_normal = ([21u8; 32], [22u8; 32]);
+
+        // Over-limit pair disconnects first, normal pair disconnects second.
+        state.pairs.insert(
+            p_over,
+            PairRecord {
+                generation: 1,
+                started: now,
+                keys: k_over,
+                sent: (100, 0),
+                over: true,
+                live: 0,
+                inactive_stamp: 0,
+            },
+        );
+        state.note_inactive(p_over);
+        state.pairs.insert(
+            p_normal,
+            PairRecord {
+                generation: 2,
+                started: now,
+                keys: k_normal,
+                sent: (10, 0),
+                over: false,
+                live: 0,
+                inactive_stamp: 0,
+            },
+        );
+        state.note_inactive(p_normal);
+
+        state.make_room(2);
+        assert!(
+            state.pairs.contains_key(&p_over),
+            "over-limit inactive pair should stay while a non-over inactive slot exists"
+        );
+        assert!(
+            !state.pairs.contains_key(&p_normal),
+            "non-over inactive pair should be evicted first"
+        );
+    }
+
+    #[test]
+    fn make_room_evicts_over_inactive_pair_when_only_over_inactive_remain() {
+        let now = Instant::now();
+        let mut state = State::default();
+        let p_over = [3u8; 32];
+        let k_over = ([31u8; 32], [32u8; 32]);
+
+        state.pairs.insert(
+            p_over,
+            PairRecord {
+                generation: 1,
+                started: now,
+                keys: k_over,
+                sent: (100, 0),
+                over: true,
+                live: 0,
+                inactive_stamp: 0,
+            },
+        );
+        state.note_inactive(p_over);
+
+        // Must evict the over-limit inactive pair rather than refusing new transfers.
+        state.make_room(1);
+        assert!(state.pairs.is_empty());
+    }
+
+    #[test]
+    fn spend_and_lookup_ignores_stale_client_without_orphaning_inactive_pair() {
+        let relay = Relay::new(Config {
+            session_bytes: 100,
+            ..Config::default()
+        })
+        .unwrap();
+        let key = [41u8; 32];
+        let other = [42u8; 32];
+        let pair = (key, other);
+        let ptag = [4u8; 32];
+        let (tx, _rx) = mpsc::channel(1);
+
+        {
+            let mut state = lock_state(&relay.state);
+            state.pairs.insert(
+                ptag,
+                PairRecord {
+                    generation: 1,
+                    started: Instant::now(),
+                    keys: ([43u8; 32], [44u8; 32]),
+                    sent: (0, 0),
+                    over: false,
+                    live: 0,
+                    inactive_stamp: 0,
+                },
+            );
+            state.note_inactive(ptag);
+            // Case 1: client `id: 1` already left (`key` absent).
+        }
+
+        assert!(
+            relay
+                .spend_and_lookup(&key, 1, &ptag, 1, false, 200, &other, &pair)
+                .is_none()
+        );
+
+        {
+            let mut state = lock_state(&relay.state);
+            // Case 2: `key` was replaced by a newer connection (`id: 2`).
+            state.clients.insert(
+                key,
+                Client {
+                    id: 2,
+                    pair,
+                    pair_tag: ptag,
+                    pair_gen: 1,
+                    outbox: tx,
+                    end: Arc::new(Notify::new()),
+                },
+            );
+        }
+
+        assert!(
+            relay
+                .spend_and_lookup(&key, 1, &ptag, 1, false, 200, &other, &pair)
+                .is_none()
+        );
+
+        let mut state = lock_state(&relay.state);
+        let rec = state.pairs.get(&ptag).unwrap();
+        assert!(!rec.over, "stale client must not mark inactive pair over");
+        assert_eq!(rec.sent, (0, 0), "stale client must not charge pair bytes");
+        state.make_room(1);
+        assert!(
+            state.pairs.is_empty(),
+            "inactive pair must remain evictable in state.inactive"
+        );
     }
 }
