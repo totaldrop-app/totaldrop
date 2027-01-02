@@ -1146,7 +1146,7 @@ Models the v0 end-to-end transfer handshake implemented in
 | `aead/4` has no decryption destructor | Handshake plaintexts (certificates, static keys, `'empty'`, `'confirm'`) are already public, and `ct` is also emitted explicitly in `Out(<'kem', enc_ct, ct>)` | Zero loss of attacker capability while keeping Maude's source saturation compact |
 | `Neq(K_cpace, DH_neutral)` is enforced in CPace, while Noise X25519 DH outputs have no `Neq` guard | Matches the real code: `cpace.rs:196` rejects `shared.is_identity()`, whereas `snow` 0.10.3's default X25519 resolver does not reject low-order points. Without the CPace check, Tamarin independently rediscovers the `DH_neutral` attack (`hybrid_skips_cpace_identity_check`) | Faithfully mirrors the implementation; all Noise lemmas verify without extra X25519 assumptions |
 | `Receiver` pins `r_static == peer_pk_s` on message 2 (`Receiver_Noise2_Recv1`), whereas `secure.rs:157` checks `state.get_remote_static()` right after writing message 3 | Keeps `Receiver`'s state machine compact | `Receiver`'s static key is already public in its certificate, and ML-KEM encapsulation plus hybrid session-key derivation occur strictly after the check in both code and model |
-| `secrecy_post_quantum_hndl` requires `not RevKem(id_S)` | `DeviceKeys` (`identity.rs`) currently uses one persistent ML-KEM-768 keypair per device rather than ephemeral per-transfer KEM keys | Accurately reflects the real compromise boundary: if `sk_kem` leaks later AND classical crypto is broken by a quantum attacker, recorded ciphertexts to that key are decryptable (see "Not proven yet") |
+| `secrecy_post_quantum_hndl` requires `not RevKem(id_S)` | Model H1 conservatively assumes a persistent per-device ML-KEM-768 keypair; in the Rust implementation, `PreparedSend::ready()` and `IncomingOffer::connect()` generate fresh ephemeral `DeviceKeys` per transfer (`PreparedSend` is consumed by `run(self)` / `run_with(self)`, and `connect()` drops its local `keys` when finished) | Strictly stronger compromise assumption than the live implementation; if a future caller reused `sk_kem` AND classical crypto broke under a quantum attacker, recorded ciphertexts to that key would be decryptable |
 | `mailbox_id` (`sid`) is bound in both CPace (`cpace.rs`) and Noise prologue (`secure.rs:76-80`) | Models the implementation verbatim | Defense in depth against cross-session transcript confusion |
 | Custom `tactic:` blocks (`pq_secrecy_tactic`, `sas_tactic`, `cpace_tactic`, `pairing_tactic`, `classical_secrecy_tactic`, `agreement_tactic`, `sanity_tactic`, `mitm_sanity_tactic`, `hndl_mutant_tactic`) | Guide Tamarin's proof search so every lemma finishes quickly without timeouts | Tactics only reorder proof goals and introduce zero extra assumptions or restrictions |
 
@@ -1186,10 +1186,11 @@ is a real attack on the unpruned mutant.
 
 ### Not proven yet (out of scope for H1)
 
-- **Post-compromise PQ forward secrecy:** `DeviceKeys` reuses one
-  ML-KEM-768 keypair across transfers; rotating or generating ephemeral
-  per-transfer ML-KEM keys would protect past recordings even after a future
-  device-key theft.
+- **Post-compromise PQ forward secrecy (model boundary):** Model H1
+  conservatively assumes one reused ML-KEM-768 keypair across transfers;
+  the Rust implementation already generates fresh ephemeral `DeviceKeys`
+  per transfer (`PreparedSend::ready()`, `IncomingOffer::connect()`).
+  Updating H1 to model ephemeral KEM keys remains future formal-proof work.
 - **Concrete cryptographic bounds & implementation safety:** CPace
   ristretto255 scalar encoding, BLAKE3/HKDF/ChaCha20-Poly1305/ML-KEM-768
   concrete security, memory zeroization, and constant-time behaviour remain

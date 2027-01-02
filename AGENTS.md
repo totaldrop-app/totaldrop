@@ -9,6 +9,7 @@ Read `docs/ARCHITECTURE.md` before any architectural, protocol, cryptographic, o
 - **Generated & secret files:** Never hand-edit `app/rust/src/frb_generated.rs`, `app/lib/src/rust/**`, `app/lib/l10n/**`, or `CHANGELOG.md`. Never read, print, or commit secrets (`key.properties`, `*.jks`, `*.keystore`, `.gitleaksignore`).
 - **Dual-server parity & zero-knowledge:** Rendezvous/relay protocol changes must update both Rust (`server/totaldrop-*`) and Workers (`server/rendezvous-worker`, `server/relay-worker`), keep `"observability": { "enabled": false }` on both (the Email Routing `server/mail-worker` logs failed-destination counts only, with `invocation_logs: false`), and reject browser `Origin` upgrades with 403.
 - **Repository policy:** All code, comments, docs, ADRs, commits, and PRs are English (ADR 0019). User-visible copy lives in 35-language catalogs (`l10n/`, `site/public/i18n/`). New source files require SPDX headers (`tools/check-spdx.sh`); PRs add a `changelog.d/` fragment.
+- **Co-maintainer review (`GOVERNANCE.md`):** Never push or force-push directly to `main`, and never merge without the other maintainer's explicit `APPROVED` review (`@ozdil` ↔ `@sadikkuzu`) and green `CI`.
 
 ## Verified Build, Lint, Type-Check & Quiet Test Commands
 
